@@ -3,7 +3,6 @@
 
 mod common;
 
-use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,26 +10,22 @@ use cairn_query::tools_federation::federated_search_text;
 use common::repo_root;
 use serde_json::{Map, Value};
 
-/// Temp CAIRN_HOME owning the registry and store dirs; restores env on drop.
+/// Temp CAIRN_HOME owning the registry and store dirs; pins the env for its lifetime.
 struct FedHome {
     dir: PathBuf,
-    saved_home: Option<OsString>,
-    saved_backend: Option<OsString>,
+    _env: common::EnvPin,
 }
 
 impl FedHome {
     fn new(tag: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("cairn-fedwalk-{tag}-{}", std::process::id()));
         fs::create_dir_all(&dir).expect("temp cairn home");
-        let saved_home = std::env::var_os("CAIRN_HOME");
-        let saved_backend = std::env::var_os("CAIRN_EMBED_BACKEND");
-        unsafe { std::env::set_var("CAIRN_HOME", &dir) };
-        unsafe { std::env::set_var("CAIRN_EMBED_BACKEND", "local") };
-        Self {
-            dir,
-            saved_home,
-            saved_backend,
-        }
+        let home = dir.to_string_lossy().into_owned();
+        let env = common::EnvPin::new(&[
+            ("CAIRN_HOME", Some(home.as_str())),
+            ("CAIRN_EMBED_BACKEND", Some("local")),
+        ]);
+        Self { dir, _env: env }
     }
 
     fn register(&self, ws: &str, key: &str) {
@@ -63,16 +58,7 @@ impl FedHome {
 
 impl Drop for FedHome {
     fn drop(&mut self) {
-        restore_env("CAIRN_HOME", &self.saved_home);
-        restore_env("CAIRN_EMBED_BACKEND", &self.saved_backend);
         let _ = fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn restore_env(name: &str, saved: &Option<OsString>) {
-    match saved {
-        Some(v) => unsafe { std::env::set_var(name, v) },
-        None => unsafe { std::env::remove_var(name) },
     }
 }
 
@@ -81,11 +67,8 @@ fn hit_lines(out: &str) -> Vec<&str> {
     out.lines().filter(|l| l.contains("  @ ")).collect()
 }
 
-static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 #[test]
 fn federated_search_walks_and_classifies_every_registered_store() {
-    let _env = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     // --- registry: two ok stores, one missing, one unindexed, one bad key ----
     let home = FedHome::new("registry");
     home.register("/wsgen/alpha", "aaaaaaaaaaaaaaaa");
@@ -171,7 +154,6 @@ fn federated_search_walks_and_classifies_every_registered_store() {
 
 #[test]
 fn a_schema_mismatched_store_is_named_as_such() {
-    let _env = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let home = FedHome::new("schema-mismatch");
     home.register("/wsgen/legacy", "dddddddddddddddd");
     // An empty sqlite file opens but has no cairn tables: schema_mismatch.

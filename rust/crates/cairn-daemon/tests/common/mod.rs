@@ -388,14 +388,11 @@ pub fn parse_messages(body: &str) -> Vec<Value> {
     }
 }
 
-/// Copy-on-create scratch store; removes the directory on drop. The second
-/// field holds the fixture's env pin for its lifetime.
+/// Copy-on-create scratch store holding its env pin for the fixture lifetime; removes the directory on drop.
 pub struct TempStore(pub PathBuf, Option<EnvPin>);
 
 impl TempStore {
-    /// Scratch store seeded with a copy of `src` (fixture file or tree); its
-    /// env pin applies `extra`, then the hash embed backend and a `CAIRN_HOME`
-    /// pointed at the scratch directory.
+    /// Scratch store copied from `src`; its env pin applies `extra`, the hash embed backend and a scratch `CAIRN_HOME`.
     pub fn from_fixture(
         src: &std::path::Path,
         tag: &str,

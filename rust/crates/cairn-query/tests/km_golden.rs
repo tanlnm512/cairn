@@ -141,8 +141,7 @@ impl Fixture {
 
 // --- normalization (the shared walker + km's store-home rule) -----------------
 
-/// km scrub pipeline: the store-home path rule first, then the recorder's fixed
-/// rule order.
+/// km scrub pipeline: the store-home path rule, then the recorder's fixed rule order.
 fn km_rules(store_home: &Path) -> Vec<Rule> {
     // Slash-normalize first so one set of path spellings covers every platform;
     // scrub the canonical (longer, resolved) form before the given store home.

@@ -23,5 +23,5 @@ pub mod tools_search;
 pub mod tools_wiki;
 
 /// Env-mutating embedding tests serialize here; values restore after the body.
-#[cfg(all(test, feature = "local-embed"))]
+#[cfg(test)]
 pub(crate) static EMBED_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

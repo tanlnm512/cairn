@@ -72,13 +72,11 @@ pub fn fixture_store(root: &Path, fixture: &Value, default: &str) -> PathBuf {
     root.join(fixture["replay_store"].as_str().unwrap_or(default))
 }
 
-/// Copy-on-create scratch store; removes the directory on drop. The second
-/// field holds the fixture env pin (`CAIRN_EMBED_BACKEND`/`CAIRN_HOME`).
+/// Copy-on-create scratch store holding its env pin for the fixture lifetime; removes the directory on drop.
 pub struct TempStore(pub PathBuf, Option<EnvPin>);
 
 impl TempStore {
-    /// Scratch store copied from `src`, with the embed backend and
-    /// `CAIRN_HOME` pinned to the scratch directory.
+    /// Scratch store copied from `src`, with the hash embed backend and a scratch `CAIRN_HOME` pinned.
     pub fn from_fixture(src: &Path, tag: &str) -> Self {
         // Counter not clock: parallel test threads read the same clock tick.
         static SEQ: AtomicU64 = AtomicU64::new(0);
