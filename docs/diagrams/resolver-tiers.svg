@@ -131,7 +131,7 @@
         <text x="448" y="72" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Rust call edges skip every tier</text>
         <text x="448" y="92" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">and stay unresolved.</text>
         <text x="766" y="356" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">A unique arity breaks</text>
-        <text x="766" y="376" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">a tie at every tier.</text>
+        <text x="766" y="376" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">a tie at the name tiers.</text>
 
         <!-- legend -->
         <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>

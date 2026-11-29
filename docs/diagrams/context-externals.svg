@@ -98,8 +98,8 @@
         <!-- callouts -->
         <path d="M 444,152 Q 454,186 459,220" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="459" cy="223" r="2" fill="#2d3142"/>
-        <text x="460" y="120" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">Delete the server and retrieval</text>
-        <text x="460" y="140" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">falls back to the hash embedder.</text>
+        <text x="460" y="120" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">Delete the server and the dense leg</text>
+        <text x="460" y="140" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">goes quiet: the answer is a setup hint.</text>
 
         <path d="M 776,360 Q 768,332 762,308" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="761" cy="305" r="2" fill="#2d3142"/>

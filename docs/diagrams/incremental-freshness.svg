@@ -106,8 +106,8 @@
         <circle cx="430" cy="122" r="2" fill="#2d3142"/>
 
         <!-- callout: near FLAGS -->
-        <text x="464" y="404" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="middle">A repair that cannot land leaves</text>
-        <text x="464" y="424" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="middle">a pending_sync row and a staleness banner.</text>
+        <text x="464" y="404" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="middle">A repair a busy build lock defers</text>
+        <text x="464" y="424" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="middle">leaves the read on a staleness banner.</text>
         <path d="M 468,392 Q 464,382 464,376" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="464" cy="373" r="2" fill="#2d3142"/>
 

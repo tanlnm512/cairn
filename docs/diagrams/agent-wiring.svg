@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="agent-wiring-title agent-wiring-desc" id="agent-wiring-root">
         <title id="agent-wiring-title">How coding agents get wired to cairn</title>
-        <desc id="agent-wiring-desc">Architecture map of agent integration: the cairn install-agents command fills one shared .agents/ hub, which writes an MCP registration into Claude Code, Cursor, Droid, ZCode, omp, Gemini, OpenCode and Kilo but never into Claude Desktop; a verification step re-reads each config and probes /healthz before git hooks run cairn update.</desc>
+        <desc id="agent-wiring-desc">Architecture map of agent integration: the cairn install-agents command fills one shared .agents/ hub, which writes an MCP registration into Claude Code, Cursor, Droid, ZCode, omp, agy, OpenCode and Kilo but never into Claude Desktop; a verification step re-reads each config and probes /healthz before git hooks run cairn update.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #agent-wiring-root { --color-paper:   #f5f5f5;   
@@ -82,7 +82,7 @@
         <rect x="520" y="240" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="528" y="246" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="544" y="255" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
-        <text x="620" y="275" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Gemini · OpenCode · Kilo</text>
+        <text x="620" y="275" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">agy · OpenCode · Kilo</text>
         <text x="620" y="291" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">config json only</text>
 
         <!-- NOOP · optional, never written -->
