@@ -1479,6 +1479,25 @@ mod tests {
         assert!(chunk_memory_body(&mem_concept("m", "", "")).is_empty());
     }
 
+    /// Pin CAIRN_EMBED_BACKEND for the body and restore the previous value on exit.
+    fn with_embed_backend(backend: &str, body: impl FnOnce()) {
+        static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let saved = std::env::var("CAIRN_EMBED_BACKEND").ok();
+        unsafe {
+            std::env::set_var("CAIRN_EMBED_BACKEND", backend);
+        }
+        body();
+        unsafe {
+            match saved {
+                Some(previous) => std::env::set_var("CAIRN_EMBED_BACKEND", previous),
+                None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
+            }
+        }
+    }
+
     #[test]
     fn embed_memory_backfills_and_reaps_orphans() {
         let nanos = std::time::SystemTime::now()
@@ -1511,24 +1530,26 @@ mod tests {
         let reaped_again = reap_orphaned_memory_embeddings(&conn, &bundle).expect("reap");
         assert_eq!(reaped_again, 0);
 
-        let summary = embed_memory(&conn, &bundle, 64).expect("embed");
-        assert_eq!(summary.total, 1);
-        assert_eq!(summary.embedded, 1);
-        assert_eq!(summary.skipped, 0);
-        let model = summary.model;
-        let (chunks, c0): (i64, String) = conn
-            .query_row(
-                "SELECT COUNT(*), MAX(chunk) FROM memory_embeddings \
-                 WHERE doc_id = 'memory/tribal/live' AND model = ?1",
-                [&model],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .expect("rows");
-        assert_eq!(chunks, 2, "one row per Why-split chunk");
-        assert_eq!(c0, "live memory Body with a Why: line");
+        with_embed_backend("hash", || {
+            let summary = embed_memory(&conn, &bundle, 64).expect("embed");
+            assert_eq!(summary.total, 1);
+            assert_eq!(summary.embedded, 1);
+            assert_eq!(summary.skipped, 0);
+            let model = summary.model;
+            let (chunks, c0): (i64, String) = conn
+                .query_row(
+                    "SELECT COUNT(*), MAX(chunk) FROM memory_embeddings \
+                     WHERE doc_id = 'memory/tribal/live' AND model = ?1",
+                    [&model],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .expect("rows");
+            assert_eq!(chunks, 2, "one row per Why-split chunk");
+            assert_eq!(c0, "live memory Body with a Why: line");
 
-        let again = embed_memory(&conn, &bundle, 64).expect("embed again");
-        assert_eq!(again.total, 0, "already-embedded concepts are skipped");
+            let again = embed_memory(&conn, &bundle, 64).expect("embed again");
+            assert_eq!(again.total, 0, "already-embedded concepts are skipped");
+        });
         drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
     }
