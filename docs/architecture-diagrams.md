@@ -295,7 +295,7 @@ flowchart TD
     E1 & E2 --> M["cairn update only: memory decay pass<br/>skip with --no-decay"]
 ```
 
-Freshness is **pull-style**: nothing watches the filesystem. Reads repair drift before answering, and a `pending_sync` row (a repair that could not land because the lock was busy) surfaces as a staleness banner on results until the next update.
+Freshness is **pull-style**: nothing watches the filesystem. Reads repair drift before answering; a repair deferred because a build holds the lock leaves the read on a staleness banner, and the next read retries.
 
 Source: `rust/crates/cairn-build/src/incremental.rs`, `docs/indexing.md`, `docs/architecture.md`.
 
@@ -727,7 +727,7 @@ flowchart TD
     F --> OUT["Truncate to limit<br/>+ the list of dropped stores"]
 ```
 
-The CLI `cairn federated-search` renders the very same walk (`federated_search_data`), so the two fronts cannot drift. `cross_repo_deps` is the structural cousin: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. On the MCP path namespaces come from `cairn.json` or the default table; `CAIRN_REPO_NAMESPACES` applies only on the CLI `deps` path.
+The CLI `cairn federated-search` renders the very same walk (`federated_search_data`), so the two fronts cannot drift. `cross_repo_deps` is the structural cousin: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. `CAIRN_REPO_NAMESPACES` overrides the namespace table wherever one is resolved (the CLI, the MCP `cross_repo_deps` tool, the dataflow build and the knowledge tools); the MCP `impact_analysis` tool alone reads `cairn.json` or the default table.
 
 Source: `rust/crates/cairn-query/src/tools_federation.rs`, `rust/crates/cairn-query/src/graph.rs` (`cross_repo`), `rust/crates/cairn-store/src/paths.rs`, `docs/flows/business-flows.md` (F7).
 
@@ -1014,7 +1014,7 @@ stateDiagram-v2
     [*] --> tribal: record_memory scores 0.5 or more
     drafts --> tribal: batch_critic at 0.5 or more · evolve · consolidate
     raw --> tribal: consolidate merges same-title raw memories
-    tribal --> drafts: demote, strictly one tier down
+    tribal --> drafts: demote, to any lower tier
     drafts --> raw: demote
     raw --> archived: decay after 7 days · demote
     drafts --> archived: batch_critic below 0.3 · demote
@@ -1171,7 +1171,7 @@ Twelve checks run sequentially against a read-only connection; each yields PASS,
 | 7 | `concurrency` | `lock_contention` and `stray_swept` events over 7 days | |
 | 8 | `tool_health` | per-tool error rate > 10 % or p95 > 5 s over 7 days (`tool_metrics`) | |
 | 9 | `memory_staleness` | tribal memory files with no lookup in 30 days (`memory_refs`) | |
-| 10 | `config` | 13 `CAIRN_*` knobs, each with its source (env, file, default) | PASS only |
+| 10 | `config` | 13 `CAIRN_*` knobs; the embedding and key ones with their source (env, file, default) | PASS only |
 | 11 | `daemon` | remembered bind + `/healthz` | PASS both when absent and when serving |
 | 12 | `environment` | agent-client registrations and hook configs | stale SSE / stdio registration or broken hooks → FAIL |
 
@@ -1278,7 +1278,7 @@ flowchart LR
 | `CAIRN_ANN_BACKEND` | `sqlite-vec` | any other value forces the brute-force scan |
 | `CAIRN_SCIP_COMMANDS` | unset | non-empty permits running repo-committed `scip.commands` argv |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | 2000 | cap on the precomputed impact index |
-| `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for `deps` (CLI path only) |
+| `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path but the MCP `impact_analysis` tool |
 | `CAIRN_MCP_API_KEY` | none | bearer key; mandatory on non-loopback binds |
 | `CAIRN_MAX_RESULT_CHARS` | 60 000 | cap on one MCP tool result |
 | `CAIRN_TELEMETRY` | on | `off` stops local `tool_metrics` / `events` writes |

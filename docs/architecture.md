@@ -134,7 +134,7 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
 - Freshness: CLI read commands refresh drifted files before answering and
   defer with a stale-graph banner while a build holds the lock; `cairn
   update` (git-diff driven, also run by the git and agent hooks) is the
-  incremental path. A `pending_sync` row surfaces as a staleness banner on
-  results until the update lands.
+  incremental path. The banner names the files left unrefreshed, and the
+  next read retries the repair.
 - Telemetry is local and best-effort (`tool_metrics`, `events`);
   `CAIRN_TELEMETRY=off` disables it. Nothing leaves the machine.
