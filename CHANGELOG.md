@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The musl link flags sit in the root `.cargo/config.toml`, where the release builds read them; the nested copy under `rust/` never applied to them.
 
 ### Fixed
+- The MCP `impact_analysis` tool honours `CAIRN_REPO_NAMESPACES`, as `cairn impact` and the MCP `cross_repo_deps` tool already did; its cross-repo dependents line ignored the override.
 - A keyless daemon now refuses any request whose `Host` header is not a loopback name or address on the bound port, closing the DNS-rebinding path by which a page in the browser could read a loopback daemon that has no key; keyed daemons are unchanged.
 - Tests no longer depend on the machine they run on. The env-mutating tests of `cairn-store` and the embedding tests of `cairn-query` serialize on one lock each (a test that removed `HOME` could race one that read it); the memory-embed test, the daemon metrics test and the golden harnesses pin `CAIRN_EMBED_BACKEND` instead of following `~/.cairn/config.json` to an embeddings server; the `serve restart` test restores the key it sets; the dashboard banner test no longer depends on a process-wide probe cache.
 - Three tests exercised their own arithmetic instead of the code: the grep column test now runs `graph_grep`, the label-padding test calls `kv`'s formatter, and the stale-marker test sets the file's mtime in-process instead of skipping itself when `touch -t` is unavailable.

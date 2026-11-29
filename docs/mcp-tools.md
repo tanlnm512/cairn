@@ -44,7 +44,7 @@ agent session loads it.
 | `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer |
 | `find_definition` | locate a symbol's definition |
 | `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=True` for candidates) |
-| `impact_analysis` | recursive blast radius (precise; pair with `cross_repo_deps` for public APIs) |
+| `impact_analysis` | recursive blast radius (precise; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
 | `semantic_search` | the hybrid pipeline: BM25 + dense vectors fused by RRF; vectors come from the configured `CAIRN_EMBED_BACKEND` (hash by default, or an OpenAI-compatible embeddings server) |
 | `search_symbols` | FTS5 name search (wildcards, substrings, camelCase) |
 | `repo_map` | deterministic repository orientation with counts, hubs, hotspots, and dropped counts |

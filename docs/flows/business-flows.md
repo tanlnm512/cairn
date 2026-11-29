@@ -155,7 +155,7 @@ Storage layout: one SQLite store per workspace at
   1. `federated_search_text` → `federated_search_data`: enumerate registered stores from `~/.cairn/workspaces.json` (`iter_stores` → `load_registry`).
   2. Per store: classify missing/unindexed/ok from the filesystem; open `.kg` read-only and run semantic search, degrading to BM25-only when the store has no embeddings for the current model (`search_store`); a failing store is named and skipped, never fatal.
   3. Merge per-store rankings with RRF (`rrf_fuse`), attribute each hit with its owning workspace path.
-  4. `cross_repo_deps`: imports in `repo` resolving to another repo's namespace → deps; reverse direction → dependents. On the MCP path namespaces resolve per workspace via `graph.rs::resolve_namespaces` from `cairn.json` or the default table only; the `CAIRN_REPO_NAMESPACES` env override applies only to the CLI `deps` path, which passes it as `env_raw`.
+  4. `cross_repo_deps`: imports in `repo` resolving to another repo's namespace → deps; reverse direction → dependents. On every path namespaces resolve through `graph.rs::resolve_namespaces`: the `CAIRN_REPO_NAMESPACES` env override first, then the workspace `cairn.json`, then the default table.
 - Data stores: `~/.cairn/workspaces.json` registry; each registered store's `.kg` opened read-only; `.kg` `imports`/`edges` for cross-repo evidence.
 - Output surfaces: MCP text (per-workspace attribution + dropped-store list); CLI stdout.
 - Test touchpoints: `flow_golden.rs` (cross_repo_deps golden), `daemon_tools.rs` (dispatch smoke), `federation_walk.rs` (store-walk contract); see docs/flows/coverage.md.

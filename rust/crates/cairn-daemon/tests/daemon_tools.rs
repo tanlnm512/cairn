@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 
 use cairn_daemon::server::{self, DaemonConfig};
-use common::{McpClient, http_request, repo_root, seeded_store};
+use common::{McpClient, http_request, repo_root, seeded_store, seeded_store_with};
 use serde_json::{Value, json};
 
 mod common;
@@ -465,4 +465,54 @@ async fn explore_compass_batch_and_compact_reduce_turns_and_tokens() {
     );
 
     handle.stop();
+}
+
+/// Seed a second repository whose one import sits in the `com.acme.core` namespace.
+fn seed_namespace_dependent(temp: &common::TempStore) {
+    let conn = rusqlite::Connection::open(temp.0.join("nav-store.kg")).expect("open seeded store");
+    conn.execute_batch(
+        "INSERT INTO repos (id, name, path, language) VALUES ('consumer', 'consumer', '/ws/consumer', 'kotlin');
+         INSERT INTO files (id, repo_id, path, language) VALUES ('f-ns-dep', 'consumer', 'src/Dep.kt', 'kotlin');
+         INSERT INTO imports (id, file_id, imported_path) VALUES ('i-ns-dep', 'f-ns-dep', 'com.acme.core.search_symbols');",
+    )
+    .expect("seed dependent");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn impact_analysis_honours_the_namespace_override() {
+    async fn impact_text(tag: &str, namespaces: Option<&str>) -> String {
+        let extra = namespaces
+            .map(|value| vec![("CAIRN_REPO_NAMESPACES", Some(value))])
+            .unwrap_or_default();
+        let temp = seeded_store_with(tag, &extra);
+        seed_namespace_dependent(&temp);
+        let mut config = DaemonConfig::for_store(temp.0.join("nav-store.kg"));
+        config.api_key = None;
+        let (addr, handle) = server::serve_config(config, "127.0.0.1:0".parse().unwrap())
+            .await
+            .expect("serve");
+        let mut client = McpClient::connect(addr).expect("connect");
+        client.initialize();
+        let (is_err, text) = call_text(
+            &mut client,
+            "impact_analysis",
+            json!({"name": "search_symbols"}),
+        );
+        assert!(!is_err, "impact_analysis errored: {text}");
+        drop(client);
+        handle.stop();
+        drop(temp);
+        text
+    }
+
+    let overridden = impact_text("impact-namespaces", Some(r#"{"com.acme.core": "cairn"}"#)).await;
+    assert!(
+        overridden.contains("Cross-repo: 1 repo(s) depend — consumer (x1)"),
+        "the override must map the import into the workspace repo: {overridden}"
+    );
+    let plain = impact_text("impact-no-namespaces", None).await;
+    assert!(
+        !plain.contains("Cross-repo:"),
+        "without the override the namespace is unknown: {plain}"
+    );
 }

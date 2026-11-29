@@ -727,7 +727,7 @@ flowchart TD
     F --> OUT["Truncate to limit<br/>+ the list of dropped stores"]
 ```
 
-The CLI `cairn federated-search` renders the very same walk (`federated_search_data`), so the two fronts cannot drift. `cross_repo_deps` is the structural cousin: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. `CAIRN_REPO_NAMESPACES` overrides the namespace table wherever one is resolved (the CLI, the MCP `cross_repo_deps` tool, the dataflow build and the knowledge tools); the MCP `impact_analysis` tool alone reads `cairn.json` or the default table.
+The CLI `cairn federated-search` renders the very same walk (`federated_search_data`), so the two fronts cannot drift. `cross_repo_deps` is the structural cousin: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. `CAIRN_REPO_NAMESPACES` overrides the namespace table wherever one is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools.
 
 Source: `rust/crates/cairn-query/src/tools_federation.rs`, `rust/crates/cairn-query/src/graph.rs` (`cross_repo`), `rust/crates/cairn-store/src/paths.rs`, `docs/flows/business-flows.md` (F7).
 
@@ -1278,7 +1278,7 @@ flowchart LR
 | `CAIRN_ANN_BACKEND` | `sqlite-vec` | any other value forces the brute-force scan |
 | `CAIRN_SCIP_COMMANDS` | unset | non-empty permits running repo-committed `scip.commands` argv |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | 2000 | cap on the precomputed impact index |
-| `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path but the MCP `impact_analysis` tool |
+| `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path |
 | `CAIRN_MCP_API_KEY` | none | bearer key; mandatory on non-loopback binds |
 | `CAIRN_MAX_RESULT_CHARS` | 60 000 | cap on one MCP tool result |
 | `CAIRN_TELEMETRY` | on | `off` stops local `tool_metrics` / `events` writes |
