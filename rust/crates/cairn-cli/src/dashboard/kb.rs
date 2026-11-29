@@ -295,8 +295,12 @@ pub fn get_task_queue(knowledge_dir: &str, status: Option<&str>) -> Vec<Value> {
 
 /// The task result's critic verdict, or None when the result never landed.
 fn result_critic_status(bundle: &Bundle, task_id: &str) -> Option<String> {
+    let task = cairn_query::tasks::Task {
+        id: task_id.to_string(),
+        ..Default::default()
+    };
     bundle
-        .read_concept(&format!("{TASK_DIR}/{task_id}.result"))
+        .read_concept(&task.result_concept_id())
         .ok()
         .and_then(|c| c.ext_str("critic_status").map(String::from))
 }

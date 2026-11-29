@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
+use crate::tasks::Task;
 use crate::tools_km::{
     Bundle, Concept, CriticResult, ToolError, critic_concept_opts, iso_utc_now, path_match_params,
     preserved_concept_notes,
@@ -903,16 +904,24 @@ fn parse_outline(result: Option<String>) -> Option<Vec<Value>> {
 
 /// The result body for a completed task.
 fn read_result(bundle: &Bundle, task_id: &str) -> Option<String> {
+    let task = Task {
+        id: task_id.to_string(),
+        ..Default::default()
+    };
     bundle
-        .read_concept(&format!("_tasks/{task_id}.result"))
+        .read_concept(&task.result_concept_id())
         .ok()
         .map(|c| c.body)
 }
 
 /// The result's critic verdict, or "failed" when the result never landed.
 fn result_critic_status(bundle: &Bundle, task_id: &str) -> String {
+    let task = Task {
+        id: task_id.to_string(),
+        ..Default::default()
+    };
     bundle
-        .read_concept(&format!("_tasks/{task_id}.result"))
+        .read_concept(&task.result_concept_id())
         .ok()
         .and_then(|c| c.ext_str("critic_status").map(str::to_string))
         .unwrap_or_else(|| "failed".to_string())
