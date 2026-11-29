@@ -863,17 +863,6 @@ fn report_once(changed: &mut Vec<String>, seen: &mut HashSet<String>, path: Stri
     }
 }
 
-/// Detect and re-index disk changes; called once at daemon boot.
-pub fn ensure_fresh_force(conn: &mut Connection, workspace: &str) -> Result<usize, String> {
-    let changed = detect_changed(conn, workspace);
-    if changed.is_empty() {
-        return Ok(0);
-    }
-    let drifted: BTreeSet<String> = changed.into_iter().collect();
-    let drifted: Vec<String> = drifted.into_iter().collect();
-    repair_changed(conn, workspace, &drifted, false)
-}
-
 /// Reindex drifted paths; strict mode demands every path repaired or removed.
 pub fn repair_changed(
     conn: &mut Connection,
