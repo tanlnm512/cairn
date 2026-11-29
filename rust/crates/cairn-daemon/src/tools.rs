@@ -435,7 +435,7 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "impact_analysis",
-            "Recursive caller impact up to depth (precise by default; fuzzy adds unresolved edges; cached reads precomputed dataflow).",
+            "Recursive caller impact up to depth (precise by default; fuzzy adds unresolved edges).",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to analyze blast radius for."),
                 "names": prop_string_array("Optional list of symbol names for batch lookup."),
