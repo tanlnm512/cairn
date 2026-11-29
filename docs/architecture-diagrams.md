@@ -481,7 +481,7 @@ erDiagram
     }
 ```
 
-Not drawn as entities because they are single-row or standalone bookkeeping: `PENDING_SYNC` (paths whose repair is owed), `SCHEMA_META` (applied migrations), `CLOSURE_STATE` (`stale` flag), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`), `TERM_DF` (BM25 document frequencies).
+Not drawn as entities because they are single-row or standalone bookkeeping: `SCHEMA_META` (applied migrations), `CLOSURE_STATE` (`stale` flag), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`), `TERM_DF` (BM25 document frequencies).
 
 A rule that explains several of these: **the frontmatter is the durable record, the `knowledge_*` and memory tables are rebuildable indexes**. `cairn knowledge rebuild` regenerates them from the bundle; `memory_refs` and `tool_metrics` / `events` / `build_runs` are local, best-effort telemetry that survives a rebuild's atomic swap.
 
@@ -497,7 +497,7 @@ Source: `rust/crates/cairn-store/src/schema.rs`, `docs/architecture.md`.
 | Derived | `transitive_edges` `dataflow` `communities` `symbol_communities` `rationale` | closure, precomputed impact, clusters, marker-comment records |
 | Knowledge links | `knowledge_edges` `knowledge_doc_refs` | doc ↔ doc and doc → code, rebuilt from frontmatter |
 | Memory bookkeeping | `memory_refs` `memory_validity` `agent_symbols` `memory_failure_signatures` | per-session reference credit, bi-temporal validity, per-agent sharing |
-| Ops / telemetry | `build_runs` `tool_metrics` `events` `skipped_files` `parse_errors` `pending_sync` `repo_build_state` `schema_meta` `closure_state` | build history, tool health, degradation events, skip and error audits |
+| Ops / telemetry | `build_runs` `tool_metrics` `events` `skipped_files` `parse_errors` `repo_build_state` `schema_meta` `closure_state` | build history, tool health, degradation events, skip and error audits |
 
 Source: `rust/crates/cairn-store/src/schema.rs`.
 
@@ -595,7 +595,7 @@ flowchart LR
         VIZ["viz builders<br/>symbol · impact · module · repo · deps"]
     end
 
-    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · communities · embeddings · pending_sync")]
+    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · communities · embeddings")]
 
     MCP & CLI --> NAV & FLOW & SRCH & REPO & FED
     CLI --> BLAST & GREP
@@ -1165,7 +1165,7 @@ Twelve checks run sequentially against a read-only connection; each yields PASS,
 | 2 | `embeddings` | the configured backend | hash backend, or a native model not cached → WARN |
 | 3 | `ann` | embed debt, vec0 index existence, row-count parity with `embeddings` | never FAIL |
 | 4 | `embed_server` | `GET /models`, a 16-chunk parity sample (mean cosine ≥ 0.98), a `POST /embeddings` ping | unreachable, model missing or POST failing → FAIL |
-| 5 | `freshness` | `pending_sync`, repos stuck in `building`, last build older than 7 days | |
+| 5 | `freshness` | repos stuck in `building`, last build older than 7 days | |
 | 6 | `parse_errors` | the count and the 5 newest rows | |
 | 6b | `edge_signals` | the three resolver signal columns; signal-less reference edges | |
 | 7 | `concurrency` | `lock_contention` and `stray_swept` events over 7 days | |

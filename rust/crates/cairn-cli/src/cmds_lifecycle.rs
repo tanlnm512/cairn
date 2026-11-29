@@ -422,16 +422,6 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         );
     }
 
-    let pending = pending_sync_rows(&conn);
-    if !pending.is_empty() {
-        display::warning(&format!("Pending sync: {} files", pending.len()));
-        for path in pending.iter().take(20) {
-            display::dim(&format!("  {}", crate::cmds_core::shorten(path)));
-        }
-        if pending.len() > 20 {
-            display::dim(&format!("  ... and {} more", pending.len() - 20));
-        }
-    }
     let (total, rows) = parse_errors(&conn);
     if total > 0 {
         display::warning(&format!("Parse errors: {total}"));
@@ -450,16 +440,6 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
-}
-
-fn pending_sync_rows(conn: &Connection) -> Vec<String> {
-    let Ok(mut stmt) = conn.prepare("SELECT path FROM pending_sync ORDER BY changed_at DESC")
-    else {
-        return Vec::new();
-    };
-    stmt.query_map([], |row| row.get::<_, String>(0))
-        .map(|rows| rows.flatten().collect())
-        .unwrap_or_default()
 }
 
 type ParseErrorRow = (String, Option<String>);

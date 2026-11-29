@@ -196,10 +196,6 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
                     result.deleted += 1;
                     changed_target_names.extend(deleted_names);
                 }
-                let _ = tx.execute(
-                    "DELETE FROM pending_sync WHERE path IN (?, ?)",
-                    params![abs_path, stored_path],
-                );
                 if let Err(e) = tx.commit() {
                     result.errors.push(format!("{abs_path}: {e}"));
                 }
@@ -221,10 +217,6 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
             let language = scanner::resolve_file_language(&suffix, Path::new(abs_path));
             if !parse_dispatch::is_language_available(&language) {
                 // Fresh builds skip unavailable parsers; strict refresh converges.
-                let _ = tx.execute(
-                    "DELETE FROM pending_sync WHERE path IN (?, ?)",
-                    params![rel_to_repo, abs_path],
-                );
                 let committed = tx.commit();
                 result.deleted += 1;
                 if file_id.is_some() {
@@ -248,10 +240,6 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
             match outcome {
                 Ok(new_file_id) => {
                     result.reindexed += 1;
-                    let _ = tx.execute(
-                        "DELETE FROM pending_sync WHERE path IN (?, ?)",
-                        params![rel_to_repo, abs_path],
-                    );
                     let mut changed_names = deleted_names;
                     if let Some(new_fid) = &new_file_id
                         && let Ok(mut stmt) =

@@ -140,12 +140,6 @@ CREATE INDEX IF NOT EXISTS idx_skipped_path ON skipped_files(path);
 CREATE INDEX IF NOT EXISTS idx_imports_file ON imports(file_id);
 CREATE INDEX IF NOT EXISTS idx_imports_path ON imports(imported_path);
 
-CREATE TABLE IF NOT EXISTS pending_sync (
-    path TEXT PRIMARY KEY,
-    repo_id TEXT NOT NULL,
-    changed_at TIMESTAMP NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS embeddings (
     symbol_id TEXT NOT NULL REFERENCES symbols(id),
     model TEXT NOT NULL,
@@ -333,7 +327,7 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 );
 "#;
 
-/// Additive migrations in application order, `(name, ALTER SQL)`.
+/// Schema migrations in application order, `(name, SQL)`; each is recorded in `schema_meta`.
 pub const MIGRATIONS: &[(&str, &str)] = &[
     (
         "edges.resolution",
@@ -423,6 +417,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "edges.call_arity",
         "ALTER TABLE edges ADD COLUMN call_arity INTEGER",
     ),
+    ("pending_sync.drop", "DROP TABLE IF EXISTS pending_sync"),
 ];
 
 fn migration_applied(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
@@ -444,7 +439,7 @@ fn record_migration(conn: &Connection, key: &str) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Create tables/indexes/FTS (idempotent) and apply additive migrations.
+/// Create tables/indexes/FTS (idempotent) and apply the migrations.
 pub fn apply_schema(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(SCHEMA_SQL)?;
     for (name, sql) in MIGRATIONS {

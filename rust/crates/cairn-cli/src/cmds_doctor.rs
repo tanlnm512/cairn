@@ -732,21 +732,6 @@ fn check_freshness(conn: &Connection, telemetry_off: bool) -> CheckResult {
     let mut status = PASS;
     let mut hint: Option<String> = None;
 
-    let pending = conn.query_row(
-        "SELECT COUNT(*), MIN(changed_at) FROM pending_sync",
-        [],
-        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
-    );
-    if let Ok((pending_n, oldest)) = pending
-        && pending_n > 0
-    {
-        status = WARN;
-        parts.push(format!(
-            "{pending_n} pending-sync file(s), oldest {}",
-            age_str(now, oldest.as_deref())
-        ));
-    }
-
     let interrupted: Vec<String> = conn
         .prepare(
             "SELECT repo_id FROM repo_build_state WHERE state = 'building' ORDER BY started_at",

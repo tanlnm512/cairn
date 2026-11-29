@@ -15964,8 +15964,6 @@
 # columns: concept_id	valid_from	valid_until	successor_symbol
 [table parse_errors]
 # columns: id	file_path	repo_id	error_message	stack_trace	timestamp
-[table pending_sync]
-# columns: path	repo_id	changed_at
 [table rationale]
 # columns: id	file_id	symbol_id	line	kind	text
 @R|@F|corpus|tests/test_resolver_type_scoped_fallback.py|42|note|qname is type-scoped (RepoA.create) without package segments	@F|corpus|tests/test_resolver_type_scoped_fallback.py	@S|@F|corpus|tests/test_resolver_type_scoped_fallback.py|test_type_scoped_qname_with_package_qualified_import|function|29|55|0|33	42	note	qname is type-scoped (RepoA.create) without package segments
@@ -15986,6 +15984,7 @@ embeddings.content_hash	applied
 files.mtime	applied
 files.size	applied
 imports.local_alias	applied
+pending_sync.drop	applied
 symbols.arity	applied
 symbols.body	applied
 symbols.imports_summary	applied

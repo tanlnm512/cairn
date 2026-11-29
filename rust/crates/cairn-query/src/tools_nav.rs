@@ -344,18 +344,16 @@ pub struct NeighborData<T> {
     pub stale_banner: String,
 }
 
-fn neighbor_rows<T, F, P>(
+fn neighbor_rows<T, F>(
     conn: &Connection,
     name: &str,
     fuzzy: bool,
     limit: i64,
     query: F,
-    file_path: P,
     freshness_banner: &str,
 ) -> rusqlite::Result<NeighborData<T>>
 where
     F: Fn(&Connection, &[String], bool, i64) -> rusqlite::Result<Vec<T>>,
-    P: Fn(&T) -> &str,
 {
     let limit = clamp(limit, 1, 1000);
     // Seed the lookup through find_definition's ladder (exact name, then
@@ -375,8 +373,7 @@ where
     } else if rows.is_empty() {
         String::new()
     } else {
-        let paths: Vec<&str> = rows.iter().map(file_path).collect();
-        staleness_banner(conn, &paths)
+        rebuild_banner(conn)
     };
     // hit_limit only makes sense on the precise path: after a fuzzy fallback a
     // higher limit would not surface more precise results.
@@ -405,7 +402,6 @@ pub fn callers_data(
         fuzzy,
         limit,
         |conn, ids, fuzzy, limit| get_callers(conn, name, fuzzy, limit, None, ids),
-        |r| r.file_path.as_str(),
         freshness_banner,
     )
 }
@@ -424,7 +420,6 @@ pub fn callees_data(
         fuzzy,
         limit,
         |conn, ids, fuzzy, limit| get_callees(conn, name, fuzzy, limit, None, ids),
-        |r| r.file_path.as_str(),
         freshness_banner,
     )
 }
@@ -667,21 +662,10 @@ pub fn callees_text_compact(
     )?))
 }
 
-// --- staleness banner --------------------------------------------------------
+// --- rebuild banner ----------------------------------------------------------
 
-/// Staleness banner when result files carry unindexed pending edits; empty otherwise.
-pub fn staleness_banner(conn: &Connection, file_paths: &[&str]) -> String {
-    let paths: Vec<&str> = file_paths
-        .iter()
-        .copied()
-        .filter(|p| !p.is_empty())
-        .take(200)
-        .collect();
-    if paths.is_empty() {
-        return String::new();
-    }
-    // An interrupted full build leaves its repo marked 'building': surface it
-    // beside file drift so partial-store results are never silent.
+/// Banner for repositories an interrupted full build left marked `building`; empty otherwise.
+fn rebuild_banner(conn: &Connection) -> String {
     let building: Vec<String> = conn
         .prepare("SELECT DISTINCT repo_id FROM repo_build_state WHERE state = 'building'")
         .and_then(|mut stmt| {
@@ -689,51 +673,12 @@ pub fn staleness_banner(conn: &Connection, file_paths: &[&str]) -> String {
             mapped.collect::<rusqlite::Result<Vec<_>>>()
         })
         .unwrap_or_default();
-    if !building.is_empty() {
-        return format!(
-            "⚠ Rebuild in progress for repo(s) {} — results may be partial until the build completes. ",
-            building.join(", ")
-        );
-    }
-    let placeholders = vec!["?"; paths.len()].join(",");
-    let sql = format!("SELECT path FROM pending_sync WHERE path IN ({placeholders})");
-    let rows: Vec<String> = match conn.prepare(&sql) {
-        Ok(mut stmt) => {
-            let mapped =
-                stmt.query_map(rusqlite::params_from_iter(paths), |r| r.get::<_, String>(0));
-            match mapped {
-                Ok(rows) => match rows.collect::<Result<Vec<_>, _>>() {
-                    Ok(rows) => rows,
-                    Err(_) => return String::new(),
-                },
-                // Table missing on an unmigrated DB: staleness stays best-effort.
-                Err(_) => return String::new(),
-            }
-        }
-        Err(_) => return String::new(),
-    };
-    let mut stale: Vec<String> = rows.into_iter().filter(|p| !p.is_empty()).collect();
-    stale.sort();
-    stale.dedup();
-    if stale.is_empty() {
+    if building.is_empty() {
         return String::new();
     }
-    let shown: Vec<String> = stale
-        .iter()
-        .take(3)
-        .map(|p| p.rsplit('/').next().unwrap_or(p).to_string())
-        .collect();
-    let more = if stale.len() > 3 {
-        format!(" (+{} more)", stale.len() - 3)
-    } else {
-        String::new()
-    };
     format!(
-        "⚠ Stale graph: {} file(s) in this result have unindexed edits pending \
-         reindex ({}{}). Results may be incomplete until `cairn update` runs. ",
-        stale.len(),
-        shown.join(", "),
-        more
+        "⚠ Rebuild in progress for repo(s) {} — results may be partial until the build completes. ",
+        building.join(", ")
     )
 }
 

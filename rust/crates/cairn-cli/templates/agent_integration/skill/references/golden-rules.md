@@ -63,8 +63,8 @@ when FTS5 finds < 3 results).
 
 The daemon runs no freshness catch-up at boot: edits made while the server
 was down stay unindexed until the next `cairn update`/`cairn build`. Tool
-calls do NOT re-check file freshness per-query; instead, a result whose files
-carry unindexed pending edits comes back with a pending-sync banner saying so.
+calls do NOT re-check file freshness per-query and carry no per-file staleness
+banner; only a repository an interrupted build left marked `building` is named in one.
 
 `cairn update` run while the daemon serves is visible without a restart —
 pooled connections are revalidated when the store is swapped. There is **no

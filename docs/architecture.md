@@ -112,7 +112,7 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
 - **Memory bookkeeping**: `memory_refs`, `memory_validity` (bi-temporal
   intervals), `agent_symbols` (per-agent sharing), `memory_failure_signatures`.
 - **Ops/telemetry**: `build_runs`, `tool_metrics`, `events`, `skipped_files`,
-  `parse_errors`, `pending_sync`, `repo_build_state`, `schema_meta`.
+  `parse_errors`, `repo_build_state`, `schema_meta`.
 
 ## Runtime model
 

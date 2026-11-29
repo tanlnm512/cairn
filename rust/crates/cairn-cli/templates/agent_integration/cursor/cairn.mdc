@@ -104,7 +104,7 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
 
 3. **search_symbols is the default entry point.** FTS5 + BM25 ranking. For concept-based searches ("where do we handle retries"), `semantic_search` is the complement. `explore` orchestrates both automatically.
 
-4. **No freshness catch-up at boot.** No per-query freshness check; results with unindexed pending edits carry a pending-sync banner. `cairn update` mid-session is visible without a restart. Run `cairn stats` from CLI to check index health — no MCP tool exists for this.
+4. **No freshness catch-up at boot.** No per-query freshness check and no per-file staleness banner, so run `cairn update` after edits; mid-session updates are visible without a restart. Run `cairn stats` from CLI to check index health — no MCP tool exists for this.
 
 5. **Inheritance edges are limited by tree-sitter.** Reliable for Kotlin/Java. Expect empty results for TypeScript, Python, Swift. Don't retry — use `explore` or `semantic_search` instead.
 

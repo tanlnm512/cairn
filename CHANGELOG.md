@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every production read and write of a task result's path goes through `Task::result_concept_id`, in `cairn-query` and in the dashboard.
 
 ### Removed
+- The `pending_sync` table: the engine created, cleared and read it but never wrote a row, so the `cairn doctor` and `cairn sync` lines that reported it were always silent and the per-file staleness note on MCP results never fired. A migration drops the table from existing stores, and the shipped agent skill no longer promises that note.
 - `cairn serve --stateless` and `cairn serve run --stateless`: both were accepted and discarded, and the daemon has no session-affinity switch.
 - Engine surface with no caller: `ensure_fresh_force`, `is_skipped`, `path_under_skip_dir`, `maintain_dataflow_index`, `is_generic_tier_language`, the skill generator's `DEFAULT_TOP_K` and `DEFAULT_TOP_N`, the dashboard's `STORE_STATES` and `static_files`, and the `crate_name` function each crate exported together with the test that asserted it.
 - The development-priority and test-coverage charts under `docs/flows/`: the coverage snapshot disagreed with the generated table on nearly every count and the backlog chart held no entries. `coverage.md` stays the live reference.
