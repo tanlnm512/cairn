@@ -17,7 +17,6 @@ pub struct ServeForegroundArgs {
     pub host: Option<String>,
     pub api_key: Option<String>,
     pub allow_writes: bool,
-    pub stateless: bool,
     pub compact: bool,
 }
 
