@@ -292,68 +292,6 @@ pub fn symbol_exists(conn: &Connection, symbol: &str) -> bool {
     .is_ok()
 }
 
-/// Refresh or delete dataflow rows for affected names.
-pub fn maintain_dataflow_index(
-    conn: &Connection,
-    workspace: &str,
-    affected_names: &BTreeSet<String>,
-) -> Result<usize, String> {
-    let workspace = Path::new(workspace)
-        .canonicalize()
-        .unwrap_or_else(|_| std::path::PathBuf::from(workspace));
-    let mut count = 0usize;
-    let now = now_epoch();
-    let mut cross_cache: std::collections::HashMap<String, Vec<String>> =
-        std::collections::HashMap::new();
-    for name in affected_names {
-        if name.is_empty() {
-            continue;
-        }
-        let mut stmt = conn
-            .prepare(
-                "SELECT s.name, s.modifiers, r.name AS repo, r.language \
-                 FROM symbols s \
-                 JOIN files f ON s.file_id = f.id \
-                 JOIN repos r ON f.repo_id = r.id \
-                 WHERE s.kind IN ('function', 'method', 'class', 'interface', 'enum') \
-                   AND s.name = ?1",
-            )
-            .map_err(|e| e.to_string())?;
-        let mapped = stmt
-            .query_map(params![name], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                    r.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                    r.get::<_, Option<String>>(3)?.unwrap_or_default(),
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        let rows: Vec<_> = mapped
-            .collect::<Result<_, _>>()
-            .map_err(|e| e.to_string())?;
-        let mut repos_done: BTreeSet<String> = BTreeSet::new();
-        for (sym_name, modifiers, repo, language) in &rows {
-            if !row_is_public(sym_name, modifiers, language) {
-                continue;
-            }
-            if !repos_done.insert(repo.clone()) {
-                continue;
-            }
-            let payload = compute_dataflow_row(conn, &workspace, name, repo, &mut cross_cache);
-            insert_row(conn, name, repo, &payload, now)?;
-            count += 1;
-        }
-        if repos_done.is_empty() {
-            let deleted = conn
-                .execute("DELETE FROM dataflow WHERE symbol = ?1", params![name])
-                .map_err(|e| e.to_string())?;
-            count += deleted;
-        }
-    }
-    Ok(count)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
