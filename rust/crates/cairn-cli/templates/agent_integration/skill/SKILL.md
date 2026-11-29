@@ -126,12 +126,12 @@ misleading counts.
 
 Full rationale + examples for each: `references/golden-rules.md`.
 
-1. **Resolve to unique name first.** Run `search_symbols("X", kind="class")` before calling `get_callers`/`get_callees`/`impact_analysis`. Ambiguous names return `[]` silently.
+1. **Resolve to unique name first.** Run `search_symbols("X", kind="class")` before calling `get_callers`/`get_callees`/`impact_analysis`. On an ambiguous name, impact_analysis returns `[]` silently (get_callers/get_callees auto-retry fuzzy and label it).
 2. **One question = one tool.** No parallel fan-out. Sequential chains are fine (each step depends on previous). Use `explore` as the one-call aggregator.
 3. **search_symbols is the default entry point.** FTS5 + BM25. For concept-based queries, use `semantic_search`. `explore` orchestrates both.
-4. **Index auto-refreshes at boot.** No per-query freshness check. Run `cairn stats` from CLI to verify.
-5. **typeHierarchy limited by tree-sitter.** Works for Kotlin/Java. Empty/incomplete for TypeScript, Python, Swift. Don't retry.
-6. **impact_analysis needs specific names; guard against response blowups.** Common names (`get`, `create`, lifecycle methods like `onCreate`) explode into hundreds/thousands of name-collision hits, which also risks a large-MCP-response warning. Use qualified names, prefer `cached=True` for public symbols, and cap `depth<=2` when the symbol is reached via a common/lifecycle name. If the result still returns 100+ impacted symbols for a narrow feature, treat it as a name-collision artifact — don't quote the raw count in your report, note it as noise and fall back to `get_callers` for the specific hop you need. Or just run `cairn impact <symbol> --guard`, which does this check for you.
+4. **No freshness catch-up at boot.** No per-query freshness check; results with unindexed pending edits carry a pending-sync banner. `cairn update` mid-session is visible without a restart. Run `cairn stats` from CLI to verify.
+5. **Inheritance edges limited by tree-sitter.** Reliable for Kotlin/Java. Empty/incomplete for TypeScript, Python, Swift. Don't retry.
+6. **impact_analysis needs specific names; guard against response blowups.** Common names (`get`, `create`, lifecycle methods like `onCreate`) explode into hundreds/thousands of name-collision hits, which also risks a large-MCP-response warning. Use qualified names, prefer the CLI (`cairn impact <symbol> --guard`, `cairn dataflow lookup`) for public symbols, and cap `depth<=2` when the symbol is reached via a common/lifecycle name. If the result still returns 100+ impacted symbols for a narrow feature, treat it as a name-collision artifact — don't quote the raw count in your report, note it as noise and fall back to `get_callers` for the specific hop you need. Or just run `cairn impact <symbol> --guard`, which does this check for you.
 7. **explore before ask_compass** for structural questions. `explore` is pure L1 (always works); `ask_compass` depends on compass/wiki coverage.
 8. **Precise first, fuzzy retry.** Empty precise ≠ 'no callers'. Precise = ground truth for refactoring. Fuzzy = hypothesis for auditing.
 9. **impact_analysis + cross_repo_deps always together.** Neither alone gives the full multi-repo picture.

@@ -98,17 +98,17 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
 
 ## Golden Rules (avoid wasted tool calls)
 
-1. **Resolve to unique name before nav tools.** `get_callers`/`get_callees`/`impact_analysis` take bare names. Ambiguous names return `[]` silently. Run `search_symbols("X", kind="class")` first to get the exact qualified name, then pass that to nav tools.
+1. **Resolve to unique name before nav tools.** `get_callers`/`get_callees`/`impact_analysis` take bare names. On an ambiguous name, impact_analysis returns `[]` silently (get_callers/get_callees auto-retry fuzzy and label it). Run `search_symbols("X", kind="class")` first to get the exact qualified name, then pass that to nav tools.
 
 2. **One discovery question = one tool.** Never fire 5 tools in parallel. Sequential pre-edit chains are fine (each step depends on the previous). For broad questions, use `explore` — it aggregates FTS5 search + callers + source + blast radius in one call.
 
 3. **search_symbols is the default entry point.** FTS5 + BM25 ranking. For concept-based searches ("where do we handle retries"), `semantic_search` is the complement. `explore` orchestrates both automatically.
 
-4. **Index auto-refreshes at boot.** No per-query freshness check. Edits during a session need a server restart. Run `cairn stats` from CLI to check index health — no MCP tool exists for this.
+4. **No freshness catch-up at boot.** No per-query freshness check; results with unindexed pending edits carry a pending-sync banner. `cairn update` mid-session is visible without a restart. Run `cairn stats` from CLI to check index health — no MCP tool exists for this.
 
-5. **typeHierarchy is limited by tree-sitter.** Works for Kotlin/Java. Expect empty results for TypeScript, Python, Swift. Don't retry — use `explore` or `semantic_search` instead.
+5. **Inheritance edges are limited by tree-sitter.** Reliable for Kotlin/Java. Expect empty results for TypeScript, Python, Swift. Don't retry — use `explore` or `semantic_search` instead.
 
-6. **impact_analysis needs specific names; guard against response blowups.** Common names (`get`, `create`, lifecycle methods like `onCreate`) explode into hundreds/thousands of name-collision hits, which also risks a large-MCP-response warning. Use qualified names (`PaymentProcessor.create`), prefer `cached=True` for public symbols, and cap `depth<=2` when the symbol is reached via a common/lifecycle name. Skip `impact_analysis` for leaf functions — use `get_callers` directly. If the result still returns 100+ impacted symbols for a narrow feature, treat it as a name-collision artifact, not real coupling.
+6. **impact_analysis needs specific names; guard against response blowups.** Common names (`get`, `create`, lifecycle methods like `onCreate`) explode into hundreds/thousands of name-collision hits, which also risks a large-MCP-response warning. Use qualified names (`PaymentProcessor.create`), prefer the CLI (`cairn impact <symbol> --guard`, `cairn dataflow lookup`) for public symbols, and cap `depth<=2` when the symbol is reached via a common/lifecycle name. Skip `impact_analysis` for leaf functions — use `get_callers` directly. If the result still returns 100+ impacted symbols for a narrow feature, treat it as a name-collision artifact, not real coupling.
 
 7. **explore before ask_compass for structural questions.** `explore` is pure L1 graph data — always returns concrete results. `ask_compass` depends on compass/wiki coverage which may be thin.
 
@@ -122,7 +122,7 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
 Cairn never calls an LLM directly. To generate compass/wiki/flow docs with LLM quality:
 - `cairn task list --status pending` -- see queued work
 - `cairn task show <id>` -> `cairn task claim <id>` -> `cairn task complete <id> --result-file <path>`
-- Task kinds: `compass-synthesize`, `compass-revise`, `flow-synthesize`, `flow-revise`, `wiki`, `memory-extract`, `memory-critic`
+- Task kinds: `compass-synthesize`, `compass-revise`, `flow-synthesize`, `flow-revise`, `wiki-page`, `wiki-page-revise`, `wiki-page-enrich`, `wiki-catalog`, `doc-link`, `doc-link-revise`, `skill-polish`, `memory-extract`, `memory-critic`
 - The deterministic critic fact-checks every result; only graph-verified files/symbols allowed.
 - Flow tasks (`flow-synthesize`) trace the call chain and auto-promote to `compass/flow-<entry>` on critic pass.
 
@@ -140,7 +140,7 @@ Cairn never calls an LLM directly. To generate compass/wiki/flow docs with LLM q
 
 ## Knowledge Files
 
-The `.knowledge/` directory (in cairn/) contains OKF markdown files:
+The `.knowledge/` bundle is store-adjacent (`CAIRN_KNOWLEDGE` overrides the default `<store>/.knowledge/`) and contains OKF markdown files:
 - `compass/` -- module navigation guides (25-35 lines each)
 - `wiki/` -- architectural documentation
 - `memory/tribal/` -- past decisions, patterns, mistakes

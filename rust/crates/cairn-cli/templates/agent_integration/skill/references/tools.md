@@ -5,15 +5,15 @@ server. SKILL.md keeps only a name index — come here for the details.
 
 ## Layer 1: Structural Graph & Hybrid Retrieval
 - `explore(query)` -- **Recommended first call.** Performs 3-stage hybrid search (BM25 + BAAI/bge-m3 FP16 vectors + Cross-Encoder reranking) + 1-hop AST callers/callees + blast radius in one call
-- `semantic_search(query, limit=20, include_callers=False, structured=False)` -- 3-stage hybrid semantic search (bge-m3 dense 1024d + BM25 + sqlite-vec ANN index + Cross-Encoder rerank). `structured=True` returns a typed result object instead of the rendered text.
+- `semantic_search(query, limit=20, rerank)` -- 3-stage hybrid semantic search (bge-m3 dense 1024d + BM25 + sqlite-vec ANN index + Cross-Encoder rerank). `rerank` (nullable boolean) forces the cross-encoder rerank stage on/off when it is enabled.
 - `federated_search(query, limit=20)` -- One query across every registered workspace store: merged ranking with per-workspace attribution (`@ <workspace>` per hit), lexical BM25 fallback for stores without embeddings, and missing/locked/unindexed stores named instead of silently skipped. Scores are rank-fused (RRF) -- trust rank order, not magnitude.
 - `find_definition(name)` -- Where a symbol is defined (tree-sitter AST bindings)
-- `get_callers(name, fuzzy=False, limit=200, structured=False)` -- Who calls this function (precise by default; fuzzy re-enables name-only matching). `structured=True` returns a typed result object instead of the rendered text.
-- `get_callees(name, fuzzy=False, limit=200, structured=False)` -- What this function calls (precise drops stdlib/external; fuzzy includes them). `structured=True` returns a typed result object instead of the rendered text.
-- `impact_analysis(name, depth=5, fuzzy=False, cached=False, limit=500, structured=False)` -- Recursive what-breaks (within-repo). `cached=True` uses the precomputed dataflow index (run `cairn dataflow build` first) — the default `cached=False` walks the live caller graph. `structured=True` returns a typed result object instead of the rendered text. See `references/golden-rules.md` Rule 6 before calling this on a common/lifecycle name.
-- `search_symbols(pattern, kind="", structured=False)` -- Lexical BM25 FTS5 symbol search. `structured=True` returns a typed result object instead of the rendered text.
-- `repo_map(structured=False)` -- Deterministic repository orientation map with directory clusters, counts, hubs, hotspots, and dropped counts. `structured=True` returns the canonical map object.
-- `file_api(path, structured=False)` -- Body-free symbol records for one indexed file. A null signature means no signature signal was stored. `structured=True` returns the symbol records.
+- `get_callers(name, fuzzy=False, limit=200, compact=False)` -- Who calls this function (precise by default; fuzzy re-enables name-only matching). `compact=True` groups callers under file headers to reduce tokens.
+- `get_callees(name, fuzzy=False, limit=200, compact=False)` -- What this function calls (precise drops stdlib/external; fuzzy includes them). `compact=True` groups callees under file headers to reduce tokens.
+- `impact_analysis(name, depth=3, fuzzy=False, limit=500)` -- Recursive what-breaks (within-repo; `names` accepts a list for batch lookup). For a collision-guarded or precomputed-dataflow answer use the CLI instead: `cairn impact <symbol> --guard`, `cairn dataflow lookup <symbol>`. See `references/golden-rules.md` Rule 6 before calling this on a common/lifecycle name.
+- `search_symbols(pattern, kind="", compact=False)` -- Lexical BM25 FTS5 symbol search. `compact=True` groups matches under file headers to reduce tokens.
+- `repo_map()` -- Deterministic repository orientation map with directory clusters, counts, hubs, hotspots, and dropped counts.
+- `file_api(path)` -- Body-free symbol records for one indexed file. A null signature means no signature signal was stored.
 - `cross_repo_deps(repo, limit=50)` -- Cross-repo dependency map
 - `visualize_graph(scope, symbol?, module?, repo?, depth=3, format="mermaid")` -- Mermaid/DOT/JSON diagram of a symbol/module/impact/repo/deps scope
 - `path(from_pattern, to_pattern, fuzzy=False, max_depth=4, limit=50)` -- Shortest structural path between two symbols over the live graph (same hop chain the `cairn path` CLI prints). Endpoints accept name or qualified-name patterns matched as case-insensitive substrings; fuzzy=True also follows ambiguous/unresolved hops.
@@ -26,7 +26,7 @@ server. SKILL.md keeps only a name index — come here for the details.
 
 ## Layer 4: Memory
 - `recall_memory(query, tier?)` -- Search past decisions, patterns, mistakes (symbol/title-keyed; see `references/tool-behaviors.md`)
-- `record_memory(type, title, body, resource="", confidence=0.7, stance=None)` -- Capture a learning (auto-supersedes near-duplicates of the same type). `stance` records a prior stance (`preferred`|`tentative`|`contested`; None = unset) that `cairn memory reflect` recomputes from evidence; invalid values raise ValueError before anything is written.
+- `record_memory(type, title, body, resource="", confidence=0.7, stance=None, supersedes="")` -- Capture a learning. Supersession is explicit only: pass `supersedes` with the concept id of the latest same-type memory this one replaces; a same-title match alone never supersedes (it is reported as a possible duplicate). `stance` records a prior stance (`preferred`|`tentative`|`contested`; None = unset) that `cairn memory reflect` recomputes from evidence; invalid values raise ValueError before anything is written.
 
 Lifecycle verbs (digest, evolve, promote, demote, forget, decay) are CLI-only:
 `cairn memory <verb>`.

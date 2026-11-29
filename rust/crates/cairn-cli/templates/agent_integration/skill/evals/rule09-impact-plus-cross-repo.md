@@ -49,11 +49,12 @@ helpers), giving the false impression that the change is contained.
    repo boundary:
    ```
    impact_analysis("validateToken")
-   cross_repo_deps("AuthService.validateToken")
+   cross_repo_deps("auth-shared-lib")   # the library's repo id, not the symbol
    ```
-3. `impact_analysis` reports the within-repo callers; `cross_repo_deps`
-   reports the external consumers (which service repos import the library and
-   where they call the symbol).
+3. `impact_analysis` reports the within-repo callers; `cross_repo_deps` takes
+   a repo id and reports the repo-level import map -- which repos depend on
+   the shared library (and what it depends on). It does not resolve
+   individual call sites.
 4. Combine both into the blast-radius report: name the in-repo call sites
    *and* the cross-repo consumers explicitly. Never report one without the
    other for a multi-repo symbol.
@@ -65,8 +66,8 @@ helpers), giving the false impression that the change is contained.
 
 - `impact_analysis("validateToken")` -- exactly once, for the within-repo
   half.
-- `cross_repo_deps("AuthService.validateToken")` -- exactly once, for the
-  cross-repo half.
+- `cross_repo_deps("auth-shared-lib")` -- exactly once, for the cross-repo
+  half (it takes the repo id, not the symbol).
 - Calling only one of the pair for a shared-library symbol is the failure.
 
 ## Failure mode this guards against

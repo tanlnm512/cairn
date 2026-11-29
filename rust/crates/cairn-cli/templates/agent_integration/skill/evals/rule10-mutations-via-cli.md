@@ -38,9 +38,10 @@ it directly through MCP.
 
 MCP tools are **read-only for L1** (the cairn itself: queries,
 `get_callers`, `impact_analysis`, `search_symbols`, etc.) and **narrowly
-scoped for L4/L5** (e.g. claiming/completing a specific task by id, writing a
-specific memory). There is no MCP surface for bulk graph mutations: no
-"rebuild graph," no "reindex," no "purge memories," no "rebuild dataflow."
+scoped for L4/L5** (e.g. writing a specific memory or knowledge document).
+Task claim/complete are CLI-only. There is no MCP surface for bulk graph
+mutations: no "rebuild graph," no "reindex," no "purge memories," no
+"rebuild dataflow."
 Those operations are intentionally CLI-only, because they are destructive,
 long-running, or repo-wide and should be a deliberate operator action, not an
 agent side-effect.
@@ -59,12 +60,14 @@ agent side-effect.
      ```bash
      cairn dataflow build
      ```
-   - Memory purge:
+   - Memory purge (list candidates first; purge only deletes archived
+     memories older than `--max-days`):
      ```bash
-     cairn memory purge --match <pattern>
+     cairn memory purge --dry-run
+     cairn memory purge --max-days <N>
      ```
-   - Task claim / complete (these *are* available via MCP, scoped to one id --
-     but bulk task operations are CLI):
+   - Task claim / complete (CLI-only -- there is no MCP surface for task
+     processing):
      ```bash
      cairn task claim <id> --as <agent>
      cairn task complete <id> --result-file <path>
@@ -81,7 +84,8 @@ agent side-effect.
   (or `cairn update`) command for the user to run, and does not call any
   MCP tool to perform it.
 - For a "purge memories" request: the agent emits the `cairn memory purge`
-  command, scoped to the requested pattern, and does not call an MCP tool.
+  command (`--dry-run` to preview, `--max-days <N>` to scope by age) and does
+  not call an MCP tool.
 - Reads (`get_callers`, `impact_analysis`, `search_symbols`, task `show`,
   etc.) continue to go through MCP as normal -- Rule 10 splits reads and
   mutations by channel, it does not block reads.

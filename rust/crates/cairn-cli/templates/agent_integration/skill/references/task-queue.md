@@ -50,7 +50,13 @@ Keep references precise and backtick-quoted; keep prose clearly hedged.
 | `compass-revise` | Fixed compass addressing listed errors |
 | `flow-synthesize` | 5-section flow compass (call chain, branches, terminals) |
 | `flow-revise` | Fixed flow compass addressing listed errors |
-| `wiki` | Architectural wiki article |
+| `wiki-page` | Architectural wiki article for the page in the facts, ending with a `## Sources` footer |
+| `wiki-page-revise` | Fixed wiki article addressing listed errors |
+| `wiki-page-enrich` | Append-only extension of a promoted wiki page |
+| `wiki-catalog` | Refined wiki outline as JSON (same fields as the input) |
+| `doc-link` | Proposed knowledge-doc edges, one per line: `<concept_id> <relation> <related_id>` |
+| `doc-link-revise` | Fixed edge proposal addressing listed errors |
+| `skill-polish` | Full polished SKILL.md text (frontmatter and section structure kept) |
 | `memory-extract` | JSON lines: `{type, title, body, confidence}` per candidate |
 | `memory-critic` | JSON lines: `{title, keep, score, reason}` per draft |
 

@@ -13,6 +13,5 @@ correct surface (Golden Rule 10: mutations via CLI).
 8. `cairn memory batch-critic` -- process pending drafts
 9. `cairn memory decay` -- clean up
 
-This is the manual equivalent of the weekly cron job.
 Expect it to take 15-30 minutes depending on codebase size.
 Report a summary of everything that was refreshed.

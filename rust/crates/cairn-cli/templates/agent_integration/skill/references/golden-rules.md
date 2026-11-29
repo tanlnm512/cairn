@@ -12,7 +12,10 @@ fan-out, stale data, and misinterpretation of what tools can and cannot do.
 `get_callers`, `get_callees`, and `impact_analysis` take a bare `name` string
 and rely on the resolver's 5-tier strategy (same-file → import-aware →
 same-repo → global → ambiguous). If the name is ambiguous or doesn't match a
-symbol exactly, you get `[]` — a **silent empty result** with no explanation.
+symbol exactly, `impact_analysis` gives you `[]` — a **silent empty result**
+with no explanation. `get_callers`/`get_callees` auto-retry fuzzy when the
+precise pass is empty and label the rows as name-match candidates — still
+candidates to verify, not a resolved name, so resolve first anyway.
 
 **Do this first:**
 ```
@@ -56,17 +59,19 @@ handles wildcards and underscore-split names. It's the reliable first step from
 `explore` tool orchestrates both automatically (FTS5 first, semantic fallback
 when FTS5 finds < 3 results).
 
-## Rule 4 — Index is auto-refreshed at boot; no per-query freshness check
+## Rule 4 — No freshness catch-up at boot; no per-query freshness check
 
-The MCP server runs a one-time catch-up at startup (`ensure_fresh_force()`)
-that absorbs edits made while the server was down. After that, tool calls do
-NOT re-check file freshness per-query (removed for concurrency safety —
-edits made while `cairn serve` is running require a server restart to appear).
+The daemon runs no freshness catch-up at boot: edits made while the server
+was down stay unindexed until the next `cairn update`/`cairn build`. Tool
+calls do NOT re-check file freshness per-query; instead, a result whose files
+carry unindexed pending edits comes back with a pending-sync banner saying so.
 
-There is **no MCP tool for index status**. Run `cairn stats` from the CLI if you
-need to verify. If you suspect stale data: `cairn update` → restart server.
+`cairn update` run while the daemon serves is visible without a restart —
+pooled connections are revalidated when the store is swapped. There is **no
+MCP tool for index status**. Run `cairn stats` from the CLI if you need to
+verify. If you suspect stale data: `cairn update`.
 
-## Rule 5 — typeHierarchy is limited by tree-sitter parsing; don't retry
+## Rule 5 — Inheritance edges are limited by tree-sitter parsing; don't retry
 
 Inheritance edges (`extends`/`implements`) are only as good as what tree-sitter
 emits. This works well for **Kotlin/Java** (class/interface/enum edges are
@@ -75,7 +80,7 @@ reliable). For **TypeScript** (structural typing, generic interfaces),
 expect empty or incomplete results. This is a parser-level limitation, not a
 resolver bug.
 
-**Don't retry** type hierarchy queries for these languages. Use `explore` or
+**Don't retry** inheritance lookups for these languages. Use `explore` or
 `semantic_search` for conceptual type relationships instead.
 
 ## Rule 6 — impact_analysis needs specific names; guard against response blowups
@@ -86,9 +91,9 @@ dozens to thousands of symbols across repos and produce noisy, bloated
 results — large enough to trigger a client-side "large MCP response" warning.
 
 - Use a **specific qualified name** (`PaymentProcessor.create`, not `create`)
-- Prefer `cached=True` for public symbols — the dataflow index is precomputed
-  for the module-level public API surface (Java/Kotlin `public` modifier,
-  Python non-underscore)
+- For public symbols, prefer the CLI path — `cairn impact <symbol> --guard`
+  (see below) or `cairn dataflow lookup <symbol>` for the precomputed
+  dataflow index
 - For leaf/utility functions, skip `impact_analysis` entirely and use
   `get_callers` directly for the single hop you need
 - If the symbol is reached through a common/lifecycle method name
