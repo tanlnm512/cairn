@@ -1,7 +1,7 @@
-//! Streamable-HTTP MCP server: the cairn tool surface, bearer gate, healthz.
+//! Streamable-HTTP MCP server: the cairn tool surface, bearer + host gates, healthz.
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -251,6 +251,58 @@ async fn bearer_gate(State(expected): State<String>, req: Request, next: Next) -
     }
 }
 
+fn forbidden() -> Response {
+    let mut response = Response::new(axum::body::Body::from("{\"error\":\"forbidden host\"}"));
+    *response.status_mut() = StatusCode::FORBIDDEN;
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    response
+}
+
+/// Host gate: 403 when the Host header does not name this daemon (DNS rebinding).
+async fn host_gate(State(bound): State<SocketAddr>, req: Request, next: Next) -> Response {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok());
+    if host_allowed(host, bound) {
+        next.run(req).await
+    } else {
+        forbidden()
+    }
+}
+
+/// True when the Host header value is `localhost` or a loopback IP literal on the bound port.
+fn host_allowed(header: Option<&str>, bound: SocketAddr) -> bool {
+    let Some(header) = header else {
+        return false;
+    };
+    let Some((name, port)) = split_host(header) else {
+        return false;
+    };
+    port == bound.port()
+        && (name.eq_ignore_ascii_case("localhost")
+            || name.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()))
+}
+
+/// Split a Host header value into `(name, port)`; IPv6 arrives bracketed, and a
+/// name that still carries a colon is None.
+fn split_host(header: &str) -> Option<(&str, u16)> {
+    if let Some(bracketed) = header.strip_prefix('[') {
+        let (name, rest) = bracketed.split_once(']')?;
+        let port = rest.strip_prefix(':')?.parse().ok()?;
+        Some((name, port))
+    } else {
+        let (name, port) = header.rsplit_once(':')?;
+        if name.contains(':') {
+            return None;
+        }
+        Some((name, port.parse().ok()?))
+    }
+}
+
 /// Handle stopping a running server.
 #[derive(Debug)]
 pub struct ServeHandle {
@@ -312,16 +364,22 @@ pub async fn serve_config(
         Some(key) => router.layer(axum::middleware::from_fn_with_state(key, bearer_gate)),
         None => router,
     };
-    serve_on(bind, router, handle).await
+    serve_on(bind, router, handle, config.api_key.is_none()).await
 }
 
 async fn serve_on(
     bind: SocketAddr,
     router: axum::Router,
     handle: ServeHandle,
+    keyless: bool,
 ) -> io::Result<(SocketAddr, ServeHandle)> {
     let listener = tokio::net::TcpListener::bind(bind).await?;
     let addr = listener.local_addr()?;
+    let router = if keyless {
+        router.layer(axum::middleware::from_fn_with_state(addr, host_gate))
+    } else {
+        router
+    };
     let shutdown = handle.cancellation_token.clone();
     tokio::spawn(async move {
         let _ = axum::serve(
@@ -379,5 +437,37 @@ mod tests {
         assert!(text.starts_with(&"x".repeat(10)));
         assert!(text.contains("\n\n[TRUNCATED:"));
         assert_eq!(to, text.chars().count());
+    }
+
+    #[test]
+    fn host_allowlist_matrix() {
+        let bound: SocketAddr = "127.0.0.1:9876".parse().expect("bound addr");
+        for host in [
+            "127.0.0.1:9876",
+            "127.255.0.9:9876",
+            "localhost:9876",
+            "LOCALHOST:9876",
+            "[::1]:9876",
+        ] {
+            assert!(host_allowed(Some(host), bound), "{host} must be allowed");
+        }
+        for host in [
+            None,
+            Some("evil.example:9876"),
+            Some("127.0.0.1"),
+            Some("127.0.0.1:1"),
+            Some("localhost:"),
+            Some("0.0.0.0:9876"),
+            Some("[fe80::1]:9876"),
+            Some("[::1]"),
+            Some("::1:9876"),
+            Some("127.0.0.1:9876:1"),
+            Some(""),
+        ] {
+            assert!(
+                !host_allowed(host, bound),
+                "{host:?} must be refused on {bound}"
+            );
+        }
     }
 }

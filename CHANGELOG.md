@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A keyless daemon now refuses any request whose `Host` header is not a loopback name or address on the bound port, closing the DNS-rebinding path by which a page in the browser could read a loopback daemon that has no key; keyed daemons are unchanged.
+
 ## [0.25.7] - 2026-11-25
 
 ### Fixed

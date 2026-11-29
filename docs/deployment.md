@@ -50,21 +50,23 @@ same).
   non-loopback start before writing any launchd plist, so a misconfigured
   remote bind fails once with a message instead of crash-looping under
   KeepAlive.
-- Keyless loopback serves without the auth middleware.
+- Keyless loopback serves without the auth middleware and behind the
+  Host-header gate.
 - Prefer `CAIRN_MCP_API_KEY` over `--api-key`: the flag is visible in
   process listings (`ps`). The key never appears in cairn's logs or boot
   errors.
 
 ## Bind classes and transport security
 
-| Bind | Host-header (DNS-rebinding) protection | Key required |
+| Bind | Host-header (DNS-rebinding) gate | Key required |
 |---|---|---|
-| `127.0.0.1` (default) | on (loopback allowlist) | no |
-| specific non-loopback host | on (bind host allowlisted) | yes |
-| wildcard (`0.0.0.0`, `::`) | off by design — Host values cannot be enumerated, so the key is the sole gate | yes |
+| `127.0.0.1` (default) | on: a loopback allowlist — the bound address, `localhost`, and loopback IP literals, each on the bound port | no |
+| specific non-loopback host | off — the bearer key is the gate | yes |
+| wildcard (`0.0.0.0`, `::`) | off — the bearer key is the gate | yes |
 
-Operators who need Host-header protection on a network bind should bind a
-specific host or front a reverse proxy.
+A keyed daemon does not check `Host`: networked deployments reach it through
+hostnames it cannot enumerate, and the browser a rebinding page runs in has
+no key — the bearer credential is the gate.
 
 ## Version handshake and single store
 
@@ -162,7 +164,7 @@ of serving unprotected.
 - [ ] Refuse-to-start: a non-loopback `--host` without a key exits nonzero before binding.
 - [ ] Auth gate: a missing or wrong `Authorization: Bearer` credential is rejected (401) on every endpoint except `GET /healthz`, before any store access.
 - [ ] Exempt set: `/healthz` is the only unauthenticated path.
-- [ ] Host header: a forged `Host` is rejected on loopback and specific-host binds; on wildcard binds protection is off by design and the key is the gate — confirm every unauthenticated request is rejected.
+- [ ] Host header: on the default loopback bind a keyless daemon rejects a forged, missing, or portless `Host` with 403; on non-loopback and wildcard binds there is no Host check and the key is the gate — confirm every unauthenticated request is rejected.
 - [ ] Secret hygiene: no key material in logs, boot errors, or process listings.
 - [ ] Health payload: `/healthz` exposes nothing beyond `status`, `store_reachable`, `read_only`, `degradations`.
 - [ ] Storage: the store sits on a local volume, never a network filesystem.
