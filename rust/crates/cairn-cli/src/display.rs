@@ -164,13 +164,18 @@ pub fn dim(msg: &str) {
     console_print(&paint(DIM, msg));
 }
 
+/// The `label  value` line `kv` prints, with the raw label padded to 14 columns.
+fn kv_line(color: bool, label: &str, value: &str) -> String {
+    format!(
+        "{} {}",
+        paint_with(color, LABEL, &format!("{label:14}")),
+        paint_with(color, NUMBER, value)
+    )
+}
+
 /// Print a styled `label  value` line with the label padded to 14 columns.
 pub fn kv(label: &str, value: &str) {
-    console_print(&format!(
-        "{} {}",
-        paint(LABEL, &format!("{label:14}")),
-        paint(NUMBER, value)
-    ));
+    console_print(&kv_line(color_enabled(), label, value));
 }
 
 #[cfg(test)]
@@ -196,12 +201,12 @@ mod tests {
 
     #[test]
     fn kv_pads_the_raw_label_before_styling() {
-        let line = format!(
-            "{} {}",
-            paint_with(false, LABEL, &format!("{:14}", "db")),
-            paint_with(false, NUMBER, "store.kg")
+        let line = kv_line(false, "db", "store.kg");
+        assert!(
+            line.contains(&format!("{:14}", "db")),
+            "raw label must be padded before styling: {line}"
         );
-        assert_eq!(line, format!("{:14} store.kg", "db"));
+        assert!(line.ends_with("store.kg"), "{line}");
     }
 
     #[test]

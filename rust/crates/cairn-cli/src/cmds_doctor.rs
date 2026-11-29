@@ -2084,8 +2084,7 @@ mod tests {
         assert_eq!(report.name, "daemon");
         assert_eq!(report.status, PASS);
         assert!(
-            report.detail.contains("no daemon serving at http://")
-                || report.detail.contains(" daemon serving at http://"),
+            report.detail.contains(" daemon serving at http://"),
             "detail must name the serving impl or its absence: {}",
             report.detail
         );

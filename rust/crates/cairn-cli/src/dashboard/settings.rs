@@ -223,15 +223,20 @@ pub fn server_probe_once() -> Option<bool> {
     })
 }
 
-/// The degradation banner text for this request ("" when healthy).
-pub fn embed_banner() -> String {
-    match server_probe_once() {
+/// The degradation banner text for one probe verdict ("" when healthy).
+fn banner_for(probe: Option<bool>) -> String {
+    match probe {
         Some(false) => ("Embedding backend degraded -- rung 3 (server_down): embedding server \
              unreachable; dense leg off, queries ride the bm25/fts5 hybrid; check \
              server health and CAIRN_EMBED_BASE_URL (cairn doctor probes it)")
             .to_string(),
         _ => String::new(),
     }
+}
+
+/// The degradation banner text for this request ("" when healthy).
+pub fn embed_banner() -> String {
+    banner_for(server_probe_once())
 }
 
 /// Per-corpus embedding rows, degrading unreadable state to unknown.
@@ -482,7 +487,15 @@ mod tests {
 
     #[test]
     fn embed_banner_stays_empty_without_a_server_backend() {
-        // Default env in tests: no CAIRN_EMBED_BACKEND -> local -> "".
-        assert_eq!(embed_banner(), "");
+        // server_probe_once memoizes its verdict process-wide, so the test
+        // reads the verdict-to-banner mapping; only a degraded server probe
+        // produces text.
+        assert_eq!(banner_for(None), "");
+        assert_eq!(banner_for(Some(true)), "");
+        assert!(
+            banner_for(Some(false)).contains("server_down"),
+            "{}",
+            banner_for(Some(false))
+        );
     }
 }
