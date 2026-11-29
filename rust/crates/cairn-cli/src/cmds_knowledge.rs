@@ -340,7 +340,7 @@ pub enum MemoryGroup {
         /// Agent confidence 0.0-1.0.
         #[arg(long, default_value_t = 0.7)]
         confidence: f64,
-        /// Failure signature gate: capture only on the second occurrence.
+        /// Failure signature gate: capture only from the second occurrence.
         #[arg(long = "recurrence-key")]
         recurrence_key: Option<String>,
         /// Record-time prior stance.

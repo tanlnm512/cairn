@@ -86,7 +86,7 @@ pub enum CoreCommand {
         #[command(subcommand)]
         command: DataflowCommand,
     },
-    /// Print rationale comments (NOTE/WHY/HACK), ordered by hotness.
+    /// Print rationale comments (NOTE/WHY/HACK), ordered by file and line.
     Rationale(RationaleArgs),
     /// Review-context pack and review-loop hooks for a change.
     Review(ReviewArgs),
@@ -4087,8 +4087,7 @@ pub struct BuildArgs {
     /// Verbose per-file detail (parse errors, skip reasons).
     #[arg(short = 'v', long = "verbose", default_value_t = false)]
     pub verbose: bool,
-    /// Build to a temp DB and atomic-swap it in (default: build in place
-    /// under the build lock; the refuse-empty guard applies either way).
+    /// Stage the full build and swap it in; --staging adds the before-swap closure and checkpoint and refuses an empty build; cannot be combined with --repo.
     #[arg(long = "staging", default_value_t = false)]
     pub staging: bool,
     /// Materialize the transitive closure (skipped by default).
