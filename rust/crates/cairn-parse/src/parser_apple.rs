@@ -1283,8 +1283,7 @@ mod tests {
     /// (name, kind, qualified_name, modifiers, arity) asserted against recorded output.
     type SymbolRow = (String, String, String, Vec<String>, Option<usize>);
 
-    /// Mirrors a recorded Swift parse of the same source
-    /// (`SwiftParser().parse('/tmp/probe_ext.swift')`).
+    /// Swift parse assertions for extensions, modifiers, and variadic arity.
     #[test]
     fn swift_extracts_extensions_modifiers_and_variadic_arity() {
         let source = r#"
@@ -1419,8 +1418,7 @@ public final class Registry {
         assert_eq!(parsed.imports[0].line, 2);
     }
 
-    /// Mirrors a recorded ObjC parse of the same source
-    /// (`ObjCParser().parse('/tmp/probe_cat.m')`).
+    /// ObjC parse assertions for categories and protocols.
     #[test]
     fn objc_extracts_categories_and_protocols() {
         let source = r#"

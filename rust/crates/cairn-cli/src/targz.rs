@@ -1,5 +1,4 @@
-//! Minimal `.tar.gz` writer (ustar + stored-block gzip): no tar/flate2 crates
-//! in the tree, and the export contract only needs a valid, readable tarball.
+//! Minimal `.tar.gz` writer (ustar + stored-block gzip).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

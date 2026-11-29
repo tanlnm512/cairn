@@ -85,7 +85,7 @@ fn populated_options(stores: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// Nav, selector, and palette context for one request (shell.shell_context port).
+/// Nav, selector, and palette context for one request.
 pub fn shell_context(
     stores: &[Value],
     store_key: &str,

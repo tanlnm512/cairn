@@ -5,8 +5,7 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
-/// Base DDL; column definitions and their order are the C-1 store contract
-/// (the frozen canonical dumps under rust/golden pin them).
+/// Base DDL; column definitions and their order are the store contract (pinned by the rust/golden dumps).
 pub const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS repos (
     id TEXT PRIMARY KEY,

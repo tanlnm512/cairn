@@ -1270,9 +1270,7 @@ impl JavaParser {
 mod tests {
     use super::*;
 
-    // The pinned crate and vendor tree-sitter-kotlin grammars are
-    // byte-identical (md5 892464b4dac74f0c1a50986572b6cfa7), so coverage is
-    // exact; dead-check entries name node kinds NEITHER grammar produces.
+    // Dead-check entries name node kinds neither the pinned nor the vendored kotlin grammar produces.
     const KOTLIN_QUERIED: &[(&str, bool)] = &[
         ("import", false),
         ("import_header", true),

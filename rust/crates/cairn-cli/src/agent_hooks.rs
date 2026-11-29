@@ -1,8 +1,4 @@
-//! Agent hook entrypoints (`cairn hooks run <entrypoint>`): the Claude Code and
-//! Cursor hook protocol driven through the cairn CLI.
-//!
-//! stdout is reserved for machine-readable hook output (empty or JSON): the
-//! aggregators parse it, so every human-readable diagnostic goes to stderr.
+//! `cairn hooks run <entrypoint>` handlers for the Claude Code and Cursor hook protocols; stdout stays machine-readable.
 
 use std::io::{IsTerminal, Read};
 use std::process::{ExitCode, Stdio};

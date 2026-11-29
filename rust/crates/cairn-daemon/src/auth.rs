@@ -1,4 +1,4 @@
-//! Bearer API-key resolution and constant-time credential checks (the `auth.py` contract).
+//! Bearer API-key resolution and constant-time credential checks.
 
 use std::env;
 use std::fs;

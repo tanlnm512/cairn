@@ -1,4 +1,4 @@
-//! Diff-seeded reverse dependency radius (`graph/blast.py`).
+//! Diff-seeded reverse dependency radius.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -11,8 +11,7 @@ use serde_json::{Value, json};
 
 use crate::graph::{self, TaintPath, TaintRegistryTables, intersect_seeds_registry};
 
-// Large pre-submit diffs (whole-campaign PRs) legitimately exceed tens of
-// seconds; the cap exists to fail hung git, not big history.
+// Fails hung git, not large diffs.
 const GIT_TIMEOUT_S: u64 = 120;
 
 #[derive(Clone, Debug)]

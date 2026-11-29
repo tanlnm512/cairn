@@ -1,5 +1,4 @@
 //! Wiki generation pipeline: catalog planner, manifest, task queue
-//!.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -25,7 +24,7 @@ const TEST_SEGMENTS: [&str; 4] = ["test", "tests", "spec", "specs"];
 pub enum PipelineError {
     /// The plan could not be built (nothing indexed).
     Planner(String),
-    /// The manifest is corrupt/malformed (the ValueError branch).
+    /// The manifest is corrupt or malformed.
     Manifest(String),
     /// The manifest write failed; queued work is not recorded.
     Write,
@@ -499,7 +498,7 @@ fn manifest_path(bundle: &Bundle) -> std::path::PathBuf {
     bundle.root.join("_wiki").join("manifest.json")
 }
 
-/// Load the manifest; malformed shapes surface as the ValueError tool branch.
+/// Load the manifest; malformed shapes surface as PipelineError::Manifest.
 pub fn load_manifest(bundle: &Bundle) -> Result<Value, PipelineError> {
     let path = manifest_path(bundle);
     if !path.is_file() {
@@ -522,7 +521,7 @@ pub fn load_manifest(bundle: &Bundle) -> Result<Value, PipelineError> {
     let mut doc = doc;
     if doc.get("schema").and_then(Value::as_str) != Some(MANIFEST_SCHEMA) {
         // Schema-1 rows (bare page-id keys) are dropped: repo recovery needs
-        // task/concept reads the 1b daemon does not own.
+        // task and concept reads the daemon does not own.
         let migrated: serde_json::Map<String, Value> = doc
             .get("pages")
             .and_then(Value::as_object)
@@ -563,7 +562,7 @@ fn sorted_json(value: &Value) -> Value {
     }
 }
 
-/// Write the manifest atomically; Ok(false) mirrors save_manifest's OSError.
+/// Write the manifest atomically; Ok(false) on failure.
 fn save_manifest(bundle: &Bundle, manifest: &Value) -> Result<bool, ToolError> {
     let path = manifest_path(bundle);
     let Some(directory) = path.parent() else {
@@ -1170,8 +1169,7 @@ pub fn page_chains(bundle: &Bundle) -> HashMap<String, Vec<TaskRec>> {
     chains
 }
 
-/// The page's lifecycle state, derived at read time — never stored.
-/// A failed page is requeued at most this many times before it stays failed.
+/// Cap on re-queues of a failed page before it stays failed.
 pub const MAX_QUEUE_ATTEMPTS: i64 = 3;
 
 pub fn derived_state(bundle: &Bundle, repo: &str, page_id: &str, chain: &[TaskRec]) -> String {

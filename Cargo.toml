@@ -28,6 +28,5 @@ all = "deny"
 strip = true
 
 [patch.crates-io]
-# sqlite-vec 0.1.9 vendored with upstream main's musl typedef fix (D-010);
-# drop this patch when a stable release > 0.1.9 ships the fix.
+# sqlite-vec vendored: carries the musl typedef fix no crates-io release has.
 sqlite-vec = { path = "rust/vendor/sqlite-vec" }

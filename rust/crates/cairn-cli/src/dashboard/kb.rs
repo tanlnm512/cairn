@@ -261,7 +261,7 @@ fn concept_to_task(concept: &Concept) -> Task {
     }
 }
 
-/// List tasks, optionally filtered by status (llm.tasks.list_tasks port).
+/// List tasks, optionally filtered by status.
 pub fn list_tasks(bundle: &Bundle, status: Option<&str>) -> Vec<Task> {
     let mut out = Vec::new();
     for cid in bundle.list_concepts(Some(&format!("{TASK_DIR}/"))) {

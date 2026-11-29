@@ -10,7 +10,7 @@ use crate::model::{Edge, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
 
-// --- Shared helpers (mirror TreeSitterParserBase) ---
+// --- Shared helpers ---
 
 const BODY_MAX_CHARS: usize = 1500;
 

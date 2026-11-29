@@ -1,5 +1,4 @@
-//! Knowledge/memory-family tools: recall/record, memory lifecycle, knowledge docs, compass router.
-//! Responses are byte-parity frozen in `rust/golden/mcp/*.json`.
+//! Knowledge/memory-family tools: recall/record, memory lifecycle, knowledge docs, compass router; responses are byte-parity frozen in `rust/golden/mcp/*.json`.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -165,7 +164,7 @@ fn ts_re() -> &'static Regex {
     })
 }
 
-/// Fixed-width UTC chronological sort key (`_instant_key`).
+/// Fixed-width UTC chronological sort key.
 fn instant_key(secs: i64) -> String {
     let mut s = format_iso_utc(secs);
     s.truncate(19);
@@ -691,7 +690,7 @@ fn scalar_repr(v: &Yaml) -> String {
     }
 }
 
-/// Split `---` frontmatter per `OKFConcept._split_frontmatter`.
+/// Split `---` frontmatter from the body.
 fn split_frontmatter(text: &str) -> Option<(Vec<(String, Yaml)>, String)> {
     if !text.starts_with("---") {
         return None;
@@ -1204,7 +1203,7 @@ pub fn validate_agent_id(agent_id: &str) -> Result<String, ToolError> {
     Ok(agent_id.to_string())
 }
 
-/// Relative-to-root form of a concept id (`_rel_id`/`_norm_cid`).
+/// Relative-to-root form of a concept id.
 pub fn rel_cid(bundle: &Bundle, concept_id: &str) -> String {
     let p = Path::new(concept_id);
     if !p.is_absolute() {
@@ -4532,7 +4531,7 @@ pub fn generate_flow_tool(
 #[derive(Debug, Clone)]
 pub struct ModuleResolutionError(pub String);
 
-/// The flow facts in the `_gather_flow_facts` dict shape, for queue tasks.
+/// The flow facts as a queue-task facts hash.
 pub fn flow_facts_yaml(facts: &FlowFacts) -> Hash {
     let mut h = Hash::new();
     h.insert(ys("entry"), ys(&facts.entry));
@@ -5181,7 +5180,7 @@ pub struct CompassFacts {
     pub symbol_names: Vec<String>,
 }
 
-/// The `_gather_facts` dict shape, for the queue task.
+/// The module facts as a queue-task facts hash.
 pub fn compass_facts_yaml(facts: &CompassFacts) -> Hash {
     let mut h = Hash::new();
     h.insert(ys("resource"), ys(&facts.resource));
@@ -6818,7 +6817,7 @@ pub fn search_knowledge(
     Ok(out.join("\n"))
 }
 
-/// One routed query across the layers (`compass/router.py route_query`).
+/// One routed query across the layers.
 pub struct RouteOutcome {
     pub intent: &'static str,
     pub layer: &'static str,
@@ -7401,7 +7400,7 @@ pub fn doc_link_tasks(bundle: &Bundle) -> Vec<(String, String, Vec<String>)> {
     out
 }
 
-// --- OKF conformance + stale-path validation (okf/conformance.py, critic.py) ---
+// --- OKF conformance + stale-path validation ---
 
 /// Check every .md file under the bundle root for OKF conformance.
 pub fn check_bundle(root: &Path) -> Vec<String> {
@@ -7449,14 +7448,14 @@ pub fn check_bundle(root: &Path) -> Vec<String> {
     errors
 }
 
-/// One stale concept report entry (validate_paths).
+/// One stale concept report entry.
 #[derive(Debug, Clone)]
 pub struct StaleConcept {
     pub concept_id: String,
     pub verified: f64,
 }
 
-/// Stale-entry report for backtick file/symbol refs (critic.validate_paths).
+/// Stale-entry report for backtick file/symbol refs.
 pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConcept> {
     let mut stale = Vec::new();
     for cid in bundle.list_concepts(None) {

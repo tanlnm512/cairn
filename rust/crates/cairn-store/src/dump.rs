@@ -1,8 +1,4 @@
-//! Canonical per-table dump of a `.kg` store for cross-build content diffing.
-//!
-//! Byte-compatible with the frozen references under `rust/golden/dump/`: same format line,
-//! cell encoding (`\N` NULL, C99-hex floats, `x'<hex>'` blobs, escaped text),
-//! shadow/virtual-table skip rules, and sorted row order.
+//! Canonical per-table dump of a `.kg` store, byte-compatible with the rust/golden dump references.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -275,7 +271,7 @@ mod tests {
 
     #[test]
     fn float_hex_matches_reference_vectors() {
-        // Expected values generated with CPython 3.12 `float.hex()`.
+        // Expected values follow Python float.hex() formatting.
         let cases: &[(u64, &str)] = &[
             (0x0000_0000_0000_0000, "0x0.0p+0"),
             (0x8000_0000_0000_0000, "-0x0.0p+0"),

@@ -1,4 +1,4 @@
-//! Span-grouped regular-expression search over indexed files (`graph/grep.py`).
+//! Span-grouped regular-expression search over indexed files.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;

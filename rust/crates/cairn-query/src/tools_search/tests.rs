@@ -1,4 +1,4 @@
-//! Unit tests for the search-family tool port.
+//! Search-family tool semantics.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;

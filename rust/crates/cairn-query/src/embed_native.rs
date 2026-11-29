@@ -10,8 +10,7 @@ use crate::tools_search::NATIVE_HF_MODEL_ID;
 /// The warm model; one instance process-wide, every batch serialized.
 static MODEL: OnceLock<Result<Mutex<TextEmbedding>, String>> = OnceLock::new();
 
-/// Cache root mirroring the embedder's own resolution: HF_HOME wins, then
-/// FASTEMBED_CACHE_DIR, then the ./.fastembed_cache default.
+/// Cache root: HF_HOME, then FASTEMBED_CACHE_DIR, then ./.fastembed_cache.
 pub fn cache_root() -> PathBuf {
     if let Ok(home) = std::env::var("HF_HOME") {
         return PathBuf::from(home);
@@ -25,8 +24,7 @@ fn repo_dir(root: &Path) -> PathBuf {
     root.join(format!("models--{}", NATIVE_HF_MODEL_ID.replace('/', "--")))
 }
 
-/// True when a model snapshot carries the ONNX files; never constructs
-/// the model, so probing cannot download.
+/// True when a model snapshot carries the ONNX files; never downloads.
 pub fn model_cached() -> bool {
     let snapshots = repo_dir(&cache_root()).join("snapshots");
     let Ok(entries) = std::fs::read_dir(snapshots) else {
@@ -44,8 +42,7 @@ fn init_options() -> TextInitOptions {
     TextInitOptions::new(EmbeddingModel::BGEM3).with_show_download_progress(true)
 }
 
-/// Download the model weights on a cold cache by constructing the model
-/// once and dropping it; never embeds.
+/// Download the model weights on a cold cache by constructing the model once; never embeds.
 pub fn warm_model() -> Result<(), String> {
     TextEmbedding::try_new(init_options())
         .map(|_| ())

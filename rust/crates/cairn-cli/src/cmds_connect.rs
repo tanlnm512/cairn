@@ -26,9 +26,7 @@ enum ReuseDecision {
     NotRunning,
 }
 
-/// The reuse-guard verdict for one healthz payload against this workspace's
-/// store. Store identity compares `store_id` (the keyed hash) with the `db`
-/// path as the old-daemon fallback; a missing or differing `version` restarts.
+/// Reuse-guard verdict for one healthz payload: store_id/db identity match, version drift restarts.
 fn reuse_decision(
     payload: Option<&Value>,
     my_store_id: &str,

@@ -76,7 +76,7 @@ pub fn environment() -> Environment<'static> {
     env
 }
 
-// --- Human-formatting filters (dashboard.app helpers port) ---
+// --- Human-formatting filters ---
 
 fn filter_filesize(value: Value) -> String {
     let mut size = f64_of(&value).unwrap_or(0.0).max(0.0);
@@ -299,7 +299,7 @@ fn filter_merge(map: Value, updates: Value) -> Value {
     )
 }
 
-/// Starlette's `url_for('static', path=...)`; the only route templates name.
+/// Template `url_for('static', path=...)`; the only route templates name.
 fn global_url_for(endpoint: String, kwargs: Kwargs) -> Value {
     if endpoint == "static"
         && let Ok(path) = kwargs.get::<String>("path")

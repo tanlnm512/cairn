@@ -19,9 +19,7 @@ pub use viz::{
     get_symbol_neighbors, get_symbol_overview, to_dot, to_html, to_json, to_mermaid, viz_embed,
 };
 
-/// Structural edges are followed by default; service edges require opt-in.
-/// The single workspace-wide definition: closure building (cairn-build),
-/// traversal, and community weighting all consume this order.
+/// Structural edges followed by default; service edges need opt-in.
 pub const STRUCTURAL_EDGE_KINDS: [&str; 4] = ["call", "calls", "extends", "implements"];
 
 /// One symbol row joined with its file.
@@ -505,9 +503,7 @@ pub(crate) mod impact {
             .collect()
     }
 
-    /// The closure table keeps one row per (source, target name), so a caller
-    /// of two same-named symbols survives with only one target id; union the
-    /// seed's own callers so the fast path is never narrower than the DFS.
+    /// Union the seed's direct callers with closure hits so the fast path never under-reports.
     fn closure_hits_with_roots(
         conn: &Connection,
         name: &str,
@@ -1445,7 +1441,7 @@ mod taint {
     /// Category -> call-name tables (defaults merged with config overrides).
     pub type TaintRegistryTables = (Vec<(String, Vec<String>)>, Vec<(String, Vec<String>)>);
 
-    /// Category -> call-name tables merged with overrides (`build_registry`).
+    /// Category -> call-name tables merged with overrides.
     pub fn merged_registry(
         source_overrides: &[(String, Vec<String>)],
         sink_overrides: &[(String, Vec<String>)],

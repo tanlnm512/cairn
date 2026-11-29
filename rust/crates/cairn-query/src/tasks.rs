@@ -374,7 +374,7 @@ fn try_remove_stale_marker(marker: &Path) -> bool {
     let Ok(mtime) = meta.modified() else {
         return false;
     };
-    // signed: a future mtime (clock skew) reads as fresh, like time.time()-mtime
+    // signed: a future mtime (clock skew) reads as fresh
     let mtime_secs = mtime
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
@@ -445,8 +445,7 @@ pub fn claim_task(
         let _lock = bundle.lock()?;
         let task = read(bundle, task_id)?;
         // An in-progress task is reclaimable when its claim went stale —
-        // a leaked marker (stale_collision) or no marker at all (a critic
-        // failure once removed markers pre-terminal).
+        // a leaked marker (stale_collision) or no marker at all.
         let reclaimable = task.as_ref().is_some_and(|t| t.status == "in-progress")
             && task.as_ref().is_some_and(claim_is_stale);
         match task {
@@ -1408,7 +1407,7 @@ fn hash_str<'a>(entry: &'a Yaml, key: &str) -> Option<&'a str> {
     }
 }
 
-/// Normalized relationship entries, deduped first-wins (relationships.py).
+/// Normalized relationship entries, deduped first-wins.
 pub fn normalize_relationships(entries: Option<&Yaml>) -> Vec<Yaml> {
     let items: Vec<Yaml> = match entries {
         Some(Yaml::Array(items)) => items.clone(),
@@ -1436,7 +1435,7 @@ pub fn normalize_relationships(entries: Option<&Yaml>) -> Vec<Yaml> {
 
 fn normalize_entry(item: &Yaml, out: &mut Vec<Yaml>) {
     // a flow-string value ("['a','b']") is recovered by parsing it, leaving
-    // bare concept ids intact (relationships.py _unwrap_flow_string)
+    // bare concept ids intact
     let unwrapped;
     let item = match item {
         Yaml::String(s) if s.trim_start().starts_with(['[', '{', '"', '\'']) => {
@@ -1522,7 +1521,7 @@ struct EdgeRow {
     provenance: String,
 }
 
-/// One unresolved relates_to pointer (knowledge/index.py).
+/// One unresolved relates_to pointer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DanglingPointer {
     pub doc_id: String,
@@ -1735,7 +1734,7 @@ pub fn extract_relationships(extensions: &Hash) -> Vec<Yaml> {
         .collect()
 }
 
-/// Queue one doc-link task per uncovered island pair (islands.py).
+/// Queue one doc-link task per uncovered island pair.
 pub fn queue_doc_link_tasks(conn: &Connection, bundle: &Bundle) -> usize {
     let covering: HashSet<Vec<String>> = tools_km::doc_link_tasks(bundle)
         .into_iter()
@@ -2107,7 +2106,7 @@ mod tests {
                 .is_none()
         );
         // Age the claim past the stale window by rewriting claimed_at, and
-        // drop the marker (the legacy pre-fix state a reclaim must survive).
+        // drop the marker (the marker-less state a reclaim must survive).
         {
             let _lock = bundle.lock().expect("lock");
             let mut aged = reread.clone();

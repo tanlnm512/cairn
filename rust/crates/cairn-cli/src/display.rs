@@ -99,8 +99,7 @@ pub(crate) fn paint_with(color: bool, style: &str, text: &str) -> String {
 /// Console width text wraps at (non-TTY default).
 pub const CONSOLE_WIDTH: usize = 80;
 
-/// Print through the rich-console fold: greedy word wrap at the console width,
-/// trailing whitespace retained at each break (rich's non-TTY shape).
+/// Greedy word wrap at the console width, trailing whitespace kept at each break.
 pub fn console_print(line: &str) {
     if line.chars().count() <= CONSOLE_WIDTH {
         println!("{line}");
@@ -123,8 +122,7 @@ pub fn console_print(line: &str) {
     }
 }
 
-/// Greedy word placement; a word longer than the width hard-breaks at the
-/// boundary (rich's fold behavior).
+/// Greedy word placement; a word longer than the width hard-breaks at the boundary.
 fn flush_chunk(current: &mut String, chunk: &str) {
     if current.chars().count() + chunk.chars().count() > CONSOLE_WIDTH && !current.is_empty() {
         println!("{current}");

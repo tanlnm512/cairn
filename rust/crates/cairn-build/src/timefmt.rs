@@ -52,8 +52,7 @@ mod tests {
 
     #[test]
     fn iso_matches_datetime_isoformat() {
-        // Values generated with CPython 3.12:
-        // datetime.fromtimestamp(ts, tz=timezone.utc).isoformat().
+        // Expected values follow datetime.isoformat() formatting.
         let cases: &[(i64, u32, &str)] = &[
             (0, 0, "1970-01-01T00:00:00.000000+00:00"),
             (1_760_000_000, 909_587, "2025-10-09T08:53:20.909587+00:00"),
@@ -67,8 +66,7 @@ mod tests {
 
     #[test]
     fn mtime_double_matches_st_mtime_bits() {
-        // CPython 3.12: float.hex(1760000000 + 123456789 / 1e9) — the same
-        // sec + nsec/1e9 double os.stat computes for that stamp.
+        // The same sec + nsec/1e9 double os.stat computes for that stamp.
         let got = mtime_from_times(1_760_000_000, 123_456_789);
         let expected = f64::from_bits(0x41da_39de_0007_e6b7); // 0x1.a39de0007e6b7p+30
         assert_eq!(got.to_bits(), expected.to_bits());

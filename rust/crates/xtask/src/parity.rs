@@ -271,7 +271,7 @@ pub(crate) fn daemon_env(
     env
 }
 
-/// Keyed `serve_search` example child serving the ported tool surface; stopped on drop.
+/// Keyed `serve_search` example child serving the tool surface; stopped on drop.
 pub(crate) struct RustDaemon {
     child: Child,
     output: Arc<Mutex<String>>,

@@ -15,7 +15,7 @@ use crate::http::{self, HttpReply};
 /// Shown rows before the "... and N more" truncation line.
 const SHOWN: usize = 50;
 
-/// Primitive result cap matching `queries.search_symbols(limit=100)`.
+/// Primitive result cap (100 rows).
 const SEARCH_LIMIT: i64 = 100;
 
 /// One `search_symbols` result row.
@@ -435,9 +435,7 @@ fn fusion_enabled() -> bool {
     env::var("CAIRN_FUSION").map(|v| v != "0").unwrap_or(true)
 }
 
-/// Resolve `CAIRN_EMBED_BACKEND` to the effective backend, probing the server family.
-/// Resolve a configured backend name to its effective form; the second
-/// component is the server base URL when one resolved.
+/// Resolve a configured backend name to its effective form, with the server base URL when one resolved.
 pub fn resolve_backend(name: &str) -> (EffectiveBackend, Option<String>) {
     match name {
         "hash" | "local" => (EffectiveBackend::Hash, None),
@@ -551,7 +549,7 @@ pub fn hash_vec(text: &str) -> Vec<f64> {
     vec
 }
 
-/// Float sequence → float32 little-endian BLOB (the `_floats_to_blob` contract).
+/// Float sequence to float32 little-endian BLOB.
 pub fn floats_to_blob(floats: &[f32]) -> Vec<u8> {
     let mut blob = Vec::with_capacity(floats.len() * 4);
     for f in floats {
@@ -1465,8 +1463,6 @@ fn apply_rerank_scores(
 }
 
 /// Render the semantic-search prose response.
-/// Neighbor lines render only when attached; the attachment lands with the
-/// traversal port.
 pub fn render_semantic_search(query: &str, rows: &[SemanticMatch], fusion_on: bool) -> String {
     if rows.is_empty() {
         let threshold_note = if fusion_on {

@@ -35,7 +35,7 @@ pub struct DaemonConfig {
     pub read_only: bool,
     /// Pre-resolved bearer key (explicit > env); None serves keyless loopback.
     pub api_key: Option<String>,
-    /// Explicit opt-in for write tools on a keyless daemon (D3).
+    /// Explicit opt-in for write tools on a keyless daemon.
     pub allow_writes: bool,
     /// Omit `outputSchema` and `structuredContent` duplication for token-saving wire mode.
     pub compact: bool,

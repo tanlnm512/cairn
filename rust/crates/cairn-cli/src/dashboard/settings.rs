@@ -32,7 +32,7 @@ pub fn is_server_family(name: &str) -> bool {
     matches!(name, "server" | "omlx" | "ollama")
 }
 
-/// Raw config-file value stringified the way `str(paths.get_config_value)` does.
+/// Raw config-file value as its string form.
 fn file_value(key: &str) -> String {
     tools_search::cairn_home()
         .and_then(|home| file_value_at(&home, key))

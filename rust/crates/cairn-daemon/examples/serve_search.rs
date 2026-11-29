@@ -1,5 +1,4 @@
-//! Serve the `search_symbols` spike from a `.kg` path: `cargo run --release -p
-//! cairn-daemon --example serve_search -- <path-to-store.kg>`.
+//! Serve the `search_symbols` tool from a `.kg` path: cargo run --release -p cairn-daemon --example serve_search -- <store.kg>.
 
 use std::path::PathBuf;
 

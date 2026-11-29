@@ -1214,7 +1214,6 @@ fn render_tasks(data: &Value) {
     }
 }
 
-/// rich Table rendering for non-TTY output (the display.print_table contract).
 /// Render estimated token usage by tool as a formatted table.
 fn render_tokens(data: &Value) {
     match format_tokens_table(data) {
@@ -1650,7 +1649,7 @@ fn scrub(text: &str) -> String {
 }
 
 mod privacy {
-    //! memory.privacy.strip_private_data port (secret scrub for report fields).
+    //! Secret scrub for report fields.
 
     use regex::Regex;
 
@@ -1886,8 +1885,7 @@ pub struct UninstallArgs {
     pub yes: bool,
 }
 
-/// One uninstall prompt; a closed stdin sets `aborted` (click's Abort
-/// contract), an answered "n" only skips the step.
+/// One uninstall prompt; a closed stdin sets `aborted`, an answered "n" only skips the step.
 fn confirm_step(auto_yes: bool, step: &str, aborted: &mut bool) -> bool {
     if auto_yes {
         return true;
@@ -1918,7 +1916,6 @@ impl ConfirmAnswer {
     fn from_line(line: Option<&str>) -> Self {
         match line {
             None | Some("") => Self::Eof,
-            // click's BoolParamType true set.
             Some(text)
                 if matches!(
                     text.trim().to_lowercase().as_str(),

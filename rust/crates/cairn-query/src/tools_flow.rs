@@ -216,7 +216,7 @@ pub fn explore_text_with_options(
         .collect();
 
     // RRF fusion (or a thin FTS5 seed set) expands the seeds with semantic
-    // hits before any downstream step (explore.py's fusion block).
+    // hits before any downstream step.
     let env = crate::tools_search::semantic_env(None);
     if env.fusion_enabled || seeds.len() < 3 {
         let embed_count: i64 = conn
