@@ -7936,6 +7936,11 @@ mod tests {
     fn search_knowledge_reads_back_embedded_docs() {
         use crate::tools_search::{floats_to_blob, hash_vec};
 
+        #[cfg(feature = "local-embed")]
+        let _embed_guard = crate::EMBED_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
         // The hash embedder makes the row stamp and the query stamp identical.
         let saved = std::env::var("CAIRN_EMBED_BACKEND").ok();
         unsafe { std::env::set_var("CAIRN_EMBED_BACKEND", "hash") };
