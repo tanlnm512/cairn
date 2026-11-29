@@ -395,6 +395,11 @@ effective value and where it came from):
 | `CAIRN_MAX_RESULT_CHARS` | cap for MCP tool text results (default 60000; read in `cairn-daemon/src/server.rs`) |
 | `CAIRN_WORKERS` | parse-pool size (default: CPU count) |
 | `CAIRN_READ_ONLY=1` | open the store read-only, skipping the pre-query freshness refresh (what `cairn serve --read-only` sets for the daemon) |
+| `CAIRN_NO_REFRESH=1` | skip the freshness refresh before a CLI read; the read answers from the stale graph behind its banner |
+| `CAIRN_REPO_NAMESPACES` | JSON object of `namespace: repo` pairs that overrides the cross-repo namespace map (default: `cairn.json`, then a built-in table); read wherever the map is resolved — the CLI, the MCP `cross_repo_deps` tool, the dataflow build, the knowledge tools — but not by the MCP `impact_analysis` tool |
+| `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: `cairn memory capture` and `cairn compass generate --llm` drive that agent CLI; any other value queues a task instead |
+| `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of the resolved embeddings server (default `server/<host>/<model>`); vector table names derive from it |
+| `CAIRN_CHUNK_VARIANT` | chunking variant for symbol embeddings (default `B`) |
 | `CAIRN_TELEMETRY=off` | master kill switch for the local telemetry tables (daemon and CLI writers) |
 | `CAIRN_TOOL_METRICS_MAX_ROWS` | tool-metrics retention cap (default 50000; oldest rows pruned) |
 | `CAIRN_TOOL_METRICS_MAX_AGE_SECONDS` | tool-metrics retention window in seconds (off when unset) |
