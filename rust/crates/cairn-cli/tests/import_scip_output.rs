@@ -1,28 +1,13 @@
 //! `cairn import-scip` reports disagreements and join anomalies as distinct counters.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod common;
+
+use std::path::PathBuf;
 
 use cairn_build::scip::proto;
 use prost::Message as _;
 
-fn cairn(home: &Path, workspace: Option<&Path>, args: &[&str]) -> (bool, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cairn"));
-    cmd.args(args).env("HOME", home).env("CAIRN_HOME", home);
-    match workspace {
-        Some(ws) => {
-            cmd.env("CAIRN_WORKSPACE", ws);
-        }
-        None => {
-            cmd.env_remove("CAIRN_WORKSPACE");
-        }
-    }
-    let out = cmd.output().expect("spawn cairn");
-    (
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-    )
-}
+use common::cairn;
 
 /// A document whose occurrences all sit past the file's symbols: zero join
 /// yield, so the importer keeps the document on its tree-sitter edges.
@@ -73,7 +58,12 @@ fn import_scip_labels_join_anomalies_separately_from_disagreements() {
     let db = ws.join("store.kg");
     let db = db.to_str().expect("utf8 db path").to_string();
     let ws_arg = ws.to_str().expect("utf8 ws").to_string();
-    let (built, out) = cairn(&home, None, &["build", "--workspace", &ws_arg, "--db", &db]);
+    let (built, out) = cairn(
+        &home,
+        None,
+        None,
+        &["build", "--workspace", &ws_arg, "--db", &db],
+    );
     assert!(built, "build failed: {out}");
 
     let index_path = ws.join("ghost.scip");
@@ -87,6 +77,7 @@ fn import_scip_labels_join_anomalies_separately_from_disagreements() {
     let (ok, out) = cairn(
         &home,
         Some(&ws),
+        None,
         &[
             "import-scip",
             index_path.to_str().expect("utf8 index"),

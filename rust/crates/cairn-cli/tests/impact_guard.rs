@@ -1,27 +1,9 @@
 //! `cairn impact --guard` suppresses cycle-carrying blowups above the threshold.
 
-use std::path::Path;
-use std::process::Command;
+mod common;
 
+use common::cairn;
 use serde_json::Value;
-
-fn cairn(home: &Path, workspace: Option<&Path>, args: &[&str]) -> (bool, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cairn"));
-    cmd.args(args).env("HOME", home).env("CAIRN_HOME", home);
-    match workspace {
-        Some(ws) => {
-            cmd.env("CAIRN_WORKSPACE", ws);
-        }
-        None => {
-            cmd.env_remove("CAIRN_WORKSPACE");
-        }
-    }
-    let out = cmd.output().expect("spawn cairn");
-    (
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-    )
-}
 
 fn parse_json(out: &str) -> Value {
     serde_json::from_str(out.trim()).expect("json output")
@@ -43,6 +25,7 @@ fn guard_replaces_a_collision_dump_with_the_dataflow_fallback() {
     let (built, _) = cairn(
         &home,
         None,
+        None,
         &[
             "build",
             "--workspace",
@@ -56,7 +39,7 @@ fn guard_replaces_a_collision_dump_with_the_dataflow_fallback() {
     let impact = |extra: &[&str]| {
         let mut args = vec!["impact", "a", "--db", db, "--no-refresh"];
         args.extend_from_slice(extra);
-        cairn(&home, None, &args)
+        cairn(&home, None, None, &args)
     };
 
     let (ok, plain) = impact(&[]);
@@ -120,7 +103,7 @@ fn guard_replaces_a_collision_dump_with_the_dataflow_fallback() {
     assert!(tripped.contains("No dataflow entry for 'a'"), "{tripped}");
     assert!(!tripped.contains("Depth "), "raw dump leaked: {tripped}");
 
-    let (ok, built_df) = cairn(&home, Some(&ws), &["dataflow", "build", "--db", db]);
+    let (ok, built_df) = cairn(&home, Some(&ws), None, &["dataflow", "build", "--db", db]);
     assert!(ok, "{built_df}");
 
     let (ok, with_row) = impact(&["--guard", "--threshold", "1"]);
@@ -155,6 +138,7 @@ fn callers_and_impact_share_the_query_layer_row_path() {
     let (built, out) = cairn(
         &home,
         None,
+        None,
         &[
             "build",
             "--workspace",
@@ -170,11 +154,13 @@ fn callers_and_impact_share_the_query_layer_row_path() {
     let (bare_ok, bare) = cairn(
         &home,
         None,
+        None,
         &["callers", "open", "--db", db, "--no-refresh", "--json"],
     );
     assert!(bare_ok, "{bare}");
     let (qualified_ok, qualified) = cairn(
         &home,
+        None,
         None,
         &["callers", "Gate.open", "--db", db, "--no-refresh", "--json"],
     );
@@ -196,6 +182,7 @@ fn callers_and_impact_share_the_query_layer_row_path() {
     // The CLI impact carries the cross-repo section shape the MCP path renders.
     let (ok, out) = cairn(
         &home,
+        None,
         None,
         &["impact", "open", "--db", db, "--no-refresh", "--json"],
     );
