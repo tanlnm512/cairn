@@ -37,9 +37,10 @@ mod tests {
 
     #[test]
     fn home_env_wins_and_missing_home_is_none() {
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
         let saved = std::env::var_os(key);
-        // SAFETY: single-threaded env test; restored before returning.
+        // SAFETY: ENV_LOCK held; restored before returning.
         unsafe {
             std::env::set_var(key, "/tmp/cairn-home-test");
         }
