@@ -12,5 +12,4 @@ matching them.
   They live here, not under `../mcp/`: the two harnesses own disjoint
   fixture paths.
 
-Verify with `cargo test --manifest-path rust/Cargo.toml -p cairn-query
---test flow_golden`.
+Verify with `cargo test -p cairn-query --test flow_golden`.
