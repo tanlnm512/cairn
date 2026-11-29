@@ -91,8 +91,9 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
 
 ### When you need past decisions
 
-- Call `recall_memory(query)` -- symbol/title-keyed, NOT full-text. Query by
-  symbol name or title tokens ("ApiFactory", "backoff"), not natural language.
+- Call `recall_memory(query)` -- lexical matching over titles and bodies,
+  broadened when thin, with a semantic leg fused in. Symbol and title tokens
+  rank best; multi-token and natural-language queries also work.
 
 ### After completing a task, ALWAYS
 

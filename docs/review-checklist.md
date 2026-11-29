@@ -94,7 +94,9 @@ Enforced by Layers 0-1; if any is red, fix before requesting review:
   the comment-length baseline, `cargo fmt --check` and `cargo clippy -D
   warnings` (`.pre-commit-config.yaml`)
 - `rust.yml`: fmt, clippy, `cargo test --workspace`, cargo-deny (advisories +
-  licenses), release builds per target
+  licenses), one release build (`x86_64-pc-windows-msvc`) on push /
+  merge_group; the per-target release matrix runs on tag pushes
+  (`release-rust.yml`)
 - conventional PR title (hard gate)
 - `rust-parity.yml`: the frozen oracles (`cargo xtask parity`,
   `cargo xtask cli-golden`, `g2_check.sh`) replay against the release binary on

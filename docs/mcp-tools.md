@@ -84,7 +84,7 @@ Lifecycle verbs are CLI-only: `cairn memory <verb>` where verb is
 | `knowledge_add` | add a document concept. Write tool: needs an API key or `serve --allow-writes` |
 | `knowledge_search` | semantic search over knowledge docs |
 | `knowledge_delete` | remove a document (destructive). Write tool: needs an API key or `serve --allow-writes` |
-| `knowledge_status` | set/query document status. Write tool: needs an API key or `serve --allow-writes` |
+| `knowledge_status` | set a document's status (`doc_id`, `new_status`: active/superseded/archived). Write tool: needs an API key or `serve --allow-writes` |
 | `trace_workflow` | workflow-definition execution trace |
 | `wiki_generate` | plan a repo's wiki and queue its page-writing tasks (`repo`, `pages`, `refine_catalog`, `diagrams`, `force`). Write tool: needs an API key or `serve --allow-writes` |
 

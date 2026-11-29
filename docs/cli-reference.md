@@ -21,11 +21,11 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
 | Command | Purpose |
 |---|---|
 | `cairn init [--with-hooks] [--no-build]` | register the workspace and run a first build; `--with-hooks` also installs the cairn git hooks (see [hooks](#cairn-hooks)) |
-| `cairn build [--staging] [--with-closure] [--repo R]` | full workspace rebuild (see [indexing.md](indexing.md)); `--staging` builds into a temp DB and atomic-swaps it under the build lock |
-| `cairn update [--file <path>] [--diff-ref A..B]` | incremental reindex (git-diff driven; see [below](#cairn-update---diff-ref)); both forms take the store's build lock — a concurrent build/update makes the command refuse with "Cannot acquire build lock" instead of racing the swap — and re-embed changed symbols when a non-hash backend is configured, else print "N symbol(s) awaiting embed — run `cairn embed`"; `--no-decay` skips the post-update memory decay pass, which otherwise archives stale raw/tribal memories (tribal staleness runs from the last recall, not creation) |
+| `cairn build [--staging] [--with-closure] [--repo R]` | full workspace rebuild (see [indexing.md](indexing.md)); every full build stages into a temp DB and atomic-swaps it in under the build lock — `--staging` adds the before-swap hook (closure with `--with-closure`, WAL checkpoint) and refuses an empty build, and cannot be combined with `--repo`, which updates the live DB in place |
+| `cairn update [--file <path>] [--diff-ref A..B] [--repo R] [--knowledge <path>]` | incremental reindex (git-diff driven; see [below](#cairn-update---diff-ref)); `--repo R` restricts the update to one repo and `--knowledge <path>` supplies the knowledge bundle path for the post-update memory staleness scan; both forms take the store's build lock — a concurrent build/update makes the command refuse with "Cannot acquire build lock" instead of racing the swap — and re-embed changed symbols when a non-hash backend is configured, else print "N symbol(s) awaiting embed — run `cairn embed`"; `--no-decay` skips the post-update memory decay pass, which otherwise archives stale raw/tribal memories (tribal staleness runs from the last recall, not creation) |
 | `cairn stats` | graph statistics |
 | `cairn checkpoint` | checkpoint the WAL into the main file |
-| `cairn config` | show effective configuration (`--json` emits `cairn_home`/`workspace`/`db`/`knowledge` as one JSON document — read-only, registers nothing; `--db` prints only the DB path; `--mcp-config` prints the agent registration snippet; `--list` lists registered workspaces) |
+| `cairn config` | show effective configuration (`--json` emits `cairn_home`/`workspace`/`db`/`knowledge` plus a `scip` object (`indexes`/`generated`/`commands`) as one JSON document — read-only, registers nothing; `--db` prints only the DB path; `--mcp-config` prints the agent registration snippet; `--list` lists registered workspaces) |
 | `cairn uninstall` | remove cairn: agent wiring, hooks, graph store, and the binary (`--agents-only` / `--hooks-only` / `--graph-only` / `--package-only` narrow it; `--full` removes the whole `~/.cairn`; `--dry-run` previews) |
 
 ### `cairn update --diff-ref`
@@ -47,7 +47,7 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
 | Command | Purpose |
 |---|---|
 | `cairn def <symbol>` | find a definition |
-| `cairn import-scip <file>` | import an external SCIP index as an edges-only overlay |
+| `cairn import-scip <file> [--with-closure]` | import an external SCIP index as an edges-only overlay (`--with-closure` also rebuilds the transitive closure, skipped by default) |
 | `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); an empty precise result retries fuzzy automatically, exits 0 when any candidate is found and FAILURE only when nothing matches (a stderr note marks the fuzzy fallback and the result cap) |
 | `cairn callees <symbol>` | what this calls (same ladder resolution as `callers`) |
 | `cairn search <query>` | symbol search (FTS5, `*` wildcards) |
@@ -64,7 +64,7 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
 | `cairn federated-search "QUERY"` | cross-store semantic search with per-repo attribution (`--limit`, `--json`, `--shared-embed`) |
 | `cairn pack --task "<text>" --budget <N>` | one-shot token-budgeted context block (`--json`; drops lowest-centrality content first and reports counts) |
 | `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk; `--limit` caps printed paths; patterns are case-insensitive substrings of a symbol or qualified name) |
-| `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk) |
+| `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk; `--limit` caps printed paths, default 50) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
 
@@ -144,11 +144,14 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
 |---|---|
 | `cairn embed` | compute/refresh symbol embeddings with the configured backend (`--batch-size`, `--limit`, `--no-reap`, `--build-index` rebuilds the vec0 ANN index, `--no-multivector` stores one vector per symbol, `--download-model` pre-warms the native bge-m3 weights and exits — `local-embed` feature builds only, erroring with the feature hint otherwise); each write batch re-takes the store's build lock, refusing on contention instead of racing a build |
 
-The backend is `CAIRN_EMBED_BACKEND`: `local` (the default) resolves to the
-dep-free `hash-256-v1` embedder and `cairn embed` warns that the vectors are
-token-overlap only; `omlx`, `ollama`, or `server` + `CAIRN_EMBED_BASE_URL`
-embed through a local OpenAI-compatible server (`CAIRN_EMBED_SERVER_MODEL`,
-default `bge-m3`; `CAIRN_EMBED_API_KEY` optional).
+The backend is `CAIRN_EMBED_BACKEND`: `local` (the default) or an explicit
+`hash` resolves to the dep-free `hash-256-v1` embedder and `cairn embed` warns
+that the vectors are token-overlap only; `native` embeds in-process with the
+cached bge-m3 weights but needs a `local-embed` feature build (unavailable in
+default builds, and a cold model cache falls back to hash); `omlx`, `ollama`,
+or `server` + `CAIRN_EMBED_BASE_URL` embed through a local OpenAI-compatible
+server (`CAIRN_EMBED_SERVER_MODEL`, default `bge-m3`; `CAIRN_EMBED_API_KEY`
+optional).
 
 ## Knowledge
 
@@ -234,7 +237,7 @@ contested).
 |---|---|
 | `cairn status` | build state, parse errors, resource health |
 | `cairn doctor [--json] [--fix]` | degradation check (exit 0 = PASS/WARN, 1 = FAIL). Store-internal checks (schema integrity, embedding backend, ANN index, embedding server, freshness, parse errors, resolver edge signals — WARN when reference edges predate the `edges` signal columns, run `cairn build` to rebuild — lock contention, tool health, memory staleness, effective config) plus `daemon` (which process serves `/mcp`), `environment` (store existence, client-registration consistency — FAIL on a provable wrong-store or unreachable daemon endpoint, or a hook command pointing at a missing cairn binary; cairn-owned stdio/SSE registrations are flagged and, under `--fix`, repointed to the URL+key form alongside repairing broken user-owned hook configs — platform supportability, binary coherence). The last two also run on the db-unavailable degraded path. |
-| `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks` add telemetry sections) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads) |
+| `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks`/`--tokens` add telemetry sections) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads) |
 | `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance, stale file/symbol references, the deterministic critic on one document |
 | `cairn viz [--export FILE]` | render graph diagrams (`--format mermaid|dot|json`, `--scope symbol|module|impact|repo|deps`); `--export` writes one self-contained HTML file |
 | `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_end`, `post_tool_failure`, `session_start`) over the JSON payload on stdin |

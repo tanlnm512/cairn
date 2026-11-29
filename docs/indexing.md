@@ -21,15 +21,16 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
      first three, never the cap.
    - Every file hashed (SHA-256). Skips are audited into `skipped_files`
      with reasons: `default_skip`, `gitignored`, `config_exclude`,
-     `size_cap`, `parser_unavailable`.
+     `size_cap`, `minified_asset`, `stat_error`, `parser_unavailable`.
 
 2. **Register repos** — upsert `repos` rows, infer dominant language, pull
    `git_remote`.
 
-3. **Clear** — a rebuild deletes that repo's files/symbols/edges/imports/
-   embeddings; incoming cross-repo edges are nulled to `unresolved`.
-   Crash recovery: `repo_build_state` marks an in-progress rebuild and is
-   cleared only on completion.
+3. **Clear** — a `--repo` rebuild deletes that repo's files/symbols/edges/
+   imports/embeddings; incoming cross-repo edges are nulled to
+   `unresolved`. Crash recovery: `repo_build_state` marks an in-progress
+   rebuild and is cleared only on completion. A full build skips the clear
+   entirely — it fills a fresh staged store.
 
 4. **Parse** — `cairn-parse` on a rayon pool (`CAIRN_WORKERS`, default cpu
    count, clamped 1–256); scan order is restored with a stable sort before
@@ -70,9 +71,11 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    index is a separate step, `cairn dataflow build` (capped by
    `--max-symbols` / `CAIRN_DATAFLOW_MAX_SYMBOLS`, default 2000).
 
-9. **Persist** — the default build writes into the store under the build
-   lock; `--staging` builds into `<db>.tmp` and atomically swaps it in,
-   carrying the telemetry tables across. A `build_runs` row records timings
+9. **Persist** — a full build always writes into a fresh staged store
+   (`<db>.tmp`) and atomically swaps it in under the build lock, carrying
+   the telemetry tables across; `--staging` only adds the before-swap hook
+   (empty-build refusal, closure with `--with-closure`, checkpoint) and
+   cannot be combined with `--repo`. A `build_runs` row records timings
    and resolution stats.
 
 ## Incremental update (`cairn update`)
@@ -94,10 +97,11 @@ content-hashed; the new-file walk (`scanner.rs::iter_files_walk`) walks paths
 without reading or hashing file bytes. Back-to-back reads within a short
 fixed window (`PROBE_DEBOUNCE_SECS`) skip the walk entirely via the
 `<db>.probe` stamp — a probe that found but could not repair drift (lock
-contention, or repair disabled) never stamps, so the next read retries.
+contention) never stamps, so the next read retries.
 
-- **Change detection**, per repo: `--diff-ref A..B` uses exactly
-  `git diff -z --name-only A..B`; otherwise `git diff -z --name-only HEAD`
+- **Change detection**, per repo: `--diff-ref A..B` runs
+  `git diff -z --name-only A..B`, filtered to indexed extensions like the
+  flag-less mode; otherwise `git diff -z --name-only HEAD`
   plus `git ls-files -z --others --exclude-standard` (new untracked files),
   filtered to indexed extensions. Without git, size/mtime drift (0.5 s
   tolerance) is compared, and a drifted mtime whose content hash is
