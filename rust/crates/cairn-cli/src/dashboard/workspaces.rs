@@ -5,9 +5,6 @@ use std::path::Path;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-/// Every state a store can be presented in; `unreadable` comes from the probe.
-pub const STORE_STATES: [&str; 4] = ["populated", "empty", "missing", "unreadable"];
-
 /// Store layout constant (db = `<home>/<key>/.kg`).
 const DB_FILENAME: &str = ".kg";
 

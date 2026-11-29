@@ -42,13 +42,6 @@ pub fn static_file(path: &str) -> Option<&'static [u8]> {
     get(&format!("static{}", path.trim_end_matches('/')))
 }
 
-/// Embedded static assets as `(path, body)` pairs, sorted by path.
-pub fn static_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
-    ASSETS
-        .iter()
-        .filter_map(|(name, body)| name.strip_prefix("static/").map(|p| (p, *body)))
-}
-
 /// Stable cache-busting stamp: FNV-1a over every embedded asset name+body.
 pub fn asset_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
