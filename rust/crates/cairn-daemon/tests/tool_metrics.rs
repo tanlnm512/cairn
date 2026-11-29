@@ -3,62 +3,14 @@
 
 mod common;
 
-use std::ffi::OsString;
-use std::sync::{Mutex, MutexGuard};
-
 use serde_json::{Value, json};
 
 use cairn_daemon::server::{self, DaemonConfig};
-use common::{McpClient, http_request, seeded_store};
-
-static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-struct EnvPin {
-    saved: Vec<(&'static str, Option<OsString>)>,
-    _guard: MutexGuard<'static, ()>,
-}
-
-impl EnvPin {
-    fn new(overrides: &[(&'static str, Option<&str>)]) -> Self {
-        let guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let saved = overrides
-            .iter()
-            .map(|(k, _)| (*k, std::env::var_os(k)))
-            .collect();
-        for (k, v) in overrides {
-            // SAFETY: serialized via ENV_LOCK for all tests in this binary.
-            unsafe {
-                match v {
-                    Some(val) => std::env::set_var(k, val),
-                    None => std::env::remove_var(k),
-                }
-            }
-        }
-        Self {
-            saved,
-            _guard: guard,
-        }
-    }
-}
-
-impl Drop for EnvPin {
-    fn drop(&mut self) {
-        for (k, v) in &self.saved {
-            // SAFETY: still holding ENV_LOCK.
-            unsafe {
-                match v {
-                    Some(val) => std::env::set_var(k, val),
-                    None => std::env::remove_var(k),
-                }
-            }
-        }
-    }
-}
+use common::{McpClient, http_request, seeded_store_with};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn dispatched_calls_record_tool_metrics_rows() {
-    let _pin = EnvPin::new(&[("CAIRN_TELEMETRY", None)]);
-    let temp = seeded_store("metrics");
+    let temp = seeded_store_with("metrics", &[("CAIRN_TELEMETRY", None)]);
     let db = temp.0.join("nav-store.kg");
     let mut config = DaemonConfig::for_store(db.clone());
     config.api_key = None;
@@ -124,12 +76,14 @@ async fn dispatched_calls_record_tool_metrics_rows() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn distinct_clients_get_distinct_session_ids_and_quality_events() {
-    let _pin = EnvPin::new(&[
-        ("CAIRN_TELEMETRY", None),
-        ("CAIRN_MAX_RESULT_CHARS", Some("80")),
-        ("CAIRN_TOOL_METRICS_MAX_ROWS", Some("10")),
-    ]);
-    let temp = seeded_store("sessions-quality");
+    let temp = seeded_store_with(
+        "sessions-quality",
+        &[
+            ("CAIRN_TELEMETRY", None),
+            ("CAIRN_MAX_RESULT_CHARS", Some("80")),
+            ("CAIRN_TOOL_METRICS_MAX_ROWS", Some("10")),
+        ],
+    );
     let db = temp.0.join("nav-store.kg");
     let mut config = DaemonConfig::for_store(db.clone());
     config.api_key = None;
@@ -189,11 +143,13 @@ async fn distinct_clients_get_distinct_session_ids_and_quality_events() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn retention_prunes_excess_rows_and_telemetry_off_skips_writes() {
-    let _pin = EnvPin::new(&[
-        ("CAIRN_TELEMETRY", None),
-        ("CAIRN_TOOL_METRICS_MAX_ROWS", Some("2")),
-    ]);
-    let temp = seeded_store("retention");
+    let temp = seeded_store_with(
+        "retention",
+        &[
+            ("CAIRN_TELEMETRY", None),
+            ("CAIRN_TOOL_METRICS_MAX_ROWS", Some("2")),
+        ],
+    );
     let db = temp.0.join("nav-store.kg");
     let mut config = DaemonConfig::for_store(db.clone());
     config.api_key = None;
@@ -216,7 +172,7 @@ async fn retention_prunes_excess_rows_and_telemetry_off_skips_writes() {
     assert_eq!(count, 2, "retention cap must keep only 2 newest rows");
     drop(conn);
 
-    // SAFETY: ENV_LOCK held by _pin.
+    // SAFETY: the fixture's pin holds ENV_LOCK.
     unsafe { std::env::set_var("CAIRN_TELEMETRY", "off") };
     let _ = client.call_tool("find_definition", json!({"name": "find_definition"}));
     drop(client);
