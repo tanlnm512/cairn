@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="20-critic-loop-title 20-critic-loop-desc" id="critic-loop-root">
+        <title id="20-critic-loop-title">The critic loop</title>
+        <desc id="20-critic-loop-desc">Sequence diagram of the critic loop: the CLI turns wiki_generate into one queued task per page, the agent claims a task, writes the page with a Sources footer, completes it with a result file, and a deterministic critic checks every reference against the .kg graph before the task is promoted or a revise child task is queued.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #critic-loop-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #eb6c36;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #critic-loop-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #critic-loop-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#critic-loop-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="critic-loop-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="critic-loop-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+          <marker id="critic-loop-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ============ LIFELINES (x: 100, 264, 424, 608, 780) ============ -->
+        <line x1="100" y1="128" x2="100" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="264" y1="128" x2="264" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="424" y1="128" x2="424" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="608" y1="128" x2="608" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="780" y1="128" x2="780" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+
+        <!-- ============ ACTIVATION BARS ============ -->
+        <rect x="96"  y="184" width="8" height="132" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="260" y="156" width="8" height="76"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="260" y="296" width="8" height="132" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="420" y="156" width="8" height="28"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="420" y="212" width="8" height="28"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="420" y="408" width="8" height="28"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="604" y="324" width="8" height="76"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="776" y="352" width="8" height="24"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+
+        <!-- ============ MESSAGES (time top to bottom) ============ -->
+        <!-- 1 wiki_generate: one task per page -->
+        <line x1="268" y1="164" x2="420" y2="164" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+        <!-- 2 task claim -->
+        <line x1="104" y1="192" x2="260" y2="192" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+        <!-- 3 pending to in_progress -->
+        <line x1="268" y1="220" x2="420" y2="220" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+        <!-- 4 write the page (self-message, U-loop) -->
+        <path d="M 104 244 L 148 244 Q 156 244 156 252 L 156 260 Q 156 268 148 268 L 104 268" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+        <!-- 5 task complete, result file -->
+        <line x1="104" y1="304" x2="260" y2="304" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+        <!-- 6 ownership check · scrub · run_critic -->
+        <line x1="268" y1="332" x2="604" y2="332" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+        <!-- 7 does every reference resolve? (focal, accent) -->
+        <line x1="612" y1="360" x2="776" y2="360" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#critic-loop-arrow-accent)"/>
+        <!-- 8 passed, or errors (return) -->
+        <line x1="604" y1="388" x2="268" y2="388" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#critic-loop-arrow)"/>
+        <!-- 9 done and promoted, or a -revise child task -->
+        <line x1="268" y1="416" x2="420" y2="416" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+
+        <!-- ============ MESSAGE LABELS (opaque paper masks, 8px gap) ============ -->
+        <rect x="304" y="144" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="344" y="153" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI_GENERATE</text>
+
+        <rect x="150" y="172" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="182" y="181" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK CLAIM</text>
+
+        <rect x="308" y="200" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="344" y="209" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">IN_PROGRESS</text>
+
+        <rect x="164" y="250" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="206" y="259" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PAGE + SOURCES</text>
+
+        <rect x="142" y="284" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="182" y="293" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK COMPLETE</text>
+
+        <rect x="484" y="312" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="516" y="321" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RUN_CRITIC</text>
+
+        <rect x="654" y="340" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="694" y="349" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REFS RESOLVE?</text>
+
+        <rect x="304" y="368" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="344" y="377" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PASS / ERRORS</text>
+
+        <rect x="320" y="396" width="48" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="344" y="405" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PROMOTED</text>
+
+        <!-- ============ ACTOR BOXES ============ -->
+        <!-- Agent (input) -->
+        <rect x="44" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="44" y="64" width="112" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="52" y="70" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="70" y="79" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">AGENT</text>
+        <text x="100" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Agent</text>
+        <text x="100" y="118" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">llm or human</text>
+
+        <!-- cairn task · wiki (backend) -->
+        <rect x="194" y="64" width="140" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="194" y="64" width="140" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="202" y="70" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="216" y="79" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">CLI</text>
+        <text x="264" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn task · wiki</text>
+
+        <!-- _tasks/ (store) -->
+        <rect x="368" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="368" y="64" width="112" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="376" y="70" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="394" y="79" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">QUEUE</text>
+        <text x="424" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">_tasks/</text>
+        <text x="424" y="118" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">task queue</text>
+
+        <!-- Deterministic critic (focal, accent) -->
+        <rect x="528" y="64" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="528" y="64" width="160" height="64" rx="6" fill="#eb6c36" stroke="#eb6c36" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="536" y="70" width="36" height="12" rx="2" fill="none" stroke="#eb6c36" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="554" y="79" fill="#eb6c36" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CHECK</text>
+        <text x="608" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Deterministic critic</text>
+
+        <!-- .kg graph (store) -->
+        <rect x="724" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="724" y="64" width="112" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="732" y="70" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="750" y="79" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+        <text x="780" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.kg graph</text>
+
+        <!-- ============ CALLOUTS (margin band, leaders land on lifeline ends) ============ -->
+        <text x="412" y="506" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">At most three revise cycles;</text>
+        <text x="412" y="524" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">a claim goes stale after an hour.</text>
+        <path d="M 418 510 Q 424 492 424 450" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="424" cy="444" r="2" fill="#2d3142"/>
+
+        <text x="620" y="514" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="start">The critic is code, not a model.</text>
+        <path d="M 614 518 Q 608 500 608 450" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="608" cy="444" r="2" fill="#2d3142"/>
+
+        <!-- ============ LEGEND ============ -->
+        <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="104" y="550" width="8" height="16" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <text x="120" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">activation</text>
+
+        <line x1="220" y1="556" x2="248" y2="556" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
+        <text x="256" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">call</text>
+
+        <line x1="320" y1="556" x2="348" y2="556" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#critic-loop-arrow)"/>
+        <text x="356" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">return</text>
+
+        <line x1="440" y1="556" x2="468" y2="556" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#critic-loop-arrow-accent)"/>
+        <text x="476" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">critic check</text>
+
+      </svg>

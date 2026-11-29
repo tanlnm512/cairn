@@ -7,6 +7,8 @@ grouped, and how the server behaves. For per-tool empirical quirks, see the
 "Tool Quirks" table in [AGENTS.md](../AGENTS.md) — it is kept there so every
 agent session loads it.
 
+![One tools/call, end to end: the initialize and tools/list handshakes, then call_tool through the dispatch, the identity lease and the connection pool to the query crate and the .kg store, with one tool_metrics row per call](diagrams/mcp-call.svg)
+
 ## Server
 
 - Implementation: the `cairn-daemon` crate on the official `rmcp` SDK

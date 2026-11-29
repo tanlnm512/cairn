@@ -5,6 +5,8 @@
 Read this when you want to serve one cairn store to MCP clients over HTTP —
 locally, across a network, or from a container.
 
+![The daemon lifecycle: not running, starting, serving, unhealthy and restarting, and the transitions cairn connect takes between them](diagrams/daemon-lifecycle.svg)
+
 `cairn serve` runs the MCP daemon: the full tool registry over Streamable
 HTTP with bearer-key auth, read-write by default. The stdio and SSE
 transports are gone — stdio/SSE-specific options (including any

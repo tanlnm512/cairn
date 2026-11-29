@@ -6,7 +6,9 @@ Read this when you need the system shape: what the pieces are, where state
 lives, and which crate owns which job.
 
 The same material drawn as diagrams, at seven zoom levels:
-[architecture-diagrams.md](architecture-diagrams.md).
+[architecture-diagrams.md](architecture-diagrams.md). Rendered SVG versions
+are collected on one page, [diagrams/architecture.html](diagrams/architecture.html),
+which a browser opens from a checkout.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/readme-architecture-dark.png">

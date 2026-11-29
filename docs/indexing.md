@@ -7,6 +7,8 @@ what `cairn build` / `cairn update` actually do. The engine lives in the
 `cairn-build` crate (scanner, builder, resolver, incremental) with
 per-language extraction in `cairn-parse`.
 
+![The full build pipeline: the build lock, scan, staging store, parse, insert, resolve and derive stages, then the swap that publishes the staging store](diagrams/build-pipeline.svg)
+
 ## Full build (`cairn build` / `cairn init`)
 
 Entry: `cairn-build` `builder.rs::build_graph`, run under the store's

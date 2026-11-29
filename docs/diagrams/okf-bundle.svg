@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="okf-bundle-title okf-bundle-desc" id="okf-bundle-root">
+        <title id="okf-bundle-title">The knowledge bundle and its indexes</title>
+        <desc id="okf-bundle-desc">The .knowledge bundle holds the markdown record in five directories, beside the .kg SQLite tables that index knowledge, memory, and graph data and rebuild from it.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #okf-bundle-root { --color-paper:   #f5f5f5;   
+      --color-ink:     #2d3142;   
+      --color-muted:   #4f5d75;   
+      --color-accent:  #bf4520;   
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #okf-bundle-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #okf-bundle-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#okf-bundle-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="okf-bundle-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="okf-bundle-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="okf-bundle-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- zones -->
+        <rect x="56" y="40" width="848" height="268" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="72" y="44" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="100" y="53" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">OKF BUNDLE</text>
+
+        <rect x="56" y="408" width="848" height="128" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="72" y="412" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="102" y="421" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">.KG INDEXES</text>
+
+        <!-- arrows: containment fan, bundle to its five directories -->
+        <path d="M 400,144 V 152 Q 400,160 392,160 H 160 Q 152,160 152,168 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 560,144 V 164 Q 560,172 552,172 H 800 Q 808,172 808,180 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 440,144 V 176 Q 440,184 432,184 H 324 Q 316,184 316,192 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <line x1="480" y1="144" x2="480" y2="208" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 520,144 V 188 Q 520,196 528,196 H 636 Q 644,196 644,204 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+
+        <!-- arrows: directories rebuild their indexes -->
+        <line x1="160" y1="272" x2="160" y2="440" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 300,272 V 328 Q 300,336 292,336 H 248 Q 240,336 240,344 V 440" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 644,272 V 360 Q 644,368 636,368 H 488 Q 480,368 480,376 V 440" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 808,272 V 392 Q 808,400 800,400 H 768 Q 760,400 760,408 V 440" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#okf-bundle-arrow-accent)"/>
+
+        <!-- arrow labels -->
+        <rect x="238" y="316" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="264" y="325" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">DOC LINKS</text>
+        <rect x="168" y="348" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="188" y="357" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REBUILD</text>
+        <rect x="522" y="348" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="562" y="357" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">EMBED · RECALL</text>
+        <rect x="728" y="340" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="764" y="349" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CRITIC CHECKS</text>
+
+        <!-- node: the bundle (focal) -->
+        <rect x="360" y="88" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="88" width="240" height="56" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="368" y="94" width="28" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="382" y="103" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OKF</text>
+        <text x="480" y="119" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.knowledge/</text>
+        <text x="480" y="133" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">markdown + frontmatter</text>
+
+        <!-- nodes: bundle directories -->
+        <rect x="80" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="88" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="102" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="152" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">knowledge/</text>
+        <text x="152" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">business documents</text>
+
+        <rect x="244" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="244" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="252" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="266" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="316" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">wiki/pages/</text>
+        <text x="316" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">promoted pages</text>
+
+        <rect x="408" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="408" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="416" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="430" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="480" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">compass/</text>
+        <text x="480" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">module guides</text>
+
+        <rect x="572" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="572" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="580" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="594" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="644" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">memory/</text>
+        <text x="644" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">4 tier directories</text>
+
+        <rect x="736" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="736" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="744" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="758" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="808" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">_tasks/</text>
+        <text x="808" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">task and result concepts</text>
+
+        <!-- nodes: .kg index tables (stores) -->
+        <rect x="80" y="440" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="440" width="240" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="88" y="446" width="28" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="102" y="455" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SQL</text>
+        <text x="200" y="471" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.kg tables</text>
+        <text x="200" y="485" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">knowledge_embeddings · edges · doc_refs</text>
+
+        <rect x="360" y="440" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="440" width="240" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="368" y="446" width="28" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="382" y="455" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SQL</text>
+        <text x="480" y="471" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.kg tables</text>
+        <text x="480" y="485" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">memory_embeddings · refs · validity</text>
+
+        <rect x="640" y="440" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="440" width="240" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="648" y="446" width="28" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="662" y="455" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SQL</text>
+        <text x="760" y="471" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.kg tables</text>
+        <text x="760" y="485" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">symbols · files · edges</text>
+
+        <!-- callout: bundle lock -->
+        <path d="M 630,103 H 610" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="606" cy="103" r="2" fill="#2d3142"/>
+        <text x="636" y="108" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Every mutation takes the bundle</text>
+        <text x="636" y="126" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">lock and appends to log.md.</text>
+
+        <!-- callout: frontmatter is the record -->
+        <path d="M 92,504 V 500" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="92" cy="498" r="2" fill="#2d3142"/>
+        <text x="88" y="516" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Frontmatter is the record;</text>
+        <text x="88" y="532" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">the tables are indexes.</text>
+
+        <!-- legend -->
+        <line x1="56" y1="552" x2="904" y2="552" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="56" y="570" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="130" y="561" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="152" y="570" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">focal</text>
+        <rect x="240" y="561" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="262" y="570" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">bundle directory</text>
+        <rect x="420" y="561" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <text x="442" y="570" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">store / index tables</text>
+      </svg>

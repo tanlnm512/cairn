@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="on-disk-layout-title on-disk-layout-desc" id="on-disk-layout-root">
+        <title id="on-disk-layout-title">Where cairn keeps its state</title>
+        <desc id="on-disk-layout-desc">Nested diagram of cairn's on-disk state: ~/.cairn holds a per-workspace store directory containing the .kg SQLite store, the build lock, and the .knowledge bundle with its compass, wiki, memory, and task directories.</desc>
+  <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #on-disk-layout-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #on-disk-layout-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #on-disk-layout-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#on-disk-layout-root .diagram-container { overflow-x: visible; }
+}</style>
+  </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Level 1: ~/.cairn (outermost ring) -->
+        <rect x="40" y="64" width="880" height="432" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.015" stroke-opacity="0.30"/>
+        <!-- Level 2: <store-key>/ -->
+        <rect x="72" y="112" width="816" height="336" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.025" stroke-opacity="0.45"/>
+
+        <!-- Ring labels on paper masks over the top borders -->
+        <rect x="56" y="56" width="260" height="16" fill="#f5f5f5"/>
+        <text x="64" y="68" fill="#4f5d75" font-size="8" font-weight="600" font-family="'Geist Mono', monospace" letter-spacing="0.14em">~/.cairn<tspan font-weight="400"> · workspaces.json · config.json</tspan></text>
+
+        <rect x="88" y="104" width="280" height="16" fill="#f5f5f5"/>
+        <text x="96" y="116" fill="#4f5d75" font-size="8" font-weight="600" font-family="'Geist Mono', monospace" letter-spacing="0.14em">&lt;store-key&gt;/<tspan font-weight="400"> · sha256 of the workspace path</tspan></text>
+
+        <!-- Level 3: .kg focal store box -->
+        <rect x="96" y="144" width="432" height="64" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="104" y="150" width="40" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="124" y="159" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SQLITE</text>
+        <text x="312" y="179" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">.kg</text>
+        <text x="312" y="195" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">SQLite: graph · vectors · telemetry</text>
+
+        <!-- Level 3: build lock file -->
+        <rect x="552" y="144" width="312" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="560" y="150" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="576" y="159" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">LOCK</text>
+        <text x="708" y="179" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">.kg.build.lock</text>
+        <text x="708" y="195" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one writer at a time</text>
+
+        <!-- Level 3: .knowledge bundle (accent container) -->
+        <rect x="96" y="232" width="768" height="192" rx="8" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="112" y="224" width="188" height="16" fill="#f5f5f5"/>
+        <text x="120" y="236" fill="#bf4520" font-size="8" font-weight="600" font-family="'Geist Mono', monospace" letter-spacing="0.14em">.knowledge/<tspan font-weight="400" fill="#4f5d75"> · the OKF bundle</tspan></text>
+
+        <!-- Bundle children -->
+        <rect x="120" y="256" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+        <text x="136" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">compass/</text>
+        <text x="452" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">module guides</text>
+
+        <rect x="492" y="256" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+        <text x="508" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">wiki/pages/</text>
+        <text x="824" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">promoted pages</text>
+
+        <rect x="120" y="344" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+        <text x="136" y="375" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">memory/</text>
+        <text x="452" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">raw · drafts · tribal · archived</text>
+
+        <rect x="492" y="344" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+        <text x="508" y="375" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">_tasks/</text>
+        <text x="824" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">task queue</text>
+
+        <!-- Annotation: near ROOT, above the outer ring -->
+        <text x="920" y="52" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">CAIRN_HOME moves the whole tree.</text>
+
+        <!-- Annotation: near KB, in the outer band, dashed pointer onto the bundle -->
+        <path d="M 470 462 Q 524 434 586 428" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="588" cy="427" r="2" fill="#2d3142"/>
+        <text x="904" y="478" fill="#4f5d75" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">Delete a bundle file and it is gone; delete an index table and it rebuilds.</text>
+
+        <!-- Legend -->
+        <line x1="60" y1="552" x2="900" y2="552" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="60" y="570" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="130" y="561" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="152" y="570" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal</text>
+        <rect x="240" y="561" width="14" height="10" rx="2" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.02" stroke-opacity="0.35"/>
+        <text x="262" y="570" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">directory ring</text>
+        <rect x="390" y="561" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="412" y="570" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">file</text>
+        <text x="900" y="570" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">one SQLite store + one knowledge bundle per workspace</text>
+      </svg>

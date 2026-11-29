@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="cairn-crates-title cairn-crates-desc" id="crate-architecture-root">
+        <title id="cairn-crates-title">Six crates, one direction of dependence</title>
+        <desc id="cairn-crates-desc">Ranked dependency graph of the cairn crates: the cairn-cli binary on top depends on cairn-daemon, cairn-build, cairn-query, cairn-parse and cairn-store, and every path bottoms out in the cairn-store layer that nothing depends out of.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #crate-architecture-root { --color-paper:   #f5f5f5;   
+      --color-ink:     #2d3142;   
+      --color-muted:   #4f5d75;   
+      --color-accent:  #bf4520;   
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #crate-architecture-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #crate-architecture-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#crate-architecture-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="crate-architecture-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="crate-architecture-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="crate-architecture-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Rank labels (left margin) -->
+        <text x="40" y="112" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 0</text>
+        <text x="40" y="232" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 1</text>
+        <text x="40" y="352" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 2</text>
+        <text x="40" y="472" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 3</text>
+
+        <!-- Connectors drawn before boxes; arrows read "depends on" -->
+        <!-- cli -> daemon -->
+        <path d="M 424,136 V 160 Q 424,168 416,168 H 248 Q 240,168 240,176 V 200" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- cli -> build -->
+        <path d="M 544,136 V 160 Q 544,168 552,168 H 712 Q 720,168 720,176 V 200" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- cli -> query (straight, same column) -->
+        <line x1="480" y1="136" x2="480" y2="320" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- cli -> parse (bridges over the build->query vertical at x=680) -->
+        <path d="M 508,136 V 280 Q 508,288 516,288 H 672 a 8,8 0 0,1 16,0 Q 693,288 693,296 V 320" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- cli -> store (wraps the left margin; store is a transit-free corridor) -->
+        <path d="M 400,124 H 128 Q 120,124 120,132 V 448 Q 120,456 128,456 H 400" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- daemon -> query -->
+        <path d="M 267,256 V 264 Q 267,272 275,272 H 432 Q 440,272 440,280 V 320" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- daemon -> store -->
+        <path d="M 213,256 V 400 Q 213,408 221,408 H 416 Q 424,408 424,416 V 440" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- build -> query -->
+        <path d="M 680,256 V 296 Q 680,304 672,304 H 528 Q 520,304 520,312 V 320" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- build -> parse (straight, same column) -->
+        <line x1="747" y1="256" x2="747" y2="320" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- build -> store (wraps the right margin around parse) -->
+        <path d="M 800,216 H 896 Q 904,216 904,224 V 460 Q 904,468 896,468 H 560" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <!-- query -> store (headline edge) -->
+        <line x1="496" y1="376" x2="496" y2="440" stroke="#bf4520" stroke-width="1.2" marker-end="url(#crate-architecture-arrow-accent)"/>
+
+        <!-- cairn-cli (focal) -->
+        <rect x="400" y="80" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="400" y="80" width="160" height="56" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="408" y="86" width="28" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="422" y="95" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">BIN</text>
+        <rect x="496" y="88" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="510" y="97" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">0 IN</text>
+        <text x="480" y="114" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-cli</text>
+        <text x="480" y="130" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">bin + lib</text>
+
+        <!-- cairn-daemon -->
+        <rect x="160" y="200" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="160" y="200" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="168" y="206" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="182" y="215" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">LIB</text>
+        <rect x="256" y="208" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="270" y="217" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">1 IN</text>
+        <text x="240" y="234" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-daemon</text>
+        <text x="240" y="250" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lib</text>
+
+        <!-- cairn-build -->
+        <rect x="640" y="200" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="200" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="648" y="206" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="662" y="215" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">LIB</text>
+        <rect x="736" y="208" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="750" y="217" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">1 IN</text>
+        <text x="720" y="234" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-build</text>
+        <text x="720" y="250" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lib</text>
+
+        <!-- cairn-query -->
+        <rect x="400" y="320" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="400" y="320" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="408" y="326" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="422" y="335" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">LIB</text>
+        <rect x="496" y="328" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="510" y="337" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">3 IN</text>
+        <text x="480" y="354" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-query</text>
+        <text x="480" y="370" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lib</text>
+
+        <!-- cairn-parse -->
+        <rect x="640" y="320" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="320" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="648" y="326" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="662" y="335" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">LIB</text>
+        <rect x="736" y="328" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="750" y="337" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">2 IN</text>
+        <text x="720" y="354" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-parse</text>
+        <text x="720" y="370" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lib</text>
+
+        <!-- cairn-store (floor, no outgoing) -->
+        <rect x="400" y="440" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="400" y="440" width="160" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.05"/>
+        <rect x="408" y="446" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="426" y="455" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STORE</text>
+        <rect x="496" y="448" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="510" y="457" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">4 IN</text>
+        <text x="480" y="474" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-store</text>
+        <text x="480" y="490" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lib</text>
+
+        <!-- Callout: daemon is a library -->
+        <text x="156" y="64" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">The daemon is a library:</text>
+        <text x="156" y="84" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">cairn serve and cairn connect start it.</text>
+        <path d="M 196,96 Q 202,150 212,190" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="214" cy="194" r="2" fill="#2d3142"/>
+
+        <!-- Callout: MCP tools are thin arms over query -->
+        <text x="592" y="410" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Every MCP tool is a thin arm</text>
+        <text x="592" y="430" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">over a cairn-query function.</text>
+        <path d="M 586,404 Q 570,396 570,386" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="570" cy="384" r="2" fill="#2d3142"/>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="524" x2="920" y2="524" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="540" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="120" y="556" width="16" height="12" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="144" y="565" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">focal crate</text>
+
+        <rect x="232" y="556" width="16" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="256" y="565" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">library</text>
+
+        <rect x="328" y="556" width="16" height="12" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.05"/>
+        <text x="352" y="565" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">store</text>
+
+        <line x1="412" y1="562" x2="440" y2="562" stroke="#4f5d75" stroke-width="1" marker-end="url(#crate-architecture-arrow)"/>
+        <text x="448" y="565" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">depends on</text>
+
+        <line x1="540" y1="562" x2="568" y2="562" stroke="#bf4520" stroke-width="1.2" marker-end="url(#crate-architecture-arrow-accent)"/>
+        <text x="576" y="565" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">headline edge</text>
+
+        <text x="920" y="565" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">badge N IN = crates that depend on it</text>
+      </svg>

@@ -415,7 +415,7 @@ effective value and where it came from):
 | Read | For |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | system shape, storage layout, crate map |
-| [docs/architecture-diagrams.md](docs/architecture-diagrams.md) | the same architecture as diagrams: context, crates, pipelines, data model, MCP, knowledge, delivery |
+| [docs/architecture-diagrams.md](docs/architecture-diagrams.md) · [diagram atlas](docs/diagrams/architecture.html) | the same architecture as diagrams: context, crates, pipelines, data model, MCP, knowledge, delivery — Mermaid sources in the first, the rendered SVGs on one page in the second (open it from a checkout) |
 | [docs/indexing.md](docs/indexing.md) | how `cairn build` / `update` work, resolver tiers |
 | [docs/mcp-tools.md](docs/mcp-tools.md) · [docs/cli-reference.md](docs/cli-reference.md) | the two tool surfaces |
 | [docs/deployment.md](docs/deployment.md) | HTTP serving: key policy, networked and container deployment |

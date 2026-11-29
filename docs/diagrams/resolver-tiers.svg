@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="resolver-tiers-title resolver-tiers-desc" id="resolver-tiers-root">
+        <title id="resolver-tiers-title">How a reference gets its target</title>
+        <desc id="resolver-tiers-desc">Flowchart of how the cairn resolver labels a reference edge: tiers 0 to 4 run in order, the first tier that yields candidates sets the label, and the edge lands exact, ambiguous, or unresolved.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #resolver-tiers-root { --color-paper:   #f5f5f5;   
+      --color-ink:     #2d3142;   
+      --color-muted:   #4f5d75;   
+      --color-soft:    #5a6580;
+      --color-accent:  #bf4520;   
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #resolver-tiers-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #resolver-tiers-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#resolver-tiers-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="resolver-tiers-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="resolver-tiers-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="resolver-tiers-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- arrows (drawn before nodes) -->
+        <line x1="282" y1="116" x2="282" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <line x1="372" y1="172" x2="580" y2="172" stroke="#bf4520" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow-accent)"/>
+        <line x1="282" y1="204" x2="282" y2="236" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#resolver-tiers-arrow)"/>
+        <path d="M 372,256 H 404 Q 412,256 412,248 V 220 Q 412,212 420,212 H 792 Q 800,212 800,204 V 196 Q 800,188 792,188 H 760" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <path d="M 372,280 H 452 Q 460,280 460,272 V 260 Q 460,252 468,252 H 580" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <line x1="282" y1="300" x2="282" y2="332" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#resolver-tiers-arrow)"/>
+        <path d="M 372,352 H 428 Q 436,352 436,344 V 288 a 8,8 0 0 0 0,-16 V 236 Q 436,228 444,228 H 816 Q 824,228 824,220 V 180 Q 824,172 816,172 H 760" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <path d="M 372,376 H 472 Q 480,376 480,368 V 276 Q 480,268 488,268 H 580" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <line x1="282" y1="396" x2="282" y2="428" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#resolver-tiers-arrow)"/>
+        <path d="M 372,472 H 516 Q 524,472 524,464 V 412 Q 524,404 532,404 H 900 Q 908,404 908,396 V 164 Q 908,156 900,156 H 760" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <path d="M 372,448 H 492 Q 500,448 500,440 V 292 Q 500,284 508,284 H 580" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <path d="M 282,492 V 508 Q 282,516 290,516 H 662 Q 670,516 670,508 V 492" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#resolver-tiers-arrow)"/>
+
+        <!-- callout leaders -->
+        <path d="M 440,66 Q 404,68 384,82" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="382" cy="84" r="2" fill="#2d3142"/>
+        <path d="M 772,350 Q 769,324 762,300" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="760" cy="296" r="2" fill="#2d3142"/>
+
+        <!-- arrow labels -->
+        <rect x="292" y="122" width="32" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="308" y="131" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">START</text>
+        <rect x="442" y="152" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="476" y="161" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ONE SURVIVOR</text>
+        <rect x="290" y="210" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="334" y="219" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NONE OR SEVERAL</text>
+        <rect x="482" y="194" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="504" y="203" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">UNIQUE</text>
+        <rect x="466" y="234" width="108" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="520" y="243" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SEVERAL, SAME ARITY</text>
+        <rect x="290" y="302" width="28" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="304" y="311" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NONE</text>
+        <rect x="378" y="334" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="400" y="343" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">UNIQUE</text>
+        <rect x="374" y="382" width="108" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="428" y="391" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SEVERAL, SAME ARITY</text>
+        <rect x="290" y="400" width="28" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="304" y="409" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NONE</text>
+        <rect x="422" y="478" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="444" y="487" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">UNIQUE</text>
+        <rect x="378" y="454" width="108" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="432" y="463" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SEVERAL, SAME ARITY</text>
+        <rect x="462" y="498" width="28" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="476" y="507" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NONE</text>
+
+        <!-- nodes -->
+        <rect x="192" y="52" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="52" width="180" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="200" y="58" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="218" y="67" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">INPUT</text>
+        <text x="282" y="87" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Reference edge</text>
+        <text x="282" y="103" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">name · receiver · arity</text>
+
+        <rect x="192" y="140" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="140" width="180" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="200" y="146" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="214" y="155" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TIER</text>
+        <text x="282" y="175" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Tier 0</text>
+        <text x="282" y="191" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">receiver dispatch</text>
+
+        <rect x="192" y="236" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="236" width="180" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="200" y="242" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="214" y="251" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TIER</text>
+        <text x="282" y="271" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Tier 1</text>
+        <text x="282" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">same file</text>
+
+        <rect x="192" y="332" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="332" width="180" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="200" y="338" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="214" y="347" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TIER</text>
+        <text x="282" y="367" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Tier 2</text>
+        <text x="282" y="383" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">import-aware</text>
+
+        <rect x="192" y="428" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="428" width="180" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="200" y="434" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="214" y="443" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TIER</text>
+        <text x="282" y="463" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Tiers 3 and 4</text>
+        <text x="282" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">same repo, then global</text>
+
+        <rect x="580" y="140" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="580" y="140" width="180" height="64" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="588" y="146" width="44" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="610" y="155" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OUTCOME</text>
+        <text x="670" y="175" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">exact</text>
+        <text x="670" y="191" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">target id set</text>
+
+        <rect x="580" y="236" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="580" y="236" width="180" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="588" y="242" width="44" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="610" y="251" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">OUTCOME</text>
+        <text x="670" y="271" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">ambiguous</text>
+        <text x="670" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">target id null · name kept</text>
+
+        <rect x="580" y="428" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="580" y="428" width="180" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="588" y="434" width="44" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="610" y="443" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">OUTCOME</text>
+        <text x="670" y="463" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">unresolved</text>
+        <text x="670" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">stdlib or external</text>
+
+        <!-- callout texts -->
+        <text x="448" y="72" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Rust call edges skip every tier</text>
+        <text x="448" y="92" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">and stay unresolved.</text>
+        <text x="766" y="356" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">A unique arity breaks</text>
+        <text x="766" y="376" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">a tie at every tier.</text>
+
+        <!-- legend -->
+        <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="561" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <line x1="120" y1="558" x2="148" y2="558" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow)"/>
+        <text x="156" y="561" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">candidates found — label set</text>
+        <line x1="388" y1="558" x2="416" y2="558" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#resolver-tiers-arrow)"/>
+        <text x="424" y="561" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">no decision — pass to next tier</text>
+        <line x1="620" y1="558" x2="648" y2="558" stroke="#bf4520" stroke-width="1.2" marker-end="url(#resolver-tiers-arrow-accent)"/>
+        <text x="656" y="561" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">tier 0 exact hit</text>
+        <text x="920" y="561" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">first yielding tier decides</text>
+      </svg>

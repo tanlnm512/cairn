@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="context-surfaces-title context-surfaces-desc" id="context-surfaces-root">
+        <title id="context-surfaces-title">Cairn: three surfaces over one local store</title>
+        <desc id="context-surfaces-desc">System context of the cairn workspace: AI coding agents, developers, and the VS Code extension reach cairn through the MCP daemon, CLI, and dashboard, which all read and write the same local .kg store, .knowledge bundle, and ~/.cairn config.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #context-surfaces-root { --color-paper:   #f5f5f5;   
+      --color-ink:     #2d3142;   
+      --color-muted:   #4f5d75;   
+      --color-accent:  #bf4520;   
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #context-surfaces-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #context-surfaces-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#context-surfaces-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="context-surfaces-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="context-surfaces-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="context-surfaces-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- zones -->
+        <rect x="40" y="40" width="880" height="140" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="56" y="44" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="90" y="53" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">WHO USES IT</text>
+
+        <rect x="40" y="212" width="880" height="140" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="56" y="216" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="90" y="225" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CAIRN BINARY</text>
+
+        <rect x="40" y="384" width="880" height="140" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="56" y="388" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="90" y="397" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">LOCAL STATE</text>
+
+        <!-- arrows -->
+        <line x1="200" y1="148" x2="200" y2="256" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#context-surfaces-arrow-link)"/>
+        <line x1="440" y1="148" x2="440" y2="256" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <path d="M 520,148 V 164 Q 520,172 528,172 H 712 Q 720,172 720,180 V 256" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <line x1="760" y1="148" x2="760" y2="256" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <line x1="360" y1="288" x2="260" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+
+        <line x1="140" y1="320" x2="140" y2="428" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <path d="M 200,320 V 368 Q 200,376 208,376 H 412 Q 420,376 420,384 V 428" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <path d="M 440,320 V 348 Q 440,356 432,356 H 228 Q 220,356 220,364 V 368 a 8,8 0 0,0 0,16 V 428" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <line x1="480" y1="320" x2="480" y2="428" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <path d="M 700,320 V 388 Q 700,396 692,396 H 488 a 8,8 0 0,0 -16,0 H 428 a 8,8 0 0,0 -16,0 H 308 Q 300,396 300,404 V 428" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <path d="M 760,320 V 408 Q 760,416 752,416 H 548 Q 540,416 540,424 V 428" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <line x1="820" y1="320" x2="820" y2="428" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-surfaces-arrow-accent)"/>
+
+        <!-- arrow labels -->
+        <rect x="206" y="198" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="234" y="207" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TOOLS/CALL</text>
+        <rect x="766" y="198" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="801" y="207" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SPAWNS·ADOPTS</text>
+        <rect x="274" y="270" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="310" y="279" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SERVE·CONNECT</text>
+        <rect x="146" y="398" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="180" y="407" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READS·WRITES</text>
+        <rect x="206" y="336" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="244" y="345" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READS·WRITES</text>
+        <rect x="306" y="410" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="332" y="419" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READ-ONLY</text>
+        <rect x="706" y="360" width="48" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="730" y="369" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READ-ONLY</text>
+        <rect x="826" y="360" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="854" y="369" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ONLY WRITE</text>
+
+        <!-- nodes: who uses it -->
+        <rect x="80" y="84" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="84" width="240" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="88" y="90" width="32" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="104" y="99" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
+        <text x="200" y="119" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">AI coding agents</text>
+        <text x="200" y="135" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">MCP clients</text>
+
+        <rect x="360" y="84" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="84" width="240" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="368" y="90" width="32" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="384" y="99" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
+        <text x="480" y="119" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Developer</text>
+        <text x="480" y="135" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">terminal · browser</text>
+
+        <rect x="640" y="84" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="84" width="240" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="648" y="90" width="32" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="664" y="99" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
+        <text x="760" y="119" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">VS Code extension</text>
+        <text x="760" y="135" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">no commands of its own</text>
+
+        <!-- nodes: cairn binary -->
+        <rect x="80" y="256" width="180" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="256" width="180" height="64" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="88" y="262" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="108" y="271" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SURFACE</text>
+        <text x="170" y="291" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MCP daemon</text>
+        <text x="170" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:9876 · 26 tools</text>
+
+        <rect x="360" y="256" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="256" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="368" y="262" width="40" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="388" y="271" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SURFACE</text>
+        <text x="480" y="291" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">CLI</text>
+        <text x="480" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cairn &lt;command&gt;</text>
+
+        <rect x="640" y="256" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="256" width="240" height="64" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="648" y="262" width="40" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="668" y="271" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SURFACE</text>
+        <text x="760" y="291" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Dashboard</text>
+        <text x="760" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:8765 · read-only</text>
+
+        <!-- nodes: local state -->
+        <rect x="80" y="428" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="428" width="240" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="88" y="434" width="32" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="104" y="443" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+        <text x="200" y="463" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.kg store</text>
+        <text x="200" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">graph · vectors · telemetry</text>
+
+        <rect x="360" y="428" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="428" width="240" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="368" y="434" width="32" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="384" y="443" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+        <text x="480" y="463" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.knowledge bundle</text>
+        <text x="480" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">docs · wiki · memory</text>
+
+        <rect x="640" y="428" width="240" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="428" width="240" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="648" y="434" width="32" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="664" y="443" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+        <text x="760" y="463" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">~/.cairn</text>
+        <text x="760" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">registry · config.json</text>
+
+        <!-- callouts -->
+        <text x="40" y="30" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">One daemon per workspace store; every client of that workspace shares it.</text>
+        <path d="M 50,36 Q 40,150 163,254" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="165" cy="256" r="2" fill="#2d3142"/>
+
+        <text x="40" y="538" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Nothing leaves the machine.</text>
+        <path d="M 148,523 Q 110,514 100,494" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="100" cy="492" r="2" fill="#2d3142"/>
+
+        <!-- legend -->
+        <line x1="40" y1="548" x2="920" y2="548" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="120" y="558" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="0.8" fill-opacity="0.10"/>
+        <text x="140" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">INPUT</text>
+        <rect x="200" y="558" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+        <text x="220" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">SURFACE</text>
+        <rect x="290" y="558" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.05"/>
+        <text x="310" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">STORE</text>
+        <rect x="370" y="558" width="14" height="10" rx="2" fill="#ffffff" stroke="#4f5d75" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <text x="390" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">BOUNDARY</text>
+        <rect x="460" y="558" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="0.8" fill-opacity="0.08"/>
+        <text x="480" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">FOCAL</text>
+        <line x1="545" y1="563" x2="571" y2="563" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#context-surfaces-arrow-link)"/>
+        <text x="581" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">HTTP</text>
+        <line x1="625" y1="563" x2="651" y2="563" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-surfaces-arrow-accent)"/>
+        <text x="661" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">WRITE</text>
+        <line x1="705" y1="563" x2="731" y2="563" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-surfaces-arrow)"/>
+        <text x="741" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">DEFAULT</text>
+      </svg>
