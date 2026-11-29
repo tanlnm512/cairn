@@ -1213,7 +1213,7 @@ flowchart TD
     PR --> B0
     B0 & B1 & B2 & B3 & B4 & B5 --> C1
     C1 --> C2 --> C3
-    C3 --> M["Merge to main — PR only, 11 mandatory checks"]
+    C3 --> M["Merge to main — PR only, behind the required checks"]
     M --> P["After the task: cairn update · record_memory<br/>cairn doctor on performance or fallback paths"]
 ```
 
