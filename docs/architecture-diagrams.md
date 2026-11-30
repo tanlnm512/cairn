@@ -9,9 +9,10 @@ lists the files it was drawn from; symbols and paths are cited, never line numbe
 Reading order = zoom level: **orientation → data in → data model → data out →
 surfaces → knowledge → operations**.
 
-Rendered SVG versions of a subset of these figures sit beside the reference
-pages that describe them, and are collected on one page,
-[diagrams/architecture.html](diagrams/architecture.html).
+Every figure is rendered as a standalone SVG under `docs/diagrams/`, and
+some are embedded beside the reference pages that describe them. All of them,
+with the text of [architecture.md](architecture.md), make up the HTML
+edition, [diagrams/architecture.html](diagrams/architecture.html).
 
 ---
 
@@ -833,7 +834,7 @@ Source: `rust/crates/cairn-daemon/src/{server,tools,conn_pool,auth,healthz}.rs`.
 | Memory | 2 | `record_memory` `recall_memory` | `tools_km.rs` |
 | Knowledge docs + wiki | 6 | `knowledge_add` `knowledge_search` `knowledge_delete` `knowledge_status` `trace_workflow` `wiki_generate` | `tools_km.rs` `tools_wiki.rs` |
 
-The memory lifecycle verbs (promote, demote, decay, digest, evolve, purge…) are **CLI-only** on purpose — they are bulk operations an agent should not trigger mid-conversation.
+The memory lifecycle and maintenance verbs (evolve, promote, demote, forget, decay, purge…) are **CLI-only** on purpose — they are bulk operations an agent should not trigger mid-conversation.
 
 Source: `docs/mcp-tools.md`, `AGENTS.md`, `rust/crates/cairn-daemon/src/tools.rs` (`catalog`).
 
@@ -1157,7 +1158,7 @@ Source: `rust/crates/cairn-query/src/{review,skillgen,ingest}.rs` (module header
 
 ### 7.1 `cairn doctor` — the check catalog
 
-Twelve checks run sequentially against a read-only connection; each yields PASS, WARN or FAIL with a detail and a hint. The exit code is 0 unless any row is FAIL.
+Thirteen checks run in a fixed order against a read-only connection; each yields PASS, WARN or FAIL with a detail and a hint. The exit code is 0 unless any row is FAIL.
 
 | # | Check | Inspects | Status rule |
 |---|---|---|---|
@@ -1167,13 +1168,13 @@ Twelve checks run sequentially against a read-only connection; each yields PASS,
 | 4 | `embed_server` | `GET /models`, a 16-chunk parity sample (mean cosine ≥ 0.98), a `POST /embeddings` ping | unreachable, model missing or POST failing → FAIL |
 | 5 | `freshness` | repos stuck in `building`, last build older than 7 days | |
 | 6 | `parse_errors` | the count and the 5 newest rows | |
-| 6b | `edge_signals` | the three resolver signal columns; signal-less reference edges | |
-| 7 | `concurrency` | `lock_contention` and `stray_swept` events over 7 days | |
-| 8 | `tool_health` | per-tool error rate > 10 % or p95 > 5 s over 7 days (`tool_metrics`) | |
-| 9 | `memory_staleness` | tribal memory files with no lookup in 30 days (`memory_refs`) | |
-| 10 | `config` | 13 `CAIRN_*` knobs; the embedding and key ones with their source (env, file, default) | PASS only |
-| 11 | `daemon` | remembered bind + `/healthz` | PASS both when absent and when serving |
-| 12 | `environment` | agent-client registrations and hook configs | stale SSE / stdio registration or broken hooks → FAIL |
+| 7 | `edge_signals` | the three resolver signal columns; signal-less reference edges | |
+| 8 | `concurrency` | `lock_contention` and `stray_swept` events over 7 days | |
+| 9 | `tool_health` | per-tool error rate > 10 % or p95 > 5 s over 7 days (`tool_metrics`) | |
+| 10 | `memory_staleness` | tribal memory files with no lookup in 30 days (`memory_refs`) | |
+| 11 | `config` | 13 `CAIRN_*` knobs; the embedding and key ones with their source (env, file, default) | PASS only |
+| 12 | `daemon` | remembered bind + `/healthz` | PASS both when absent and when serving |
+| 13 | `environment` | agent-client registrations and hook configs | stale SSE / stdio registration or broken hooks → FAIL |
 
 A missing or unopenable store short-circuits to `schema` FAIL plus WARN rows for everything else. `--fix` rewrites stale **user-owned** registrations and hook configs (a `.bak` first; it refuses a file modified in the last 60 s and never touches workspace-owned configs), then re-runs the environment check. Doctor never spawns a process and never repairs the store itself.
 
@@ -1268,25 +1269,31 @@ flowchart LR
 | `CAIRN_HOME` | `~/.cairn` | where stores, the registry and `config.json` live |
 | `CAIRN_WORKSPACE` · `CAIRN_DB` · `CAIRN_KNOWLEDGE` | cwd-derived | which workspace and which store files to use |
 | `CAIRN_READ_ONLY` | unset | open read-only, skip freshness refresh, refuse the dashboard settings save |
+| `CAIRN_NO_REFRESH` | unset | `=1` skips the freshness repair before a CLI read |
 | `CAIRN_WORKERS` | CPU count (clamped 1–256) | parse pool size |
 | `CAIRN_EMBED_BACKEND` | `local` (hash) | `local`/`hash` · `server` · `omlx` · `ollama` · `native` |
 | `CAIRN_EMBED_BASE_URL` · `CAIRN_EMBED_SERVER_MODEL` | preset per backend · `bge-m3` | the OpenAI-compatible embeddings server |
 | `CAIRN_EMBED_API_KEY` · `CAIRN_EMBED_TIMEOUT` · `CAIRN_EMBED_SERVER_BATCH` | none · 30 s · 32 | server auth, timeout, batch size |
 | `CAIRN_EMBED_ALLOW_REMOTE_HTTP` | unset | `=1` permits cleartext HTTP off loopback |
+| `CAIRN_EMBED_MODEL_STAMP` | `server/<host>/<model>` | model stamp of the resolved embeddings server; vector table names derive from it |
+| `CAIRN_CHUNK_VARIANT` | `B` | chunking variant for symbol embeddings |
 | `CAIRN_FUSION` | on | `0` disables RRF fusion |
 | `CAIRN_RERANK` · `CAIRN_RERANK_MIN_MARGIN` | off · 0.45 | the optional rerank stage and its confidence gate |
 | `CAIRN_ANN_BACKEND` | `sqlite-vec` | any other value forces the brute-force scan |
 | `CAIRN_SCIP_COMMANDS` | unset | non-empty permits running repo-committed `scip.commands` argv |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | 2000 | cap on the precomputed impact index |
 | `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path |
+| `CAIRN_LLM_BACKEND` | unset | `droid`, `opencode` or `claude`: the agent CLI that `cairn memory capture` and `compass generate --llm` drive; any other value queues a task |
 | `CAIRN_MCP_API_KEY` | none | bearer key; mandatory on non-loopback binds |
 | `CAIRN_MAX_RESULT_CHARS` | 60 000 | cap on one MCP tool result |
 | `CAIRN_TELEMETRY` | on | `off` stops local `tool_metrics` / `events` writes |
-| `CAIRN_TOOL_METRICS_MAX_ROWS` · `…_MAX_AGE_SECONDS` | — | retention of the tool-health table |
+| `CAIRN_TOOL_METRICS_MAX_ROWS` · `CAIRN_TOOL_METRICS_MAX_AGE_SECONDS` | — | retention of the tool-health table |
 | `CAIRN_LOG_LEVEL` | — | logging level (`-v` forces DEBUG) |
 | `CAIRN_BIN` | the running binary | the executable `cairn connect` starts the daemon from |
 
-Source: `README.md` (env table), `rust/crates/cairn-query/src/tools_search.rs`, `rust/crates/cairn-build/src/{builder,dataflow,scip/indexers}.rs`, `rust/crates/cairn-daemon/src/auth.rs`.
+The README's environment table carries the same knobs with fuller effect text.
+
+Source: `README.md` (env table), `rust/crates/cairn-query/src/tools_search.rs`, `rust/crates/cairn-build/src/{builder,dataflow,embeddings,scip/indexers}.rs`, `rust/crates/cairn-cli/src/{cmds_core,cmds_knowledge}.rs`, `rust/crates/cairn-daemon/src/auth.rs`.
 
 ### 7.6 Tests, goldens and fixtures
 

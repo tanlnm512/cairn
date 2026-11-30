@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wiki-lifecycle-title wiki-lifecycle-desc" id="wiki-lifecycle-root">
+        <title id="wiki-lifecycle-title">Wiki page lifecycle</title>
+        <desc id="wiki-lifecycle-desc">State machine of a wiki page: wiki_generate derives a planned page, one task per page queues in _tasks/, an agent claims it, completion plus a passing critic promotes the Wiki-Article, a failed critic with a spent revise budget marks it failed for retry, and any task may be dropped; the state is derived at read time, never stored.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #wiki-lifecycle-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #wiki-lifecycle-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #wiki-lifecycle-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#wiki-lifecycle-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="wiki-lifecycle-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="wiki-lifecycle-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="wiki-lifecycle-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ============ TRANSITIONS (before nodes) ============ -->
+        <!-- start -> planned -->
+        <line x1="54" y1="264" x2="124" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+        <!-- planned -> queued -->
+        <line x1="248" y1="264" x2="340" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+        <!-- queued -> in_progress -->
+        <line x1="464" y1="264" x2="556" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+        <!-- in_progress -> promoted (focal, accent) -->
+        <line x1="680" y1="264" x2="792" y2="264" stroke="#bf4520" stroke-width="1.4" marker-end="url(#wiki-lifecycle-arrow-accent)"/>
+        <!-- promoted self-loop: wiki enrich -->
+        <path d="M 828 232 V 208 Q 828 200 836 200 H 876 Q 884 200 884 208 V 228" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+        <!-- in_progress -> failed -->
+        <line x1="604" y1="296" x2="604" y2="412" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+        <!-- in_progress -> dropped -->
+        <path d="M 664 296 V 380 Q 664 388 672 388 H 784 Q 792 388 792 396 V 412" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+        <!-- queued -> dropped -->
+        <path d="M 392 296 V 500 Q 392 508 400 508 H 784 Q 792 508 792 500 V 484" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+        <!-- failed -> queued: wiki retry -->
+        <path d="M 528 448 H 432 Q 424 448 424 440 V 300" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
+
+        <!-- ============ TRANSITION LABELS ============ -->
+        <rect x="55" y="244" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="89" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI_GENERATE</text>
+
+        <rect x="258" y="244" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="296" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK PER PAGE</text>
+
+        <rect x="474" y="244" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="510" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">AGENT CLAIMS</text>
+
+        <rect x="698" y="244" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="736" y="253" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CRITIC PASSES</text>
+
+        <rect x="786" y="180" width="133" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="852" y="189" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI ENRICH · APPEND-ONLY</text>
+
+        <text x="596" y="356" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.04em" text-anchor="end">CRITIC FAILS · BUDGET SPENT</text>
+
+        <rect x="700" y="368" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="728" y="377" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK DROP</text>
+
+        <rect x="568" y="490" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="596" y="499" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK DROP</text>
+
+        <rect x="452" y="430" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="480" y="439" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI RETRY</text>
+
+        <!-- ============ STATES ============ -->
+        <!-- planned -->
+        <rect x="128" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="128" y="232" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="188" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">planned</text>
+        <text x="188" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">derived at read time</text>
+
+        <!-- queued -->
+        <rect x="344" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="344" y="232" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="404" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">queued</text>
+        <text x="404" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">task in _tasks/</text>
+
+        <!-- in_progress -->
+        <rect x="560" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="232" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="620" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">in_progress</text>
+        <text x="620" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">agent holds claim</text>
+
+        <!-- promoted (focal, accent) -->
+        <rect x="796" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="796" y="232" width="120" height="64" rx="8" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="856" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">promoted</text>
+        <text x="856" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Wiki-Article concept</text>
+
+        <!-- failed -->
+        <rect x="528" y="416" width="120" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="528" y="416" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="588" y="443" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">failed</text>
+        <text x="588" y="461" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">revise budget spent</text>
+
+        <!-- dropped -->
+        <rect x="708" y="416" width="120" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="708" y="416" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="768" y="443" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">dropped</text>
+        <text x="768" y="461" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">out of the queue</text>
+
+        <!-- start dot -->
+        <circle cx="48" cy="264" r="6" fill="#2d3142"/>
+
+        <!-- ============ CALLOUT ============ -->
+        <text x="88" y="420" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Derived at read time by cairn wiki</text>
+        <text x="88" y="438" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">status — the state is never stored.</text>
+        <path d="M 192 406 Q 194 356 190 306" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="189" cy="302" r="2" fill="#2d3142"/>
+
+        <!-- ============ LEGEND ============ -->
+        <line x1="40" y1="540" x2="920" y2="540" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <circle cx="108" cy="553" r="5" fill="#2d3142"/>
+        <text x="120" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">start</text>
+        <rect x="180" y="548" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="202" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">state</text>
+        <rect x="264" y="548" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="286" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal state</text>
+        <line x1="376" y1="553" x2="406" y2="553" stroke="#4f5d75" stroke-width="1.2"/>
+        <text x="414" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">transition</text>
+        <line x1="508" y1="553" x2="538" y2="553" stroke="#bf4520" stroke-width="1.4"/>
+        <text x="546" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">accent transition</text>
+      </svg>

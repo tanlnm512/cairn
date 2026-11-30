@@ -76,8 +76,10 @@ agent session loads it.
 | `record_memory` | capture decision / pattern / mistake / workaround (redacted + scored; optional `supersedes` concept id replaces a latest same-type memory — a same-title match alone only reports `possible_duplicate`). Write tool: needs an API key or `serve --allow-writes` |
 | `recall_memory` | symbol/title-keyed hybrid recall |
 
-Lifecycle verbs are CLI-only: `cairn memory <verb>` where verb is
-`digest`, `evolve`, `promote`, `demote`, `forget` (delete), or `decay`.
+Every other `cairn memory` verb is CLI-only;
+[cli-reference.md](cli-reference.md#memory) lists them. The lifecycle and maintenance verbs, such as `promote`, `demote`, `evolve`,
+`forget`, `decay` and `purge`, are CLI-only on purpose: they are bulk
+operations an agent should not trigger mid-conversation.
 
 **L5 — Knowledge documents** (`tools_km.rs` + `tools_wiki.rs`, 6):
 

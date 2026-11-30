@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="query-layer-map-title query-layer-map-desc" id="query-layer-map-root">
+  <title id="query-layer-map-title">Query layer map — one core, three fronts</title>
+  <desc id="query-layer-map-desc">Map of the cairn query layer: MCP tools, CLI commands and the dashboard are three fronts onto one core; a shared bus feeds the cairn-query tool modules, the modules call the graph.rs traversal core, and everything reads the same .kg tables.</desc>
+  <defs>
+    <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
+    #query-layer-map-root { --color-paper:   #f5f5f5;
+    --color-ink:     #2d3142;
+    --color-muted:   #4f5d75;
+    --color-soft:    #5a6580;
+    --color-accent:  #bf4520;
+    --font-sans:     'Geist', system-ui, sans-serif;
+    --font-serif:    'Instrument Serif', serif;
+    --font-mono:     'Geist Mono', ui-monospace, monospace; }
+    #query-layer-map-root { font-family: var(--font-sans); color: var(--color-ink); }
+    #query-layer-map-root .diagram-container { width: 100%; overflow-x: auto; }
+    @media print {
+#query-layer-map-root .diagram-container { overflow-x: visible; }
+}</style>
+    <marker id="query-layer-map-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="query-layer-map-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+    <marker id="query-layer-map-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+  </defs>
+
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- zone frames (painted first) -->
+  <rect x="36" y="80" width="192" height="248" rx="8" fill="#ffffff" fill-opacity="0.45" stroke="#2d3142" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="48" y="96" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTRY — THREE FRONTS</text>
+  <rect x="280" y="56" width="220" height="432" rx="8" fill="#ffffff" fill-opacity="0.45" stroke="#2d3142" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="292" y="72" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">CAIRN-QUERY TOOLS</text>
+  <rect x="612" y="56" width="224" height="400" rx="8" fill="#ffffff" fill-opacity="0.45" stroke="#2d3142" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="624" y="72" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">GRAPH.RS — CORE</text>
+
+  <!-- connectors (drawn before nodes) -->
+  <!-- front taps + bus + drops -->
+  <line x1="216" y1="132" x2="268" y2="132" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="216" y1="208" x2="268" y2="208" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="268" y1="92" x2="268" y2="446" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="268" y1="92" x2="292" y2="92" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="268" y1="162" x2="292" y2="162" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="268" y1="234" x2="292" y2="234" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="268" y1="286" x2="292" y2="286" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="268" y1="338" x2="292" y2="338" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="268" y1="390" x2="292" y2="390" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="268" y1="446" x2="292" y2="446" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#query-layer-map-arrow)"/>
+  <!-- tools-internal verticals -->
+  <line x1="390" y1="196" x2="390" y2="208" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="390" y1="264" x2="390" y2="260" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <!-- corridor elbows tools -> core (lanes nested, no crossings) -->
+  <path d="M 488,132 Q 504,132 504,124 V 112 Q 504,104 512,104 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,390 Q 504,390 504,382 V 320 Q 504,312 512,312 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,246 H 508 Q 516,246 516,254 V 488" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,184 H 520 Q 528,184 528,192 V 414 Q 528,422 536,422 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,168 H 532 Q 540,168 540,176 V 358 Q 540,366 548,366 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,156 H 544 Q 552,156 552,164 V 288 Q 552,296 560,296 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,144 H 556 Q 564,144 564,152 V 232 Q 564,240 572,240 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,108 H 568 Q 576,108 576,116 V 148 Q 576,156 584,156 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,96 H 580 Q 588,96 588,104 V 216 Q 588,224 596,224 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 488,84 H 592 Q 600,84 600,92 V 272 Q 600,280 608,280 H 620" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <!-- store edges -->
+  <path d="M 48,288 H 36 Q 28,288 28,280 V 48 Q 28,40 36,40 H 664 Q 672,40 672,48 V 60" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 100,316 V 536 Q 100,544 108,544 H 288" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="390" y1="468" x2="390" y2="488" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="720" y1="444" x2="720" y2="488" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 824,96 H 892 Q 900,96 900,104 V 494 Q 900,502 892,502 H 824" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 824,156 H 876 Q 884,156 884,164 V 508 Q 884,516 876,516 H 824" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 824,224 H 860 Q 868,224 868,232 V 522 Q 868,530 860,530 H 824" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 824,296 H 844 Q 852,296 852,304 V 536 Q 852,544 844,544 H 824" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <path d="M 824,366 H 828 Q 836,366 836,374 V 548 Q 836,556 832,556 H 824" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+
+  <!-- arrow label -->
+  <rect x="398" y="198" width="44" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="420" y="207" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">explore</text>
+
+  <!-- node: MCP (front) -->
+  <rect x="48" y="104" width="168" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="48" y="104" width="168" height="56" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <rect x="56" y="110" width="40" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="76" y="119" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">FRONT</text>
+  <text x="132" y="138" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MCP tools</text>
+  <text x="132" y="152" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">tools.rs dispatch</text>
+
+  <!-- node: CLI (front) -->
+  <rect x="48" y="180" width="168" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="48" y="180" width="168" height="56" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <rect x="56" y="186" width="40" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="76" y="195" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">FRONT</text>
+  <text x="132" y="214" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">CLI commands</text>
+  <text x="132" y="228" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">cmds_core.rs</text>
+
+  <!-- node: DASH (front) -->
+  <rect x="48" y="260" width="168" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="48" y="260" width="168" height="56" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <rect x="56" y="266" width="40" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="76" y="275" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">FRONT</text>
+  <text x="132" y="294" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Dashboard · VS Code</text>
+  <text x="132" y="308" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">data.rs · /editor/*</text>
+
+  <!-- node: NAV -->
+  <rect x="292" y="64" width="196" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="64" width="196" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="304" y="84" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_nav.rs</text>
+  <text x="304" y="98" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">find_definition · get_callers</text>
+  <text x="304" y="110" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">get_callees · impact_analysis</text>
+
+  <!-- node: FLOW -->
+  <rect x="292" y="128" width="196" height="68" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="128" width="196" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="304" y="148" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_flow.rs</text>
+  <text x="304" y="162" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">explore · trace_flow · path · taint</text>
+  <text x="304" y="174" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">cross_repo_deps · visualize_graph</text>
+
+  <!-- node: SRCH -->
+  <rect x="292" y="212" width="196" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="212" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="304" y="230" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_search.rs</text>
+  <text x="304" y="244" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">search_symbols · semantic_search</text>
+
+  <!-- node: FED -->
+  <rect x="292" y="264" width="196" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="264" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="304" y="282" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_federation.rs</text>
+  <text x="304" y="296" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">federated_search</text>
+
+  <!-- node: REPO -->
+  <rect x="292" y="316" width="196" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="316" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="304" y="334" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_repo.rs</text>
+  <text x="304" y="348" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">repo_map · file_api</text>
+
+  <!-- node: BLAST -->
+  <rect x="292" y="368" width="196" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="368" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="304" y="386" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">blast.rs</text>
+  <text x="304" y="400" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">diff-seeded blast radius</text>
+
+  <!-- node: GREP -->
+  <rect x="292" y="424" width="196" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="424" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="304" y="442" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">grep.rs</text>
+  <text x="304" y="456" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">regex · grouped by innermost symbol</text>
+
+  <!-- node: VIZ -->
+  <rect x="624" y="64" width="200" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="624" y="64" width="200" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="636" y="84" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif">viz builders</text>
+  <text x="636" y="100" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">symbol · impact · module · repo · deps</text>
+
+  <!-- node: DEF -->
+  <rect x="624" y="128" width="200" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="624" y="128" width="200" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="636" y="148" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif">find_definition ladder</text>
+  <text x="636" y="164" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">exact → qualified → substring</text>
+
+  <!-- node: CALL -->
+  <rect x="624" y="196" width="200" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="624" y="196" width="200" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="636" y="216" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif">get_callers / get_callees</text>
+  <text x="636" y="232" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">precise by symbol id · fuzzy by name</text>
+
+  <!-- node: IMP -->
+  <rect x="624" y="264" width="200" height="68" rx="6" fill="#f5f5f5"/>
+  <rect x="624" y="264" width="200" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="636" y="286" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif">impact_analysis</text>
+  <text x="636" y="302" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">closure fast path · else DFS</text>
+
+  <!-- node: TR -->
+  <rect x="624" y="344" width="200" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="624" y="344" width="200" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="636" y="362" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif">trace_flow · taint</text>
+  <text x="636" y="376" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">find_paths</text>
+
+  <!-- node: XR -->
+  <rect x="624" y="400" width="200" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="624" y="400" width="200" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="636" y="418" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif">cross_repo_deps</text>
+  <text x="636" y="432" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">imports across namespaces</text>
+
+  <!-- node: T (store, focal) -->
+  <rect x="292" y="492" width="532" height="72" rx="6" fill="#f5f5f5"/>
+  <rect x="292" y="492" width="532" height="72" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <rect x="300" y="498" width="44" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+  <text x="322" y="507" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+  <text x="560" y="528" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">.kg tables</text>
+  <text x="560" y="546" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">symbols · files · edges · imports · transitive_edges</text>
+  <text x="560" y="558" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">dataflow · communities · embeddings</text>
+
+  <!-- legend -->
+  <line x1="48" y1="584" x2="912" y2="584" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+  <text x="48" y="602" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="116" y="593" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <text x="138" y="602" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">front</text>
+  <rect x="192" y="593" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="214" y="602" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">tool module / core</text>
+  <rect x="336" y="593" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <text x="358" y="602" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">store</text>
+  <line x1="408" y1="597" x2="432" y2="597" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <text x="440" y="602" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">bus drop — MCP + CLI</text>
+  <line x1="592" y1="597" x2="616" y2="597" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#query-layer-map-arrow)"/>
+  <text x="624" y="602" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">dashed drop — CLI only</text>
+  <text x="912" y="602" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">top rail — dashboard only</text>
+</svg>

@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="bundle-writers-title bundle-writers-desc" id="bundle-writers-root">
+        <title id="bundle-writers-title">Three more paths that write to the bundle</title>
+        <desc id="bundle-writers-desc">Three bundle-writing commands side by side: cairn review computes the diff blast radius, enriches it and renders with the memory guard and capture-event paths joining the render; cairn skill generate resolves, ranks and drafts a skill that must pass the pre-write critic gate before it is written and queues a polish task; cairn knowledge ingest parses, classifies, stages into an outbox, executes the approved manifest, and resolves document references.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #bundle-writers-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #bundle-writers-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #bundle-writers-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#bundle-writers-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="bundle-writers-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="bundle-writers-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="bundle-writers-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ============ ZONES ============ -->
+        <rect x="32" y="48" width="296" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="44" y="52" width="152" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="120" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CAIRN REVIEW · review.rs</text>
+
+        <rect x="344" y="48" width="328" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="356" y="52" width="172" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="442" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">SKILL GENERATE · skillgen.rs</text>
+
+        <rect x="688" y="48" width="240" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="700" y="52" width="176" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE INGEST · ingest.rs</text>
+
+        <!-- ============ ARROWS (before nodes) ============ -->
+        <!-- review zone -->
+        <line x1="248" y1="132" x2="248" y2="152" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="248" y1="240" x2="248" y2="260" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <path d="M 180 104 H 108 Q 100 104 100 112 V 148" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="156" y1="296" x2="176" y2="296" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+
+        <!-- skill zone -->
+        <line x1="496" y1="104" x2="516" y2="104" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="590" y1="132" x2="590" y2="152" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="520" y1="184" x2="500" y2="184" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <path d="M 426 212 V 224 Q 426 232 434 232 H 500 Q 508 232 508 238" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <path d="M 408 276 H 380 Q 372 276 372 284 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <path d="M 608 276 H 636 Q 644 276 644 284 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <path d="M 426 392 V 424" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#bundle-writers-arrow)"/>
+
+        <!-- ingest zone -->
+        <line x1="808" y1="116" x2="808" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="808" y1="196" x2="808" y2="216" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="808" y1="264" x2="808" y2="284" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="808" y1="348" x2="808" y2="368" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+        <line x1="808" y1="424" x2="808" y2="440" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
+
+        <!-- ============ YES / NO LABELS ============ -->
+        <rect x="330" y="302" width="36" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="348" y="311" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">YES</text>
+        <rect x="652" y="302" width="24" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="664" y="311" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NO</text>
+
+        <!-- ============ NODES · REVIEW ============ -->
+        <!-- R1 diff blast radius -->
+        <rect x="180" y="76" width="136" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="180" y="76" width="136" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="188" y="82" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="202" y="91" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R1</text>
+        <text x="248" y="112" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Diff blast radius</text>
+
+        <!-- R2 enrich -->
+        <rect x="180" y="156" width="136" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="180" y="156" width="136" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="188" y="162" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="202" y="171" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R2</text>
+        <text x="248" y="194" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Enrich</text>
+        <text x="248" y="210" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">matching memories</text>
+        <text x="248" y="223" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">compass guides</text>
+        <text x="248" y="236" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">wiki pages</text>
+
+        <!-- R3 render -->
+        <rect x="180" y="264" width="136" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="180" y="264" width="136" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="188" y="270" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="202" y="279" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R3</text>
+        <text x="248" y="298" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Render</text>
+        <text x="248" y="314" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">text · markdown · JSON</text>
+
+        <!-- R4 memory guard -->
+        <rect x="44" y="156" width="120" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="44" y="156" width="120" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="52" y="162" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="66" y="171" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R4</text>
+        <text x="104" y="194" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Memory guard</text>
+        <text x="104" y="210" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">--pre-submit</text>
+        <text x="104" y="223" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">blocking memories</text>
+        <text x="104" y="236" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">become findings</text>
+
+        <!-- R5 capture event -->
+        <rect x="44" y="264" width="112" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="44" y="264" width="112" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="52" y="270" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="66" y="279" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R5</text>
+        <text x="100" y="302" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Capture event</text>
+        <text x="100" y="318" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">--capture-event</text>
+        <text x="100" y="331" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">comment symbols</text>
+        <text x="100" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">vs the graph</text>
+
+        <!-- ============ NODES · SKILL ============ -->
+        <!-- K1 resolve selector -->
+        <rect x="356" y="76" width="140" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="356" y="76" width="140" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="364" y="82" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="378" y="91" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">K1</text>
+        <text x="426" y="112" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Resolve selector</text>
+
+        <!-- K2 rank -->
+        <rect x="520" y="76" width="140" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="520" y="76" width="140" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="528" y="82" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="542" y="91" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">K2</text>
+        <text x="590" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Rank candidates</text>
+        <text x="590" y="122" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">by centrality</text>
+
+        <!-- K3 assemble -->
+        <rect x="520" y="156" width="140" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="520" y="156" width="140" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="528" y="162" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="542" y="171" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">K3</text>
+        <text x="590" y="192" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Assemble draft</text>
+
+        <!-- K4 render SKILL.md -->
+        <rect x="356" y="156" width="140" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="356" y="156" width="140" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="364" y="162" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="378" y="171" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">K4</text>
+        <text x="426" y="192" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Render SKILL.md</text>
+
+        <!-- K5 pre-write critic gate (focal, accent) -->
+        <polygon points="508,240 608,276 508,312 408,276" fill="#bf4520" fill-opacity="0.08" stroke="#bf4520" stroke-width="1"/>
+        <text x="508" y="272" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Pre-write critic gate</text>
+        <text x="508" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">every ref must resolve</text>
+
+        <!-- K6 written -->
+        <rect x="356" y="336" width="140" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="356" y="336" width="140" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="364" y="342" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="382" y="351" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">WROTE</text>
+        <text x="426" y="372" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Written</text>
+
+        <!-- K7 rejected -->
+        <rect x="524" y="336" width="136" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="524" y="336" width="136" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="532" y="342" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="546" y="351" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">K7</text>
+        <text x="592" y="372" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Rejected</text>
+        <text x="592" y="388" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">names unresolved refs</text>
+
+        <!-- K8 polish stage -->
+        <rect x="356" y="428" width="152" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="356" y="428" width="152" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="364" y="434" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="382" y="443" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TASK</text>
+        <text x="432" y="464" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Polish stage</text>
+        <text x="432" y="480" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">skill-polish in the queue</text>
+
+        <!-- ============ NODES · INGEST ============ -->
+        <!-- G1 load config -->
+        <rect x="704" y="72" width="208" height="48" rx="6" fill="#f5f5f5"/>
+        <rect x="704" y="72" width="208" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="712" y="78" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="726" y="87" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">G1</text>
+        <text x="808" y="104" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Load ingest config</text>
+
+        <!-- G2 source adapters -->
+        <rect x="704" y="144" width="208" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="704" y="144" width="208" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="712" y="150" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="726" y="159" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">G2</text>
+        <text x="808" y="174" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Source adapters</text>
+        <text x="808" y="190" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">parse each document</text>
+
+        <!-- G3 classify -->
+        <rect x="704" y="224" width="208" height="48" rx="6" fill="#f5f5f5"/>
+        <rect x="704" y="224" width="208" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="712" y="230" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="726" y="239" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">G3</text>
+        <text x="808" y="256" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Classify · stable identity</text>
+
+        <!-- G4 stage outbox -->
+        <rect x="704" y="296" width="208" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="704" y="296" width="208" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="712" y="302" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="726" y="311" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">G4</text>
+        <text x="808" y="326" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Stage the outbox</text>
+        <text x="808" y="342" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">staged · skipped · manifest</text>
+
+        <!-- G5 approved run -->
+        <rect x="704" y="376" width="208" height="48" rx="6" fill="#f5f5f5"/>
+        <rect x="704" y="376" width="208" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="712" y="382" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="726" y="391" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">G5</text>
+        <text x="808" y="408" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Approved run</text>
+
+        <!-- G6 resolve doc refs -->
+        <rect x="704" y="440" width="208" height="76" rx="6" fill="#f5f5f5"/>
+        <rect x="704" y="440" width="208" height="76" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="712" y="446" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="726" y="455" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">G6</text>
+        <text x="808" y="472" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Resolve doc refs</text>
+        <text x="808" y="488" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">into knowledge_doc_refs</text>
+        <text x="808" y="502" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">forecast dangling pointers</text>
+
+        <!-- ============ LEGEND ============ -->
+        <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="562" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="112" y="551" width="14" height="10" rx="2" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.02"/>
+        <text x="134" y="562" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">command zone</text>
+
+        <rect x="252" y="551" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="274" y="562" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">step</text>
+
+        <polygon points="356,556 366,551 376,556 366,561" fill="#bf4520" fill-opacity="0.08" stroke="#bf4520" stroke-width="1"/>
+        <text x="384" y="562" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">critic gate</text>
+
+        <line x1="480" y1="556" x2="508" y2="556" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#bundle-writers-arrow)"/>
+        <text x="516" y="562" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">queued task</text>
+      </svg>
