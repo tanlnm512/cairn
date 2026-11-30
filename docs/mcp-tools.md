@@ -7,6 +7,8 @@ grouped, and how the server behaves. For per-tool empirical quirks, see the
 "Tool Quirks" table in [AGENTS.md](../AGENTS.md) — it is kept there so every
 agent session loads it.
 
+![One tools/call, end to end: the initialize and tools/list handshakes, then call_tool through the dispatch, the identity lease and the connection pool to the query crate and the .kg store, with one tool_metrics row per call](diagrams/mcp-call.svg)
+
 ## Server
 
 - Implementation: the `cairn-daemon` crate on the official `rmcp` SDK
@@ -42,7 +44,7 @@ agent session loads it.
 | `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer |
 | `find_definition` | locate a symbol's definition |
 | `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=True` for candidates) |
-| `impact_analysis` | recursive blast radius (precise; pair with `cross_repo_deps` for public APIs) |
+| `impact_analysis` | recursive blast radius (precise; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
 | `semantic_search` | the hybrid pipeline: BM25 + dense vectors fused by RRF; vectors come from the configured `CAIRN_EMBED_BACKEND` (hash by default, or an OpenAI-compatible embeddings server) |
 | `search_symbols` | FTS5 name search (wildcards, substrings, camelCase) |
 | `repo_map` | deterministic repository orientation with counts, hubs, hotspots, and dropped counts |
@@ -84,7 +86,7 @@ Lifecycle verbs are CLI-only: `cairn memory <verb>` where verb is
 | `knowledge_add` | add a document concept. Write tool: needs an API key or `serve --allow-writes` |
 | `knowledge_search` | semantic search over knowledge docs |
 | `knowledge_delete` | remove a document (destructive). Write tool: needs an API key or `serve --allow-writes` |
-| `knowledge_status` | set/query document status. Write tool: needs an API key or `serve --allow-writes` |
+| `knowledge_status` | set a document's status (`doc_id`, `new_status`: active/superseded/archived). Write tool: needs an API key or `serve --allow-writes` |
 | `trace_workflow` | workflow-definition execution trace |
 | `wiki_generate` | plan a repo's wiki and queue its page-writing tasks (`repo`, `pages`, `refine_catalog`, `diagrams`, `force`). Write tool: needs an API key or `serve --allow-writes` |
 

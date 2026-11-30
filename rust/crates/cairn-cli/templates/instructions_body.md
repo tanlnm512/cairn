@@ -109,7 +109,7 @@ graph/compass/memory; `search_knowledge(query, type_filter="Wiki")` queries page
 
 ## Knowledge Files
 
-The `.knowledge/` directory (in cairn/) contains OKF markdown files:
+The `.knowledge/` bundle is store-adjacent (`CAIRN_KNOWLEDGE` overrides the default `<store>/.knowledge/`) and contains OKF markdown files:
 - `compass/` -- module navigation guides (25-35 lines each)
 - `wiki/` -- architectural documentation
 - `memory/tribal/` -- past decisions, patterns, mistakes

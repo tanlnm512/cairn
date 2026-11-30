@@ -1,4 +1,4 @@
-# P0-5 spike fixtures
+# Spike fixtures
 
 - `search-store.kg` — the cairn self-store corpus, capped to an evenly spaced
   sample of indexable files, pruned to
@@ -10,5 +10,5 @@
   committed golden capture.
 
 Frozen: the bytes are the spec of record; nothing regenerates them.
-Verify with `cargo test --manifest-path rust/Cargo.toml -p cairn-daemon
---test spike_golden`, which reads only these checked-in bytes.
+Verify with `cargo test -p cairn-query --test golden_search`, which reads
+only these checked-in bytes.

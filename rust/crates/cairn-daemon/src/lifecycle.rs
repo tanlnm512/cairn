@@ -138,8 +138,7 @@ pub struct LaunchdPlist {
     pub stderr_path: String,
 }
 
-/// Render the plist for `bin` (the exec'd cairn binary; pass the Rust binary
-/// when impl=rust) serving the given store.
+/// Render the plist for `bin` (the exec'd cairn binary) serving the given store.
 #[allow(clippy::too_many_arguments)]
 pub fn render_plist(
     bin: &str,
@@ -624,7 +623,7 @@ pub fn terminate_pid(pid: u32, timeout: Duration, cmd_check: Option<&dyn Fn(&str
         return;
     }
     if !send_signal(pid, "TERM") {
-        return; // gone or unsignallable, like the ProcessLookupError/PermissionError gate
+        return; // gone or unsignallable
     }
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {

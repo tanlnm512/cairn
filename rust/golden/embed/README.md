@@ -1,4 +1,4 @@
-# 2f embeddings-build fixtures
+# Embeddings-build fixtures
 
 - `embed-corpus.kg` -- pre-embed store over the `corpus/` fixture
   (carries two orphan 'ghost-sym' rows the embed pass must reap).
@@ -8,6 +8,6 @@
   and sample vec0 KNN hits for the fixed probe queries.
 
 Frozen: the bytes are the spec of record; nothing regenerates them.
-Verify with `cargo test --manifest-path rust/Cargo.toml -p cairn-build
---test embeddings_parity`; it embeds a copy of `embed-corpus.kg` and must
-reproduce every exported value (floats within 1e-6).
+Verify with `cargo test -p cairn-build --test embeddings_parity`; it embeds
+a copy of `embed-corpus.kg` and must reproduce every exported value (floats
+within 1e-6).

@@ -1,4 +1,4 @@
-//! `cargo xtask cli-golden`: C-4 CLI golden gate replaying the machine-contract command set against rust/golden/cli.
+//! `cargo xtask cli-golden`: CLI golden gate replaying the machine-contract command set against rust/golden/cli.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -70,7 +70,7 @@ if [ "$3" = "1" ]; then
 fi
 "#;
 
-/// C-4 machine contracts over the seeded scratch store; scratch-pathed legs join in `golden_commands`.
+/// Machine contracts over the seeded scratch store; scratch-pathed legs join in `golden_commands`.
 const COMMANDS: &[&[&str]] = &[
     &["config", "--json"],
     &["config", "--db"],

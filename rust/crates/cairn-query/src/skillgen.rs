@@ -14,8 +14,6 @@ use crate::tools_km::{
     file_exists, find_compass_concept, graph_verification, symbol_exists, ys,
 };
 
-pub const DEFAULT_TOP_K: usize = 20;
-pub const DEFAULT_TOP_N: usize = 5;
 pub const REFERENCE_SPLIT_CHARS: usize = 4000;
 pub const POLISH_KIND: &str = "skill-polish";
 
@@ -524,9 +522,7 @@ pub struct GateResult {
 
 /// Verify the exact `render_skill` bytes against the graph.
 pub fn verify_draft(conn: &Connection, rendered: &str) -> GateResult {
-    // The gate is "every reference verifies": a draft with no references
-    // passes vacuously — the ref-less 0.5 graph-verification floor scores
-    // trust, it does not gate.
+    // A draft with no references passes vacuously.
     if extract_file_refs(rendered).is_empty() && extract_symbol_refs(rendered).is_empty() {
         return GateResult {
             ok: true,

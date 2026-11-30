@@ -435,7 +435,7 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "impact_analysis",
-            "Recursive caller impact up to depth (precise by default; fuzzy adds unresolved edges; cached reads precomputed dataflow).",
+            "Recursive caller impact up to depth (precise by default; fuzzy adds unresolved edges).",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to analyze blast radius for."),
                 "names": prop_string_array("Optional list of symbol names for batch lookup."),
@@ -779,7 +779,10 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             let depth = arg_i64_or(args, "depth", 3);
             let fuzzy = arg_bool_or(args, "fuzzy", false);
             let limit = arg_i64_or(args, "limit", 500);
-            let namespaces = cairn_query::graph::resolve_namespaces(&ctx.workspace, None);
+            let namespaces = cairn_query::graph::resolve_namespaces(
+                &ctx.workspace,
+                cairn_query::graph::repo_namespaces_env_raw().as_deref(),
+            );
             let ns_refs: Vec<(&str, &str)> = namespaces
                 .iter()
                 .map(|(k, v)| (k.as_str(), v.as_str()))

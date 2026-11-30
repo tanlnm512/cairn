@@ -12,8 +12,8 @@
     "Excluded (docs build machinery): docs/ entirely (860 KB du, including its images and theme assets), typing-examples/ (external-repo test fixtures), changelog.d/ (towncrier fragments).",
     "Excluded (build/dev tooling): tox.ini, uv.lock (460 KB dependency lockfile), bench/ (benchmark scripts), CITATION.cff, PKG-INFO (sdist metadata duplicate of pyproject.toml).",
     "No .git* dirs/files, .so, images, or files above the pre-commit 500 KB single-file cap anywhere in the vendored tree (verified: largest file is src/attr/_make.py at 106,129 bytes; find -name '.git*' -o -name '*.so' -o -name '*.png' returns 0 hits).",
-    "Size: vendored_bytes = 691124 across 67 files (du -sk = 844 KB), within the 3 MB per-corpus budget; datasource total with this corpus present = 1143.5 KB of the 5120 KB total budget (byte-sum method, matching scripts/verify_datasource.py).",
-    "The committed tree intentionally has NO .git marker (same discipline as t2: the build+query smoke test copies the tree to tmp and adds the marker there)."
+    "Size: vendored_bytes = 692195 across 68 files (the upstream files listed above plus NOTICE).",
+    "The committed tree intentionally has no .git marker: the harnesses stage a copy and restore the marker there."
   ],
-  "vendored_bytes": 691124
+  "vendored_bytes": 692195
 }

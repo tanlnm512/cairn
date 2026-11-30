@@ -17,7 +17,6 @@ pub struct ServeForegroundArgs {
     pub host: Option<String>,
     pub api_key: Option<String>,
     pub allow_writes: bool,
-    pub stateless: bool,
     pub compact: bool,
 }
 
@@ -395,8 +394,11 @@ mod tests {
 
     #[test]
     fn restart_carries_the_client_key() {
+        let _env = crate::test_env::EnvScope::new("serve-restart-key");
         // The env leg decides the row: a real init-persisted key under the
         // ambient home must not make the keyless assertion flaky.
+        let saved = std::env::var_os("CAIRN_MCP_API_KEY");
+        // SAFETY: EnvScope holds the env lock for the rest of this test.
         unsafe {
             std::env::set_var("CAIRN_MCP_API_KEY", "restart-env-key");
         }
@@ -404,8 +406,12 @@ mod tests {
         assert_eq!(args.port, 9876);
         assert_eq!(args.host, "127.0.0.1");
         assert_eq!(args.api_key.as_deref(), Some("restart-env-key"));
+        // SAFETY: still under the EnvScope lock.
         unsafe {
-            std::env::remove_var("CAIRN_MCP_API_KEY");
+            match saved {
+                Some(value) => std::env::set_var("CAIRN_MCP_API_KEY", value),
+                None => std::env::remove_var("CAIRN_MCP_API_KEY"),
+            }
         }
     }
 

@@ -139,7 +139,7 @@ fn next_slug(counts: &mut HashMap<String, usize>, text: &str) -> String {
     slug
 }
 
-/// Drop paired code-span backticks, keep lone ones (the TOC's `_CODE_SPAN_RE.sub`).
+/// Drop paired code-span backticks, keep lone ones.
 fn strip_code_spans(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;

@@ -243,8 +243,7 @@ mod tests {
 
     #[test]
     fn matches_the_probe_battery() {
-        // Every expectation below was produced by running the repo venv's
-        // pathspec 1.1.1 GitIgnoreSpec.match_file on the same inputs.
+        // Expectations follow pathspec GitIgnoreSpec.match_file semantics.
         assert!(ignored(&["build/"], "build/x.py"));
         assert!(!ignored(&["build/"], "build"));
         assert!(!ignored(&["*/"], "b"));

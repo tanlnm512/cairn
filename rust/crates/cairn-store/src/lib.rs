@@ -9,15 +9,6 @@ pub mod schema;
 pub mod swap;
 pub mod vec0;
 
-/// Returns the crate name; skeleton smoke contract.
-pub fn crate_name() -> &'static str {
-    env!("CARGO_PKG_NAME")
-}
-
+/// Env-mutating tests serialize here; values restore after the body.
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn exposes_crate_name() {
-        assert_eq!(super::crate_name(), "cairn-store");
-    }
-}
+pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

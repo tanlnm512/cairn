@@ -260,8 +260,12 @@ pub fn get_task(bundle: &Bundle, task_id: &str) -> Result<Option<Task>, ToolErro
 }
 
 pub fn read_result(bundle: &Bundle, task_id: &str) -> Option<String> {
+    let task = Task {
+        id: task_id.to_string(),
+        ..Default::default()
+    };
     bundle
-        .read_concept(&format!("{TASK_DIR}/{task_id}.result"))
+        .read_concept(&task.result_concept_id())
         .ok()
         .map(|c| c.body)
 }
@@ -374,7 +378,7 @@ fn try_remove_stale_marker(marker: &Path) -> bool {
     let Ok(mtime) = meta.modified() else {
         return false;
     };
-    // signed: a future mtime (clock skew) reads as fresh, like time.time()-mtime
+    // signed: a future mtime (clock skew) reads as fresh
     let mtime_secs = mtime
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
@@ -445,8 +449,7 @@ pub fn claim_task(
         let _lock = bundle.lock()?;
         let task = read(bundle, task_id)?;
         // An in-progress task is reclaimable when its claim went stale —
-        // a leaked marker (stale_collision) or no marker at all (a critic
-        // failure once removed markers pre-terminal).
+        // a leaked marker (stale_collision) or no marker at all.
         let reclaimable = task.as_ref().is_some_and(|t| t.status == "in-progress")
             && task.as_ref().is_some_and(claim_is_stale);
         match task {
@@ -806,7 +809,7 @@ pub fn complete_task(
         generated_by: None,
         status: None,
         stale_after: None,
-        concept_id: format!("{TASK_DIR}/{task_id}.result"),
+        concept_id: task.result_concept_id(),
         body: result.clone(),
         extensions: Vec::new(),
     };
@@ -891,7 +894,7 @@ fn complete_with_critic(
         }
     }
     // the result concept written before the marker removal, re-stamped
-    let mut result_concept = bundle.read_concept(&format!("{TASK_DIR}/{task_id}.result"))?;
+    let mut result_concept = bundle.read_concept(&task.result_concept_id())?;
     set_ext(
         &mut result_concept.extensions,
         "critic_status",
@@ -1106,7 +1109,7 @@ fn run_critic(conn: &Connection, task: &Task, result: &str) -> Result<CriticResu
         generated_by: None,
         status: None,
         stale_after: None,
-        concept_id: format!("{TASK_DIR}/{}.result", task.id),
+        concept_id: task.result_concept_id(),
         body: result.to_string(),
         extensions: Vec::new(),
     };
@@ -1408,7 +1411,7 @@ fn hash_str<'a>(entry: &'a Yaml, key: &str) -> Option<&'a str> {
     }
 }
 
-/// Normalized relationship entries, deduped first-wins (relationships.py).
+/// Normalized relationship entries, deduped first-wins.
 pub fn normalize_relationships(entries: Option<&Yaml>) -> Vec<Yaml> {
     let items: Vec<Yaml> = match entries {
         Some(Yaml::Array(items)) => items.clone(),
@@ -1436,7 +1439,7 @@ pub fn normalize_relationships(entries: Option<&Yaml>) -> Vec<Yaml> {
 
 fn normalize_entry(item: &Yaml, out: &mut Vec<Yaml>) {
     // a flow-string value ("['a','b']") is recovered by parsing it, leaving
-    // bare concept ids intact (relationships.py _unwrap_flow_string)
+    // bare concept ids intact
     let unwrapped;
     let item = match item {
         Yaml::String(s) if s.trim_start().starts_with(['[', '{', '"', '\'']) => {
@@ -1522,7 +1525,7 @@ struct EdgeRow {
     provenance: String,
 }
 
-/// One unresolved relates_to pointer (knowledge/index.py).
+/// One unresolved relates_to pointer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DanglingPointer {
     pub doc_id: String,
@@ -1735,7 +1738,7 @@ pub fn extract_relationships(extensions: &Hash) -> Vec<Yaml> {
         .collect()
 }
 
-/// Queue one doc-link task per uncovered island pair (islands.py).
+/// Queue one doc-link task per uncovered island pair.
 pub fn queue_doc_link_tasks(conn: &Connection, bundle: &Bundle) -> usize {
     let covering: HashSet<Vec<String>> = tools_km::doc_link_tasks(bundle)
         .into_iter()
@@ -1781,7 +1784,11 @@ pub fn result_critic_status(
     task_id: &str,
     default: Option<&str>,
 ) -> Option<String> {
-    match bundle.read_concept(&format!("{TASK_DIR}/{task_id}.result")) {
+    let task = Task {
+        id: task_id.to_string(),
+        ..Default::default()
+    };
+    match bundle.read_concept(&task.result_concept_id()) {
         // An unreadable result falls back to the default; a stored result
         // without a verdict is None, never the default.
         Err(_) => default.map(str::to_string),
@@ -2058,7 +2065,7 @@ mod tests {
             "outcome: {outcome:?}"
         );
         let stored = bundle
-            .read_concept(&format!("{TASK_DIR}/{}.result", task.id))
+            .read_concept(&task.result_concept_id())
             .expect("result concept");
         assert!(
             stored.body.contains("[REDACTED_SECRET]"),
@@ -2107,7 +2114,7 @@ mod tests {
                 .is_none()
         );
         // Age the claim past the stale window by rewriting claimed_at, and
-        // drop the marker (the legacy pre-fix state a reclaim must survive).
+        // drop the marker (the marker-less state a reclaim must survive).
         {
             let _lock = bundle.lock().expect("lock");
             let mut aged = reread.clone();
@@ -2645,17 +2652,12 @@ Write an architectural wiki article in markdown for the page described in the fa
         let marker = dir.join("t.claim");
         std::fs::write(&marker, "").expect("marker");
         // clock skew: mtime one day in the future must not read as stale
-        let ok = std::process::Command::new("touch")
-            .arg("-t")
-            .arg("203001010000")
-            .arg(&marker)
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !ok {
-            std::fs::remove_file(&marker).ok();
-            return;
-        }
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&marker)
+            .expect("open");
+        file.set_modified(SystemTime::now() + std::time::Duration::from_secs(24 * 60 * 60))
+            .expect("set mtime");
         assert!(!try_remove_stale_marker(&marker));
         assert!(marker.exists());
         std::fs::remove_file(&marker).ok();

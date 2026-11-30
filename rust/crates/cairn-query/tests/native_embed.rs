@@ -1,6 +1,7 @@
-//! Env-gated native-inference tests: set CAIRN_EMBED_TEST_NATIVE=1 with a
-//! pre-warmed model cache to run; otherwise they skip.
+//! Opt-in native-inference tests: run only with CAIRN_EMBED_TEST_NATIVE=1 over a warmed model cache.
 #![cfg(feature = "local-embed")]
+
+mod common;
 
 use cairn_query::tools_search::{self, EffectiveBackend, NATIVE_MODEL, embed_query, semantic_env};
 use cairn_store::vec0::{self, VecSource};
@@ -14,19 +15,8 @@ fn native_embed_produces_1024_dim_dense_vectors_under_one_stamp() {
     if !enabled() {
         return;
     }
-    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = ENV_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let saved = std::env::var("CAIRN_EMBED_BACKEND").ok();
-    unsafe { std::env::set_var("CAIRN_EMBED_BACKEND", "native") };
+    let _pin = common::EnvPin::new(&[("CAIRN_EMBED_BACKEND", Some("native"))]);
     let env = semantic_env(None);
-    unsafe {
-        match saved {
-            Some(previous) => std::env::set_var("CAIRN_EMBED_BACKEND", previous),
-            None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
-        }
-    }
     assert_eq!(
         env.backend,
         EffectiveBackend::Native,

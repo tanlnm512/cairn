@@ -2,12 +2,62 @@
 //! plain HTTP probe, shaped like the golden recorder.
 #![allow(dead_code)]
 
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+/// Process-env pin held for the fixture lifetime; restores saved values on drop.
+pub struct EnvPin {
+    saved: Vec<(&'static str, Option<OsString>)>,
+    _guard: MutexGuard<'static, ()>,
+}
+
+impl EnvPin {
+    /// Save the named vars, apply the overrides, and hold the env lock until drop.
+    pub fn new(overrides: &[(&'static str, Option<&str>)]) -> Self {
+        let guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut saved = Vec::new();
+        for (k, _) in overrides {
+            if !saved.iter().any(|(seen, _)| seen == k) {
+                saved.push((*k, std::env::var_os(k)));
+            }
+        }
+        for (k, v) in overrides {
+            // SAFETY: serialized via ENV_LOCK for all tests in this binary.
+            unsafe {
+                match v {
+                    Some(val) => std::env::set_var(k, val),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        Self {
+            saved,
+            _guard: guard,
+        }
+    }
+}
+
+impl Drop for EnvPin {
+    fn drop(&mut self) {
+        for (k, v) in &self.saved {
+            // SAFETY: still holding ENV_LOCK.
+            unsafe {
+                match v {
+                    Some(val) => std::env::set_var(k, val),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct HttpResponse {
@@ -338,34 +388,42 @@ pub fn parse_messages(body: &str) -> Vec<Value> {
     }
 }
 
-/// Copy-on-create scratch store; removes the directory on drop.
-pub struct TempStore(pub PathBuf);
+/// Copy-on-create scratch store holding its env pin for the fixture lifetime; removes the directory on drop.
+pub struct TempStore(pub PathBuf, Option<EnvPin>);
 
 impl TempStore {
-    pub fn new(tag: &str) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "cairn-daemon-test-{}-{nanos}-{tag}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        Self(dir)
-    }
-
-    /// Scratch store seeded with a copy of `src` (fixture file or tree).
-    pub fn from_fixture(src: &std::path::Path, tag: &str) -> Self {
-        let temp = Self::new(tag);
+    /// Scratch store copied from `src`; its env pin applies `extra`, the hash embed backend and a scratch `CAIRN_HOME`.
+    pub fn from_fixture(
+        src: &std::path::Path,
+        tag: &str,
+        extra: &[(&'static str, Option<&str>)],
+    ) -> Self {
+        let dir = scratch_dir(tag);
         if src.is_dir() {
-            copy_tree(src, &temp.0);
+            copy_tree(src, &dir);
         } else {
             let name = src.file_name().expect("fixture file name");
-            std::fs::copy(src, temp.0.join(name)).expect("copy fixture store");
+            std::fs::copy(src, dir.join(name)).expect("copy fixture store");
         }
-        temp
+        let home = dir.to_string_lossy().into_owned();
+        let mut overrides = extra.to_vec();
+        overrides.push(("CAIRN_EMBED_BACKEND", Some("hash")));
+        overrides.push(("CAIRN_HOME", Some(home.as_str())));
+        Self(dir, Some(EnvPin::new(&overrides)))
     }
+}
+
+fn scratch_dir(tag: &str) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "cairn-daemon-test-{}-{nanos}-{tag}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    dir
 }
 
 fn copy_tree(src: &std::path::Path, dst: &std::path::Path) {
@@ -396,7 +454,16 @@ pub fn repo_root() -> PathBuf {
 
 /// Nav fixture store brought up to the current schema, with the km bundle beside it.
 pub fn seeded_store(tag: &str) -> TempStore {
-    let temp = TempStore::from_fixture(&repo_root().join("rust/golden/nav/nav-store.kg"), tag);
+    seeded_store_with(tag, &[])
+}
+
+/// `seeded_store` whose env pin also applies `extra` for the fixture lifetime.
+pub fn seeded_store_with(tag: &str, extra: &[(&'static str, Option<&str>)]) -> TempStore {
+    let temp = TempStore::from_fixture(
+        &repo_root().join("rust/golden/nav/nav-store.kg"),
+        tag,
+        extra,
+    );
     let conn = rusqlite::Connection::open(temp.0.join("nav-store.kg")).expect("open seeded store");
     cairn_store::schema::apply_schema(&conn).expect("apply current schema");
     copy_tree(

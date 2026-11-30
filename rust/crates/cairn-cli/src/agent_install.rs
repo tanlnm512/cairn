@@ -149,7 +149,7 @@ pub fn mcp_config_json() -> Value {
 pub fn zcode_mcp_config_json() -> Value {
     let mut entry = url_entry("url");
     if let Some(obj) = entry.as_object_mut() {
-        // Constraint: zcode's 2026-07-28-era codec cannot send its own pool ping probe.
+        // Constraint: zcode's MCP codec cannot send its own pool ping probe.
         obj.insert("protocolVersion".into(), Value::String("legacy".into()));
     }
     json!({ "mcp": { "servers": { "cairn": entry } } })
@@ -3679,7 +3679,7 @@ mod tests {
         let (_dir, (detections, installed)) =
             with_fresh_home("detect", |dir| (detect_clients(dir), check_installed(dir)));
         let names: Vec<&str> = detections.iter().map(|d| d.client).collect();
-        // Detection order (detect.py), not the CLIENTS display order.
+        // Order is the detection order, not the CLIENTS display order.
         assert_eq!(
             names,
             [

@@ -5,6 +5,8 @@
 Read this when you want to serve one cairn store to MCP clients over HTTP —
 locally, across a network, or from a container.
 
+![The daemon lifecycle: not running, starting, serving, unhealthy and restarting, and the transitions cairn connect takes between them](diagrams/daemon-lifecycle.svg)
+
 `cairn serve` runs the MCP daemon: the full tool registry over Streamable
 HTTP with bearer-key auth, read-write by default. The stdio and SSE
 transports are gone — stdio/SSE-specific options (including any
@@ -20,9 +22,12 @@ All flags below work on both `cairn serve` and `cairn serve run`:
 |---|---|
 | `--host` | bind address, default `127.0.0.1` (loopback) |
 | `--port` | listen port, default `9876` |
+| `--db` | store path, default the central store |
 | `--api-key` | bearer key; takes precedence over the `CAIRN_MCP_API_KEY` environment variable |
-| `--stateless` | no server-side session affinity — sequential session-less requests succeed independently, so a load balancer can distribute requests across replicas |
 | `--read-only` | the daemon is read-write by default; `--read-only` opens the store read-only so the write tools cannot land |
+| `--read-write` | open the store read-write (the default) |
+| `--allow-writes` | allow the write tools on a keyless daemon |
+| `--compact` | omit `outputSchema` and `structuredContent` duplication to save wire tokens |
 
 `cairn serve start\|stop\|status\|restart` manage the daemon — the macOS
 launchd LaunchAgent (the plist execs the `cairn` binary), or a daemonized
@@ -52,6 +57,10 @@ same).
   KeepAlive.
 - Keyless loopback serves without the auth middleware and behind the
   Host-header gate.
+- A keyless daemon refuses the six write tools (`record_memory`,
+  `knowledge_add`, `knowledge_delete`, `knowledge_status`, `generate_flow`,
+  `wiki_generate`) unless it was started with `--allow-writes`;
+  `cairn connect` and `cairn serve restart` start it with writes allowed.
 - Prefer `CAIRN_MCP_API_KEY` over `--api-key`: the flag is visible in
   process listings (`ps`). The key never appears in cairn's logs or boot
   errors.
@@ -68,6 +77,9 @@ A keyed daemon does not check `Host`: networked deployments reach it through
 hostnames it cannot enumerate, and the browser a rebinding page runs in has
 no key — the bearer credential is the gate.
 
+Operators who need Host-header filtering in front of a keyed bind can
+put a reverse proxy there.
+
 ## Version handshake and single store
 
 `/healthz` carries the serving binary's `version` and a `store_id` identity
@@ -83,12 +95,15 @@ never adopted.
 payload:
 
 ```json
-{"status": "ok", "store_reachable": true, "read_only": false, "degradations": 0}
+{"status": "ok", "store_reachable": true, "read_only": false,
+ "degradations": 0, "db": "store.kg", "store_id": "…",
+ "uptime_seconds": 41.5, "impl": "rust", "version": "…"}
 ```
 
 `status` is `unhealthy` when the store is unreachable (still HTTP 200);
-`degradations` counts degraded subsystem probes. The payload carries no
-other fields.
+`degradations` counts degraded subsystem probes. `db` is the full store path
+only for a request that presents the bearer key; every other caller sees the
+file name (`store_id` is the identity hash those callers compare instead).
 
 ## Local serving (loopback, keyless)
 
@@ -108,8 +123,7 @@ Clients connect to `http://<host>:9876/mcp` and send
 `Authorization: Bearer <key>` on every request except `GET /healthz`.
 
 cairn does not terminate TLS — front it with a reverse proxy for HTTPS and
-proxy to the plain-HTTP listener. With `--stateless`, requests carry no
-session state, so replicas behind a load balancer need no affinity.
+proxy to the plain-HTTP listener.
 
 ## Container serving
 
@@ -166,6 +180,6 @@ of serving unprotected.
 - [ ] Exempt set: `/healthz` is the only unauthenticated path.
 - [ ] Host header: on the default loopback bind a keyless daemon rejects a forged, missing, or portless `Host` with 403; on non-loopback and wildcard binds there is no Host check and the key is the gate — confirm every unauthenticated request is rejected.
 - [ ] Secret hygiene: no key material in logs, boot errors, or process listings.
-- [ ] Health payload: `/healthz` exposes nothing beyond `status`, `store_reachable`, `read_only`, `degradations`.
+- [ ] Health payload: `/healthz` exposes nothing beyond `status`, `store_reachable`, `read_only`, `degradations`, `db`, `store_id`, `uptime_seconds`, `impl`, `version` — and `db` is the full store path only for bearer-authenticated requests (the file name otherwise).
 - [ ] Storage: the store sits on a local volume, never a network filesystem.
 - [ ] TLS: plaintext HTTP never leaves the host unproxied.

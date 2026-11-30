@@ -99,8 +99,7 @@ pub(crate) fn paint_with(color: bool, style: &str, text: &str) -> String {
 /// Console width text wraps at (non-TTY default).
 pub const CONSOLE_WIDTH: usize = 80;
 
-/// Print through the rich-console fold: greedy word wrap at the console width,
-/// trailing whitespace retained at each break (rich's non-TTY shape).
+/// Greedy word wrap at the console width, trailing whitespace kept at each break.
 pub fn console_print(line: &str) {
     if line.chars().count() <= CONSOLE_WIDTH {
         println!("{line}");
@@ -123,8 +122,7 @@ pub fn console_print(line: &str) {
     }
 }
 
-/// Greedy word placement; a word longer than the width hard-breaks at the
-/// boundary (rich's fold behavior).
+/// Greedy word placement; a word longer than the width hard-breaks at the boundary.
 fn flush_chunk(current: &mut String, chunk: &str) {
     if current.chars().count() + chunk.chars().count() > CONSOLE_WIDTH && !current.is_empty() {
         println!("{current}");
@@ -166,13 +164,18 @@ pub fn dim(msg: &str) {
     console_print(&paint(DIM, msg));
 }
 
+/// The `label  value` line `kv` prints: the label padded to 14 columns, both parts painted.
+fn kv_text(color: bool, label: &str, value: &str) -> String {
+    format!(
+        "{} {}",
+        paint_with(color, LABEL, &format!("{label:14}")),
+        paint_with(color, NUMBER, value)
+    )
+}
+
 /// Print a styled `label  value` line with the label padded to 14 columns.
 pub fn kv(label: &str, value: &str) {
-    console_print(&format!(
-        "{} {}",
-        paint(LABEL, &format!("{label:14}")),
-        paint(NUMBER, value)
-    ));
+    console_print(&kv_text(color_enabled(), label, value));
 }
 
 #[cfg(test)]
@@ -198,12 +201,12 @@ mod tests {
 
     #[test]
     fn kv_pads_the_raw_label_before_styling() {
-        let line = format!(
-            "{} {}",
-            paint_with(false, LABEL, &format!("{:14}", "db")),
-            paint_with(false, NUMBER, "store.kg")
+        let line = kv_text(false, "db", "store.kg");
+        assert!(
+            line.contains(&format!("{:14}", "db")),
+            "raw label must be padded before styling: {line}"
         );
-        assert_eq!(line, format!("{:14} store.kg", "db"));
+        assert!(line.ends_with("store.kg"), "{line}");
     }
 
     #[test]

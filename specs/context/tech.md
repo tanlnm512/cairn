@@ -5,11 +5,12 @@ Stack, build and test runners, and gates. Cited from `Cargo.toml`,
 
 ## Stack
 - Rust, edition 2024, one cargo workspace (manifest at the repo root, crates
-  under `rust/`) with exact-pinned
-  dependencies and a cargo-deny license/advisory gate. Key crates: rmcp
+  under `rust/`) with a cargo-deny license/advisory gate; key crates rmcp
   (MCP server), rusqlite with bundled SQLite and FTS5, sqlite-vec (vendored
   patch), tree-sitter with 15 grammar crates, rayon, clap, notify, prost,
-  minijinja.
+  minijinja are exact pins (`=` versions; the kotlin grammar by git rev),
+  while tokio, axum, serde, serde_json, regex, uuid, tower, crossterm and
+  tokio-util ride caret ranges.
 - Release profile strips symbols (`[profile.release] strip = true`).
 - Distribution: the same `cairn` binary ships as PyPI bin wheels + sdist
   (maturin, `pyproject.toml`; Python is the packaging channel only) and as

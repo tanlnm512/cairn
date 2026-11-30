@@ -9,7 +9,7 @@ use cairn_query::graph as query_graph;
 use cairn_query::tools_nav::is_test_symbol;
 use cairn_query::tools_search;
 
-/// `bench.agent_suite` chars-per-token divisor (heuristic mode).
+/// Chars-per-token divisor for heuristic token estimates.
 pub const CHARS_PER_TOKEN: i64 = 4;
 
 /// Tokenizer mode that estimates from the CHARS_PER_TOKEN divisor.
@@ -17,7 +17,7 @@ pub const HEURISTIC_MODE: &str = "heuristic (chars/4)";
 
 pub const GRAPH_SCOPES: [&str; 5] = ["symbol", "module", "impact", "deps", "repo"];
 
-/// llm.tasks Task.status vocabulary — the /tasks filter's allowed values.
+/// Task status vocabulary — the /tasks filter's allowed values.
 pub const TASK_STATUSES: [&str; 5] = ["pending", "in-progress", "done", "failed", "dropped"];
 
 /// Agent-memory type vocabulary — the /memory filter's allowed values.
@@ -26,7 +26,7 @@ pub const MEMORY_TYPES: [&str; 4] = ["decision", "pattern", "mistake", "workarou
 /// Seed knowledge families; route options add families found in the corpus.
 pub const KNOWLEDGE_FAMILIES: [&str; 4] = ["business-rule", "decision", "spec", "workflow"];
 
-/// Knowledge doc lifecycle statuses (knowledge.store DOC_STATUSES).
+/// Knowledge doc lifecycle statuses.
 pub const DOC_STATUSES: [&str; 3] = ["active", "superseded", "archived"];
 
 /// Valid window presets; "all" is the unbounded default.
@@ -133,7 +133,7 @@ fn bind(params: &[P]) -> Vec<&dyn rusqlite::ToSql> {
 
 // --- projects ---
 
-/// Project counts, freshness, and embedding status (list_projects port).
+/// Project counts, freshness, and embedding status.
 pub fn list_projects(conn: &Connection) -> Vec<Value> {
     let rows = query_rows(
         conn,
@@ -392,7 +392,7 @@ pub fn age_str(started_at: &str) -> Option<String> {
     Some(format!("{age}s old"))
 }
 
-/// Effective telemetry retention policy (telemetry.sink.retention_policy port).
+/// Effective telemetry retention policy.
 pub fn retention_policy() -> Value {
     let max_rows = std::env::var("CAIRN_TOOL_METRICS_MAX_ROWS")
         .ok()
@@ -409,8 +409,7 @@ pub fn retention_policy() -> Value {
     })
 }
 
-/// The backend stamp that scopes embedding staleness (current_model port);
-/// None when the configured backend is unresolvable.
+/// The backend stamp that scopes embedding staleness; None when the configured backend is unresolvable.
 pub fn current_model_stamp() -> Option<String> {
     let name = tools_search::backend_name();
     match name.as_str() {
@@ -1201,8 +1200,7 @@ fn calls_edge_count(conn: &Connection, name: &str, outgoing: bool) -> i64 {
     .unwrap_or(0)
 }
 
-/// Identity, calls-only counts, and the depth-limited blast radius for one
-/// symbol name (editor._symbol_payload port).
+/// Identity, calls-only counts, and the depth-limited blast radius for one symbol name.
 pub fn editor_symbol_payload(conn: &Connection, name: &str, depth: i64) -> Value {
     let stripped = name.trim();
     if stripped.is_empty() {
@@ -1268,7 +1266,7 @@ pub fn editor_status_payload(conn: &Connection) -> Value {
     })
 }
 
-/// `Path(db).exists()` guard around a read-only open (MissingDatabaseError port).
+/// Read-only open that errors with the path when the DB file is missing.
 pub fn open_store(db_path: Option<&str>) -> Result<Connection, String> {
     let path: PathBuf = match db_path {
         Some(db) if !db.is_empty() => PathBuf::from(db),

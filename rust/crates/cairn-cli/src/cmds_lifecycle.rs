@@ -422,16 +422,6 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         );
     }
 
-    let pending = pending_sync_rows(&conn);
-    if !pending.is_empty() {
-        display::warning(&format!("Pending sync: {} files", pending.len()));
-        for path in pending.iter().take(20) {
-            display::dim(&format!("  {}", crate::cmds_core::shorten(path)));
-        }
-        if pending.len() > 20 {
-            display::dim(&format!("  ... and {} more", pending.len() - 20));
-        }
-    }
     let (total, rows) = parse_errors(&conn);
     if total > 0 {
         display::warning(&format!("Parse errors: {total}"));
@@ -450,16 +440,6 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
-}
-
-fn pending_sync_rows(conn: &Connection) -> Vec<String> {
-    let Ok(mut stmt) = conn.prepare("SELECT path FROM pending_sync ORDER BY changed_at DESC")
-    else {
-        return Vec::new();
-    };
-    stmt.query_map([], |row| row.get::<_, String>(0))
-        .map(|rows| rows.flatten().collect())
-        .unwrap_or_default()
 }
 
 type ParseErrorRow = (String, Option<String>);
@@ -1214,7 +1194,6 @@ fn render_tasks(data: &Value) {
     }
 }
 
-/// rich Table rendering for non-TTY output (the display.print_table contract).
 /// Render estimated token usage by tool as a formatted table.
 fn render_tokens(data: &Value) {
     match format_tokens_table(data) {
@@ -1650,7 +1629,7 @@ fn scrub(text: &str) -> String {
 }
 
 mod privacy {
-    //! memory.privacy.strip_private_data port (secret scrub for report fields).
+    //! Secret scrub for report fields.
 
     use regex::Regex;
 
@@ -1886,8 +1865,7 @@ pub struct UninstallArgs {
     pub yes: bool,
 }
 
-/// One uninstall prompt; a closed stdin sets `aborted` (click's Abort
-/// contract), an answered "n" only skips the step.
+/// One uninstall prompt; a closed stdin sets `aborted`, an answered "n" only skips the step.
 fn confirm_step(auto_yes: bool, step: &str, aborted: &mut bool) -> bool {
     if auto_yes {
         return true;
@@ -1918,7 +1896,6 @@ impl ConfirmAnswer {
     fn from_line(line: Option<&str>) -> Self {
         match line {
             None | Some("") => Self::Eof,
-            // click's BoolParamType true set.
             Some(text)
                 if matches!(
                     text.trim().to_lowercase().as_str(),

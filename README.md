@@ -395,6 +395,11 @@ effective value and where it came from):
 | `CAIRN_MAX_RESULT_CHARS` | cap for MCP tool text results (default 60000; read in `cairn-daemon/src/server.rs`) |
 | `CAIRN_WORKERS` | parse-pool size (default: CPU count) |
 | `CAIRN_READ_ONLY=1` | open the store read-only, skipping the pre-query freshness refresh (what `cairn serve --read-only` sets for the daemon) |
+| `CAIRN_NO_REFRESH=1` | skip the freshness refresh before a CLI read; the read answers from the stale graph behind its banner |
+| `CAIRN_REPO_NAMESPACES` | JSON object of `namespace: repo` pairs that overrides the cross-repo namespace map (default: `cairn.json`, then a built-in table); read wherever the map is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools |
+| `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: `cairn memory capture` and `cairn compass generate --llm` drive that agent CLI; any other value queues a task instead |
+| `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of the resolved embeddings server (default `server/<host>/<model>`); vector table names derive from it |
+| `CAIRN_CHUNK_VARIANT` | chunking variant for symbol embeddings (default `B`) |
 | `CAIRN_TELEMETRY=off` | master kill switch for the local telemetry tables (daemon and CLI writers) |
 | `CAIRN_TOOL_METRICS_MAX_ROWS` | tool-metrics retention cap (default 50000; oldest rows pruned) |
 | `CAIRN_TOOL_METRICS_MAX_AGE_SECONDS` | tool-metrics retention window in seconds (off when unset) |
@@ -415,11 +420,12 @@ effective value and where it came from):
 | Read | For |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | system shape, storage layout, crate map |
+| [docs/architecture-diagrams.md](docs/architecture-diagrams.md) · [diagram atlas](docs/diagrams/architecture.html) | the same architecture as diagrams: context, crates, pipelines, data model, MCP, knowledge, delivery — Mermaid sources in the first, the rendered SVGs on one page in the second (open it from a checkout) |
 | [docs/indexing.md](docs/indexing.md) | how `cairn build` / `update` work, resolver tiers |
 | [docs/mcp-tools.md](docs/mcp-tools.md) · [docs/cli-reference.md](docs/cli-reference.md) | the two tool surfaces |
 | [docs/deployment.md](docs/deployment.md) | HTTP serving: key policy, networked and container deployment |
 | [docs/review-checklist.md](docs/review-checklist.md) · [docs/release-checklist.md](docs/release-checklist.md) | contribution and release procedures |
-| [docs/flows/](docs/flows/index.md) | business-flow reference: stable F1–F9 IDs, charts, per-flow test coverage |
+| [docs/flows/](docs/flows/index.md) | business-flow reference: stable F1–F9 IDs, overview chart, per-flow test coverage |
 
 ## Troubleshooting
 

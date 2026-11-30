@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="release-title release-desc" id="release-root">
+        <title id="release-title">Shipping a release</title>
+        <desc id="release-desc">Release flow for cairn: a hand-curated CHANGELOG feeds cargo xtask bump and one vX.Y.Z tag push, which fans out to the PyPI, Rust, and extension release workflows that publish to PyPI and a GitHub Release, from which release tarballs reach cairn upgrade.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #release-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #release-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #release-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#release-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="release-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="release-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="release-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- arrows -->
+        <line x1="208" y1="120" x2="248" y2="120" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#release-arrow)"/>
+        <line x1="424" y1="120" x2="456" y2="120" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#release-arrow)"/>
+        <path d="M 500,152 V 160 Q 500,168 492,168 H 208 Q 200,168 200,176 V 240"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#release-arrow)"/>
+        <path d="M 588,152 V 176 Q 588,184 596,184 H 752 Q 760,184 760,192 V 240"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#release-arrow)"/>
+        <path d="M 544,152 V 200 Q 544,208 536,208 H 488 Q 480,208 480,216 V 240"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#release-arrow)"/>
+        <line x1="156" y1="304" x2="156" y2="400" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#release-arrow-link)"/>
+        <path d="M 244,304 V 344 Q 244,352 252,352 H 468 Q 476,352 476,360 V 400"
+              fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#release-arrow-accent)"/>
+        <line x1="508" y1="304" x2="508" y2="400" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#release-arrow)"/>
+        <path d="M 708,304 V 344 Q 708,352 700,352 H 572 Q 564,352 564,360 V 400"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#release-arrow)"/>
+        <line x1="608" y1="432" x2="736" y2="432" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#release-arrow)"/>
+
+        <!-- arrow labels -->
+        <rect x="512" y="216" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="544" y="226" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ONE TAG PUSH</text>
+        <rect x="344" y="334" width="36" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="362" y="344" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NOTES</text>
+        <rect x="164" y="340" width="36" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="182" y="350" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">OIDC</text>
+        <rect x="644" y="412" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="672" y="422" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TARBALLS</text>
+
+        <!-- callouts (top margin) -->
+        <text x="336" y="50" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">The bump never writes</text>
+        <text x="336" y="68" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">the CHANGELOG.</text>
+        <path d="M 336,76 V 84" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="336" cy="88" r="2" fill="#2d3142"/>
+        <text x="544" y="50" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">feat is minor, fix is patch,</text>
+        <text x="544" y="68" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">a breaking change is major.</text>
+        <path d="M 544,76 V 84" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="544" cy="88" r="2" fill="#2d3142"/>
+
+        <!-- nodes: chain row -->
+        <rect x="48" y="88" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="88" width="160" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="56" y="94" width="40" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="76" y="103" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">INPUT</text>
+        <text x="128" y="123" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">CHANGELOG</text>
+        <text x="128" y="139" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">curated by hand</text>
+
+        <rect x="248" y="88" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="248" y="88" width="176" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="256" y="94" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="274" y="103" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
+        <text x="336" y="123" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cargo xtask bump</text>
+        <text x="336" y="139" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">SemVer from commits</text>
+
+        <rect x="456" y="88" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="456" y="88" width="176" height="64" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="464" y="94" width="40" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="484" y="103" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FOCAL</text>
+        <text x="544" y="123" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Tag</text>
+        <text x="544" y="139" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">vX.Y.Z</text>
+
+        <!-- nodes: workflow row -->
+        <rect x="100" y="240" width="200" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="100" y="240" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="108" y="246" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="136" y="255" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">WORKFLOW</text>
+        <text x="200" y="275" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">release.yml</text>
+        <text x="200" y="291" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">7 wheels · PyPI · GitHub Release</text>
+
+        <rect x="388" y="240" width="184" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="388" y="240" width="184" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="396" y="246" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="424" y="255" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">WORKFLOW</text>
+        <text x="480" y="275" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">release-rust.yml</text>
+        <text x="480" y="291" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">5 targets · tarballs · sha256</text>
+
+        <rect x="672" y="240" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="672" y="240" width="176" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="680" y="246" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="708" y="255" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">WORKFLOW</text>
+        <text x="760" y="275" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">extension-release.yml</text>
+        <text x="760" y="291" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">vsix</text>
+
+        <!-- nodes: target row -->
+        <rect x="68" y="400" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="68" y="400" width="176" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <rect x="76" y="406" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="104" y="415" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">EXTERNAL</text>
+        <text x="156" y="435" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">PyPI cairn-intel</text>
+        <text x="156" y="451" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">the wheel is the binary</text>
+
+        <rect x="432" y="400" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="432" y="400" width="176" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="440" y="406" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="460" y="415" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STORE</text>
+        <text x="520" y="435" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">GitHub Release</text>
+        <text x="520" y="451" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">notes cut from the CHANGELOG</text>
+
+        <rect x="736" y="400" width="184" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="736" y="400" width="184" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.20"/>
+        <rect x="744" y="406" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="772" y="415" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">OPTIONAL</text>
+        <text x="828" y="435" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn upgrade</text>
+        <text x="828" y="451" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">installer · uv · pipx · cargo</text>
+
+        <!-- legend -->
+        <line x1="40" y1="532" x2="920" y2="532" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="550" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="104" y="541" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="126" y="550" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal</text>
+        <rect x="188" y="541" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="210" y="550" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">step</text>
+        <rect x="272" y="541" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <text x="294" y="550" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">store</text>
+        <rect x="356" y="541" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <text x="378" y="550" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">input</text>
+        <rect x="440" y="541" width="14" height="10" rx="2" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <text x="462" y="550" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">external</text>
+        <rect x="536" y="541" width="14" height="10" rx="2" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,2" fill-opacity="0.02" stroke-opacity="0.20"/>
+        <text x="558" y="550" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">optional</text>
+        <text x="920" y="550" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">dashed arrow = optional path</text>
+      </svg>

@@ -1,4 +1,4 @@
-//! Span-grouped regular-expression search over indexed files (`graph/grep.py`).
+//! Span-grouped regular-expression search over indexed files.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -341,10 +341,41 @@ mod tests {
 
     #[test]
     fn column_counts_characters_not_bytes() {
-        let matcher = Regex::new("target").unwrap();
-        let line = "héllo → target";
-        let mat = matcher.find(line).unwrap();
-        let column = line[..mat.start()].chars().count() + 1;
-        assert_eq!(column, 9);
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-grep-col-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("sample.py");
+        std::fs::write(&file, "héllo → target\n").expect("fixture");
+
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE files (id TEXT PRIMARY KEY, repo_id TEXT, path TEXT);
+             CREATE TABLE symbols (id TEXT PRIMARY KEY, file_id TEXT, qualified_name TEXT,
+                 kind TEXT, line_start INTEGER, line_end INTEGER);",
+        )
+        .expect("schema");
+        conn.execute(
+            "INSERT INTO files VALUES ('f1', 'cairn', 'src/sample.py')",
+            [],
+        )
+        .expect("file row");
+
+        let payload = graph_grep(&conn, "target", false, true, "", 10, &|_repo, path| {
+            assert_eq!(path, "src/sample.py");
+            file.clone()
+        })
+        .expect("grep");
+        assert_eq!(payload["searched_files"].as_u64(), Some(1), "{payload}");
+        let hit = &payload["groups"][0]["hits"][0];
+        assert_eq!(hit["line"].as_i64(), Some(1), "{hit}");
+        assert_eq!(hit["column"].as_i64(), Some(9), "{hit}");
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

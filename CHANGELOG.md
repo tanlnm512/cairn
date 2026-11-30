@@ -13,8 +13,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `docs/architecture-diagrams.md`: the architecture drawn at seven zoom levels (orientation, data in, data model, data out, surfaces, knowledge, operations) as Mermaid diagrams that list the files each was drawn from. A subset is rendered as standalone SVGs under `docs/diagrams/` and collected on one page, `docs/diagrams/architecture.html`; the indexing, MCP tools and deployment pages embed their figure.
+
+### Changed
+- `impact_analysis`'s description in the tool catalog no longer mentions a `cached` mode; the tool has no such parameter.
+- The agent skill that `cairn install-agents` writes describes the tools as they are. It told agents about a `memory purge --match` flag, `semantic_search` and `impact_analysis` parameters and a `typeHierarchy` tool that do not exist, MCP task tools that are CLI-only, an automatic supersession that needs an explicit id, a boot-time freshness catch-up the daemon never runs, and a wiki task kind that is never queued.
+- `cairn build --staging`'s help text states that every full build is staged and swapped and the flag adds the before-swap hook; `cairn rationale`'s no longer claims a hotness ordering; `cairn memory record`'s says the recurrence gate captures from the second occurrence on.
+- The reference docs follow the code again: the build staging story, the daemon scope and connection pooling, the `/healthz` payload, the `cairn serve` flags and the keyless write gate, the skip reasons, the CLI flag tables, the recall guidance in `AGENTS.md`, and the freshness story (a repair deferred by a busy build lock leaves a staleness banner; the engine records no row for it). The README's environment table now lists five knobs the engine reads that it did not mention.
+- Code comments and docstrings state their contract in one line; the provenance from the Python port, history and rationale narrative are gone from the engine crates. No code change.
+- The fixture READMEs under `rust/golden/` name the commands that verify their bytes: `cargo xtask cli-golden`, `cargo xtask parity`, `cairn canonical-dump`, and the crate-local golden tests run from the workspace root.
+- The musl link flags sit in the root `.cargo/config.toml`, where the release builds read them; the nested copy under `rust/` never applied to them.
+
 ### Fixed
+- The MCP `impact_analysis` tool honours `CAIRN_REPO_NAMESPACES`, as `cairn impact` and the MCP `cross_repo_deps` tool already did; its cross-repo dependents line ignored the override.
 - A keyless daemon now refuses any request whose `Host` header is not a loopback name or address on the bound port, closing the DNS-rebinding path by which a page in the browser could read a loopback daemon that has no key; keyed daemons are unchanged.
+- Tests no longer depend on the machine they run on. The env-mutating tests of `cairn-store` and the embedding tests of `cairn-query` serialize on one lock each (a test that removed `HOME` could race one that read it); the memory-embed test, the daemon metrics test and the golden harnesses pin `CAIRN_EMBED_BACKEND` instead of following `~/.cairn/config.json` to an embeddings server; the `serve restart` test restores the key it sets; the dashboard banner test no longer depends on a process-wide probe cache.
+- Three tests exercised their own arithmetic instead of the code: the grep column test now runs `graph_grep`, the label-padding test calls `kv`'s formatter, and the stale-marker test sets the file's mtime in-process instead of skipping itself when `touch -t` is unavailable.
+- Every production read and write of a task result's path goes through `Task::result_concept_id`, in `cairn-query` and in the dashboard.
+
+### Removed
+- The `pending_sync` table: the engine created, cleared and read it but never wrote a row, so the `cairn doctor` and `cairn sync` lines that reported it were always silent and the per-file staleness note on MCP results never fired. A migration drops the table from existing stores, and the shipped agent skill no longer promises that note.
+- `cairn serve --stateless` and `cairn serve run --stateless`: both were accepted and discarded, and the daemon has no session-affinity switch.
+- Engine surface with no caller: `ensure_fresh_force`, `is_skipped`, `path_under_skip_dir`, `maintain_dataflow_index`, `is_generic_tier_language`, the skill generator's `DEFAULT_TOP_K` and `DEFAULT_TOP_N`, the dashboard's `STORE_STATES` and `static_files`, and the `crate_name` function each crate exported together with the test that asserted it.
+- The development-priority and test-coverage charts under `docs/flows/`: the coverage snapshot disagreed with the generated table on nearly every count and the backlog chart held no entries. `coverage.md` stays the live reference.
+- Unread fixture metadata: the three `manifest.json` files under `rust/golden/stores/` and `tests/fixtures/scip-indexing/provision.sh`. The attrs corpus's `provenance.json` now counts its files and bytes as committed.
 
 ## [0.25.7] - 2026-11-25
 

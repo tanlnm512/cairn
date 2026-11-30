@@ -1,5 +1,4 @@
-//! Staged knowledge ingestion: source adapters, classification, identity,
-//! outbox staging, and the approved-run executor (knowledge/ingest/* port).
+//! Staged knowledge ingestion: source adapters, classification, identity, outbox staging, and the approved-run executor.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

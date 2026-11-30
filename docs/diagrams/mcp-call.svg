@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="13-mcp-call-title 13-mcp-call-desc" id="mcp-call-root">
+        <title id="13-mcp-call-title">One tools/call, end to end</title>
+        <desc id="13-mcp-call-desc">Sequence diagram of one MCP tools/call: an AI agent initializes a session over streamable HTTP, lists the 26 tool definitions, then calls explore, which CairnServer dispatches through tools.rs to an identity-checked pool connection and the cairn-query port function, returning text truncated at 60,000 characters.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #mcp-call-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #eb6c36;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #mcp-call-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #mcp-call-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#mcp-call-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="mcp-call-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="mcp-call-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+          <marker id="mcp-call-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ============ LIFELINES (x: 88, 256, 400, 536, 680, 848) ============ -->
+        <line x1="88"  y1="128" x2="88"  y2="492" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="256" y1="128" x2="256" y2="492" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="400" y1="128" x2="400" y2="492" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="536" y1="128" x2="536" y2="492" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="680" y1="128" x2="680" y2="492" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+        <line x1="848" y1="128" x2="848" y2="492" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+
+        <!-- ============ ACTIVATION BARS ============ -->
+        <rect x="252" y="176" width="8" height="24"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="252" y="236" width="8" height="36"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="252" y="328" width="8" height="28"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="396" y="260" width="8" height="24"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="396" y="352" width="8" height="124" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="532" y="376" width="8" height="76"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="676" y="400" width="8" height="16"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="844" y="428" width="8" height="24"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+
+        <!-- ============ MESSAGES (time top to bottom) ============ -->
+        <!-- 1 initialize (HTTP request) -->
+        <line x1="88" y1="172" x2="256" y2="172" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#mcp-call-arrow-link)"/>
+        <!-- 2 session id (return) -->
+        <line x1="252" y1="196" x2="88" y2="196" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#mcp-call-arrow)"/>
+        <!-- 3 tools/list (HTTP request) -->
+        <line x1="88" y1="232" x2="256" y2="232" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#mcp-call-arrow-link)"/>
+        <!-- 4 list_tools (internal call) -->
+        <line x1="260" y1="256" x2="400" y2="256" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#mcp-call-arrow)"/>
+        <!-- 5 26 definitions (return) -->
+        <line x1="396" y1="280" x2="88" y2="280" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#mcp-call-arrow)"/>
+        <!-- 6 tools/call explore (HTTP request) -->
+        <line x1="88" y1="324" x2="256" y2="324" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#mcp-call-arrow-link)"/>
+        <!-- 7 call_tool (internal call) -->
+        <line x1="260" y1="348" x2="400" y2="348" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#mcp-call-arrow)"/>
+        <!-- 8 name args ctx (internal call) -->
+        <line x1="404" y1="372" x2="536" y2="372" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#mcp-call-arrow)"/>
+        <!-- 9 identity lease (focal, accent) -->
+        <line x1="540" y1="396" x2="676" y2="396" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#mcp-call-arrow-accent)"/>
+        <!-- 10 port function (internal call) -->
+        <line x1="540" y1="424" x2="848" y2="424" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#mcp-call-arrow)"/>
+        <!-- 11 text (return) -->
+        <line x1="844" y1="448" x2="540" y2="448" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#mcp-call-arrow)"/>
+        <!-- 12 result, 60k cap (return to agent) -->
+        <line x1="396" y1="472" x2="88" y2="472" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#mcp-call-arrow)"/>
+
+        <!-- ============ MESSAGE LABELS (opaque paper masks, 8px gap) ============ -->
+        <rect x="136" y="152" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="172" y="161" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">INITIALIZE</text>
+
+        <rect x="132" y="176" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="168" y="185" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SESSION ID</text>
+
+        <rect x="136" y="212" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="172" y="221" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TOOLS/LIST</text>
+
+        <rect x="292" y="236" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="328" y="245" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">LIST_TOOLS</text>
+
+        <rect x="124" y="260" width="96" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="172" y="269" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">26 DEFINITIONS</text>
+
+        <rect x="124" y="304" width="96" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="172" y="313" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CALL · EXPLORE</text>
+
+        <rect x="294" y="328" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="328" y="337" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CALL_TOOL</text>
+
+        <rect x="420" y="352" width="96" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="468" y="361" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ARGS · TOOLCTX</text>
+
+        <rect x="560" y="376" width="96" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="608" y="385" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">IDENTITY LEASE</text>
+
+        <rect x="566" y="404" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="610" y="413" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PORT FUNCTION</text>
+
+        <rect x="684" y="428" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="704" y="437" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TEXT</text>
+
+        <rect x="120" y="452" width="96" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="168" y="461" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RESULT 60K CAP</text>
+
+        <!-- ============ ACTOR BOXES ============ -->
+        <!-- AI agent (input) -->
+        <rect x="40" y="64" width="96" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="40" y="64" width="96" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="48" y="70" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="62" y="79" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="88" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">AI agent</text>
+
+        <!-- Streamable HTTP service (backend) -->
+        <rect x="192" y="64" width="128" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="64" width="128" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="200" y="70" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="216" y="79" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">HTTP</text>
+        <text x="256" y="100" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Streamable HTTP</text>
+        <text x="256" y="116" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">service</text>
+
+        <!-- CairnServer (backend) -->
+        <rect x="344" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="344" y="64" width="112" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="352" y="70" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="366" y="79" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SRV</text>
+        <text x="400" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">CairnServer</text>
+
+        <!-- tools.rs dispatch (backend) -->
+        <rect x="480" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="480" y="64" width="112" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="488" y="70" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="504" y="79" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DISP</text>
+        <text x="536" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Dispatch</text>
+        <text x="536" y="118" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">tools.rs</text>
+
+        <!-- connection pool · .kg (focal, accent) -->
+        <rect x="624" y="64" width="128" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="624" y="64" width="128" height="64" rx="6" fill="#eb6c36" stroke="#eb6c36" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="632" y="70" width="32" height="12" rx="2" fill="none" stroke="#eb6c36" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="648" y="79" fill="#eb6c36" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">POOL</text>
+        <text x="688" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Connection pool</text>
+        <text x="688" y="118" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">.kg</text>
+
+        <!-- cairn-query (backend) -->
+        <rect x="792" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="792" y="64" width="112" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="800" y="70" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="818" y="79" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">QUERY</text>
+        <text x="848" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-query</text>
+
+        <!-- ============ CALLOUTS (margin band, leaders land on lifeline ends) ============ -->
+        <text x="388" y="518" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">Every call lands one tool_metrics row.</text>
+        <path d="M 394 522 Q 398 508 400 494" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="400" cy="492" r="2" fill="#2d3142"/>
+
+        <text x="548" y="518" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="start">Write tools stop at the gate unless keyed or --allow-writes.</text>
+        <path d="M 542 522 Q 538 508 536 494" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="536" cy="492" r="2" fill="#2d3142"/>
+
+        <!-- ============ LEGEND ============ -->
+        <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="104" y="550" width="4" height="18" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <text x="116" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">activation</text>
+
+        <line x1="200" y1="556" x2="228" y2="556" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#mcp-call-arrow-link)"/>
+        <text x="236" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">HTTP request</text>
+
+        <line x1="340" y1="556" x2="368" y2="556" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#mcp-call-arrow)"/>
+        <text x="376" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">internal call</text>
+
+        <line x1="480" y1="556" x2="508" y2="556" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#mcp-call-arrow)"/>
+        <text x="516" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">return</text>
+
+        <line x1="600" y1="556" x2="628" y2="556" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#mcp-call-arrow-accent)"/>
+        <text x="636" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">identity lease</text>
+
+      </svg>

@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="build-pipeline-title build-pipeline-desc" id="build-pipeline-root">
+        <title id="build-pipeline-title">A full build, lock to swap</title>
+        <desc id="build-pipeline-desc">The nine ordered stages of a cairn build: lock, scan, stage, clear, parse, insert, resolve, derive, then an atomic swap that carries telemetry and embeddings into the live store.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #build-pipeline-root { --color-paper:   #f5f5f5;   
+      --color-ink:     #2d3142;   
+      --color-muted:   #4f5d75;   
+      --color-accent:  #bf4520;   
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #build-pipeline-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #build-pipeline-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#build-pipeline-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="build-pipeline-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="build-pipeline-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="build-pipeline-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- rail 1: stages 01-04 -->
+        <g aria-hidden="true">
+          <rect x="40" y="104" width="176" height="48" fill="#2d3142" data-role="rail" data-step="lock" data-index="1" fill-opacity="0.05"/>
+          <rect x="216" y="104" width="176" height="48" fill="#2d3142" data-role="rail" data-step="scan" data-index="2" fill-opacity="0.09"/>
+          <rect x="392" y="104" width="176" height="48" fill="#2d3142" data-role="rail" data-step="stage" data-index="3" fill-opacity="0.05"/>
+          <rect x="568" y="104" width="176" height="48" fill="#2d3142" data-role="rail" data-step="register" data-index="4" fill-opacity="0.09"/>
+          <!-- rail 2: stages 05-09 -->
+          <rect x="40" y="376" width="176" height="48" fill="#2d3142" data-role="rail" data-step="parse" data-index="5" fill-opacity="0.05"/>
+          <rect x="216" y="376" width="176" height="48" fill="#2d3142" data-role="rail" data-step="insert" data-index="6" fill-opacity="0.09"/>
+          <rect x="392" y="376" width="176" height="48" fill="#2d3142" data-role="rail" data-step="resolve" data-index="7" fill-opacity="0.05"/>
+          <rect x="568" y="376" width="176" height="48" fill="#2d3142" data-role="rail" data-step="derive" data-index="8" fill-opacity="0.09"/>
+          <rect x="744" y="376" width="176" height="48" fill="#bf4520" data-role="rail" data-step="swap" data-index="9" data-focal="true" fill-opacity="0.08"/>
+          <line x1="744" y1="376" x2="920" y2="376" stroke="#bf4520" stroke-width="1"/>
+          <line x1="744" y1="424" x2="920" y2="424" stroke="#bf4520" stroke-width="1"/>
+        </g>
+
+        <!-- number guides (row 1) -->
+        <g aria-hidden="true" stroke-width="1">
+          <line x1="128" y1="76" x2="128" y2="92" stroke="#bfc0c0"/>
+          <line x1="304" y1="76" x2="304" y2="92" stroke="#bfc0c0"/>
+          <line x1="480" y1="76" x2="480" y2="92" stroke="#bfc0c0"/>
+          <line x1="656" y1="76" x2="656" y2="92" stroke="#bfc0c0"/>
+          <!-- number guides (row 2) -->
+          <line x1="128" y1="348" x2="128" y2="364" stroke="#bfc0c0"/>
+          <line x1="304" y1="348" x2="304" y2="364" stroke="#bfc0c0"/>
+          <line x1="480" y1="348" x2="480" y2="364" stroke="#bfc0c0"/>
+          <line x1="656" y1="348" x2="656" y2="364" stroke="#bfc0c0"/>
+          <line x1="832" y1="348" x2="832" y2="364" stroke="#bf4520"/>
+        </g>
+
+        <!-- wrap connector: rail 1 hands off to rail 2 -->
+        <path d="M 744 128 H 776 Q 784 128 784 136 V 260 Q 784 268 776 268 H 176 Q 168 268 168 276 V 374"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#build-pipeline-arrow)"/>
+
+        <!-- medallions: opaque paper first, then outline (row 1) -->
+        <g aria-hidden="true" fill="#f5f5f5" stroke-width="1">
+          <circle cx="128" cy="128" r="32" stroke="#2d3142" data-role="medallion" data-step="lock"/>
+          <circle cx="304" cy="128" r="32" stroke="#2d3142" data-role="medallion" data-step="scan"/>
+          <circle cx="480" cy="128" r="32" stroke="#2d3142" data-role="medallion" data-step="stage"/>
+          <circle cx="656" cy="128" r="32" stroke="#2d3142" data-role="medallion" data-step="register"/>
+          <!-- row 2 -->
+          <circle cx="128" cy="400" r="32" stroke="#2d3142" data-role="medallion" data-step="parse"/>
+          <circle cx="304" cy="400" r="32" stroke="#2d3142" data-role="medallion" data-step="insert"/>
+          <circle cx="480" cy="400" r="32" stroke="#2d3142" data-role="medallion" data-step="resolve"/>
+          <circle cx="656" cy="400" r="32" stroke="#2d3142" data-role="medallion" data-step="derive"/>
+        </g>
+        <circle cx="832" cy="400" r="32" fill="#bf4520" stroke="#bf4520" stroke-width="1" data-role="medallion" data-step="swap" data-focal="true" fill-opacity="0.08"/>
+
+        <!-- stage numbers -->
+        <g font-family="'Geist Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.14em" text-anchor="middle">
+          <text x="128" y="64" fill="#4f5d75" data-role="number" data-step="lock">01</text>
+          <text x="304" y="64" fill="#4f5d75" data-role="number" data-step="scan">02</text>
+          <text x="480" y="64" fill="#4f5d75" data-role="number" data-step="stage">03</text>
+          <text x="656" y="64" fill="#4f5d75" data-role="number" data-step="register">04</text>
+          <text x="128" y="336" fill="#4f5d75" data-role="number" data-step="parse">05</text>
+          <text x="304" y="336" fill="#4f5d75" data-role="number" data-step="insert">06</text>
+          <text x="480" y="336" fill="#4f5d75" data-role="number" data-step="resolve">07</text>
+          <text x="656" y="336" fill="#4f5d75" data-role="number" data-step="derive">08</text>
+          <text x="832" y="336" fill="#bf4520" data-role="number" data-step="swap" data-focal="true">09</text>
+        </g>
+
+        <!-- stage titles -->
+        <g font-family="'Geist', sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+          <text x="128" y="196" fill="#2d3142">Lock</text>
+          <text x="304" y="196" fill="#2d3142">Scan</text>
+          <text x="480" y="196" fill="#2d3142">Stage</text>
+          <text x="656" y="196" fill="#2d3142">Register</text>
+          <text x="128" y="468" fill="#2d3142">Parse</text>
+          <text x="304" y="468" fill="#2d3142">Insert</text>
+          <text x="480" y="468" fill="#2d3142">Resolve</text>
+          <text x="656" y="468" fill="#2d3142">Derive</text>
+          <text x="832" y="468" fill="#bf4520">Swap</text>
+        </g>
+
+        <!-- stage descriptions -->
+        <g font-family="'Geist Mono', monospace" font-size="9" text-anchor="middle">
+          <text x="128" y="220" fill="#4f5d75">flock on the build lock,</text>
+          <text x="128" y="236" fill="#4f5d75">non-blocking</text>
+          <text x="304" y="220" fill="#4f5d75">repos by .git dir ·</text>
+          <text x="304" y="236" fill="#4f5d75">4-layer filter · sha256</text>
+          <text x="480" y="220" fill="#4f5d75">everything is written</text>
+          <text x="480" y="236" fill="#4f5d75">to a staging store</text>
+          <text x="656" y="220" fill="#4f5d75">upsert repos · record</text>
+          <text x="656" y="236" fill="#4f5d75">skipped files</text>
+          <text x="128" y="492" fill="#4f5d75">rayon pool ·</text>
+          <text x="128" y="508" fill="#4f5d75">scan order restored</text>
+          <text x="304" y="492" fill="#4f5d75">files, symbols, imports, edges,</text>
+          <text x="304" y="508" fill="#4f5d75">rationale in one transaction</text>
+          <text x="480" y="492" fill="#4f5d75">tiers 0 to 4,</text>
+          <text x="480" y="508" fill="#4f5d75">per repository</text>
+          <text x="656" y="492" fill="#4f5d75">import edges · SCIP overlay</text>
+          <text x="832" y="492" fill="#4f5d75">carry telemetry and</text>
+          <text x="832" y="508" fill="#4f5d75">embeddings · <tspan fill="#bf4520">atomic rename</tspan></text>
+        </g>
+
+        <!-- callout: near stage 2 -->
+        <text x="344" y="300" fill="#2d3142" font-size="14" font-style="italic"
+              font-family="'Instrument Serif', serif" text-anchor="middle">A scan that finds nothing keeps the old store.</text>
+
+        <!-- callout: near stage 9, top-right margin, with dashed leader -->
+        <g font-family="'Instrument Serif', serif" font-size="14" font-style="italic" fill="#2d3142">
+          <text x="756" y="64">--repo rebuilds one</text>
+          <text x="756" y="84">repository in place</text>
+          <text x="756" y="104">instead.</text>
+        </g>
+        <path d="M 876 112 Q 904 232 853 330" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="851" cy="332" r="2" fill="#2d3142"/>
+
+        <!-- legend -->
+        <line x1="40" y1="552" x2="920" y2="552" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <circle cx="116" cy="564" r="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+        <text x="130" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">STAGE</text>
+        <circle cx="212" cy="564" r="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="226" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">FOCAL STAGE</text>
+        <text x="920" y="568" fill="#2d3142" font-size="14" font-style="italic"
+              font-family="'Instrument Serif', serif" text-anchor="end">numbers carry the order — the rail wraps after 04</text>
+      </svg>

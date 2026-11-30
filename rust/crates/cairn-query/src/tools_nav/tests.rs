@@ -1,12 +1,12 @@
 //! Nav-tool semantics on a synthetic store: fallback chains, precise/fuzzy
-//! resolution, DFS cycles/truncation, test detection, staleness, cross-repo.
+//! resolution, DFS cycles/truncation, test detection, rebuild banner, cross-repo.
 
 use rusqlite::Connection;
 
 use super::{
     CalleeRow, CallerRow, DefRow, callees_data, callers_data, cross_repo_dependents,
-    find_definition, impact_analysis, is_test_symbol, render_callees, render_callers,
-    render_find_definition, staleness_banner,
+    find_definition, impact_analysis, is_test_symbol, rebuild_banner, render_callees,
+    render_callers, render_find_definition,
 };
 
 const SCHEMA: &str = r#"
@@ -274,36 +274,25 @@ fn test_symbol_detection_uses_path_basename_and_name_signals() {
 }
 
 #[test]
-fn staleness_banner_lists_pending_files_and_handles_missing_table() {
+fn rebuild_banner_names_repositories_an_interrupted_build_left_marked() {
     let conn = store();
-    // No pending_sync table: best-effort empty.
-    assert_eq!(staleness_banner(&conn, &["src/app.py"]), "");
+    assert_eq!(rebuild_banner(&conn), "");
     conn.execute_batch(
-        r#"
-        CREATE TABLE pending_sync (path TEXT PRIMARY KEY, status TEXT);
-        INSERT INTO pending_sync VALUES
-            ('src/app.py', 'dirty'),
-            ('src/main_pkg/main.py', 'dirty'),
-            ('tests/test_app.py', 'dirty'),
-            ('zz.py', 'dirty');
-        "#,
+        "CREATE TABLE repo_build_state (
+            repo_id TEXT PRIMARY KEY,
+            state TEXT NOT NULL,
+            started_at TIMESTAMP NOT NULL
+        );
+        INSERT INTO repo_build_state VALUES ('cairn', 'building', '2026-01-01T00:00:00Z');",
     )
-    .expect("pending_sync");
-    let banner = staleness_banner(
-        &conn,
-        &[
-            "src/app.py",
-            "src/main_pkg/main.py",
-            "tests/test_app.py",
-            "zz.py",
-        ],
-    );
+    .expect("build state");
     assert_eq!(
-        banner,
-        "⚠ Stale graph: 4 file(s) in this result have unindexed edits pending \
-         reindex (app.py, main.py, test_app.py (+1 more)). Results may be \
-         incomplete until `cairn update` runs. "
+        rebuild_banner(&conn),
+        "⚠ Rebuild in progress for repo(s) cairn — results may be partial until the build completes. "
     );
+    conn.execute_batch("UPDATE repo_build_state SET state = 'done'")
+        .expect("clear marker");
+    assert_eq!(rebuild_banner(&conn), "");
 }
 
 #[test]

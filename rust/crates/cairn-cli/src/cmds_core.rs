@@ -86,7 +86,7 @@ pub enum CoreCommand {
         #[command(subcommand)]
         command: DataflowCommand,
     },
-    /// Print rationale comments (NOTE/WHY/HACK), ordered by hotness.
+    /// Print rationale comments (NOTE/WHY/HACK), ordered by file and line.
     Rationale(RationaleArgs),
     /// Review-context pack and review-loop hooks for a change.
     Review(ReviewArgs),
@@ -390,7 +390,7 @@ fn fmt_pct(share: f64) -> String {
     format!("{:.0}%", share * 100.0)
 }
 
-/// `_shorten`: strip the workspace root for display.
+/// Strip the workspace root prefix for display.
 pub(crate) fn shorten(path: &str) -> String {
     let ws = store_paths::resolve_workspace(None);
     let ws = ws.to_string_lossy().to_string();
@@ -404,13 +404,13 @@ pub(crate) fn shorten(path: &str) -> String {
     path.to_string()
 }
 
-/// Click's UsageError shape: exit code 2 with an `Error:` line.
+/// Usage error: exit code 2 with an `Error:` line.
 pub fn usage_error(message: &str) -> ExitCode {
     eprintln!("Error: {message}");
     ExitCode::from(2)
 }
 
-/// ClickException shape: exit code 1 with an `Error:` line.
+/// Command error: exit code 1 with an `Error:` line.
 pub fn command_error(message: &str) -> ExitCode {
     eprintln!("Error: {message}");
     ExitCode::FAILURE
@@ -1427,7 +1427,7 @@ fn checkpoint(args: crate::cmds_core::CheckpointArgs) -> ExitCode {
     }
 }
 
-/// `_human_bytes`: B/KB/MB/GB with no decimals, TB with one.
+/// Format a byte count as B/KB/MB/GB with no decimals, TB with one.
 pub(crate) fn human_bytes(mut n: f64) -> String {
     for unit in ["B", "KB", "MB", "GB"] {
         if n < 1024.0 {
@@ -1759,7 +1759,7 @@ fn str_of(value: Option<&Value>) -> String {
     }
 }
 
-/// `_mods`: parse the modifiers JSON column into a list.
+/// Parse the modifiers JSON column into a list.
 fn mods_list(raw: &str) -> Option<Vec<String>> {
     if raw.is_empty() {
         return None;
@@ -3080,7 +3080,7 @@ fn rationale(args: crate::cmds_core::RationaleArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Open honoring CAIRN_READ_ONLY without any refresh (get_db(read_only=...)).
+/// Open honoring CAIRN_READ_ONLY without any refresh.
 fn open_read_aware(db: &str) -> Result<Connection, String> {
     let read_only = std::env::var("CAIRN_READ_ONLY")
         .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
@@ -3309,9 +3309,7 @@ fn file_paths(
 
 // --- cairn blast -------------------------------------------------------------------
 
-/// Refresh drift and return the stale-graph banner ("" when current).
-/// Refresh between the deleted and live seed legs; returns the stale-graph
-/// banner ("" when current) and errors on a failed strict repair.
+/// Refresh drift; returns the stale-graph banner ("" when current); errors on a failed strict repair.
 fn refresh_with_banner(
     conn: &mut Connection,
     db: &str,
@@ -3376,7 +3374,7 @@ fn blast(args: crate::cmds_core::BlastArgs) -> ExitCode {
 
 // --- cairn ask / context / review --------------------------------------------
 
-/// Click's UsageError shape: usage block, help hint, blank line, message.
+/// Usage-error output: usage block, help hint, blank line, message.
 fn click_usage_error(usage: &str, command: &str, message: &str) -> ExitCode {
     eprintln!("Usage: {usage}");
     eprintln!("Try 'cairn {command} --help' for help.");
@@ -3413,7 +3411,7 @@ fn route_json(outcome: &cairn_query::tools_km::RouteOutcome) -> Value {
     Value::Object(object)
 }
 
-/// `_echo_route_result`: intent header, layers, one section per layer.
+/// Print the intent header, the queried layers, and one section per layer.
 fn print_route(outcome: &cairn_query::tools_km::RouteOutcome) {
     use yaml_rust2::Yaml;
     println!("Intent: {} (routed to {})", outcome.intent, outcome.layer);
@@ -4087,8 +4085,7 @@ pub struct BuildArgs {
     /// Verbose per-file detail (parse errors, skip reasons).
     #[arg(short = 'v', long = "verbose", default_value_t = false)]
     pub verbose: bool,
-    /// Build to a temp DB and atomic-swap it in (default: build in place
-    /// under the build lock; the refuse-empty guard applies either way).
+    /// Stage the full build and swap it in; --staging adds the before-swap closure and checkpoint and refuses an empty build; cannot be combined with --repo.
     #[arg(long = "staging", default_value_t = false)]
     pub staging: bool,
     /// Materialize the transitive closure (skipped by default).

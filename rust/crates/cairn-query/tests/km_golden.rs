@@ -6,6 +6,8 @@
 //! (`cargo xtask golden-record`) builds them: a fresh store + the recorder's own
 //! `seed_concepts` bytes (checked in under `rust/golden/km/bundle-seed/`).
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +16,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use cairn_query::tools_km as km;
+use common::{EnvPin, Rule, normalize_value, scrub_rules};
 
 fn repo_root() -> PathBuf {
     // CARGO_MANIFEST_DIR is rust/crates/cairn-query in the workspace; the
@@ -33,6 +36,7 @@ struct Fixture {
     store_home: PathBuf,
     conn: Connection,
     bundle: km::Bundle,
+    _env: EnvPin,
 }
 
 impl Drop for Fixture {
@@ -89,6 +93,12 @@ fn fixture(tag: &str) -> Fixture {
         "cairn-km-golden-{}-{nanos}-{tag}",
         std::process::id()
     ));
+    // Pin the embed backend and config home to the scratch fixture.
+    let home = dir.to_string_lossy().into_owned();
+    let _env = EnvPin::new(&[
+        ("CAIRN_EMBED_BACKEND", Some("hash")),
+        ("CAIRN_HOME", Some(home.as_str())),
+    ]);
     let store_home = dir.join("store");
     let knowledge = store_home.join(".knowledge");
     copy_tree(&repo_root().join("rust/golden/km/bundle-seed"), &knowledge);
@@ -101,6 +111,7 @@ fn fixture(tag: &str) -> Fixture {
         store_home,
         conn,
         bundle,
+        _env,
     }
 }
 
@@ -128,23 +139,12 @@ impl Fixture {
     }
 }
 
-// --- normalization (port of the recorder's scrub rules) -----------------------
+// --- normalization (the shared walker + km's store-home rule) -----------------
 
-fn re_replace(pattern: &str, replacement: &str, text: &str) -> String {
-    Regex::new(pattern)
-        .expect("rule regex")
-        .replace_all(text, replacement)
-        .to_string()
-}
-
-fn normalize_text(text: &str, store_home: &Path) -> String {
+/// km scrub pipeline: the store-home path rule, then the recorder's fixed rule order.
+fn km_rules(store_home: &Path) -> Vec<Rule> {
     // Slash-normalize first so one set of path spellings covers every platform;
     // scrub the canonical (longer, resolved) form before the given store home.
-    let norm = if cfg!(windows) {
-        text.replace('\\', "/")
-    } else {
-        text.to_string()
-    };
     let canonical = store_home
         .canonicalize()
         .unwrap_or_else(|_| store_home.to_path_buf());
@@ -157,43 +157,19 @@ fn normalize_text(text: &str, store_home: &Path) -> String {
         .trim_start_matches("UNC/")
         .to_string();
     let home = store_home.to_string_lossy().replace('\\', "/");
-    let mut out = norm.replace(&canon, "<STORE_HOME>");
-    out = out.replace(&home, "<STORE_HOME>");
-    out = re_replace(
-        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?",
-        "<ISO>",
-        &out,
-    );
-    out = re_replace(r"\b1[0-9]{9}\.\d+\b", "<EPOCH>", &out);
-    out = re_replace(r"\d{4}-\d{2}-\d{2}", "<DATE>", &out);
-    out = re_replace(r"\b\d+\.\d+ ?m?s\b|\b\d+ ?ms\b", "<DUR>", &out);
-    out = re_replace(r"\bjust now\b|\b\d+[smhd] old\b", "<AGE>", &out);
-    out = re_replace(r"\b[0-9a-f]{12}\b", "<ID>", &out);
-    out = re_replace(r"([-_.])[0-9a-f]{6}\b", "${1}<ID6>", &out);
-    Regex::new(r"\b\d+\.\d{5,}\b")
-        .expect("float regex")
-        .replace_all(&out, |caps: &regex::Captures| {
-            format!("{:.4}", caps[0].parse::<f64>().unwrap_or(0.0))
-        })
-        .to_string()
-}
-
-fn normalize_value(value: &Value, store_home: &Path) -> Value {
-    match value {
-        Value::String(text) => Value::String(normalize_text(text, store_home)),
-        Value::Array(items) => Value::Array(
-            items
-                .iter()
-                .map(|v| normalize_value(v, store_home))
-                .collect(),
-        ),
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(k, v)| (k.clone(), normalize_value(v, store_home)))
-                .collect(),
-        ),
-        other => other.clone(),
-    }
+    let store_home_rule: Rule = Box::new(move |text: &str| {
+        let norm = if cfg!(windows) {
+            text.replace('\\', "/")
+        } else {
+            text.to_string()
+        };
+        norm.replace(&canon, "<STORE_HOME>")
+            .replace(&home, "<STORE_HOME>")
+    });
+    let mut rules = Vec::new();
+    rules.push(store_home_rule);
+    rules.extend(scrub_rules());
+    rules
 }
 
 fn assert_golden(tool: &str, actual_text: &str, store_home: &Path) {
@@ -203,13 +179,14 @@ fn assert_golden(tool: &str, actual_text: &str, store_home: &Path) {
             .unwrap_or_else(|e| panic!("read fixture {}: {e}", fixture_path.display())),
     )
     .expect("fixture json");
-    let expected = normalize_value(&fixture["response"], store_home);
+    let rules = km_rules(store_home);
+    let expected = normalize_value(&fixture["response"], &rules);
     let actual = json!({
         "isError": false,
         "content": [{"type": "text", "text": actual_text}],
         "structuredContent": {"result": actual_text},
     });
-    let actual = normalize_value(&actual, store_home);
+    let actual = normalize_value(&actual, &rules);
     assert_eq!(
         actual,
         expected,

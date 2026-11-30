@@ -739,57 +739,6 @@ pub fn infer_repo_for_path(workspace: &str, abs_path: &Path) -> Option<String> {
     best.map(|(_, repo)| repo)
 }
 
-/// Layer A over a repo-relative path: any component is a default skip dir.
-pub fn path_under_skip_dir(rel: &Path) -> bool {
-    rel.components()
-        .any(|c| c.as_os_str().to_str().is_some_and(is_skip_dir_name))
-}
-
-/// Whether the full scan filter skips a path.
-pub fn is_skipped(path: &Path, repo_root: &Path) -> Result<bool, String> {
-    let is_source = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| format!(".{e}"))
-        .and_then(|s| extension_language(&s))
-        .is_some();
-    if !is_source {
-        return Ok(true);
-    }
-    let specs = load_gitignores(repo_root);
-    let config = load_config(repo_root)?;
-    let exclude_spec = if config.exclude.is_empty() {
-        None
-    } else {
-        Some(GitIgnoreSpec::from_lines(
-            &config
-                .exclude
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-        ))
-    };
-    let include_spec = if config.include.is_empty() {
-        None
-    } else {
-        Some(GitIgnoreSpec::from_lines(
-            &config
-                .include
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-        ))
-    };
-    let (should_index, _) = classify_file(
-        path,
-        repo_root,
-        &specs,
-        exclude_spec.as_ref(),
-        include_spec.as_ref(),
-    );
-    Ok(!should_index)
-}
-
 /// Whether the workspace root itself is the repository.
 pub fn is_single_repo_workspace(workspace: &str) -> bool {
     let root = Path::new(workspace);

@@ -22,15 +22,6 @@ pub mod tools_repo;
 pub mod tools_search;
 pub mod tools_wiki;
 
-/// Returns the crate name; skeleton smoke contract.
-pub fn crate_name() -> &'static str {
-    env!("CARGO_PKG_NAME")
-}
-
+/// Env-mutating embedding tests serialize here; values restore after the body.
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn exposes_crate_name() {
-        assert_eq!(super::crate_name(), "cairn-query");
-    }
-}
+pub(crate) static EMBED_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

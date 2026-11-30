@@ -1,4 +1,4 @@
-//! Unit tests for the search-family tool port.
+//! Search-family tool semantics.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 #[cfg(feature = "local-embed")]
 use super::semantic_env;
 use super::{
-    EffectiveBackend, HASH_MODEL, NATIVE_MODEL, SemanticEnv, SemanticMatch, ann_backend_enabled,
-    cosine_scan, embed_query, exact_name_hit, floats_to_blob, fused_margin, hash_vec, install_hint,
+    EffectiveBackend, HASH_MODEL, NATIVE_MODEL, SemanticEnv, SemanticMatch, cosine_scan,
+    embed_query, exact_name_hit, floats_to_blob, fused_margin, hash_vec, install_hint,
     is_fts_prefix_pattern, netloc_of, pattern_to_fts, render_search_symbols,
     render_semantic_search, resolve_backend, round4, rrf_fuse, semantic_search, server_model,
     take_dense_error, vec_table_name,
@@ -328,8 +328,7 @@ fn unknown_backend_names_resolve_to_local_semantics() {
 /// Env-mutating native tests serialize here; values restore after the body.
 #[cfg(feature = "local-embed")]
 fn with_embed_env(backend: &str, cache_root: &std::path::Path, body: impl FnOnce()) {
-    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = ENV_LOCK
+    let _guard = crate::EMBED_ENV_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let keys = ["CAIRN_EMBED_BACKEND", "FASTEMBED_CACHE_DIR", "HF_HOME"];
@@ -402,13 +401,6 @@ fn native_warm_cache_resolves_native_stamp() {
         assert_eq!(env.model, NATIVE_MODEL);
     });
     let _ = std::fs::remove_dir_all(dir);
-}
-
-#[test]
-fn ann_backend_reads_process_config_without_mutation() {
-    // The default resolves sqlite-vec; asserting only that the read never panics.
-    let _ = ann_backend_enabled();
-    let _ = super::rerank_enabled();
 }
 
 #[test]

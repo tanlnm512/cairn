@@ -5,6 +5,11 @@
 Read this when you need the system shape: what the pieces are, where state
 lives, and which crate owns which job.
 
+The same material drawn as diagrams, at seven zoom levels:
+[architecture-diagrams.md](architecture-diagrams.md). Rendered SVG versions
+are collected on one page, [diagrams/architecture.html](diagrams/architecture.html),
+which a browser opens from a checkout.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/readme-architecture-dark.png">
   <img src="diagrams/readme-architecture.png" alt="cairn architecture: AI agents query the MCP server and CLI, which read one local SQLite store; an LLM task queue runs off-path, admitted only through a critic gate">
@@ -36,7 +41,7 @@ decoupled task queue.
 | Engine | Crates | Job |
 |---|---|---|
 | Graph engine | `cairn-store` (schema + connection factory), `cairn-build` (scanner, rayon builder, resolver, incremental/graft, streaming closure, SCIP import), `cairn-parse` (per-language tree-sitter extraction) | scan → parse → resolve → persist the symbol/call graph; see [indexing.md](indexing.md) |
-| Retrieval | `cairn-query` (`tools_search.rs`: FTS5/BM25 + dense vectors fused by RRF over `vec0` ANN tables; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, taint, pack) | the hybrid query path; dense vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — no local inference and no reranker ship in the binary |
+| Retrieval | `cairn-query` (`tools_search.rs`: FTS5/BM25 + dense vectors fused by RRF over `vec0` ANN tables; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, taint, pack) | the hybrid query path; dense vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference or reranker; native embedding and in-process rerank live behind the `local-embed` feature |
 | Knowledge & memory | `cairn-query` (`tools_km.rs`, `ingest.rs`, `tasks.rs`), dispatched by `cairn-cli` `cmds_knowledge.rs` | OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity and per-agent sharing, the LLM task queue |
 | Compass & wiki | `cairn-query` (`tools_wiki.rs`, `tools_flow.rs`, `skillgen.rs`) | navigation guides, architecture pages, generated skills; LLM work runs via the task queue, fact-checked by a deterministic critic |
 
@@ -94,8 +99,9 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   tables (`vec_*`, `vecmv_*`) via the statically linked `sqlite-vec`
   extension, same file.
 - **Derived**: `dataflow` (precomputed impact), `transitive_edges` (O(1)
-  multi-hop calls), `rationale` (marker-comment records), `communities` /
-  `symbol_communities` (written by `cairn communities`).
+  multi-hop calls), `closure_state` (closure staleness flag), `rationale`
+  (marker-comment records), `communities` / `symbol_communities` (written
+  by `cairn communities`).
 - **Knowledge relationships**: `knowledge_edges` (doc↔doc rows:
   `doc_id`, `related_id`, `relation`, `kind` = `extracted`/`inferred`/
   `derived`, `provenance`, `created_at` — supersede pairs store both
@@ -106,26 +112,29 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
 - **Memory bookkeeping**: `memory_refs`, `memory_validity` (bi-temporal
   intervals), `agent_symbols` (per-agent sharing), `memory_failure_signatures`.
 - **Ops/telemetry**: `build_runs`, `tool_metrics`, `events`, `skipped_files`,
-  `parse_errors`, `pending_sync`, `repo_build_state`, `schema_meta`.
+  `parse_errors`, `repo_build_state`, `schema_meta`.
 
 ## Runtime model
 
-- One daemon per machine serves every registered workspace store over
-  loopback; `cairn connect` starts it on first dial and reuses a healthy one
-  via `/healthz`. Each tool call opens its own SQLite connection — read-only
-  for reads, writable for the write tools — so a read-only daemon
+- One daemon process serves one workspace's store over loopback, and every
+  client of that workspace shares it; `cairn connect` starts it on first
+  dial and reuses a healthy one via `/healthz`, refusing to reuse a daemon
+  whose `/healthz` `store_id` identifies a different store. Tool calls lease
+  pooled, park-and-reuse SQLite connections keyed by store identity —
+  read-only for reads, writable for the write tools — so a read-only daemon
   (`--read-only`) cannot land writes.
 - One writer at a time: builds, incremental writers and `sync` repair take
-  the `build_lock` (flock, non-blocking); `cairn build --staging` writes to
-  `<db>.tmp` and atomically swaps it in under that lock, carrying the
-  telemetry tables and the embeddings across (vectors survive a rebuild by
-  their stable identity — repo, file path, file hash, qualified name, line,
-  model; `memory_embeddings` is doc-keyed and carries wholesale; vec0 ANN
-  mirrors are rowid-bound and rebuild on the next embed pass).
+  the `build_lock` (flock, non-blocking); a full build writes to a fresh
+  `<db>.tmp` and atomically swaps it in under that lock (`--staging` adds
+  the before-swap hook: empty-build refusal, closure, checkpoint), carrying
+  the telemetry tables and the embeddings across (vectors survive a rebuild
+  by their stable identity — repo, file path, file hash, qualified name,
+  line, model; `memory_embeddings` is doc-keyed and carries wholesale; vec0
+  ANN mirrors are rowid-bound and rebuild on the next embed pass).
 - Freshness: CLI read commands refresh drifted files before answering and
   defer with a stale-graph banner while a build holds the lock; `cairn
   update` (git-diff driven, also run by the git and agent hooks) is the
-  incremental path. A `pending_sync` row surfaces as a staleness banner on
-  results until the update lands.
+  incremental path. The banner names the files left unrefreshed, and the
+  next read retries the repair.
 - Telemetry is local and best-effort (`tool_metrics`, `events`);
   `CAIRN_TELEMETRY=off` disables it. Nothing leaves the machine.

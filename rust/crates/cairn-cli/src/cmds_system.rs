@@ -215,9 +215,6 @@ pub enum SystemCommand {
         /// Allow the write tools on a keyless daemon.
         #[arg(long = "allow-writes")]
         allow_writes: bool,
-        /// Run the HTTP daemon without session affinity.
-        #[arg(long)]
-        stateless: bool,
         /// Omit outputSchema and structuredContent duplication to save wire tokens.
         #[arg(long)]
         compact: bool,
@@ -276,9 +273,6 @@ pub enum ServeGroup {
         /// Allow the write tools on a keyless daemon.
         #[arg(long = "allow-writes")]
         allow_writes: bool,
-        /// Run the HTTP daemon without session affinity.
-        #[arg(long)]
-        stateless: bool,
         /// Omit outputSchema and structuredContent duplication to save wire tokens.
         #[arg(long)]
         compact: bool,
@@ -428,7 +422,6 @@ pub fn run(command: SystemCommand) -> ExitCode {
             host,
             api_key,
             allow_writes,
-            stateless,
             compact,
             command,
         } => {
@@ -450,7 +443,6 @@ pub fn run(command: SystemCommand) -> ExitCode {
                     host: Some(host),
                     api_key,
                     allow_writes,
-                    stateless,
                     compact,
                 }),
                 Some(ServeGroup::Run {
@@ -462,13 +454,11 @@ pub fn run(command: SystemCommand) -> ExitCode {
                     host,
                     api_key,
                     allow_writes,
-                    stateless,
                     compact,
                 }) => {
                     if transport.is_some() {
                         return cmds_serve::refuse_removed_transport(port, Some(&host));
                     }
-                    let _ = stateless;
                     cmds_serve::run_foreground(cmds_serve::ServeForegroundArgs {
                         db,
                         port,
@@ -482,7 +472,6 @@ pub fn run(command: SystemCommand) -> ExitCode {
                         host: Some(host),
                         api_key,
                         allow_writes,
-                        stateless: false,
                         compact,
                     })
                 }

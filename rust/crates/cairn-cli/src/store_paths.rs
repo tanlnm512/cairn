@@ -10,7 +10,7 @@ pub fn cairn_home() -> Option<PathBuf> {
     cairn_store::paths::cairn_home()
 }
 
-/// `~`-expanded, absolute CAIRN_HOME (the `_current_cairn_home` contract).
+/// `~`-expanded, absolute CAIRN_HOME.
 pub fn current_cairn_home() -> PathBuf {
     cairn_store::paths::current_cairn_home()
 }

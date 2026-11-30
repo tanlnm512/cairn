@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="15-daemon-lifecycle-title 15-daemon-lifecycle-desc" id="daemon-lifecycle-root">
+        <title id="15-daemon-lifecycle-title">Daemon lifecycle</title>
+        <desc id="15-daemon-lifecycle-desc">State machine of the cairn MCP daemon: not running, starting on cairn connect or serve start, serving once /healthz answers with the same store id, reused when id and version match, restarting on version change, unhealthy while the pid lives without /healthz, and back to not running on serve stop.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #daemon-lifecycle-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #daemon-lifecycle-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #daemon-lifecycle-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#daemon-lifecycle-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="daemon-lifecycle-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="daemon-lifecycle-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="daemon-lifecycle-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Transitions (drawn before nodes) -->
+        <!-- initial -> Not running -->
+        <line x1="56" y1="184" x2="80" y2="184" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Not running -> Starting -->
+        <line x1="220" y1="184" x2="304" y2="184" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Starting -> Serving (accent, happy path) -->
+        <line x1="444" y1="184" x2="528" y2="184" stroke="#bf4520" stroke-width="1.4" marker-end="url(#daemon-lifecycle-arrow-accent)"/>
+        <!-- Starting -> Not running (never healthy), over the top -->
+        <path d="M 374,152 V 116 Q 374,108 366,108 H 158 Q 150,108 150,116 V 152" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Serving -> Serving (reused self-loop above) -->
+        <path d="M 566,152 C 566,96 630,96 630,152" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Serving -> Restarting (version differs) -->
+        <line x1="668" y1="172" x2="752" y2="172" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Restarting -> Serving (stop, then start) -->
+        <line x1="752" y1="196" x2="668" y2="196" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Serving -> Unhealthy (pid alive, no /healthz) -->
+        <path d="M 620,216 V 384 Q 620,392 612,392 H 382 Q 374,392 374,400 V 416" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Serving -> Not running (serve stop) -->
+        <path d="M 576,216 V 368 Q 576,376 568,376 H 180 Q 172,376 172,368 V 216" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+        <!-- Unhealthy -> Not running (serve stop) -->
+        <path d="M 304,448 H 136 Q 128,448 128,440 V 216" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#daemon-lifecycle-arrow)"/>
+
+        <!-- Transition labels -->
+        <rect x="224" y="164" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="262" y="174" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CAIRN CONNECT</text>
+
+        <rect x="456" y="164" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="486" y="174" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">HEALTHZ OK</text>
+
+        <rect x="224" y="88" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="262" y="98" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NEVER HEALTHY</text>
+
+        <rect x="576" y="88" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="598" y="98" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REUSED</text>
+
+        <rect x="676" y="152" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="708" y="162" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">VER DIFFERS</text>
+
+        <rect x="676" y="204" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="710" y="214" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">STOP · START</text>
+
+        <rect x="628" y="292" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="660" y="302" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NO /HEALTHZ</text>
+
+        <rect x="340" y="356" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="370" y="366" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SERVE STOP</text>
+
+        <rect x="188" y="456" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="218" y="466" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SERVE STOP</text>
+
+        <!-- States -->
+        <!-- Not running -->
+        <rect x="80" y="152" width="140" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="80" y="152" width="140" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="150" y="189" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Not running</text>
+
+        <!-- Starting -->
+        <rect x="304" y="152" width="140" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="304" y="152" width="140" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="374" y="189" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Starting</text>
+
+        <!-- Serving (focal) -->
+        <rect x="528" y="152" width="140" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="528" y="152" width="140" height="64" rx="8" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="598" y="189" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Serving</text>
+
+        <!-- Restarting -->
+        <rect x="752" y="152" width="140" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="752" y="152" width="140" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="822" y="189" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Restarting</text>
+
+        <!-- Unhealthy -->
+        <rect x="304" y="416" width="140" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="304" y="416" width="140" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="374" y="453" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Unhealthy</text>
+
+        <!-- Start dot -->
+        <circle cx="48" cy="184" r="6" fill="#2d3142"/>
+
+        <!-- Callouts -->
+        <text x="384" y="68" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">A keyless daemon refuses</text>
+        <text x="384" y="88" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">to bind off loopback.</text>
+        <path d="M 420,96 Q 420,124 420,148" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="420" cy="150" r="2" fill="#2d3142"/>
+
+        <text x="700" y="68" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">A daemon serving another</text>
+        <text x="700" y="88" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">workspace is refused,</text>
+        <text x="700" y="108" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">not adopted.</text>
+        <path d="M 694,114 Q 668,134 652,148" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="652" cy="150" r="2" fill="#2d3142"/>
+
+        <!-- Legend -->
+        <line x1="64" y1="540" x2="896" y2="540" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="64" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <circle cx="148" cy="554" r="5" fill="#2d3142"/>
+        <text x="160" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">start</text>
+        <rect x="216" y="548" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="238" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">state</text>
+        <rect x="304" y="548" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="326" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal state</text>
+        <line x1="428" y1="553" x2="458" y2="553" stroke="#4f5d75" stroke-width="1.2"/>
+        <text x="466" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">transition</text>
+        <line x1="560" y1="553" x2="590" y2="553" stroke="#bf4520" stroke-width="1.4"/>
+        <text x="598" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">accent transition</text>
+      </svg>

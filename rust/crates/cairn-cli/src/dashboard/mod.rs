@@ -261,7 +261,7 @@ impl AppState {
     }
 }
 
-/// The missing-database page (the Starlette exception handler's body).
+/// The missing-database page.
 fn missing_db_response(db_path: &str) -> Response {
     Html(format!(
         "<html><head><title>cairn dashboard</title></head><body>\n<h1>cairn dashboard</h1>\n\
@@ -458,7 +458,7 @@ async fn graph(State(state): State<AppState>, uri: Uri) -> Response {
     )
 }
 
-/// The viz scope dispatch (data.get_graph port).
+/// The viz scope dispatch.
 fn viz_get_graph(
     conn: &Connection,
     scope: &str,
@@ -1862,7 +1862,7 @@ async fn host_allowlist(req: axum::extract::Request, next: axum::middleware::Nex
     }
 }
 
-/// The dashboard router (same route surface as the Starlette app).
+/// The dashboard router.
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(landing))

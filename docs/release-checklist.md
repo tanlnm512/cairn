@@ -139,7 +139,7 @@ optional `(scope)`. Keep doing that. `feat` → MINOR, `fix`/`refactor`/`perf`
      # merge the PR, then locally:
      git checkout main && git pull --ff-only
      ```
-   - **Tag-first path** (used for 0.7.0): push the tag immediately to trigger
+   - **Tag-first path**: push the tag immediately to trigger
      the release, then sync `main` via a PR afterward. The release publishes
      from the tag, so it isn't blocked on `main` — but `main` MUST be synced
      afterward so it matches the released tag.

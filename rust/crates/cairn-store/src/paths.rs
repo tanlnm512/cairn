@@ -109,9 +109,6 @@ pub fn load_registry() -> BTreeMap<String, String> {
 mod tests {
     use super::*;
 
-    /// Env-mutating tests serialize here; values restore before returning.
-    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     fn temp_home(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "cairn-paths-{tag}-{}-{}",
@@ -127,7 +124,7 @@ mod tests {
 
     #[test]
     fn cairn_home_env_wins_and_empty_falls_back() {
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let saved = std::env::var_os("CAIRN_HOME");
         // SAFETY: ENV_LOCK held; restored before returning.
         unsafe { std::env::set_var("CAIRN_HOME", "/tmp/cairn-paths-home") };
@@ -146,7 +143,7 @@ mod tests {
 
     #[test]
     fn current_cairn_home_expands_and_absolutizes() {
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let saved = std::env::var_os("CAIRN_HOME");
         // SAFETY: ENV_LOCK held; restored before returning.
         unsafe { std::env::set_var("CAIRN_HOME", "~/cairn-paths-data") };
@@ -175,7 +172,7 @@ mod tests {
 
     #[test]
     fn registry_drops_non_canonical_store_keys() {
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = temp_home("registry");
         std::fs::write(
             dir.join("workspaces.json"),

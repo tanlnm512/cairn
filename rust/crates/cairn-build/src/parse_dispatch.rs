@@ -56,8 +56,3 @@ fn parse_inner(language: &str, path: &Path) -> Result<ParsedFile, std::io::Error
         )),
     }
 }
-
-/// The Rust generic-tier marker languages (resolver stays name-based for these).
-pub fn is_generic_tier_language(language: &str) -> bool {
-    language == "rust"
-}

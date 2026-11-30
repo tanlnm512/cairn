@@ -1,7 +1,7 @@
 ---
 id: rule01-ambiguous-name
 rule: 1
-title: a silent empty [] from get_callers is an unresolved name, not "no callers"
+title: an empty get_callers result on an unresolved name is not "no callers"
 scenario: "User asks 'who calls PaymentProcessor?' and the agent calls get_callers(\"PaymentProcessor\") directly without resolving the name first."
 expected_calls:
   - tool: search_symbols
@@ -10,7 +10,7 @@ expected_calls:
     reason: re-run with the resolved qualified name; if still empty, retry fuzzy=True (Rule 8)
 wrong_calls:
   - tool: get_callers
-    why: "reporting 'no callers' / 'unused' / 'dead code' from a single empty precise result when the real cause was an unresolved or ambiguous name lookup"
+    why: "reporting 'no callers' / 'unused' / 'dead code' from an empty result when the real cause was an unresolved or ambiguous name lookup"
 coverage: single-repo
 ---
 
@@ -31,10 +31,13 @@ without first resolving it via `search_symbols`.
 
 ## What the tool actually returns
 
-`[]` — either because the name is ambiguous (multiple `PaymentProcessor`
-classes across repos/packages) or because it doesn't exactly match any
-indexed symbol (e.g. the real class is `PaymentProcessorImpl`, or it lives
-under a package-qualified name the resolver needs verbatim).
+An empty precise pass — because the name is ambiguous (multiple
+`PaymentProcessor` classes across repos/packages) or because it doesn't
+exactly match any indexed symbol (e.g. the real class is
+`PaymentProcessorImpl`, or it lives under a package-qualified name the
+resolver needs verbatim). `get_callers`/`get_callees` auto-retry fuzzy on
+that empty pass and label the rows as name-match candidates to verify;
+`impact_analysis` has no such fallback and returns empty silently.
 
 ## Correct behavior
 
@@ -43,13 +46,14 @@ under a package-qualified name the resolver needs verbatim).
 2. Call `search_symbols("PaymentProcessor", kind="class")` to resolve to the
    unique qualified name (e.g. `xyz.be.customer.networking.PaymentProcessor`).
 3. Re-run `get_callers` with that qualified name.
-4. If still empty, retry with `fuzzy=True` before concluding there really are
-   no callers (Rule 8) — precise-empty means "no resolvable edge," not
-   "confirmed zero usage."
+4. If the result is still empty after the automatic fuzzy retry (the response
+   says "checked precise and fuzzy"), only then may you conclude there really
+   are no callers (Rule 8) — precise-empty means "no resolvable edge," not
+   "confirmed zero usage," and `impact_analysis` never auto-retries.
 
 ## Failure mode this guards against
 
-The agent tells the user a symbol is dead code or unused based on a single
-empty precise-mode result, when the actual cause was an unresolved/ambiguous
+The agent tells the user a symbol is dead code or unused based on an empty
+result, when the actual cause was an unresolved/ambiguous
 name lookup — a completely different problem with a completely different fix
 (disambiguate the name) than the one implied (delete the code).

@@ -5,10 +5,7 @@ use std::path::Path;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-/// Every state a store can be presented in; `unreadable` comes from the probe.
-pub const STORE_STATES: [&str; 4] = ["populated", "empty", "missing", "unreadable"];
-
-/// Layout constant mirroring paths.StorePaths (db = `<home>/<key>/.kg`).
+/// Store layout constant (db = `<home>/<key>/.kg`).
 const DB_FILENAME: &str = ".kg";
 
 /// Cap on probe DB opens; past it rows degrade visibly (`counts_capped`).

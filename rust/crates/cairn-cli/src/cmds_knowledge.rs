@@ -340,7 +340,7 @@ pub enum MemoryGroup {
         /// Agent confidence 0.0-1.0.
         #[arg(long, default_value_t = 0.7)]
         confidence: f64,
-        /// Failure signature gate: capture only on the second occurrence.
+        /// Failure signature gate: capture only from the second occurrence.
         #[arg(long = "recurrence-key")]
         recurrence_key: Option<String>,
         /// Record-time prior stance.
@@ -1400,7 +1400,7 @@ fn task_complete(
         return ExitCode::FAILURE;
     }
     let paths = resolve_store(None);
-    // get_db refuses a missing store parent; never fabricate one
+    // The store parent must exist; never fabricate one
     let db_file = match require_db_dir(db) {
         Ok(path) => path,
         Err(code) => return code,
@@ -1494,7 +1494,7 @@ fn cli_err(msg: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// click.UsageError rendering: usage line + hint + blank + Error, exit 2.
+/// Usage-error rendering: usage line + hint + blank + Error, exit 2.
 fn usage_error(usage: &str, msg: &str) -> ExitCode {
     eprintln!("Usage: cairn {usage}");
     eprintln!("Try 'cairn {usage} --help' for help.");
@@ -1545,7 +1545,7 @@ fn memory_bundle(knowledge: Option<&str>) -> Bundle {
     resolve_bundle(&knowledge.map_or_else(knowledge_default, PathBuf::from))
 }
 
-/// _require_db_dir: exit cleanly when the db parent is missing.
+/// Exit cleanly when the db parent is missing.
 fn require_db_dir(db: Option<&str>) -> Result<PathBuf, ExitCode> {
     let path = db_path(db);
     match path.parent() {
@@ -2452,7 +2452,7 @@ fn knowledge_rebuild(db: Option<&str>) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The plain-text progress bar's 0.5s draw throttle (display.py contract).
+/// The plain-text progress bar's 0.5s draw throttle.
 struct ThrottledBar {
     description: &'static str,
     unit: &'static str,
@@ -3908,7 +3908,7 @@ fn memory_evolve(
     ExitCode::SUCCESS
 }
 
-/// JSON-object lines from a backend transcript extraction (`_parse_extract_lines`).
+/// One-shot agent pass over a transcript; returns its JSON-object stdout lines.
 fn extract_candidates(cli: &str, transcript: &str) -> Vec<serde_json::Value> {
     let transcript = tools_km::strip_private_data(transcript);
     let facts = serde_json::json!({ "transcript": transcript });
@@ -4228,7 +4228,7 @@ fn module_error_exit(module: &str, e: &tools_km::ModuleResolutionError) -> ExitC
     ExitCode::FAILURE
 }
 
-/// SubprocessBackend exec: run the agent CLI, killed at the 120s timeout.
+/// Run the agent CLI as a subprocess, killed at the 120s timeout.
 fn exec_agent(argv: &[String]) -> String {
     use std::io::Read;
     use std::process::Stdio;
@@ -4267,7 +4267,7 @@ fn exec_agent(argv: &[String]) -> String {
     }
 }
 
-/// FileQueueBackend fallback: queue the task and poll it for the result.
+/// Queue the task and poll it for the result; the CLI-failure fallback.
 fn queue_wait(
     bundle: &Bundle,
     kind: &str,
@@ -4298,7 +4298,7 @@ fn queue_wait(
     }
 }
 
-/// SubprocessBackend synthesize/revise: exec the agent, then the queue fallback.
+/// Run a synthesize/revise prompt through the agent CLI, then the queue fallback.
 fn agent_backend_run(
     cli: &str,
     prompt_id: &str,

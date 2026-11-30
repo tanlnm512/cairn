@@ -1,5 +1,4 @@
-//! Review pack engine: the diff blast radius plus review-context sections
-//! (`review/engine.py`, `review/spans.py`, `review/capture.py`).
+//! Review pack engine: the diff blast radius plus review-context sections.
 
 use std::path::Path;
 
@@ -477,7 +476,7 @@ fn indent_nonblank(text: &str, prefix: &str) -> String {
         .join("\n")
 }
 
-// --- comment spans (`review/spans.py`) -------------------------------------------
+// --- comment spans ---
 
 pub struct SymbolSpan {
     pub name: String,
@@ -564,7 +563,7 @@ pub fn resolve_comment_symbols(
     })
 }
 
-// --- event capture (`review/capture.py`) -----------------------------------------
+// --- event capture ---
 
 #[derive(Debug)]
 pub struct ReviewEvent {

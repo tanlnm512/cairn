@@ -63,13 +63,14 @@ mod tests {
 
     #[test]
     fn which_finds_a_file_created_on_the_path() {
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = std::env::temp_dir().join(format!("cairn-which-{}", std::process::id()));
         fs::create_dir_all(&dir).expect("dir");
         let name = format!("cairn-which-probe-{}", std::process::id());
         let plain = dir.join(&name);
         fs::write(&plain, b"probe").expect("probe");
         let old = std::env::var_os("PATH");
-        // SAFETY: restored before the test returns.
+        // SAFETY: ENV_LOCK held; restored before returning.
         unsafe {
             std::env::set_var("PATH", &dir);
         }
