@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="context-pack-title context-pack-desc" id="context-pack-root">
+        <title id="context-pack-title">cairn pack — a token-budgeted context block</title>
+        <desc id="context-pack-desc">Pipeline of cairn pack: seeds from semantic and lexical search are expanded one precise hop, ranked seeds-first by centrality, enriched with capped source, blast radius, a compass excerpt and top memories, fitted to the token budget in that rank order, and rendered as one context block.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #context-pack-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #context-pack-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #context-pack-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#context-pack-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="context-pack-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="context-pack-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="context-pack-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ============ ARROWS (before nodes) ============ -->
+        <line x1="232" y1="140" x2="264" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
+        <line x1="464" y1="140" x2="496" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
+        <line x1="696" y1="140" x2="728" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
+        <line x1="828" y1="184" x2="828" y2="308" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
+        <line x1="728" y1="356" x2="664" y2="356" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
+        <line x1="460" y1="356" x2="400" y2="356" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
+
+        <!-- ============ NODES · ROW ONE ============ -->
+        <!-- cairn pack (input) -->
+        <rect x="32" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="32" y="96" width="200" height="88" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="40" y="102" width="32" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="56" y="111" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CMD</text>
+        <text x="132" y="144" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn pack</text>
+        <text x="132" y="162" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">--task T --budget N</text>
+
+        <!-- 1 seeds -->
+        <rect x="264" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="264" y="96" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="272" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="286" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">1</text>
+        <text x="364" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Seeds</text>
+        <text x="364" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">semantic top-5 when embeddings</text>
+        <text x="364" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">exist + lexical hits · ≤10</text>
+
+        <!-- 2 expand -->
+        <rect x="496" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="496" y="96" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="504" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="518" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">2</text>
+        <text x="596" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Expand</text>
+        <text x="596" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">precise 1-hop callers and</text>
+        <text x="596" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">callees · at most 8 each</text>
+
+        <!-- 3 rank -->
+        <rect x="728" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="728" y="96" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="736" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="750" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">3</text>
+        <text x="828" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Rank</text>
+        <text x="828" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">seeds first, then centrality</text>
+        <text x="828" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">(transitive_edges in-degree)</text>
+
+        <!-- ============ NODES · ROW TWO (right to left) ============ -->
+        <!-- 4 enrich -->
+        <rect x="728" y="312" width="200" height="96" rx="6" fill="#f5f5f5"/>
+        <rect x="728" y="312" width="200" height="96" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="736" y="318" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="750" y="327" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">4</text>
+        <text x="828" y="352" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Enrich</text>
+        <text x="828" y="368" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">source (40-line cap) · blast</text>
+        <text x="828" y="382" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">radius to depth 2 · 1 compass</text>
+        <text x="828" y="396" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">excerpt · top-3 memories</text>
+
+        <!-- 5 fit the budget (focal, accent) -->
+        <rect x="460" y="312" width="200" height="96" rx="6" fill="#f5f5f5"/>
+        <rect x="460" y="312" width="200" height="96" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="468" y="318" width="28" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="482" y="327" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">5</text>
+        <text x="560" y="352" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Fit the budget</text>
+        <text x="560" y="368" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">chars / 4 per token · compass</text>
+        <text x="560" y="382" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">and memories first, then</text>
+        <text x="560" y="396" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">source by rank</text>
+
+        <!-- render -->
+        <rect x="196" y="312" width="200" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="196" y="312" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="204" y="318" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="220" y="327" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">OUT</text>
+        <text x="296" y="352" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Render</text>
+        <text x="296" y="368" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">header: task · budget · kept</text>
+        <text x="296" y="382" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">dropped · --json structure</text>
+
+        <!-- ============ CALLOUT ============ -->
+        <text x="560" y="448" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">The first item that does not fit</text>
+        <text x="560" y="466" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">stops admission.</text>
+        <path d="M 546 472 Q 536 444 530 414" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="528" cy="408" r="2" fill="#2d3142"/>
+
+        <!-- ============ LEGEND ============ -->
+        <line x1="40" y1="532" x2="920" y2="532" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="548" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="104" y="536" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <text x="126" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">cli input</text>
+
+        <rect x="216" y="536" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="238" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">stage</text>
+
+        <rect x="316" y="536" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="338" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">budget gate</text>
+
+        <line x1="452" y1="541" x2="480" y2="541" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
+        <text x="490" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">flow</text>
+      </svg>

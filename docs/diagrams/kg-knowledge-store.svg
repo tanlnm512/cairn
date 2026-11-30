@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 672" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="kg-knowledge-store-title kg-knowledge-store-desc" id="kg-knowledge-store-root">
+  <title id="kg-knowledge-store-title">Knowledge, memory, derived and operational tables</title>
+  <desc id="kg-knowledge-store-desc">Entity relationship map of the .kg store beyond the core graph: OKF knowledge concepts and memory concepts fan out to rebuildable index tables, repos feed operational audit tables, communities join symbols into clusters, and standalone telemetry tables record builds, tool health and degradation events.</desc>
+  <defs>
+    <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
+    #kg-knowledge-store-root { --color-paper:   #f5f5f5;
+    --color-ink:     #2d3142;
+    --color-muted:   #4f5d75;
+    --color-soft:    #5a6580;
+    --color-accent:  #bf4520;
+    --font-sans:     'Geist', system-ui, sans-serif;
+    --font-serif:    'Instrument Serif', serif;
+    --font-mono:     'Geist Mono', ui-monospace, monospace; }
+    #kg-knowledge-store-root { font-family: var(--font-sans); color: var(--color-ink); }
+    #kg-knowledge-store-root .diagram-container { width: 100%; overflow-x: auto; }
+    @media print {
+#kg-knowledge-store-root .diagram-container { overflow-x: visible; }
+}</style>
+    <marker id="kg-knowledge-store-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="kg-knowledge-store-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+    <marker id="kg-knowledge-store-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+  </defs>
+
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- zone frames (painted first) -->
+  <rect x="48" y="64" width="400" height="272" rx="8" fill="#ffffff" fill-opacity="0.45" stroke="#2d3142" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="60" y="84" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">KNOWLEDGE — REBUILT FROM THE BUNDLE</text>
+  <rect x="48" y="352" width="400" height="268" rx="8" fill="#ffffff" fill-opacity="0.45" stroke="#2d3142" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="60" y="372" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">MEMORY — REBUILT FROM THE BUNDLE</text>
+  <rect x="468" y="64" width="444" height="280" rx="8" fill="#ffffff" fill-opacity="0.45" stroke="#2d3142" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="480" y="84" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">GRAPH &amp; DERIVED</text>
+  <rect x="468" y="360" width="444" height="260" rx="8" fill="#ffffff" fill-opacity="0.45" stroke="#2d3142" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="480" y="380" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">TELEMETRY — SURVIVES THE REBUILD SWAP</text>
+
+  <!-- relationships (drawn before nodes) -->
+  <line x1="212" y1="124" x2="268" y2="124" stroke="#4f5d75" stroke-width="1.2"/>
+  <path d="M 212,148 H 228 Q 236,148 236,156 V 240 Q 236,248 244,248 H 268" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="110" y1="168" x2="110" y2="228" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="212" y1="398" x2="268" y2="398" stroke="#4f5d75" stroke-width="1.2"/>
+  <path d="M 212,410 H 228 Q 236,410 236,418 V 460 Q 236,468 244,468 H 268" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+  <path d="M 212,422 H 216 Q 224,422 224,430 V 568 Q 224,576 232,576 H 268" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="96" y1="424" x2="96" y2="444" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="96" y1="528" x2="96" y2="488" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="560" y1="136" x2="560" y2="164" stroke="#4f5d75" stroke-width="1.2"/>
+  <path d="M 520,108 H 504 Q 496,108 496,116 V 234 Q 496,242 504,242 H 520" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+  <path d="M 520,124 H 486 Q 478,124 478,132 V 300 Q 478,308 486,308 H 520" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="818" y1="132" x2="818" y2="164" stroke="#4f5d75" stroke-width="1.2"/>
+  <line x1="818" y1="240" x2="818" y2="208" stroke="#4f5d75" stroke-width="1.2"/>
+
+  <!-- cardinality marks + fk labels (masked) -->
+  <rect x="222" y="106" width="36" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="240" y="115" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">doc_id</text>
+  <rect x="214" y="118" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="220" y="128" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="250" y="118" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="256" y="128" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="240" y="190" width="36" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="258" y="199" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">doc_id</text>
+  <rect x="214" y="142" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="220" y="152" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="250" y="242" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="256" y="252" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="116" y="190" width="36" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="134" y="199" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">doc_id</text>
+  <rect x="94" y="172" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="100" y="182" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="94" y="212" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="100" y="222" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="222" y="386" width="36" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="240" y="395" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">doc_id</text>
+  <rect x="214" y="392" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="220" y="402" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="250" y="392" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="256" y="402" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="208" y="422" width="64" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="240" y="431" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">memory_path</text>
+  <rect x="214" y="404" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="220" y="414" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="250" y="462" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="256" y="472" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="228" y="524" width="64" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="260" y="533" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">concept_id</text>
+  <rect x="214" y="416" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="220" y="426" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="250" y="570" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="256" y="580" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="104" y="428" width="60" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="134" y="437" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">memory_id</text>
+  <rect x="82" y="426" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="88" y="436" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="100" y="434" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="106" y="444" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="104" y="498" width="52" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="130" y="507" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">agent_id</text>
+  <rect x="82" y="512" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="88" y="522" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="82" y="488" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="88" y="498" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="568" y="140" width="48" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="592" y="149" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">repo_id</text>
+  <rect x="544" y="140" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="550" y="150" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="568" y="152" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="574" y="162" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="500" y="206" width="48" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="524" y="215" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">repo_id</text>
+  <rect x="506" y="102" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="512" y="112" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="506" y="236" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="512" y="246" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="484" y="264" width="48" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="508" y="273" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">repo_id</text>
+  <rect x="500" y="118" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="506" y="128" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="500" y="302" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="506" y="312" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="826" y="138" width="56" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="854" y="147" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">symbol_id</text>
+  <rect x="800" y="136" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="806" y="146" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="800" y="152" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="806" y="162" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <rect x="826" y="216" width="68" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="860" y="225" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">community_id</text>
+  <rect x="800" y="224" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="806" y="234" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+  <rect x="800" y="208" width="12" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="806" y="218" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+
+  <!-- callouts -->
+  <text x="48" y="36" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">The frontmatter is the durable record —</text>
+  <text x="48" y="52" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">these tables are rebuildable indexes.</text>
+  <path d="M 324,42 Q 230,56 158,90" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+  <circle cx="154" cy="92" r="2" fill="#2d3142"/>
+  <text x="484" y="540" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Best-effort telemetry — copied across</text>
+  <text x="484" y="560" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">the rebuild's atomic swap.</text>
+  <path d="M 628,536 Q 590,526 556,514" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+  <circle cx="552" cy="512" r="2" fill="#2d3142"/>
+
+  <!-- entity: OKF_CONCEPT (focal) -->
+  <rect x="64" y="104" width="148" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="64" y="104" width="148" height="64" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <rect x="64" y="104" width="148" height="32" rx="6" fill="#bf4520" fill-opacity="0.10"/>
+  <rect x="64" y="128" width="148" height="8" fill="#bf4520" fill-opacity="0.10"/>
+  <line x1="64" y1="136" x2="212" y2="136" stroke="#bf4520" stroke-width="1" stroke-opacity="0.40"/>
+  <text x="76" y="124" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">OKF_CONCEPT</text>
+  <text x="76" y="152" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#doc_id</text>
+  <text x="76" y="162" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">frontmatter in .knowledge</text>
+
+  <!-- entity: KNOWLEDGE_EDGES -->
+  <rect x="268" y="96" width="164" height="112" rx="6" fill="#f5f5f5"/>
+  <rect x="268" y="96" width="164" height="112" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="268" y="96" width="164" height="30" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+  <rect x="268" y="118" width="164" height="8" fill="#2d3142" fill-opacity="0.04"/>
+  <line x1="268" y1="126" x2="432" y2="126" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+  <text x="280" y="114" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">KNOWLEDGE_EDGES</text>
+  <text x="280" y="142" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#doc_id · #related_id · #relation</text>
+  <text x="280" y="156" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">kind</text>
+  <text x="280" y="170" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">provenance</text>
+  <text x="280" y="190" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">kind: extracted · inferred · derived</text>
+
+  <!-- entity: KNOWLEDGE_DOC_REFS -->
+  <rect x="268" y="224" width="164" height="96" rx="6" fill="#f5f5f5"/>
+  <rect x="268" y="224" width="164" height="96" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="268" y="224" width="164" height="30" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+  <rect x="268" y="246" width="164" height="8" fill="#2d3142" fill-opacity="0.04"/>
+  <line x1="268" y1="254" x2="432" y2="254" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+  <text x="280" y="242" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">KNOWLEDGE_DOC_REFS</text>
+  <text x="280" y="270" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#doc_id · #ref</text>
+  <text x="280" y="284" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">ref_kind — file or symbol</text>
+  <text x="280" y="298" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">verified</text>
+  <text x="280" y="312" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">ref points into the graph</text>
+
+  <!-- entity: KNOWLEDGE_EMBEDDINGS -->
+  <rect x="64" y="232" width="148" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="64" y="232" width="148" height="36" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <text x="76" y="254" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">KNOWLEDGE_EMBEDDINGS</text>
+
+  <!-- entity: MEMORY_CONCEPT -->
+  <rect x="64" y="388" width="148" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="64" y="388" width="148" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="76" y="410" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">MEMORY_CONCEPT</text>
+
+  <!-- entity: MEMORY_EMBEDDINGS -->
+  <rect x="268" y="380" width="164" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="268" y="380" width="164" height="36" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <text x="280" y="402" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">MEMORY_EMBEDDINGS</text>
+
+  <!-- entity: MEMORY_REFS -->
+  <rect x="268" y="428" width="164" height="96" rx="6" fill="#f5f5f5"/>
+  <rect x="268" y="428" width="164" height="96" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="268" y="428" width="164" height="30" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+  <rect x="268" y="450" width="164" height="8" fill="#2d3142" fill-opacity="0.04"/>
+  <line x1="268" y1="458" x2="432" y2="458" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+  <text x="280" y="446" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">MEMORY_REFS</text>
+  <text x="280" y="474" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#id · memory_path</text>
+  <text x="280" y="488" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">session_id</text>
+  <text x="280" y="502" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">referenced_at</text>
+
+  <!-- entity: MEMORY_VALIDITY -->
+  <rect x="268" y="536" width="164" height="76" rx="6" fill="#f5f5f5"/>
+  <rect x="268" y="536" width="164" height="76" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="268" y="536" width="164" height="30" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+  <rect x="268" y="558" width="164" height="8" fill="#2d3142" fill-opacity="0.04"/>
+  <line x1="268" y1="566" x2="432" y2="566" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+  <text x="280" y="554" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">MEMORY_VALIDITY</text>
+  <text x="280" y="580" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#concept_id</text>
+  <text x="280" y="594" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">valid_from · valid_until</text>
+
+  <!-- entity: AGENT_SYMBOLS -->
+  <rect x="64" y="448" width="148" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="64" y="448" width="148" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="76" y="470" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">AGENT_SYMBOLS</text>
+
+  <!-- entity: AGENT -->
+  <rect x="64" y="528" width="148" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="64" y="528" width="148" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="76" y="550" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">AGENT</text>
+
+  <!-- entity: REPOS -->
+  <rect x="520" y="92" width="136" height="44" rx="6" fill="#f5f5f5"/>
+  <rect x="520" y="92" width="136" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="532" y="118" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">REPOS</text>
+
+  <!-- entity: PARSE_ERRORS -->
+  <rect x="520" y="168" width="136" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="520" y="168" width="136" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="532" y="190" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">PARSE_ERRORS</text>
+
+  <!-- entity: SKIPPED_FILES -->
+  <rect x="520" y="224" width="136" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="520" y="224" width="136" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="532" y="246" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">SKIPPED_FILES</text>
+
+  <!-- entity: REPO_BUILD_STATE -->
+  <rect x="520" y="288" width="136" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="520" y="288" width="136" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="532" y="310" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">REPO_BUILD_STATE</text>
+
+  <!-- entity: SYMBOLS -->
+  <rect x="740" y="96" width="156" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="740" y="96" width="156" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="752" y="118" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">SYMBOLS</text>
+
+  <!-- entity: SYMBOL_COMMUNITIES -->
+  <rect x="740" y="168" width="156" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="740" y="168" width="156" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="752" y="190" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">SYMBOL_COMMUNITIES</text>
+
+  <!-- entity: COMMUNITIES -->
+  <rect x="740" y="240" width="156" height="36" rx="6" fill="#f5f5f5"/>
+  <rect x="740" y="240" width="156" height="36" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="752" y="262" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">COMMUNITIES</text>
+
+  <!-- entity: TOOL_METRICS -->
+  <rect x="484" y="400" width="136" height="112" rx="6" fill="#f5f5f5"/>
+  <rect x="484" y="400" width="136" height="112" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="484" y="400" width="136" height="30" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+  <rect x="484" y="422" width="136" height="8" fill="#2d3142" fill-opacity="0.04"/>
+  <line x1="484" y1="430" x2="620" y2="430" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+  <text x="496" y="418" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">TOOL_METRICS</text>
+  <text x="496" y="446" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#id · tool_name</text>
+  <text x="496" y="460" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">session_id</text>
+  <text x="496" y="474" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">duration_ms · status</text>
+
+  <!-- entity: BUILD_RUNS -->
+  <rect x="636" y="400" width="120" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="636" y="400" width="120" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="636" y="400" width="120" height="30" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+  <rect x="636" y="422" width="120" height="8" fill="#2d3142" fill-opacity="0.04"/>
+  <line x1="636" y1="430" x2="756" y2="430" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+  <text x="648" y="418" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">BUILD_RUNS</text>
+  <text x="648" y="446" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#id · kind</text>
+
+  <!-- entity: EVENTS -->
+  <rect x="772" y="400" width="124" height="80" rx="6" fill="#f5f5f5"/>
+  <rect x="772" y="400" width="124" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="772" y="400" width="124" height="30" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+  <rect x="772" y="422" width="124" height="8" fill="#2d3142" fill-opacity="0.04"/>
+  <line x1="772" y1="430" x2="896" y2="430" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+  <text x="784" y="418" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace">EVENTS</text>
+  <text x="784" y="446" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">#id · name</text>
+  <text x="784" y="464" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">degradation events</text>
+
+  <!-- legend -->
+  <line x1="48" y1="636" x2="912" y2="636" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+  <text x="48" y="654" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="124" y="645" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <text x="146" y="654" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">durable root</text>
+  <rect x="232" y="645" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="254" y="654" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">table</text>
+  <rect x="312" y="645" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <text x="334" y="654" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">vector mirror</text>
+  <text x="428" y="654" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">#</text>
+  <text x="438" y="654" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">pk</text>
+  <text x="468" y="654" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">1 — N one-to-many · zone = table family</text>
+  <text x="912" y="654" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">schema.rs</text>
+</svg>

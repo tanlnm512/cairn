@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `docs/architecture-diagrams.md`: the architecture drawn at seven zoom levels (orientation, data in, data model, data out, surfaces, knowledge, operations) as Mermaid diagrams that list the files each was drawn from. A subset is rendered as standalone SVGs under `docs/diagrams/` and collected on one page, `docs/diagrams/architecture.html`; the indexing, MCP tools and deployment pages embed their figure.
+- `docs/architecture-diagrams.md`: the architecture drawn at seven zoom levels (orientation, data in, data model, data out, surfaces, knowledge, operations) as Mermaid diagrams that list the files each was drawn from. Every figure is also rendered as a standalone SVG under `docs/diagrams/`; the indexing, MCP tools and deployment pages embed their figure, and `docs/diagrams/architecture.html` is the HTML edition — the text of `docs/architecture.md` followed by every figure, open from a checkout. The README shows the architecture picture and the crate figure.
 
 ### Changed
 - `impact_analysis`'s description in the tool catalog no longer mentions a `cached` mode; the tool has no such parameter.
@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The musl link flags sit in the root `.cargo/config.toml`, where the release builds read them; the nested copy under `rust/` never applied to them.
 
 ### Fixed
+- The README's architecture picture showed an stdio MCP transport, 25 tools and Claude Desktop as a wired client; it shows the Streamable HTTP daemon with 26 tools, the CLI and the dashboard. The README's "How It Works" summarises the build, the runtime model and the critic-gated task queue; its "no network calls" claim holds by default (an embeddings server, when one is configured, is the outbound path); the dashboard chunks it excludes from indexing live under the `cairn-cli` crate; and the SCIP pointer links to the page that documents the overlay.
 - The MCP `impact_analysis` tool honours `CAIRN_REPO_NAMESPACES`, as `cairn impact` and the MCP `cross_repo_deps` tool already did; its cross-repo dependents line ignored the override.
 - A keyless daemon now refuses any request whose `Host` header is not a loopback name or address on the bound port, closing the DNS-rebinding path by which a page in the browser could read a loopback daemon that has no key; keyed daemons are unchanged.
 - Tests no longer depend on the machine they run on. The env-mutating tests of `cairn-store` and the embedding tests of `cairn-query` serialize on one lock each (a test that removed `HOME` could race one that read it); the memory-embed test, the daemon metrics test and the golden harnesses pin `CAIRN_EMBED_BACKEND` instead of following `~/.cairn/config.json` to an embeddings server; the `serve restart` test restores the key it sets; the dashboard banner test no longer depends on a process-wide probe cache.

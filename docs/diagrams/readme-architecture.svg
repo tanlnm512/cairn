@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="readme-architecture-title readme-architecture-desc" id="readme-architecture-root">
+      <title id="readme-architecture-title">Cairn: three surfaces, one local store, a critic gate</title>
+      <desc id="readme-architecture-desc">Cairn architecture: AI coding agents reach the MCP server, CLI and dashboard inside one static binary; all three read a single local SQLite store under ~/.cairn holding the graph, compass, wiki, memory and optional embeddings, while an off-path LLM task queue lands writes only after a deterministic critic verifies every symbol.</desc>
+      <defs>
+        <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
+        #readme-architecture-root { --color-paper:   #f5f5f5;
+        --color-ink:     #2d3142;
+        --color-muted:   #4f5d75;
+        --color-soft:    #5a6580;
+        --color-accent:  #bf4520;
+        --font-sans:     'Geist', system-ui, sans-serif;
+        --font-serif:    'Instrument Serif', serif;
+        --font-mono:     'Geist Mono', ui-monospace, monospace; }
+        #readme-architecture-root { font-family: var(--font-sans); color: var(--color-ink); }
+        #readme-architecture-root .diagram-container { width: 100%; overflow-x: auto; }
+        @media print {
+        #readme-architecture-root .diagram-container { overflow-x: visible; }
+        }</style>
+        <marker id="readme-architecture-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+        <marker id="readme-architecture-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        <marker id="readme-architecture-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+      </defs>
+
+      <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+      <!-- zones -->
+      <rect x="76" y="164" width="808" height="104" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+      <rect x="92" y="168" width="104" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="144" y="177" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">ONE STATIC BINARY</text>
+
+      <rect x="76" y="312" width="808" height="120" rx="8" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+      <rect x="92" y="324" width="40" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="112" y="333" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">STORE</text>
+      <text x="144" y="334" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif">One local SQLite store</text>
+      <text x="868" y="333" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">~/.cairn/&lt;key&gt;/.kg</text>
+
+      <!-- arrows -->
+      <line x1="216" y1="112" x2="216" y2="192" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#readme-architecture-arrow-link)"/>
+      <line x1="480" y1="112" x2="480" y2="192" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#readme-architecture-arrow)"/>
+      <line x1="216" y1="256" x2="216" y2="312" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#readme-architecture-arrow)"/>
+      <line x1="480" y1="256" x2="480" y2="312" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#readme-architecture-arrow)"/>
+      <line x1="744" y1="256" x2="744" y2="312" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#readme-architecture-arrow)"/>
+      <line x1="312" y1="492" x2="396" y2="492" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#readme-architecture-arrow)"/>
+      <line x1="500" y1="464" x2="500" y2="432" stroke="#bf4520" stroke-width="1.2" marker-end="url(#readme-architecture-arrow-accent)"/>
+
+      <!-- arrow labels -->
+      <rect x="222" y="146" width="60" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="252" y="155" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TOOLS/CALL</text>
+      <rect x="486" y="146" width="84" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="528" y="155" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">POST-EDIT HOOK</text>
+      <rect x="222" y="278" width="76" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="260" y="287" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READS · WRITES</text>
+      <rect x="486" y="278" width="76" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="524" y="287" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READS · WRITES</text>
+      <rect x="750" y="278" width="64" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="782" y="287" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READ-ONLY</text>
+      <rect x="324" y="472" width="60" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="354" y="481" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CANDIDATES</text>
+      <rect x="396" y="442" width="92" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="442" y="451" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GRAPH-VERIFIED</text>
+
+      <!-- nodes: agents -->
+      <rect x="160" y="48" width="640" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="160" y="48" width="640" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+      <rect x="168" y="54" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="186" y="63" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
+      <text x="480" y="83" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">AI coding agents</text>
+      <text x="480" y="99" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Claude Code · Cursor · ZCode · Droid · opencode · agy · kilo · omp</text>
+
+      <!-- nodes: surfaces -->
+      <rect x="100" y="192" width="232" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="100" y="192" width="232" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="108" y="198" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="130" y="207" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SURFACE</text>
+      <text x="216" y="227" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MCP server</text>
+      <text x="216" y="243" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">streamable HTTP :9876 · 26 tools</text>
+
+      <rect x="364" y="192" width="232" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="364" y="192" width="232" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="372" y="198" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="394" y="207" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SURFACE</text>
+      <text x="480" y="227" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">CLI</text>
+      <text x="480" y="243" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cairn &lt;command&gt; · the human mirror</text>
+
+      <rect x="628" y="192" width="232" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="628" y="192" width="232" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="636" y="198" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="658" y="207" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SURFACE</text>
+      <text x="744" y="227" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Dashboard</text>
+      <text x="744" y="243" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">loopback :8765 · read-only</text>
+
+      <!-- nodes: store layer chips -->
+      <rect x="96" y="360" width="180" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="96" y="360" width="180" height="56" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.60"/>
+      <text x="186" y="385" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Structural graph</text>
+      <text x="186" y="403" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">symbols · edges · FTS5</text>
+
+      <rect x="292" y="360" width="180" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="292" y="360" width="180" height="56" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.60"/>
+      <text x="382" y="385" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Compass + wiki</text>
+      <text x="382" y="403" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">guides · architecture pages</text>
+
+      <rect x="488" y="360" width="180" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="488" y="360" width="180" height="56" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.60"/>
+      <text x="578" y="385" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Memory + knowledge</text>
+      <text x="578" y="403" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">tribal memory · OKF docs</text>
+
+      <rect x="684" y="360" width="180" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="684" y="360" width="180" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.40" stroke-dasharray="4,3"/>
+      <text x="774" y="385" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Embeddings</text>
+      <text x="774" y="403" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">optional · vec0 ANN</text>
+
+      <!-- nodes: gate lane -->
+      <rect x="104" y="464" width="208" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="104" y="464" width="208" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.02" stroke-dasharray="4,3"/>
+      <rect x="112" y="470" width="52" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="138" y="479" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OFF-PATH</text>
+      <text x="208" y="494" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">LLM task queue</text>
+      <text x="208" y="510" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">compass · wiki · memory candidates</text>
+
+      <rect x="396" y="464" width="208" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="396" y="464" width="208" height="56" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+      <rect x="404" y="470" width="32" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+      <text x="420" y="479" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">GATE</text>
+      <text x="500" y="494" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Deterministic critic</text>
+      <text x="500" y="510" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">every symbol graph-verified</text>
+
+      <!-- callout -->
+      <path d="M 650,496 Q 628,498 612,493" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+      <circle cx="606" cy="492" r="2" fill="#2d3142"/>
+      <text x="656" y="488" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">The LLM never sits in the query path —</text>
+      <text x="656" y="506" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">every write is critic-verified.</text>
+
+      <!-- legend -->
+      <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+      <text x="40" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="112" y="556" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="0.8" fill-opacity="0.10"/>
+      <text x="132" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">INPUT</text>
+      <rect x="192" y="556" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+      <text x="212" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">SURFACE</text>
+      <rect x="284" y="556" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.05"/>
+      <text x="304" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">STORE</text>
+      <rect x="368" y="556" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.02" stroke-dasharray="2,2"/>
+      <text x="388" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">OPTIONAL</text>
+      <rect x="460" y="556" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="0.8" fill-opacity="0.08"/>
+      <text x="480" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">FOCAL</text>
+      <line x1="544" y1="561" x2="570" y2="561" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#readme-architecture-arrow-link)"/>
+      <text x="578" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">MCP HTTP</text>
+      <line x1="656" y1="561" x2="682" y2="561" stroke="#bf4520" stroke-width="1.2" marker-end="url(#readme-architecture-arrow-accent)"/>
+      <text x="690" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">VERIFIED WRITE</text>
+    </svg>

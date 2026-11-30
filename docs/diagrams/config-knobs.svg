@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="config-knobs-title config-knobs-desc" id="config-knobs-root">
+      <title id="config-knobs-title">Where configuration knobs land</title>
+      <desc id="config-knobs-desc">Configuration flow of cairn: the workspace cairn.json feeds cairn-build, ~/.cairn/config.json feeds semantic_search and cairn embed, and the CAIRN_* environment overrides config.json while applying to every surface.</desc>
+      <defs>
+        <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
+        #config-knobs-root { --color-paper:   #f5f5f5;
+        --color-ink:     #2d3142;
+        --color-muted:   #4f5d75;
+        --color-soft:    #5a6580;
+        --color-accent:  #bf4520;
+        --font-sans:     'Geist', system-ui, sans-serif;
+        --font-serif:    'Instrument Serif', serif;
+        --font-mono:     'Geist Mono', ui-monospace, monospace; }
+        #config-knobs-root { font-family: var(--font-sans); color: var(--color-ink); }
+        #config-knobs-root .diagram-container { width: 100%; overflow-x: auto; }
+        @media print {
+        #config-knobs-root .diagram-container { overflow-x: visible; }
+        }</style>
+        <marker id="config-knobs-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+        <marker id="config-knobs-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        <marker id="config-knobs-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+      </defs>
+
+      <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+      <!-- arrows -->
+      <line x1="360" y1="128" x2="580" y2="128" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#config-knobs-arrow)"/>
+      <line x1="360" y1="272" x2="580" y2="272" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#config-knobs-arrow)"/>
+      <line x1="360" y1="416" x2="580" y2="416" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#config-knobs-arrow)"/>
+      <path d="M 220,376 V 352 Q 220,344 228,344 H 722 Q 730,344 730,352 V 320" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#config-knobs-arrow-accent)"/>
+
+      <!-- arrow labels -->
+      <rect x="430" y="106" width="80" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="470" y="115" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SCAN RULES</text>
+      <rect x="428" y="324" width="84" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="470" y="333" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">OVERRIDES</text>
+
+      <!-- nodes: knob sources -->
+      <rect x="80" y="88" width="280" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="80" y="88" width="280" height="80" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+      <rect x="88" y="94" width="64" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="120" y="103" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WORKSPACE</text>
+      <text x="220" y="125" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn.json</text>
+      <text x="220" y="143" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">exclude · include · nested repos · scip</text>
+      <text x="220" y="159" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">generated · commands · namespaces · taint</text>
+
+      <rect x="80" y="232" width="280" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="80" y="232" width="280" height="80" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+      <rect x="88" y="238" width="32" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="104" y="247" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">USER</text>
+      <text x="220" y="269" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">~/.cairn/config.json</text>
+      <text x="220" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">embedding knobs, written by</text>
+      <text x="220" y="303" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">the dashboard Settings page</text>
+
+      <rect x="80" y="376" width="280" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="80" y="376" width="280" height="80" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+      <rect x="88" y="382" width="48" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+      <text x="112" y="391" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PROCESS</text>
+      <text x="220" y="415" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">CAIRN_* environment</text>
+      <text x="220" y="433" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">wins over config.json</text>
+
+      <!-- nodes: consumers -->
+      <rect x="580" y="88" width="300" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="580" y="88" width="300" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="588" y="94" width="40" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="608" y="103" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">CRATE</text>
+      <text x="730" y="127" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-build</text>
+      <text x="730" y="145" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">scan · resolve · graft · SCIP import</text>
+
+      <rect x="580" y="232" width="300" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="580" y="232" width="300" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="588" y="238" width="40" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="608" y="247" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TOOLS</text>
+      <text x="730" y="271" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">semantic_search · cairn embed</text>
+      <text x="730" y="289" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">embed backend · fusion · rerank · ANN</text>
+
+      <rect x="580" y="376" width="300" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="580" y="376" width="300" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="588" y="382" width="52" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+      <text x="614" y="391" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">FAN-OUT</text>
+      <text x="730" y="415" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Every surface</text>
+      <text x="730" y="433" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">MCP daemon · CLI · dashboard</text>
+
+      <!-- callout -->
+      <text x="480" y="508" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">Environment wins; config.json is the persisted fallback.</text>
+
+      <!-- legend -->
+      <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+      <text x="40" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="112" y="556" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="0.8" fill-opacity="0.10"/>
+      <text x="132" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">SOURCE</text>
+      <rect x="200" y="556" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+      <text x="220" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">CONSUMER</text>
+      <rect x="312" y="556" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="0.8" fill-opacity="0.08"/>
+      <text x="332" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">FOCAL</text>
+      <line x1="400" y1="561" x2="426" y2="561" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#config-knobs-arrow)"/>
+      <text x="434" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">FEEDS</text>
+      <line x1="492" y1="561" x2="518" y2="561" stroke="#bf4520" stroke-width="1.2" marker-end="url(#config-knobs-arrow-accent)"/>
+      <text x="526" y="565" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">OVERRIDES</text>
+    </svg>

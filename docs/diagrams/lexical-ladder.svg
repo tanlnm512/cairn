@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="960" height="640" viewBox="0 0 960 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lexical-ladder-title lexical-ladder-desc" id="lexical-ladder-root">
+  <title id="lexical-ladder-title">Lexical search ladder — search_symbols</title>
+  <desc id="lexical-ladder-desc">Flowchart of how search_symbols turns a pattern into rows: a pure prefix token goes straight to FTS5 MATCH, anything else passes an empty-or-wildcard gate into a LIKE scan or an FTS5 phrase query, and both FTS legs land in a fallback-and-dedup merge before rendering.</desc>
+  <defs>
+    <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
+    #lexical-ladder-root { --color-paper:   #f5f5f5;
+    --color-ink:     #2d3142;
+    --color-muted:   #4f5d75;
+    --color-soft:    #5a6580;
+    --color-accent:  #bf4520;
+    --font-sans:     'Geist', system-ui, sans-serif;
+    --font-serif:    'Instrument Serif', serif;
+    --font-mono:     'Geist Mono', ui-monospace, monospace; }
+    #lexical-ladder-root { font-family: var(--font-sans); color: var(--color-ink); }
+    </style>
+    <marker id="lexical-ladder-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="lexical-ladder-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+    <marker id="lexical-ladder-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+  <line x1="480" y1="104" x2="480" y2="144" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <line x1="592" y1="180" x2="664" y2="180" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <line x1="480" y1="224" x2="480" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <line x1="592" y1="328" x2="664" y2="328" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <line x1="480" y1="364" x2="480" y2="420" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <path d="M 856,180 H 876 Q 884,180 884,188 V 468 Q 884,476 876,476 H 852" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <line x1="592" y1="464" x2="612" y2="464" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <line x1="728" y1="516" x2="728" y2="532" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#lexical-ladder-arrow)"/>
+  <rect x="604" y="162" width="24" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="616" y="171" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">yes</text>
+  <rect x="488" y="248" width="20" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="498" y="257" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">no</text>
+  <rect x="604" y="310" width="24" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="616" y="319" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">yes</text>
+  <rect x="488" y="384" width="20" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="498" y="393" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">no</text>
+  <path d="M 716,364 Q 730,356 744,350" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+  <circle cx="748" cy="348" r="2" fill="#2d3142"/>
+  <text x="668" y="384" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">LIKE rows rejoin through</text>
+  <text x="668" y="404" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">the merge step, not an edge.</text>
+  <rect x="368" y="48" width="224" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="368" y="48" width="224" height="56" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <rect x="376" y="54" width="40" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="396" y="63" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">INPUT</text>
+  <text x="480" y="82" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">search_symbols</text>
+  <text x="480" y="96" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">pattern</text>
+  <rect x="368" y="144" width="224" height="80" rx="6" fill="#f5f5f5"/>
+  <rect x="368" y="144" width="224" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
+  <rect x="376" y="150" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="392" y="159" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">GATE</text>
+  <text x="480" y="184" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Pure prefix token?</text>
+  <text x="480" y="202" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">e.g. Api*</text>
+  <rect x="368" y="288" width="224" height="76" rx="6" fill="#f5f5f5"/>
+  <rect x="368" y="288" width="224" height="76" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
+  <rect x="376" y="294" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="392" y="303" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">GATE</text>
+  <text x="480" y="328" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">empty, or contains * or %?</text>
+  <rect x="668" y="144" width="188" height="72" rx="6" fill="#f5f5f5"/>
+  <rect x="668" y="144" width="188" height="72" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <rect x="676" y="150" width="32" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+  <text x="692" y="159" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STEP</text>
+  <text x="762" y="182" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">FTS5 MATCH Api*</text>
+  <text x="762" y="200" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ranked by bm25()</text>
+  <rect x="668" y="284" width="188" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="668" y="284" width="188" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <rect x="676" y="290" width="52" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="702" y="299" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">TERMINAL</text>
+  <text x="762" y="320" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">LIKE scan</text>
+  <text x="762" y="336" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">symbols.name · segments % joined</text>
+  <rect x="368" y="420" width="224" height="72" rx="6" fill="#f5f5f5"/>
+  <rect x="368" y="420" width="224" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="376" y="426" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="392" y="435" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
+  <text x="480" y="458" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">FTS5 phrase query</text>
+  <text x="480" y="476" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">split non-alphanumerics → tok1 tok2*</text>
+  <rect x="616" y="436" width="236" height="80" rx="6" fill="#f5f5f5"/>
+  <rect x="616" y="436" width="236" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="624" y="442" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="646" y="451" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">MERGE</text>
+  <text x="734" y="472" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">fallback and dedup</text>
+  <text x="734" y="488" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">FTS error → full LIKE fallback</text>
+  <text x="734" y="502" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">non-prefix → merge deduped LIKE rows</text>
+  <rect x="616" y="532" width="236" height="68" rx="6" fill="#f5f5f5"/>
+  <rect x="616" y="532" width="236" height="68" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <rect x="624" y="538" width="44" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="646" y="547" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">RESULT</text>
+  <text x="734" y="568" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">render 50 rows</text>
+  <text x="734" y="584" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">+ and N more · grouped by repo and file</text>
+  <line x1="48" y1="618" x2="912" y2="618" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+  <text x="48" y="632" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="124" y="623" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <text x="146" y="632" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">input</text>
+  <rect x="208" y="623" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="230" y="632" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">step</text>
+  <rect x="284" y="623" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,2" stroke-opacity="0.50"/>
+  <text x="306" y="632" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">gate</text>
+  <rect x="360" y="623" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <text x="382" y="632" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fast path</text>
+  <rect x="456" y="623" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <text x="478" y="632" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">terminal / result</text>
+  <text x="912" y="632" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">tools_search.rs — pattern_to_fts · fts_rows · like_rows</text>
+</svg>

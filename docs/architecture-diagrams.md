@@ -9,9 +9,10 @@ lists the files it was drawn from; symbols and paths are cited, never line numbe
 Reading order = zoom level: **orientation → data in → data model → data out →
 surfaces → knowledge → operations**.
 
-Rendered SVG versions of a subset of these figures sit beside the reference
-pages that describe them, and are collected on one page,
-[diagrams/architecture.html](diagrams/architecture.html).
+Every figure is rendered as a standalone SVG under `docs/diagrams/`, and
+some are embedded beside the reference pages that describe them. All of them,
+with the text of [architecture.md](architecture.md), make up the HTML
+edition, [diagrams/architecture.html](diagrams/architecture.html).
 
 ---
 

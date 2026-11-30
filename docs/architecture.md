@@ -6,13 +6,14 @@ Read this when you need the system shape: what the pieces are, where state
 lives, and which crate owns which job.
 
 The same material drawn as diagrams, at seven zoom levels:
-[architecture-diagrams.md](architecture-diagrams.md). Rendered SVG versions
-are collected on one page, [diagrams/architecture.html](diagrams/architecture.html),
-which a browser opens from a checkout.
+[architecture-diagrams.md](architecture-diagrams.md). This page with every
+figure rendered is the HTML edition,
+[diagrams/architecture.html](diagrams/architecture.html), which a browser
+opens from a checkout.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/readme-architecture-dark.png">
-  <img src="diagrams/readme-architecture.png" alt="cairn architecture: AI agents query the MCP server and CLI, which read one local SQLite store; an LLM task queue runs off-path, admitted only through a critic gate">
+  <img src="diagrams/readme-architecture.png" alt="cairn architecture: AI coding agents reach three surfaces — the MCP server over Streamable HTTP, the CLI and the dashboard — that share one local SQLite store; an LLM task queue runs off-path and writes only through a deterministic critic gate">
 </picture>
 
 ## What cairn is

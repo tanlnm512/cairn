@@ -8,7 +8,7 @@
 
 <div align="center">
 
-The precise call graph, without the guesswork · every answer re-derivable from local data · 100% local SQLite, no network calls · LLM never in the query path
+The precise call graph, without the guesswork · every answer re-derivable from local data · 100% local SQLite, no network calls by default · LLM never in the query path
 
 </div>
 
@@ -161,6 +161,10 @@ grammar carries them. `.h` headers are sniffed to Objective-C / C++ / C.
 | C++ | `.cpp` `.cc` `.cxx` `.hpp` | Full · `.h` sniffed |
 | Rust | `.rs` | Generic tier · pinned grammar; call edges stay `unresolved` |
 
+Rust call edges can be upgraded to `exact` by importing a compiler-grade
+SCIP index (`cairn import-scip`, or a `cairn.json` `scip` key) — see the SCIP
+overlay in [docs/architecture-diagrams.md](docs/architecture-diagrams.md).
+
 Not indexed (yet): Vue / Svelte single-file components, CSS, HTML. Details:
 [docs/indexing.md](docs/indexing.md).
 
@@ -266,7 +270,8 @@ fundamentally cannot see.
 - **Always fresh** — incremental `cairn update` (git-diff-driven), driven
   automatically by the agent and git hooks, and `cairn doctor`'s health
   checks gating CI.
-- **100% local** — one SQLite store under `~/.cairn`; no network calls, no
+- **100% local** — one SQLite store under `~/.cairn`; no network calls by
+  default (an optional embeddings server is the only outbound path), no
   telemetry egress.
 - **Agent-first surfaces** — the same store backs 26 MCP tools and the CLI;
   `cairn install-agents` wires every detected client in one command. A VS
@@ -296,18 +301,42 @@ fundamentally cannot see.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/readme-architecture-dark.png">
-  <img src="docs/diagrams/readme-architecture.png" alt="cairn architecture: AI agents query the MCP server and CLI, which read one local SQLite store; an LLM task queue runs off-path, admitted only through a critic gate">
+  <img src="docs/diagrams/readme-architecture.png" alt="cairn architecture: AI coding agents reach three surfaces — the MCP server over Streamable HTTP, the CLI and the dashboard — that share one local SQLite store; an LLM task queue runs off-path and writes only through a deterministic critic gate">
 </picture>
 
-The query path is deterministic: tree-sitter parsing → SQLite graph →
-FTS5/BM25 fused with vectors (RRF, always on when embeddings exist) →
-labeled results. The LLM only ever runs off-path, generating
-compass/wiki/memory candidates that the deterministic critic verifies
-symbol-by-symbol against the graph.
+One static binary, one local SQLite store per workspace — the machinery in
+four parts.
+
+- **One binary, three surfaces, one store.** MCP daemon (Streamable HTTP
+  `:9876`, 26 tools), CLI, and dashboard (`:8765`) all read the same
+  per-workspace SQLite store. Underneath: graph engine = `cairn-store` +
+  `cairn-build` + `cairn-parse`; retrieval, knowledge & memory, compass &
+  wiki = `cairn-query` (crate map in
+  [docs/architecture.md](docs/architecture.md)).
+- **Code becomes a labeled graph.** `cairn build`: take the flock build
+  lock → scan → parse on a rayon pool (15 languages) → insert → resolve
+  through tiers 0-4 → derive, all into a staged store installed by atomic
+  rename that carries embeddings and telemetry across. Derived indexes are
+  opt-in (`--with-closure`, `cairn dataflow build`, `cairn communities`);
+  incremental `cairn update` is git-diff driven.
+- **Queries are deterministic.** FTS5/BM25 fused with vectors by RRF
+  (always on when embeddings exist); precise mode follows only `exact`
+  edges. One daemon per workspace store is shared by every client; one
+  writer at a time through the flock build lock; full builds land as an
+  atomic rename; CLI reads repair drift before answering, deferring behind
+  a stale-graph banner while a build holds the lock.
+- **Knowledge is verified, not generated.** The LLM only ever runs
+  off-path: its work is a file-based task queue (`.knowledge/_tasks/`,
+  `cairn task claim` / `cairn task complete`), and the deterministic critic
+  verifies every cited file and symbol against the graph before a result
+  is promoted.
+
+![Six crates, one direction of dependence: cairn-cli on top; cairn-daemon and cairn-build above cairn-query and cairn-parse; cairn-store as the floor that every other crate reaches](docs/diagrams/crate-architecture.svg)
 
 Deep dives: [architecture](docs/architecture.md) ·
-[indexing](docs/indexing.md) · [MCP tools](docs/mcp-tools.md) ·
-[deployment](docs/deployment.md).
+[architecture diagrams](docs/architecture-diagrams.md) ·
+[HTML edition](docs/diagrams/architecture.html) · [indexing](docs/indexing.md)
+· [MCP tools](docs/mcp-tools.md) · [deployment](docs/deployment.md).
 
 ## Self-demo
 
@@ -362,12 +391,15 @@ Deep reference: [docs/cli-reference.md](docs/cli-reference.md).
 
 | Layer | Tools |
 |-------|-------|
-| **graph** (13) | `find_definition`, `get_callers` / `get_callees`, `impact_analysis`, `cross_repo_deps`, `semantic_search`, `search_symbols`, `repo_map`, `file_api`, `explore` (the aggregator — recommended first call), `path` (shortest structural path between two symbols), `federated_search` (cross-store), `visualize_graph` |
+| **graph + federation** (13) | `find_definition`, `get_callers` / `get_callees`, `impact_analysis`, `cross_repo_deps`, `semantic_search`, `search_symbols`, `repo_map`, `file_api`, `explore` (the aggregator — recommended first call), `path` (shortest structural path between two symbols), `federated_search` (cross-store), `visualize_graph` |
 | **compass + knowledge base** (5) | `get_compass`, `search_knowledge`, `ask_compass` (cross-layer router), `trace_flow`, `generate_flow` |
 | **memory** (2) | tribal memory: `recall_memory`, `record_memory` (lifecycle verbs are CLI-only: `cairn memory digest|evolve|promote|demote|forget|decay`) |
 | **knowledge** (6) | OKF business docs / workflows: add / search / status / delete / `trace_workflow` / `wiki_generate` |
 
 Per-tool shapes and examples: [docs/mcp-tools.md](docs/mcp-tools.md).
+Resolver edge cases (empty precise results, Kotlin `operator fun invoke`
+idioms, vendored-code noise in fuzzy lists) are cataloged in the Tool
+Quirks table of [AGENTS.md](AGENTS.md).
 
 ## Configuration
 
@@ -375,13 +407,19 @@ Workspace `cairn.json` may set `"include_nested_repos": true` to index
 initialized submodules and nested child repositories under prefixed repo ids;
 the default is `false`. `"exclude"` globs drop paths from indexing. This
 repository's own `cairn.json` keeps two directories out of its index: the
-vendored dashboard chunks under `dashboard-assets/static/chunks/` (minified
+vendored dashboard chunks under
+`rust/crates/cairn-cli/dashboard-assets/static/chunks/` (minified
 third-party code) and the frozen golden corpora under `rust/golden/`.
 
 The engine is dependency-light and network-free: every command runs from the
 binary alone on every install channel. `cairn knowledge ingest --file`
 converts `docx` and PDF natively (PDF yields paragraph text; `cairn.json`'s
 `ingest` key holds the classification rules).
+
+Where state lives: a store-key directory under `~/.cairn` (`CAIRN_HOME`)
+holds each workspace's `.kg` SQLite store and `.knowledge/` OKF bundle;
+`--workspace`, `CAIRN_WORKSPACE`, or the nearest registered ancestor of the
+cwd choose the store.
 
 Key environment knobs (`cairn doctor`'s `config` check prints every
 effective value and where it came from):
@@ -420,7 +458,7 @@ effective value and where it came from):
 | Read | For |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | system shape, storage layout, crate map |
-| [docs/architecture-diagrams.md](docs/architecture-diagrams.md) · [diagram atlas](docs/diagrams/architecture.html) | the same architecture as diagrams: context, crates, pipelines, data model, MCP, knowledge, delivery — Mermaid sources in the first, the rendered SVGs on one page in the second (open it from a checkout) |
+| [docs/architecture-diagrams.md](docs/architecture-diagrams.md) · [HTML edition](docs/diagrams/architecture.html) | the same architecture as diagrams, at seven zoom levels — Mermaid sources in the first; the second is the architecture text with every figure rendered (open it from a checkout) |
 | [docs/indexing.md](docs/indexing.md) | how `cairn build` / `update` work, resolver tiers |
 | [docs/mcp-tools.md](docs/mcp-tools.md) · [docs/cli-reference.md](docs/cli-reference.md) | the two tool surfaces |
 | [docs/deployment.md](docs/deployment.md) | HTTP serving: key policy, networked and container deployment |

@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="embedding-backends-title embedding-backends-desc" id="embedding-backends-root">
+  <title id="embedding-backends-title">Embedding backend resolution</title>
+  <desc id="embedding-backends-desc">Flowchart of how CAIRN_EMBED_BACKEND resolves: the value dispatches to hash, an OpenAI-compatible server, or native bge-m3; the server leg probes GET /models and degrades to an install hint, the native leg needs a warm model cache or falls back to hash.</desc>
+  <defs>
+    <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
+    #embedding-backends-root { --color-paper:   #f5f5f5;
+    --color-ink:     #2d3142;
+    --color-muted:   #4f5d75;
+    --color-soft:    #5a6580;
+    --color-accent:  #bf4520;
+    --font-sans:     'Geist', system-ui, sans-serif;
+    --font-serif:    'Instrument Serif', serif;
+    --font-mono:     'Geist Mono', ui-monospace, monospace; }
+    #embedding-backends-root { font-family: var(--font-sans); color: var(--color-ink); }
+    #embedding-backends-root .diagram-container { width: 100%; overflow-x: auto; }
+    @media print {
+#embedding-backends-root .diagram-container { overflow-x: visible; }
+}</style>
+    <marker id="embedding-backends-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="embedding-backends-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+    <marker id="embedding-backends-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+  </defs>
+
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- connectors (drawn before nodes) -->
+  <line x1="192" y1="308" x2="220" y2="308" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <line x1="368" y1="296" x2="428" y2="296" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <path d="M 296,276 V 144 Q 296,136 304,136 H 424" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <path d="M 296,340 V 480 Q 296,488 304,488 H 424" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <line x1="600" y1="136" x2="608" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <line x1="784" y1="112" x2="816" y2="112" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <path d="M 784,144 H 852 Q 860,144 860,152 V 160" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <line x1="600" y1="488" x2="608" y2="488" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <line x1="776" y1="484" x2="816" y2="484" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#embedding-backends-arrow)"/>
+  <path d="M 694,452 V 396 Q 694,388 686,388 H 520 Q 512,388 512,380 V 350" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#embedding-backends-arrow-accent)"/>
+
+  <!-- arrow labels -->
+  <rect x="371" y="302" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="398" y="311" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.02em">local·hash</text>
+  <rect x="312" y="118" width="96" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="360" y="127" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">server·omlx·ollama</text>
+  <rect x="302" y="412" width="36" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="320" y="421" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">native</text>
+  <rect x="786" y="94" width="24" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="798" y="103" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">yes</text>
+  <rect x="866" y="150" width="20" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="876" y="159" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">no</text>
+  <rect x="784" y="464" width="24" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="796" y="473" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">yes</text>
+  <rect x="528" y="368" width="92" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="574" y="377" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">no, or feature off</text>
+
+  <!-- callout: offline default -->
+  <text x="48" y="208" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Nothing to install — a fresh build</text>
+  <text x="48" y="228" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">and embed already works offline.</text>
+  <path d="M 168,238 Q 148,250 132,266" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+  <circle cx="130" cy="268" r="2" fill="#2d3142"/>
+
+  <!-- node: V (input) -->
+  <rect x="48" y="276" width="144" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="48" y="276" width="144" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <rect x="56" y="282" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="74" y="291" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">INPUT</text>
+  <text x="120" y="310" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">CAIRN_EMBED_</text>
+  <text x="120" y="324" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">BACKEND</text>
+
+  <!-- node: B (gate) -->
+  <rect x="224" y="276" width="144" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="224" y="276" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
+  <rect x="232" y="282" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="248" y="291" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">GATE</text>
+  <text x="296" y="312" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">value</text>
+
+  <!-- node: H (focal) -->
+  <rect x="432" y="276" width="168" height="72" rx="6" fill="#f5f5f5"/>
+  <rect x="432" y="276" width="168" height="72" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <rect x="440" y="282" width="36" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+  <text x="458" y="291" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">BACKEND</text>
+  <text x="516" y="312" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Hash</text>
+  <text x="516" y="330" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">deterministic 256-dim</text>
+  <text x="516" y="342" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">no network, no model</text>
+
+  <!-- node: S (step) -->
+  <rect x="432" y="96" width="168" height="100" rx="6" fill="#f5f5f5"/>
+  <rect x="432" y="96" width="168" height="100" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="440" y="102" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="458" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">BACKEND</text>
+  <text x="516" y="134" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Server</text>
+  <text x="516" y="154" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">OpenAI-compatible</text>
+  <text x="516" y="170" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">omlx → 127.0.0.1:8000/v1</text>
+  <text x="516" y="186" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ollama → 127.0.0.1:11434/v1</text>
+
+  <!-- node: N (step) -->
+  <rect x="432" y="452" width="168" height="72" rx="6" fill="#f5f5f5"/>
+  <rect x="432" y="452" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="440" y="458" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="458" y="467" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">BACKEND</text>
+  <text x="516" y="488" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Native bge-m3</text>
+  <text x="516" y="506" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">only in local-embed builds</text>
+
+  <!-- node: P (gate) -->
+  <rect x="612" y="100" width="172" height="68" rx="6" fill="#f5f5f5"/>
+  <rect x="612" y="100" width="172" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
+  <rect x="620" y="106" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="636" y="115" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">GATE</text>
+  <text x="698" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">GET /models within 2 s</text>
+  <text x="698" y="156" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lists CAIRN_EMBED_SERVER_MODEL?</text>
+
+  <!-- node: W (gate) -->
+  <rect x="612" y="452" width="164" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="612" y="452" width="164" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
+  <rect x="620" y="458" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="636" y="467" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">GATE</text>
+  <text x="694" y="488" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">model cache warm?</text>
+
+  <!-- node: OK (outcome) -->
+  <rect x="820" y="84" width="100" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="84" width="100" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <rect x="828" y="90" width="56" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="856" y="99" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">OUTCOME</text>
+  <text x="870" y="120" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Server backend</text>
+
+  <!-- node: U (optional) -->
+  <rect x="820" y="164" width="100" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="164" width="100" height="56" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.20"/>
+  <rect x="828" y="170" width="60" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="858" y="179" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">OPTIONAL</text>
+  <text x="870" y="200" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Unavailable</text>
+  <text x="870" y="214" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">install hint</text>
+
+  <!-- node: OK2 (outcome) -->
+  <rect x="820" y="456" width="100" height="56" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="456" width="100" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <rect x="828" y="462" width="56" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+  <text x="856" y="471" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">OUTCOME</text>
+  <text x="870" y="492" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Native backend</text>
+
+  <!-- legend -->
+  <line x1="48" y1="548" x2="912" y2="548" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+  <text x="48" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="124" y="557" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+  <text x="146" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">input</text>
+  <rect x="208" y="557" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <text x="230" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">backend</text>
+  <rect x="300" y="557" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,2" stroke-opacity="0.50"/>
+  <text x="322" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">gate</text>
+  <rect x="372" y="557" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+  <text x="394" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">offline default</text>
+  <rect x="492" y="557" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+  <text x="514" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">outcome</text>
+  <line x1="590" y1="561" x2="614" y2="561" stroke="#bf4520" stroke-width="1.2" marker-end="url(#embedding-backends-arrow-accent)"/>
+  <text x="622" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fallback to hash</text>
+  <text x="912" y="566" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">resolve_backend · probe_server</text>
+</svg>
