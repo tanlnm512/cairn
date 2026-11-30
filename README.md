@@ -392,9 +392,9 @@ Deep reference: [docs/cli-reference.md](docs/cli-reference.md).
 | Layer | Tools |
 |-------|-------|
 | **graph + federation** (13) | `find_definition`, `get_callers` / `get_callees`, `impact_analysis`, `cross_repo_deps`, `semantic_search`, `search_symbols`, `repo_map`, `file_api`, `explore` (the aggregator — recommended first call), `path` (shortest structural path between two symbols), `federated_search` (cross-store), `visualize_graph` |
-| **compass + knowledge base** (5) | `get_compass`, `search_knowledge`, `ask_compass` (cross-layer router), `trace_flow`, `generate_flow` |
-| **memory** (2) | tribal memory: `recall_memory`, `record_memory` (lifecycle verbs are CLI-only: `cairn memory digest|evolve|promote|demote|forget|decay`) |
-| **knowledge** (6) | OKF business docs / workflows: add / search / status / delete / `trace_workflow` / `wiki_generate` |
+| **knowledge base + compass** (5) | `get_compass`, `search_knowledge`, `ask_compass` (cross-layer router), `trace_flow`, `generate_flow` |
+| **memory** (2) | tribal memory: `recall_memory`, `record_memory` (lifecycle and maintenance verbs such as `promote`, `demote`, `forget`, `decay` and `purge` are CLI-only; the full list is in [docs/cli-reference.md](docs/cli-reference.md)) |
+| **knowledge docs + wiki** (6) | OKF business docs / workflows: add / search / status / delete / `trace_workflow` / `wiki_generate` |
 
 Per-tool shapes and examples: [docs/mcp-tools.md](docs/mcp-tools.md).
 Resolver edge cases (empty precise results, Kotlin `operator fun invoke`
@@ -421,26 +421,44 @@ holds each workspace's `.kg` SQLite store and `.knowledge/` OKF bundle;
 `--workspace`, `CAIRN_WORKSPACE`, or the nearest registered ancestor of the
 cwd choose the store.
 
-Key environment knobs (`cairn doctor`'s `config` check prints every
-effective value and where it came from):
+The environment knobs the engine reads. The embedding knobs are read from
+the environment first, then `~/.cairn/config.json` (written by the dashboard
+Settings page); `cairn doctor`'s `config` check prints the value in effect,
+and where it came from, for the embedding, worker, fusion, telemetry and
+logging knobs. [docs/architecture-diagrams.md](docs/architecture-diagrams.md)
+lists the same knobs with their defaults.
 
 | Variable | Effect |
 |----------|--------|
 | `CAIRN_HOME` | store location (default `~/.cairn`) |
+| `CAIRN_WORKSPACE` | workspace whose store a command uses (default: the nearest registered ancestor of the cwd, else the cwd) |
+| `CAIRN_DB` / `CAIRN_KNOWLEDGE` | override the store files inside that workspace (`.kg` and `.knowledge/`); `--db` wins in-process |
 | `CAIRN_EMBED_BACKEND` | `local` (default; resolves to the dep-free hash embedder), `native` (in-process bge-m3, `local-embed` feature builds only; falls back to hash until `cairn embed --download-model` warms the model cache), or an OpenAI-compatible embeddings server: `omlx`, `ollama`, or `server` + `CAIRN_EMBED_BASE_URL` (`CAIRN_EMBED_SERVER_MODEL`, `CAIRN_EMBED_API_KEY` optional) |
+| `CAIRN_EMBED_BASE_URL` | base URL of the embeddings server: required for `CAIRN_EMBED_BACKEND=server`, and it overrides the preset URLs of the `omlx` and `ollama` backends |
+| `CAIRN_EMBED_SERVER_MODEL` | model name sent to the embeddings server (default `bge-m3`) |
+| `CAIRN_EMBED_API_KEY` | bearer key for the embeddings server (unset by default) |
+| `CAIRN_EMBED_TIMEOUT` | embeddings server request timeout in seconds (default 30) |
+| `CAIRN_EMBED_SERVER_BATCH` | texts per embeddings server request (default 32) |
+| `CAIRN_EMBED_ALLOW_REMOTE_HTTP=1` | allow a cleartext `http` server URL on a non-loopback host (refused otherwise) |
+| `CAIRN_RERANK=1` | enable the optional rerank stage of `semantic_search` (`local-embed` feature builds only; the tool's `rerank` argument enables it per call) |
+| `CAIRN_RERANK_MIN_MARGIN` | top-result margin at or above which reranking is waived (default 0.45, clamped to 0–1) |
 | `CAIRN_ANN_BACKEND` | `sqlite-vec` (default, statically linked) or `off` for the brute-force scan |
 | `CAIRN_FUSION` | RRF fusion of BM25 + vectors (default on; `0` disables) |
 | `CAIRN_MAX_RESULT_CHARS` | cap for MCP tool text results (default 60000; read in `cairn-daemon/src/server.rs`) |
+| `CAIRN_MCP_API_KEY` | bearer key for the MCP daemon: resolved from `--api-key`, then this variable, then `CAIRN_HOME/mcp-api-key`; required on non-loopback binds |
 | `CAIRN_WORKERS` | parse-pool size (default: CPU count) |
 | `CAIRN_READ_ONLY=1` | open the store read-only, skipping the pre-query freshness refresh (what `cairn serve --read-only` sets for the daemon) |
 | `CAIRN_NO_REFRESH=1` | skip the freshness refresh before a CLI read; the read answers from the stale graph behind its banner |
 | `CAIRN_REPO_NAMESPACES` | JSON object of `namespace: repo` pairs that overrides the cross-repo namespace map (default: `cairn.json`, then a built-in table); read wherever the map is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools |
+| `CAIRN_SCIP_COMMANDS` | any non-empty value permits running the repo-committed `scip.commands` argv from `cairn.json` (refused otherwise) |
+| `CAIRN_DATAFLOW_MAX_SYMBOLS` | cap on the precomputed per-symbol impact index written by `cairn dataflow build` (default 2000) |
 | `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: `cairn memory capture` and `cairn compass generate --llm` drive that agent CLI; any other value queues a task instead |
 | `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of the resolved embeddings server (default `server/<host>/<model>`); vector table names derive from it |
 | `CAIRN_CHUNK_VARIANT` | chunking variant for symbol embeddings (default `B`) |
 | `CAIRN_TELEMETRY=off` | master kill switch for the local telemetry tables (daemon and CLI writers) |
 | `CAIRN_TOOL_METRICS_MAX_ROWS` | tool-metrics retention cap (default 50000; oldest rows pruned) |
 | `CAIRN_TOOL_METRICS_MAX_AGE_SECONDS` | tool-metrics retention window in seconds (off when unset) |
+| `CAIRN_LOG_LEVEL` | log level (default `WARNING`; `-v` forces `DEBUG`) |
 | `CAIRN_BIN` | engine binary a daemon start execs (default: the running `cairn`, then `PATH`) |
 
 ## Supported Platforms & Agents
