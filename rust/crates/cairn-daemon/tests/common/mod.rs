@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+#[derive(Debug)]
 pub struct HttpResponse {
     pub status_line: String,
     pub headers: Vec<(String, String)>,
@@ -33,6 +34,8 @@ impl HttpResponse {
 }
 
 /// One raw HTTP request (keep-alive not reused); returns the parsed response.
+/// A `Host` entry in `headers` replaces the default peer-address line; an
+/// empty `Host` value omits the line entirely.
 pub fn http_request(
     addr: SocketAddr,
     method: &str,
@@ -44,12 +47,24 @@ pub fn http_request(
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     stream.set_write_timeout(Some(Duration::from_secs(30)))?;
     let payload = body.unwrap_or("");
-    let mut request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {}\r\nContent-Length: {}\r\nConnection: close\r\n",
-        stream.peer_addr()?,
+    let host = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("Host"))
+        .map(|(_, value)| value.to_string());
+    let mut request = format!("{method} {path} HTTP/1.1\r\n");
+    match host.as_deref() {
+        Some("") => {}
+        Some(value) => request.push_str(&format!("Host: {value}\r\n")),
+        None => request.push_str(&format!("Host: {}\r\n", stream.peer_addr()?)),
+    }
+    request.push_str(&format!(
+        "Content-Length: {}\r\nConnection: close\r\n",
         payload.len()
-    );
+    ));
     for (name, value) in headers {
+        if name.eq_ignore_ascii_case("Host") {
+            continue;
+        }
         request.push_str(&format!("{name}: {value}\r\n"));
     }
     request.push_str("\r\n");

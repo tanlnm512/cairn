@@ -1,4 +1,4 @@
-//! Auth resolution + launchd plist + stray-sweep contract tests (the 1c parity floor).
+//! Auth resolution, launchd plist, stray-sweep, and host-gate contract tests (the 1c parity floor).
 
 use std::collections::HashSet;
 #[cfg(unix)]
@@ -15,7 +15,8 @@ use cairn_daemon::healthz::HealthzState;
 #[cfg(unix)]
 use cairn_daemon::lifecycle::SweepCtx;
 use cairn_daemon::lifecycle::{self, cg_bin_from, is_cairn_serve_cmdline, render_plist};
-use common::repo_root;
+use cairn_daemon::server::{DaemonConfig, ServeHandle};
+use common::{http_request, repo_root};
 use serde_json::Value;
 
 // --- auth --------------------------------------------------------------------
@@ -412,11 +413,80 @@ async fn healthz_probe_reads_a_live_daemon() {
     assert_eq!(payload["impl"], "rust");
     assert_eq!(payload["status"], "ok");
 
-    // No daemon on the port: the probe degrades to None/false, never an error.
-    assert!(!lifecycle::healthz_responds(port + 1, &host));
-    assert!(lifecycle::healthz_json(port + 1, &host).is_none());
+    // No daemon on a just-released port: the probe degrades to None/false, never an error.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .expect("reserve port")
+        .local_addr()
+        .expect("reserved address")
+        .port();
+    assert!(!lifecycle::healthz_responds(closed, &host));
+    assert!(lifecycle::healthz_json(closed, &host).is_none());
 
     handle.stop();
+}
+
+// --- host gate -------------------------------------------------------------------
+
+/// Seed a store copy from the spike fixture and serve it on 127.0.0.1:0, keyless or keyed.
+async fn serve_store(
+    db_path: PathBuf,
+    api_key: Option<&str>,
+) -> (std::net::SocketAddr, ServeHandle) {
+    std::fs::copy(
+        repo_root().join("rust/golden/spike/search-store.kg"),
+        &db_path,
+    )
+    .expect("seed store");
+    let mut config = DaemonConfig::for_store(db_path);
+    config.api_key = api_key.map(str::to_string);
+    cairn_daemon::server::serve_config(config, "127.0.0.1:0".parse().expect("bind addr"))
+        .await
+        .expect("serve")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn host_gate_refuses_non_loopback_hosts_on_a_keyless_daemon() {
+    let dir = tempfile_dir("hostgate");
+    let (addr, handle) = serve_store(dir.join("keyless.kg"), None).await;
+    let (keyed_addr, keyed_handle) = serve_store(dir.join("keyed.kg"), Some("test-key")).await;
+    let port = addr.port().to_string();
+
+    // (Host header, method, path, expected status); None sends no Host line.
+    let cases: [(Option<String>, &str, &str, u16); 6] = [
+        (Some(format!("127.0.0.1:{port}")), "GET", "/healthz", 200),
+        (Some(format!("localhost:{port}")), "GET", "/healthz", 200),
+        (Some(format!("evil.example:{port}")), "GET", "/healthz", 403),
+        (Some(format!("evil.example:{port}")), "POST", "/mcp", 403),
+        (None, "GET", "/healthz", 403),
+        (Some("127.0.0.1".to_string()), "GET", "/healthz", 403),
+    ];
+    for (host, method, path, expect) in cases {
+        let headers = [("Host", host.as_deref().unwrap_or(""))];
+        let response = http_request(addr, method, path, &headers, None).expect("request");
+        assert_eq!(
+            response.status(),
+            expect,
+            "{method} {path} with Host {host:?}: got {response:?}"
+        );
+        if expect == 403 {
+            assert_eq!(
+                response.header("content-type"),
+                Some("application/json"),
+                "403 body: {}",
+                response.body
+            );
+            assert!(response.body.contains("\"error\""));
+        }
+    }
+
+    // A keyed daemon carries no host layer: /healthz answers a forged Host with 200.
+    let forged = format!("evil.example:{}", keyed_addr.port());
+    let response = http_request(keyed_addr, "GET", "/healthz", &[("Host", &forged)], None)
+        .expect("keyed request");
+    assert_eq!(response.status(), 200, "keyed daemon must not check Host");
+
+    handle.stop();
+    keyed_handle.stop();
 }
 
 #[test]

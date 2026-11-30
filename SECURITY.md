@@ -39,10 +39,10 @@ code** via tree-sitter. The following are in scope:
   `knowledge_delete`, `knowledge_status`, `generate_flow`, `wiki_generate`)
   additionally require a key or an
   explicit `serve --allow-writes` — keyless loopback serves reads only.
-  The dashboard rejects any request whose Host header is not loopback (DNS
-  rebinding), and `/healthz` discloses the store directory only to
-  authenticated requesters (everyone else sees the file name and a `store_id`
-  identity hash).
+  A keyless daemon and the dashboard each reject any request whose Host
+  header is not loopback (DNS rebinding), and `/healthz` discloses the store
+  directory only to authenticated requesters (everyone else sees the file
+  name and a `store_id` identity hash).
 - Path traversal or arbitrary file read/write outside the indexed workspace.
 - Injection via `.knowledge/` markdown or graph data being rendered/executed
   unsafely. Task-queue results (wiki/compass/catalog/memory) and their facts
