@@ -535,6 +535,25 @@ mod tests {
     }
 
     #[test]
+    fn links_seg_encodes_path_segments() {
+        let mut env = Environment::new();
+        configure(&mut env);
+        load_templates(&mut env);
+        env.add_template(
+            "seg_test.html",
+            "{% import \"_links.html\" as links %}\
+             {{ links.seg(\"C#-naming\") }}|{{ links.seg(\"a/b\") }}|{{ links.seg(\"p%1\") }}|{{ links.seg(\"a//b\") }}",
+        )
+        .unwrap();
+        let out = env
+            .get_template("seg_test.html")
+            .unwrap()
+            .render(())
+            .unwrap();
+        assert_eq!(out, "C%23-naming|a&#x2f;b|p%251|a&#x2f;&#x2f;b");
+    }
+
+    #[test]
     fn tojson_sorts_keys_and_escapes_html() {
         let mut env = Environment::new();
         configure(&mut env);

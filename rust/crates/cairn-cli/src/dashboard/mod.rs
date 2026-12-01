@@ -209,8 +209,8 @@ fn resolve_selection(
     })
 }
 
-/// Open the selected store read-only or report the missing db path.
-fn open_selected(selection: &Selection) -> Result<Connection, String> {
+/// Open the selected store read-only or report why it could not be opened.
+fn open_selected(selection: &Selection) -> Result<Connection, data::StoreOpenError> {
     data::open_store(selection.db.as_deref())
 }
 
@@ -276,6 +276,26 @@ fn missing_db_response(db_path: &str) -> Response {
 
 fn selection_missing_response(store_key: &str) -> Response {
     missing_db_response(store_key)
+}
+
+fn unreadable_db_response(db_path: &str, reason: &str) -> Response {
+    Html(format!(
+        "<html><head><title>cairn dashboard</title></head><body>\n<h1>cairn dashboard</h1>\n\
+         <p>Graph database at <code>{}</code> is unreadable: <code>{}</code>.</p>\n\
+         <p>Run <code>cairn build</code> to rebuild this store, or \
+         <a href=\"/workspaces\">open the workspaces overview</a> to pick an \
+         available store.</p>\n</body></html>\n",
+        markdown::html_escape(db_path, false),
+        markdown::html_escape(reason, false),
+    ))
+    .into_response()
+}
+
+fn store_open_error_response(err: data::StoreOpenError) -> Response {
+    match err {
+        data::StoreOpenError::Missing(path) => missing_db_response(&path),
+        data::StoreOpenError::Unreadable { path, reason } => unreadable_db_response(&path, &reason),
+    }
 }
 
 fn not_found_page(title: &str, body: &str, back_href: &str, back_label: &str) -> Response {
@@ -368,8 +388,9 @@ async fn projects(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let rows = data::list_projects(&conn);
     drop(conn);
@@ -387,8 +408,9 @@ async fn health(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let db_path = selection
         .db
@@ -407,9 +429,17 @@ async fn health(State(state): State<AppState>, uri: Uri) -> Response {
 
 // --- route handlers: graph ---
 
+const GRAPH_DEFAULT_DEPTH: i64 = 3;
+const GRAPH_MAX_DEPTH: i64 = 10;
+const NEIGHBORS_MAX_NAMES: usize = 100;
+
 fn parse_depth_param(raw: &str) -> Option<i64> {
     if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
-        return raw.parse::<i64>().ok().filter(|d| *d != 0).or(Some(0));
+        return Some(
+            raw.parse::<i64>()
+                .unwrap_or(GRAPH_DEFAULT_DEPTH)
+                .clamp(1, GRAPH_MAX_DEPTH),
+        );
     }
     None
 }
@@ -434,8 +464,9 @@ async fn graph(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let graph_data = viz_get_graph(&conn, scope, &focus, &repo, depth, include_tests);
     drop(conn);
@@ -448,7 +479,7 @@ async fn graph(State(state): State<AppState>, uri: Uri) -> Response {
             "scope": scope,
             "focus": focus,
             "repo": repo,
-            "depth": if depth.is_some() { Value::from(depth_raw) } else { Value::from("") },
+            "depth": depth.map(|d| Value::from(d.to_string())).unwrap_or_else(|| Value::from("")),
             "layout": layout,
             "include_tests": include_tests,
             "store_key": selection.store_key,
@@ -496,8 +527,9 @@ async fn graph_candidates(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let result = data::symbol_candidates(&conn, params.get("name").unwrap_or("").trim());
     drop(conn);
@@ -509,8 +541,9 @@ async fn graph_suggest(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let result = data::symbol_suggest(&conn, params.get("name").unwrap_or("").trim());
     drop(conn);
@@ -522,25 +555,24 @@ async fn graph_neighbors(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
-    let names: Vec<String> = params
-        .all("name")
-        .into_iter()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(String::from)
-        .collect();
-    let names: Vec<String> = {
-        let mut seen = Vec::new();
-        for name in names {
-            if !seen.contains(&name) {
-                seen.push(name);
+    let mut seen = std::collections::HashSet::new();
+    let mut names = Vec::new();
+    for raw in params.all("name") {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if seen.insert(trimmed.to_string()) {
+            names.push(trimmed.to_string());
+            if names.len() >= NEIGHBORS_MAX_NAMES {
+                break;
             }
         }
-        seen
-    };
+    }
     let result = cairn_query::graph::get_symbol_neighbors(&conn, &names).unwrap_or(Value::Null);
     drop(conn);
     Json(result).into_response()
@@ -552,8 +584,9 @@ async fn graph_inspect(State(state): State<AppState>, uri: Uri, headers: HeaderM
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let result = data::inspect_symbol(&conn, &name);
     drop(conn);
@@ -617,8 +650,9 @@ async fn palette_results(State(state): State<AppState>, uri: Uri) -> Response {
         }
     }
     if query.chars().count() >= 2 {
-        let Ok(conn) = open_selected(&selection) else {
-            return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+        let conn = match open_selected(&selection) {
+            Ok(conn) => conn,
+            Err(err) => return store_open_error_response(err),
         };
         let suggested = data::symbol_suggest(&conn, &query);
         drop(conn);
@@ -676,8 +710,9 @@ async fn communities(State(state): State<AppState>, uri: Uri, headers: HeaderMap
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let listing = if fragment {
         Vec::new()
@@ -713,7 +748,7 @@ async fn communities(State(state): State<AppState>, uri: Uri, headers: HeaderMap
 
 // --- route handlers: history / tokens / chains + exports ---
 
-/// RFC 4180 text with minimal quoting and CRLF rows.
+/// RFC 4180 text with minimal quoting and CRLF rows; a formula-leading cell gets a leading apostrophe.
 fn csv_text(rows: &[Value]) -> String {
     let mut out = String::new();
     let Some(first) = rows.first() else {
@@ -723,11 +758,20 @@ fn csv_text(rows: &[Value]) -> String {
         .as_object()
         .map(|map| map.keys().cloned().collect())
         .unwrap_or_default();
+    let formula = |head: &str| head.starts_with(['=', '+', '-', '@']);
     let quote = |field: &str| -> String {
-        if field.contains([',', '"', '\n', '\r']) {
-            format!("\"{}\"", field.replace('"', "\"\""))
+        let safe: std::borrow::Cow<'_, str> = if formula(field)
+            || field.starts_with(['\t', '\r', '\n'])
+            || formula(field.trim_start())
+        {
+            std::borrow::Cow::Owned(format!("'{field}"))
         } else {
-            field.to_string()
+            std::borrow::Cow::Borrowed(field)
+        };
+        if safe.contains([',', '"', '\n', '\r']) {
+            format!("\"{}\"", safe.replace('"', "\"\""))
+        } else {
+            safe.into_owned()
         }
     };
     let header_line: Vec<String> = headers.iter().map(|h| quote(h)).collect();
@@ -780,10 +824,9 @@ fn history_export_rows(state: &AppState, params: &Params) -> Result<ExportRows, 
             params.str_or("store").as_str(),
         )));
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return Err(Box::new(selection_missing_response(
-            selection.db.as_deref().unwrap_or(""),
-        )));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return Err(Box::new(store_open_error_response(err))),
     };
     let result = data::list_history(
         &conn,
@@ -820,10 +863,9 @@ fn tokens_export_rows(state: &AppState, params: &Params) -> Result<ExportRows, B
             params.str_or("store").as_str(),
         )));
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return Err(Box::new(selection_missing_response(
-            selection.db.as_deref().unwrap_or(""),
-        )));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return Err(Box::new(store_open_error_response(err))),
     };
     let rows =
         data::get_tool_tokens_filtered(&conn, since, non_empty(&source).as_deref())["entries"]
@@ -895,8 +937,9 @@ async fn history(State(state): State<AppState>, uri: Uri, headers: HeaderMap) ->
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let result = data::list_history(
         &conn,
@@ -965,8 +1008,9 @@ async fn tokens(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> 
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let tools = data::get_tool_tokens_filtered(&conn, since, non_empty(&source).as_deref());
     drop(conn);
@@ -1023,8 +1067,9 @@ async fn chains(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> 
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let result = data::get_session_chains(
         &conn,
@@ -1186,8 +1231,9 @@ async fn knowledge(State(state): State<AppState>, uri: Uri, headers: HeaderMap) 
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let mut family = family_param.clone();
     let mut status = status_param.clone();
@@ -1268,8 +1314,9 @@ async fn knowledge_graph(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let graph = kb::get_knowledge_graph(Some(&conn), &selection.knowledge);
     drop(conn);
@@ -1298,7 +1345,7 @@ async fn knowledge_graph_inspect(State(state): State<AppState>, uri: Uri) -> Res
                 drop(conn);
                 doc
             }
-            Err(_) => return selection_missing_response(selection.db.as_deref().unwrap_or("")),
+            Err(err) => return store_open_error_response(err),
         }
     };
     state
@@ -1329,13 +1376,10 @@ async fn knowledge_doc(
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let workspace = std::env::current_dir().ok().map(|cwd| {
-        store_paths::resolve_workspace(Some(&cwd))
-            .to_string_lossy()
-            .into_owned()
-    });
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let workspace = kb::store_workspace(&selection.knowledge);
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let doc = kb::get_knowledge_doc_detail(
         Some(&conn),
@@ -1413,7 +1457,11 @@ async fn wiki(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Re
     };
     let mut pages = pages;
     if kb::DERIVED_STATES.contains(&state_filter.as_str()) {
-        pages.retain(|page| page["state"].as_str() == Some(state_filter.as_str()));
+        pages.retain(|page| {
+            let state = page["state"].as_str().unwrap_or("");
+            state == state_filter.as_str()
+                || (state_filter == "promoted" && state.starts_with("promoted "))
+        });
     }
     if !query.is_empty() {
         let needle = query.to_lowercase();
@@ -1468,23 +1516,16 @@ async fn wiki_page_repo(
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let page = match kb::get_wiki_page(
+    let page_with_neighbors = match kb::get_wiki_page_with_neighbors(
         &selection.knowledge,
         &page_id,
-        Some(&repo),
+        &repo,
         &selection.store_key,
     ) {
-        Ok(page) => page,
+        Ok(found) => found,
         Err(error) => return wiki_unreadable(&state, &uri, &error, &selection.store_key),
     };
-    let promoted = match kb::get_wiki_pages(&selection.knowledge, Some(&repo)) {
-        Ok(pages) => pages
-            .into_iter()
-            .filter(|page| page["promoted"] == true)
-            .collect::<Vec<_>>(),
-        Err(error) => return wiki_unreadable(&state, &uri, &error, &selection.store_key),
-    };
-    let Some(page) = page else {
+    let Some((page, prev_page, next_page)) = page_with_neighbors else {
         return not_found_page(
             "Wiki page not found",
             "No rendered article exists for this page id.",
@@ -1492,14 +1533,6 @@ async fn wiki_page_repo(
             "Back to the wiki",
         );
     };
-    let index = promoted
-        .iter()
-        .position(|p| p["page_id"].as_str() == Some(page_id.as_str()));
-    let prev_page = match index {
-        Some(index) if index > 0 => Some(promoted[index - 1].clone()),
-        _ => None,
-    };
-    let next_page = index.and_then(|index| promoted.get(index + 1).cloned());
     let html = page["html"].as_str().unwrap_or("").to_string();
     let has_mermaid = html.contains("class=\"mermaid\"");
     state.render(
@@ -1530,11 +1563,11 @@ async fn embeddings(State(state): State<AppState>, uri: Uri) -> Response {
         Some(stamp) => stamp,
         None => "unresolved (ValueError: no resolvable embedding backend)".to_string(),
     };
-    let conn = open_selected(&selection);
-    let corpora = match &conn {
-        Ok(conn) => settings::embeddings_rows(conn),
-        Err(_) => Vec::new(),
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
+    let corpora = settings::embeddings_rows(&conn);
     drop(conn);
     let cfg = settings::settings_context(&selection.store_key)["cfg"].clone();
     state.render(
@@ -1545,7 +1578,7 @@ async fn embeddings(State(state): State<AppState>, uri: Uri) -> Response {
             "stamp": stamp,
             "is_server": settings::is_server_family(&backend),
             "probe_ok": probe_ok.map(Value::from).unwrap_or(Value::Null),
-            "rung": Value::Null,
+            "rung": settings::fallback_rung_for(probe_ok),
             "corpora": corpora,
             "cfg": cfg,
             "store_key": selection.store_key,
@@ -1560,8 +1593,9 @@ async fn database(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let schema = data::get_database_schema(&conn);
     drop(conn);
@@ -1601,14 +1635,27 @@ fn numeric_settings_error(submitted: &HashMap<String, String>) -> Option<String>
             continue;
         }
         let ok = match key {
-            "CAIRN_EMBED_TIMEOUT" => value.parse::<f64>().is_ok(),
-            _ => value.parse::<i64>().is_ok(),
+            "CAIRN_EMBED_TIMEOUT" => value.parse::<f64>().is_ok_and(|v| v.is_finite() && v > 0.0),
+            _ => value.parse::<usize>().is_ok_and(|b| b >= 1),
         };
         if !ok {
             return Some(format!("Refused: {key} must be {what}."));
         }
     }
     None
+}
+
+fn base_url_settings_error(submitted: &HashMap<String, String>) -> Option<String> {
+    let url = submitted
+        .get("CAIRN_EMBED_BASE_URL")
+        .map(String::as_str)
+        .unwrap_or("");
+    if url.is_empty() {
+        return None;
+    }
+    settings::validate_base_url(url)
+        .err()
+        .map(|err| format!("Refused: {err}."))
 }
 
 fn base_url_needs_confirmation(submitted: &HashMap<String, String>, form: &SettingsForm) -> bool {
@@ -1634,14 +1681,16 @@ fn save_values(submitted: &HashMap<String, String>) -> (Vec<(String, String)>, V
                 values.push((key.clone(), value.clone()));
             }
         } else if key == "CAIRN_EMBED_BACKEND" {
-            if settings::SETTINGS_BACKENDS.contains(&value.as_str()) {
-                values.push((key.clone(), value.clone()));
+            let lower = value.to_ascii_lowercase();
+            if settings::SETTINGS_BACKENDS.contains(&lower.as_str()) || lower == "native" {
+                values.push((key.clone(), lower));
             } else {
                 dropped.push(key.clone());
             }
         } else if key == "CAIRN_TELEMETRY" {
-            if settings::SETTINGS_TELEMETRY_MODES.contains(&value.as_str()) {
-                values.push((key.clone(), value.clone()));
+            let lower = value.to_ascii_lowercase();
+            if settings::SETTINGS_TELEMETRY_MODES.contains(&lower.as_str()) {
+                values.push((key.clone(), lower));
             } else {
                 dropped.push(key.clone());
             }
@@ -1650,17 +1699,6 @@ fn save_values(submitted: &HashMap<String, String>) -> (Vec<(String, String)>, V
         }
     }
     (values, dropped)
-}
-
-fn read_only_mode() -> bool {
-    matches!(
-        std::env::var("CAIRN_READ_ONLY")
-            .unwrap_or_default()
-            .trim()
-            .to_lowercase()
-            .as_str(),
-        "1" | "true" | "yes"
-    )
 }
 
 async fn settings_save(
@@ -1683,7 +1721,7 @@ async fn settings_save(
         return selection_missing_response(params.str_or("store").as_str());
     };
     let store_key = selection.store_key.clone();
-    if read_only_mode() {
+    if crate::display::env_flag("CAIRN_READ_ONLY") {
         return state.render(
             uri.path(),
             "settings.html",
@@ -1703,6 +1741,15 @@ async fn settings_save(
         .map(|key| (key.to_string(), form_value(&form, key).trim().to_string()))
         .collect();
     if let Some(error) = numeric_settings_error(&submitted) {
+        return state.render(
+            uri.path(),
+            "settings.html",
+            settings::settings_context_full(&store_key, false, &error, None),
+            &store_key,
+            StatusCode::BAD_REQUEST,
+        );
+    }
+    if let Some(error) = base_url_settings_error(&submitted) {
         return state.render(
             uri.path(),
             "settings.html",
@@ -1810,8 +1857,9 @@ async fn editor_symbol(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let payload = data::editor_symbol_payload(&conn, params.get("name").unwrap_or(""), depth);
     drop(conn);
@@ -1832,8 +1880,9 @@ async fn editor_status(State(state): State<AppState>, uri: Uri) -> Response {
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let Ok(conn) = open_selected(&selection) else {
-        return selection_missing_response(selection.db.as_deref().unwrap_or(""));
+    let conn = match open_selected(&selection) {
+        Ok(conn) => conn,
+        Err(err) => return store_open_error_response(err),
     };
     let payload = data::editor_status_payload(&conn);
     drop(conn);
@@ -1898,10 +1947,508 @@ pub fn router(state: AppState) -> Router {
         .route("/database", get(database))
         .route("/settings", get(settings_page))
         .route("/settings/save", post(settings_save))
-        .layer(axum::middleware::from_fn(host_allowlist))
         .route("/settings/parity-check", post(settings_parity_check))
         .route("/editor/symbol", get(editor_symbol))
         .route("/editor/file", get(editor_file))
         .route("/editor/status", get(editor_status))
+        .layer(axum::middleware::from_fn(host_allowlist))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    async fn send(app: &Router, req: Request<Body>) -> (StatusCode, String) {
+        let resp = app.clone().oneshot(req).await.expect("response");
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 22)
+            .await
+            .unwrap_or_default();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn temp_store(
+        env: &crate::test_env::EnvScope,
+        key: &str,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        let home = env.dir().join(".cairn");
+        let store = home.join(key);
+        let db = store.join(".kg");
+        let knowledge = store.join(".knowledge");
+        std::fs::create_dir_all(&knowledge).unwrap();
+        let conn = cairn_store::schema::open_initialized(&db).unwrap();
+        drop(conn);
+        (db, knowledge)
+    }
+
+    #[tokio::test]
+    async fn host_allowlist_covers_every_route() {
+        let env = crate::test_env::EnvScope::new("dash-host-all");
+        let (db, knowledge) = temp_store(&env, "0123456789abcdef");
+        let app = router(AppState::new(
+            Some(db.to_string_lossy().into_owned()),
+            Some(knowledge.to_string_lossy().into_owned()),
+        ));
+        let get_routes = [
+            "/",
+            "/favicon.ico",
+            "/static/app.css",
+            "/workspaces",
+            "/projects",
+            "/health",
+            "/graph",
+            "/graph/candidates?name=x",
+            "/graph/suggest?name=x",
+            "/graph/neighbors?name=x",
+            "/graph/inspect?name=x",
+            "/palette/results?q=gr",
+            "/communities",
+            "/history",
+            "/history.csv",
+            "/history.json",
+            "/tokens",
+            "/tokens.csv",
+            "/tokens.json",
+            "/chains",
+            "/memory",
+            "/memory/tribal/x",
+            "/tasks",
+            "/knowledge",
+            "/knowledge/graph",
+            "/knowledge/graph/inspect?doc=x",
+            "/knowledge/spec/x",
+            "/wiki",
+            "/wiki/r/p",
+            "/embeddings",
+            "/database",
+            "/settings",
+            "/editor/symbol?name=x",
+            "/editor/file?path=src/app.rs",
+            "/editor/status",
+        ];
+        for uri in get_routes {
+            let (status, _) = send(
+                &app,
+                Request::builder()
+                    .uri(uri)
+                    .header("host", "evil.example.com:8765")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "GET {uri} must reject foreign Host"
+            );
+        }
+        for uri in ["/settings/save", "/settings/parity-check"] {
+            let (status, _) = send(
+                &app,
+                Request::builder()
+                    .method("POST")
+                    .uri(uri)
+                    .header("host", "evil.example.com:8765")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "POST {uri} must reject foreign Host"
+            );
+        }
+        for uri in [
+            "/editor/status",
+            "/editor/file?path=a.rs",
+            "/editor/symbol?name=x",
+        ] {
+            let (status, _) = send(
+                &app,
+                Request::builder()
+                    .uri(uri)
+                    .header("host", "127.0.0.1:8765")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "loopback GET {uri} must succeed");
+        }
+    }
+
+    #[test]
+    fn parse_depth_param_clamps_and_handles_overflow() {
+        assert_eq!(parse_depth_param(""), None);
+        assert_eq!(parse_depth_param("abc"), None);
+        assert_eq!(parse_depth_param("-2"), None);
+        assert_eq!(parse_depth_param("0"), Some(1));
+        assert_eq!(parse_depth_param("1"), Some(1));
+        assert_eq!(parse_depth_param("5"), Some(5));
+        assert_eq!(parse_depth_param("10"), Some(10));
+        assert_eq!(parse_depth_param("99"), Some(10));
+        assert_eq!(parse_depth_param("9223372036854775807"), Some(10));
+        assert_eq!(parse_depth_param("99999999999999999999"), Some(3));
+    }
+
+    #[test]
+    fn csv_text_neutralizes_formula_leading_cells() {
+        let rows = vec![json!({
+            "tool_name": "search",
+            "args_summary": "=HYPERLINK(\"http://evil\",\"click\")",
+            "error_message": "+1+1",
+            "minus": "-2",
+            "at": "@SUM(A1)",
+            "tab": "\tcmd",
+            "cr": "\rcmd",
+            "lf": "\ncmd",
+            "spaced": " =SUM(A1)",
+            "indented": "   @cmd",
+            "padded": "  plain",
+            "plain": "ok",
+        })];
+        let out = csv_text(&rows);
+        assert!(
+            out.contains("\"'=HYPERLINK(\"\"http://evil\"\",\"\"click\"\")\""),
+            "{out}"
+        );
+        assert!(out.contains(",'+1+1,"), "{out}");
+        assert!(out.contains(",'-2,"), "{out}");
+        assert!(out.contains(",'@SUM(A1),"), "{out}");
+        assert!(out.contains(",'\tcmd,"), "{out}");
+        assert!(out.contains("\"\'\rcmd\""), "{out}");
+        assert!(out.contains("\"\'\ncmd\""), "{out}");
+        assert!(out.contains(",' =SUM(A1),"), "{out}");
+        assert!(out.contains(",'   @cmd,  plain,ok\r\n"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn settings_save_validates_numeric_ranges_and_base_url() {
+        let env = crate::test_env::EnvScope::new("dash-settings-val");
+        let (db, knowledge) = temp_store(&env, "0123456789abcdef");
+        let app = router(AppState::new(
+            Some(db.to_string_lossy().into_owned()),
+            Some(knowledge.to_string_lossy().into_owned()),
+        ));
+        for form in [
+            "CAIRN_EMBED_TIMEOUT=0",
+            "CAIRN_EMBED_TIMEOUT=-1",
+            "CAIRN_EMBED_TIMEOUT=NaN",
+            "CAIRN_EMBED_TIMEOUT=inf",
+            "CAIRN_EMBED_SERVER_BATCH=0",
+            "CAIRN_EMBED_SERVER_BATCH=-3",
+            "CAIRN_EMBED_BASE_URL=not-a-url&confirm_base_url=1",
+            "CAIRN_EMBED_BASE_URL=https://127.0.0.1:8000/v1&confirm_base_url=1",
+        ] {
+            let (status, body) = send(
+                &app,
+                Request::builder()
+                    .method("POST")
+                    .uri("/settings/save")
+                    .header("host", "127.0.0.1:8765")
+                    .header("sec-fetch-site", "same-origin")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "form {form} must fail: {body}"
+            );
+            assert!(body.contains("Refused:"), "form {form}: {body}");
+        }
+        assert!(
+            !env.dir().join(".cairn/config.json").exists(),
+            "refused saves must not write config.json"
+        );
+    }
+
+    #[tokio::test]
+    async fn settings_preserves_native_backend_and_uppercase_telemetry() {
+        let env = crate::test_env::EnvScope::new("dash-settings-sel");
+        let (db, knowledge) = temp_store(&env, "0123456789abcdef");
+        let config_path = env.dir().join(".cairn/config.json");
+        std::fs::write(
+            &config_path,
+            r#"{"CAIRN_EMBED_BACKEND": "native", "CAIRN_TELEMETRY": "OFF"}"#,
+        )
+        .unwrap();
+        let saved_backend = std::env::var_os("CAIRN_EMBED_BACKEND");
+        let saved_telemetry = std::env::var_os("CAIRN_TELEMETRY");
+        // SAFETY: EnvScope holds ENV_LOCK.
+        unsafe {
+            std::env::remove_var("CAIRN_EMBED_BACKEND");
+            std::env::remove_var("CAIRN_TELEMETRY");
+        }
+        let app = router(AppState::new(
+            Some(db.to_string_lossy().into_owned()),
+            Some(knowledge.to_string_lossy().into_owned()),
+        ));
+        let (status, body) = send(
+            &app,
+            Request::builder()
+                .uri("/settings")
+                .header("host", "127.0.0.1:8765")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            body.contains("<option value=\"native\" selected>native</option>"),
+            "native backend must stay selected: {body}"
+        );
+        assert!(
+            body.contains("<option value=\"off\" selected>off</option>"),
+            "OFF telemetry must select off: {body}"
+        );
+
+        let (status, save_body) = send(
+            &app,
+            Request::builder()
+                .method("POST")
+                .uri("/settings/save")
+                .header("host", "127.0.0.1:8765")
+                .header("sec-fetch-site", "same-origin")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "CAIRN_EMBED_BACKEND=native&CAIRN_TELEMETRY=off&CAIRN_EMBED_TIMEOUT=15",
+                ))
+                .unwrap(),
+        )
+        .await;
+        // Restore the saved values before the assertions.
+        // SAFETY: EnvScope still holds ENV_LOCK.
+        unsafe {
+            match saved_backend {
+                Some(v) => std::env::set_var("CAIRN_EMBED_BACKEND", v),
+                None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
+            }
+            match saved_telemetry {
+                Some(v) => std::env::set_var("CAIRN_TELEMETRY", v),
+                None => std::env::remove_var("CAIRN_TELEMETRY"),
+            }
+        }
+        assert_eq!(status, StatusCode::OK, "{save_body}");
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
+        assert_eq!(saved["CAIRN_EMBED_BACKEND"], "native");
+        assert_eq!(saved["CAIRN_TELEMETRY"], "off");
+        assert_eq!(saved["CAIRN_EMBED_TIMEOUT"], "15");
+    }
+
+    #[tokio::test]
+    async fn settings_save_respects_read_only_env_flag() {
+        let env = crate::test_env::EnvScope::new("dash-ro");
+        let (db, knowledge) = temp_store(&env, "0123456789abcdef");
+        let saved_ro = std::env::var_os("CAIRN_READ_ONLY");
+        // SAFETY: EnvScope holds ENV_LOCK.
+        unsafe { std::env::set_var("CAIRN_READ_ONLY", "on") };
+        let app = router(AppState::new(
+            Some(db.to_string_lossy().into_owned()),
+            Some(knowledge.to_string_lossy().into_owned()),
+        ));
+        let (status, body) = send(
+            &app,
+            Request::builder()
+                .method("POST")
+                .uri("/settings/save")
+                .header("host", "127.0.0.1:8765")
+                .header("sec-fetch-site", "same-origin")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from("CAIRN_EMBED_TIMEOUT=20"))
+                .unwrap(),
+        )
+        .await;
+        // SAFETY: EnvScope still holds ENV_LOCK.
+        unsafe {
+            match saved_ro {
+                Some(v) => std::env::set_var("CAIRN_READ_ONLY", v),
+                None => std::env::remove_var("CAIRN_READ_ONLY"),
+            }
+        }
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert!(body.contains("CAIRN_READ_ONLY"), "{body}");
+        assert!(!env.dir().join(".cairn/config.json").exists());
+    }
+
+    #[tokio::test]
+    async fn knowledge_doc_provenance_uses_selected_store_workspace() {
+        let env = crate::test_env::EnvScope::new("dash-prov");
+        let (db, knowledge) = temp_store(&env, "0123456789abcdef");
+        let ws = env.dir().join("registered-workspace");
+        let outbox = ws.join(".cairn/ingest-outbox");
+        std::fs::create_dir_all(&outbox).unwrap();
+        std::fs::write(
+            outbox.join("manifest.json"),
+            r#"{"rows": [{"concept_id": "knowledge/spec/p", "repo": "demo", "source_path": "docs/p.md", "staged_path": "staged/p.md"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            env.dir().join(".cairn/workspaces.json"),
+            json!({ ws.to_string_lossy().into_owned(): "0123456789abcdef" }).to_string(),
+        )
+        .unwrap();
+        let doc_path = knowledge.join("knowledge/spec/p.md");
+        std::fs::create_dir_all(doc_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            doc_path,
+            "---\ntype: spec\ntitle: P\ndoc_source: ingest\n---\nbody\n",
+        )
+        .unwrap();
+        let app = router(AppState::new(
+            Some(db.to_string_lossy().into_owned()),
+            Some(knowledge.to_string_lossy().into_owned()),
+        ));
+        let (status, body) = send(
+            &app,
+            Request::builder()
+                .uri("/knowledge/spec/p")
+                .header("host", "127.0.0.1:8765")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            body.contains("docs&#x2f;p.md") || body.contains("docs/p.md"),
+            "must read registered workspace manifest: {body}"
+        );
+        assert!(
+            body.contains("staged&#x2f;p.md") || body.contains("staged/p.md"),
+            "{body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn graph_neighbors_caps_excessive_name_params() {
+        let env = crate::test_env::EnvScope::new("dash-neighbors-cap");
+        let (db, knowledge) = temp_store(&env, "0123456789abcdef");
+        rusqlite::Connection::open(&db)
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO repos (id, name, path, language, indexed_at)
+                    VALUES ('r1', 'yarl', '/work/yarl', 'python', '2026-10-01T00:00:00Z');
+                 INSERT INTO files (id, repo_id, path, language, indexed_at)
+                    VALUES ('f1', 'r1', 'src/app.py', 'python', '2026-10-01T00:00:00Z');
+                 INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end, docstring)
+                    VALUES ('s1', 'f1', 'run_app', 'app.run_app', 'function', 10, 20, NULL);",
+            )
+            .unwrap();
+        let app = router(AppState::new(
+            Some(db.to_string_lossy().into_owned()),
+            Some(knowledge.to_string_lossy().into_owned()),
+        ));
+        // (query, `run_app` is inside the cap)
+        let query_of = |head: std::ops::Range<usize>, tail: std::ops::Range<usize>| {
+            head.map(|i| format!("name=sym_{i}"))
+                .chain(["name=run_app".to_string()])
+                .chain(tail.map(|i| format!("name=sym_{i}")))
+                .collect::<Vec<_>>()
+        };
+        for (parts, kept) in [
+            (query_of(0..100, 100..149), false),
+            (query_of(0..99, 99..149), true),
+            (query_of(0..99, 0..0), true),
+            (query_of(0..99, 0..50), true),
+        ] {
+            let query = parts.join("&");
+            let (status, body) = send(
+                &app,
+                Request::builder()
+                    .uri(format!("/graph/neighbors?{query}"))
+                    .header("host", "127.0.0.1:8765")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            let parsed: Value = serde_json::from_str(&body).unwrap();
+            let requested = parsed["metadata"]["requested"]
+                .as_array()
+                .expect("requested");
+            assert_eq!(
+                requested.len(),
+                NEIGHBORS_MAX_NAMES,
+                "the cap bounds the names looked up: {body}"
+            );
+            for (label, list) in [
+                ("requested", &parsed["metadata"]["requested"]),
+                ("nodes", &parsed["nodes"]),
+            ] {
+                let found = list.as_array().is_some_and(|items| {
+                    items
+                        .iter()
+                        .any(|item| item == "run_app" || item["id"] == "run_app")
+                });
+                assert_eq!(
+                    found, kept,
+                    "{label}: a name past the cap is dropped: {body}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn embeddings_template_renders_degraded_fallback_rung() {
+        let state = AppState::new(None, None);
+        let rendered = state
+            .environment
+            .get_template("embeddings.html")
+            .unwrap()
+            .render(minijinja::value::Serde(&json!({
+                "backend": "server",
+                "stamp": "server/127.0.0.1:8000/bge-m3",
+                "is_server": true,
+                "probe_ok": false,
+                "rung": settings::fallback_rung_for(Some(false)),
+                "corpora": [],
+                "cfg": {},
+                "store_key": "",
+                "embed_banner": "",
+                "shell": shell::shell_context(&[], "", "/embeddings", None),
+                "request": {"url": {"path": "/embeddings"}},
+            })))
+            .unwrap();
+        assert!(rendered.contains("rung 3"), "{rendered}");
+        assert!(rendered.contains("server_down"), "{rendered}");
+        assert!(!rendered.contains("no active fallback"), "{rendered}");
+    }
+
+    #[tokio::test]
+    async fn corrupted_db_renders_unreadable_page_not_empty_store() {
+        let env = crate::test_env::EnvScope::new("dash-corrupt");
+        let bad_db = env.dir().join("notes.txt");
+        let knowledge = env.dir().join(".knowledge");
+        std::fs::write(&bad_db, b"plain text, not sqlite").unwrap();
+        std::fs::create_dir_all(&knowledge).unwrap();
+        let app = router(AppState::new(
+            Some(bad_db.to_string_lossy().into_owned()),
+            Some(knowledge.to_string_lossy().into_owned()),
+        ));
+        for uri in ["/database", "/embeddings"] {
+            let (status, body) = send(
+                &app,
+                Request::builder()
+                    .uri(uri)
+                    .header("host", "127.0.0.1:8765")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{uri}");
+            assert!(body.contains("is unreadable"), "{uri}: {body}");
+            assert!(
+                !body.contains("No tables in this store yet"),
+                "{uri}: {body}"
+            );
+        }
+    }
 }

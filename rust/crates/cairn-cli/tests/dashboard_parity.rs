@@ -376,6 +376,10 @@ async fn history_tokens_chains_routes_parity() {
     let (status, body, _) = server.get("/history?tool=search&window=24h").await;
     assert_eq!(status, StatusCode::OK, "tool+window: {body}");
     assert!(body.contains("search_symbols"), "{body}");
+    assert!(
+        body.contains("history.csv?tool=search&amp;window=24h"),
+        "export link keeps the active filters: {body}"
+    );
 
     let (status, body, _) = server.get("/history?session=sess1").await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -413,6 +417,10 @@ async fn history_tokens_chains_routes_parity() {
     assert!(
         body.contains("search_symbols") && !body.contains(">explore<"),
         "source=mcp filter: {body}"
+    );
+    assert!(
+        body.contains("tokens?source=mcp&amp;window=24h"),
+        "window preset links keep source: {body}"
     );
 
     let (status, body, _) = server.get("/tokens?source=cli").await;
@@ -549,6 +557,43 @@ async fn knowledge_routes_parity() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("Auth spec"), "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn knowledge_graph_panel_percent_encodes_every_href_segment() {
+    let server = Serving::new("knowledge-panel-hrefs");
+    let knowledge = server.fixture.knowledge.clone();
+    write_concept(
+        &knowledge,
+        "memory/tribal/new#note%1",
+        "type: decision\ntitle: New note\nmemory_type: decision\nmemory_supersedes:\n  - memory/raw/old#note%1\n",
+        "body\n",
+    );
+    write_concept(
+        &knowledge,
+        "memory/raw/old#note%1",
+        "type: pattern\ntitle: Old note\n",
+        "old\n",
+    );
+
+    let (status, body, _) = server
+        .get("/knowledge/graph/inspect?doc=memory/tribal/new%23note%251")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body.contains("Old note") && body.contains("New note"),
+        "{body}"
+    );
+    let hrefs = body.replace("&#x2f;", "/");
+    assert!(
+        hrefs.contains("href=\"/memory/raw/old%23note%251\""),
+        "the related link must encode its segments: {body}"
+    );
+    assert!(
+        hrefs.contains("href=\"/memory/tribal/new%23note%251\""),
+        "the detail link must encode its segments: {body}"
+    );
+    assert!(!hrefs.contains("note%1\""), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -733,8 +778,18 @@ async fn settings_save_surfaces_the_config_parse_reason() {
 #[tokio::test]
 async fn foreign_host_headers_are_rejected_on_every_route() {
     let serving = Serving::new("hostguard");
-    // A loopback Host passes; a DNS-rebinding Host is 403 on GET and POST.
-    for uri in ["/", "/graph", "/settings"] {
+    // A loopback Host passes; a DNS-rebinding Host is 403 on every route.
+    for uri in [
+        "/",
+        "/graph",
+        "/settings",
+        "/editor/status",
+        "/editor/symbol?name=x",
+        "/editor/file?path=src/app.rs",
+        "/workspaces",
+        "/memory",
+        "/wiki",
+    ] {
         let ok = serving
             .app
             .clone()

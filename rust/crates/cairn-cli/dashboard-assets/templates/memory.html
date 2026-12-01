@@ -22,7 +22,7 @@
         <td><span class="badge badge-{{ m.type }}">{{ m.type }}</span></td>
         <td>
           {%- if m.tier and m.slug %}
-          <a href="{{ links.url('/memory/' ~ m.tier ~ '/' ~ m.slug) }}">{{ m.title }}</a>
+          <a href="{{ links.url('/memory/' ~ links.seg(m.tier) ~ '/' ~ links.seg(m.slug)) }}">{{ m.title }}</a>
           {%- else %}{{ m.title }}{% endif %}
         </td>
         <td>{{ m.tier or "—" }}</td>

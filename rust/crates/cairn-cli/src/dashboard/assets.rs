@@ -12,11 +12,6 @@ pub fn get(path: &str) -> Option<&'static [u8]> {
         .map(|(_, body)| *body)
 }
 
-/// Template source text by bare template name (e.g. `base.html`).
-pub fn template_source(name: &str) -> Option<&'static str> {
-    get(&format!("templates/{name}")).and_then(|bytes| std::str::from_utf8(bytes).ok())
-}
-
 fn content_type(path: &str) -> &'static str {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
@@ -63,7 +58,8 @@ mod tests {
 
     #[test]
     fn templates_and_key_static_files_are_embedded() {
-        assert!(template_source("base.html").unwrap().contains("cairn"));
+        let base = std::str::from_utf8(get("templates/base.html").unwrap()).unwrap();
+        assert!(base.contains("cairn"));
         assert_eq!(
             ASSETS
                 .iter()

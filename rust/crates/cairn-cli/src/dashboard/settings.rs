@@ -7,6 +7,14 @@ use serde_json::{Value, json};
 
 use cairn_query::tools_search;
 
+use crate::targz::{AtomicOpts, Mode};
+
+/// `config.json` may hold the API key: synced, owner-readable and -writable only.
+const PRIVATE: AtomicOpts = AtomicOpts {
+    fsync: true,
+    mode: Mode::Fixed(0o600),
+};
+
 /// The CAIRN_EMBED_* and telemetry knobs the settings page reads and writes in config.json.
 pub const SETTINGS_BACKENDS: [&str; 5] = ["local", "server", "omlx", "ollama", "hash"];
 pub const SETTINGS_TELEMETRY_MODES: [&str; 2] = ["on", "off"];
@@ -23,9 +31,73 @@ pub const SETTINGS_KEYS: [&str; 8] = [
 
 /// Keys whose file values must parse as numbers (validated at save time).
 pub const SETTINGS_NUMERIC: [(&str, &str); 2] = [
-    ("CAIRN_EMBED_TIMEOUT", "a number of seconds"),
-    ("CAIRN_EMBED_SERVER_BATCH", "a whole batch size"),
+    ("CAIRN_EMBED_TIMEOUT", "a number of seconds (> 0)"),
+    ("CAIRN_EMBED_SERVER_BATCH", "a whole batch size (>= 1)"),
 ];
+
+/// Validate a configured `CAIRN_EMBED_BASE_URL` by the embedding transport's
+/// rules: plain `http://host[:port][/path]`, no userinfo, query, or fragment,
+/// and a loopback host unless `CAIRN_EMBED_ALLOW_REMOTE_HTTP=1`.
+pub(crate) fn validate_base_url(url: &str) -> Result<(), String> {
+    if url.chars().any(char::is_whitespace) {
+        return Err(format!(
+            "CAIRN_EMBED_BASE_URL must not contain whitespace: {url}"
+        ));
+    }
+    let (scheme, rest) = url
+        .split_once("://")
+        .ok_or_else(|| format!("CAIRN_EMBED_BASE_URL is not an absolute http URL: {url}"))?;
+    if !scheme.eq_ignore_ascii_case("http") {
+        return Err(format!(
+            "CAIRN_EMBED_BASE_URL uses unsupported scheme '{scheme}': only http is supported"
+        ));
+    }
+    if rest.contains(['?', '#', '@']) {
+        return Err(format!(
+            "CAIRN_EMBED_BASE_URL must carry only a host, port, and path (no userinfo, query, \
+             or fragment): {url}"
+        ));
+    }
+    let authority = rest.split('/').next().unwrap_or("");
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, port),
+        None => (authority, "80"),
+    };
+    if host.is_empty() {
+        return Err(format!("CAIRN_EMBED_BASE_URL is missing a host: {url}"));
+    }
+    if port.parse::<u16>().is_err() {
+        return Err(format!("CAIRN_EMBED_BASE_URL has a bad port: {url}"));
+    }
+    if !host_is_loopbind(host)
+        && std::env::var("CAIRN_EMBED_ALLOW_REMOTE_HTTP")
+            .ok()
+            .as_deref()
+            != Some("1")
+    {
+        return Err(format!(
+            "CAIRN_EMBED_BASE_URL refuses cleartext http to non-loopback host '{host}'; \
+             set CAIRN_EMBED_ALLOW_REMOTE_HTTP=1 to allow it"
+        ));
+    }
+    Ok(())
+}
+
+/// Build select options preserving any configured value outside the default list.
+fn select_options(defaults: &[&str], current: &str) -> (Vec<String>, String) {
+    let mut options: Vec<String> = defaults.iter().map(|v| (*v).to_string()).collect();
+    if let Some(matched) = options
+        .iter()
+        .find(|opt| opt.eq_ignore_ascii_case(current))
+        .cloned()
+    {
+        return (options, matched);
+    }
+    if !current.is_empty() {
+        options.push(current.to_string());
+    }
+    (options, current.to_string())
+}
 
 /// Server-family backends (omlx/ollama are preset aliases of `server`).
 pub fn is_server_family(name: &str) -> bool {
@@ -88,19 +160,22 @@ pub fn settings_context_full(
             }),
         );
     }
-    let backend_value = cfg["CAIRN_EMBED_BACKEND"]["prefill"]
+    let raw_backend = cfg["CAIRN_EMBED_BACKEND"]["prefill"]
         .as_str()
         .filter(|v| !v.is_empty())
         .unwrap_or("local");
-    let telemetry_value = cfg["CAIRN_TELEMETRY"]["prefill"]
+    let raw_telemetry = cfg["CAIRN_TELEMETRY"]["prefill"]
         .as_str()
         .filter(|v| !v.is_empty())
         .unwrap_or("on");
+    let (backends, backend_value) = select_options(&SETTINGS_BACKENDS, raw_backend);
+    let (telemetry_modes, telemetry_value) =
+        select_options(&SETTINGS_TELEMETRY_MODES, raw_telemetry);
     json!({
         "cfg": cfg,
-        "backends": SETTINGS_BACKENDS,
+        "backends": backends,
         "backend_value": backend_value,
-        "telemetry_modes": SETTINGS_TELEMETRY_MODES,
+        "telemetry_modes": telemetry_modes,
         "telemetry_value": telemetry_value,
         "saved": saved,
         "error": error,
@@ -142,21 +217,12 @@ fn set_config_values_at(home: &std::path::Path, values: &[(String, String)]) -> 
     if let Err(err) = std::fs::create_dir_all(home) {
         return Err(format!("could not create the config directory ({err})"));
     }
-    let tmp = home.join(format!(".config-{}.tmp", std::process::id()));
     let Ok(mut body) = serde_json::to_string_pretty(&Value::Object(merged)) else {
         return Err("could not serialize the merged config".into());
     };
     body.push('\n');
-    if let Err(err) = std::fs::write(&tmp, body) {
-        return Err(format!("could not write the staged config ({err})"));
-    }
-    match std::fs::rename(&tmp, &config) {
-        Ok(()) => Ok(()),
-        Err(err) => {
-            let _ = std::fs::remove_file(&tmp);
-            Err(format!("could not replace the config ({err})"))
-        }
-    }
+    crate::targz::write_renamed_with(&config, body.as_bytes(), &PRIVATE)
+        .map_err(|err| format!("could not write the config ({err})"))
 }
 
 /// Host header names the loopback bind (localhost, 127/8, ::1)?
@@ -197,7 +263,7 @@ pub fn cross_site_rejected(
         } else {
             origin
         };
-        origin.is_empty() || url_netloc(origin) == host
+        origin.is_empty() || url_netloc(origin).eq_ignore_ascii_case(host)
     };
     !trusted
 }
@@ -223,13 +289,29 @@ pub fn server_probe_once() -> Option<bool> {
     })
 }
 
+/// Active fallback rung for one server probe verdict, or Null when healthy.
+pub(crate) fn fallback_rung_for(probe: Option<bool>) -> Value {
+    match probe {
+        Some(false) => json!({
+            "rung": 3,
+            "reason": "server_down",
+            "detail": "embedding server unreachable; dense leg off, queries ride the bm25/fts5 hybrid; check server health and CAIRN_EMBED_BASE_URL (cairn doctor probes it)",
+        }),
+        _ => Value::Null,
+    }
+}
+
 /// The degradation banner text for one probe verdict ("" when healthy).
 fn banner_for(probe: Option<bool>) -> String {
-    match probe {
-        Some(false) => ("Embedding backend degraded -- rung 3 (server_down): embedding server \
-             unreachable; dense leg off, queries ride the bm25/fts5 hybrid; check \
-             server health and CAIRN_EMBED_BASE_URL (cairn doctor probes it)")
-            .to_string(),
+    let rung = fallback_rung_for(probe);
+    match (
+        rung["rung"].as_i64(),
+        rung["reason"].as_str(),
+        rung["detail"].as_str(),
+    ) {
+        (Some(n), Some(reason), Some(detail)) => {
+            format!("Embedding backend degraded -- rung {n} ({reason}): {detail}")
+        }
         _ => String::new(),
     }
 }
@@ -497,5 +579,99 @@ mod tests {
             "{}",
             banner_for(Some(false))
         );
+    }
+
+    #[test]
+    fn fallback_rung_matches_probe_verdict() {
+        assert_eq!(fallback_rung_for(None), Value::Null);
+        assert_eq!(fallback_rung_for(Some(true)), Value::Null);
+        let degraded = fallback_rung_for(Some(false));
+        assert_eq!(degraded["rung"], 3);
+        assert_eq!(degraded["reason"], "server_down");
+        assert!(
+            degraded["detail"]
+                .as_str()
+                .unwrap_or("")
+                .contains("unreachable")
+        );
+    }
+
+    #[test]
+    fn validate_base_url_enforces_http_and_loopback() {
+        let _env = crate::test_env::EnvScope::new("dash-base-url");
+        for (url, accepted) in [
+            ("http://127.0.0.1:8000/v1", true),
+            ("http://localhost:11434/v1", true),
+            ("http://[::1]:8000/v1", true),
+            ("not-a-url", false),
+            ("https://127.0.0.1:8000/v1", false),
+            ("http://127.0.0.1:notaport/v1", false),
+            ("http:///v1", false),
+            ("http://[::1]/v1", false),
+            ("http://127.0.0.1?x=1", false),
+            ("http://127.0.0.1:8000/v1#frag", false),
+            ("http://127.0.0.1@evil.com", false),
+            ("http://user@127.0.0.1:8000/v1", false),
+            ("http://remote.example:8000/v1", false),
+        ] {
+            assert_eq!(
+                validate_base_url(url).is_ok(),
+                accepted,
+                "{url}: {:?}",
+                validate_base_url(url)
+            );
+        }
+        let allowed = std::env::var_os("CAIRN_EMBED_ALLOW_REMOTE_HTTP");
+        let remote = [
+            ("http://remote.example:8000/v1", true),
+            ("https://remote.example:8000/v1", false),
+            ("http://127.0.0.1@evil.com", false),
+        ];
+        // SAFETY: EnvScope holds the env lock for the rest of this test.
+        unsafe { std::env::set_var("CAIRN_EMBED_ALLOW_REMOTE_HTTP", "1") };
+        let accepted: Vec<bool> = remote
+            .iter()
+            .map(|(url, _)| validate_base_url(url).is_ok())
+            .collect();
+        // SAFETY: still holding the env lock.
+        unsafe {
+            match allowed {
+                Some(value) => std::env::set_var("CAIRN_EMBED_ALLOW_REMOTE_HTTP", value),
+                None => std::env::remove_var("CAIRN_EMBED_ALLOW_REMOTE_HTTP"),
+            }
+        }
+        for ((url, wanted), got) in remote.iter().zip(accepted) {
+            assert_eq!(got, *wanted, "{url} under the remote-http opt-in");
+        }
+    }
+
+    #[test]
+    fn select_options_preserves_unlisted_and_case_folded_values() {
+        let (backends, value) = select_options(&SETTINGS_BACKENDS, "native");
+        assert_eq!(value, "native");
+        assert!(backends.contains(&"native".to_string()));
+        let (modes, value) = select_options(&SETTINGS_TELEMETRY_MODES, "OFF");
+        assert_eq!(value, "off");
+        assert_eq!(modes, vec!["on", "off"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_writes_enforce_private_file_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let home = std::env::temp_dir().join(format!("cairn-cfg-mode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let config = home.join("config.json");
+        std::fs::write(&config, r#"{"CAIRN_EMBED_BACKEND": "server"}"#).unwrap();
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        set_config_values_at(&home, &[("CAIRN_EMBED_API_KEY".into(), "demo".into())]).unwrap();
+        let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
+        assert_eq!(
+            mode, 0o600,
+            "saved config.json must stay 0600, got {mode:o}"
+        );
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -67,7 +67,7 @@
     <ul class="rel-list">
       {% for m in memory.supersedes %}
       <li>
-        <a href="{{ links.url('/memory/' ~ m.tier ~ '/' ~ m.slug) }}">{{ m.title }}</a>
+        <a href="{{ links.url('/memory/' ~ links.seg(m.tier) ~ '/' ~ links.seg(m.slug)) }}">{{ m.title }}</a>
         <span class="chain-id">{{ m.id }}</span>
       </li>
       {% endfor %}
@@ -77,7 +77,7 @@
     <h3 class="rel-relation">Superseded by</h3>
     <ul class="rel-list">
       <li>
-        <a href="{{ links.url('/memory/' ~ memory.superseded_by.tier ~ '/' ~ memory.superseded_by.slug) }}">{{ memory.superseded_by.title }}</a>
+        <a href="{{ links.url('/memory/' ~ links.seg(memory.superseded_by.tier) ~ '/' ~ links.seg(memory.superseded_by.slug)) }}">{{ memory.superseded_by.title }}</a>
         <span class="chain-id">{{ memory.superseded_by.id }}</span>
       </li>
     </ul>

@@ -1,19 +1,21 @@
 //! Bundle-driven data: memories, tasks, knowledge docs, wiki pages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::io::Read as _;
 use std::path::Path;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use yaml_rust2::Yaml;
 
-use cairn_query::tools_km::{Bundle, Concept};
+use cairn_query::tasks as query_tasks;
+use cairn_query::tools_km::{self, Bundle, Concept};
+use cairn_query::tools_wiki;
 
 use super::markdown::render_markdown_with_toc;
 
-const TASK_DIR: &str = "_tasks";
-const MANIFEST_DIR: &str = "_wiki";
-const MANIFEST_FILENAME: &str = "manifest.json";
-const MANIFEST_SCHEMA: &str = "cairn-wiki-manifest-3";
+const GIT_HEAD_TIMEOUT_S: u64 = 2;
 
 /// Wiki lifecycle vocabulary, derived at read time, never stored.
 pub const DERIVED_STATES: [&str; 6] = [
@@ -24,11 +26,6 @@ pub const DERIVED_STATES: [&str; 6] = [
     "failed",
     "dropped",
 ];
-
-/// Concept id for a page's promoted content.
-pub fn page_concept_id(repo: &str, page_id: &str) -> String {
-    format!("wiki/pages/{repo}/{page_id}")
-}
 
 /// Split a concept id into family and slug, keeping malformed ids renderable.
 pub fn split_doc_id(doc_id: &str) -> (String, String) {
@@ -143,13 +140,14 @@ fn memory_neighbor(bundle: &Bundle, memory_id: &str) -> Value {
 
 /// The memory detail payload, or None for an unknown/non-memory id.
 pub fn get_memory_detail(knowledge_dir: &str, memory_id: &str) -> Option<Value> {
-    if !memory_id.starts_with("memory/") {
+    let bundle = Bundle::new(knowledge_dir);
+    let normalized = normalize_doc_id(&bundle, memory_id);
+    if !normalized.starts_with("memory/") {
         return None;
     }
-    let bundle = Bundle::new(knowledge_dir);
-    let concept = bundle.read_concept(memory_id).ok()?;
+    let concept = bundle.read_concept(&normalized).ok()?;
     let (html, toc) = render_markdown_with_toc(&concept.body, &Default::default());
-    let (tier, slug) = split_doc_id(memory_id);
+    let (tier, slug) = split_doc_id(&normalized);
     let supersedes: Vec<Value> = ext_list(&concept, "memory_supersedes")
         .iter()
         .map(|older| memory_neighbor(&bundle, older))
@@ -158,11 +156,11 @@ pub fn get_memory_detail(knowledge_dir: &str, memory_id: &str) -> Option<Value> 
         .ext_str("memory_superseded_by")
         .map(|newer| memory_neighbor(&bundle, newer));
     Some(json!({
-        "id": memory_id,
+        "id": normalized,
         "tier": tier,
         "slug": slug,
         "type": concept.ext_str("memory_type").map(String::from).unwrap_or_else(|| concept.type_.clone()),
-        "title": concept.title.clone().unwrap_or_else(|| memory_id.to_string()),
+        "title": concept.title.clone().unwrap_or_else(|| normalized.clone()),
         "description": concept.description.clone().unwrap_or_default(),
         "status": concept.ext_str("memory_status").map(String::from).unwrap_or_else(|| tier.clone()),
         "score": concept.ext_f64("memory_score").map(Value::from).unwrap_or(Value::Null),
@@ -206,218 +204,75 @@ fn yaml_to_value(yaml: Option<&Yaml>) -> Value {
 
 // --- task queue ---
 
-pub struct Task {
-    pub id: String,
-    pub kind: String,
-    pub resource: String,
-    pub status: String,
-    pub attempt: i64,
-    pub created_at: String,
-    facts_repo: Option<String>,
-    pub row: Value,
-}
-
-fn concept_to_task(concept: &Concept) -> Task {
-    let id = concept
-        .concept_id
-        .rsplit('/')
-        .next()
-        .unwrap_or("")
-        .to_string();
-    let status = concept
-        .status
-        .clone()
-        .filter(|s| !s.is_empty())
-        .or_else(|| concept.ext_str("status").map(String::from))
-        .unwrap_or_else(|| "pending".into());
-    let kind = concept.ext_str("task_kind").unwrap_or("").to_string();
-    let resource = concept.resource.clone().unwrap_or_default();
-    let facts_repo = match concept.ext("facts") {
-        Some(Yaml::Hash(hash)) => hash
-            .get(&yaml_rust2::yaml::Yaml::String("repo".into()))
-            .and_then(|v| v.as_str())
-            .map(String::from),
-        _ => None,
-    };
-    let row = json!({
-        "id": id,
-        "kind": kind,
-        "status": status,
-        "resource": resource,
-        "assigned_to": concept.ext_str("assigned_to").unwrap_or(""),
-        "created_at": concept.timestamp.clone().unwrap_or_default(),
-        "claimed_at": concept.ext_str("claimed_at").unwrap_or(""),
-        "completed_at": concept.ext_str("completed_at").unwrap_or(""),
-    });
-    Task {
-        id,
-        kind,
-        resource,
-        status,
-        attempt: concept.ext_f64("attempt").unwrap_or(1.0) as i64,
-        created_at: concept.timestamp.clone().unwrap_or_default(),
-        facts_repo,
-        row,
-    }
-}
-
-/// List tasks, optionally filtered by status.
-pub fn list_tasks(bundle: &Bundle, status: Option<&str>) -> Vec<Task> {
-    let mut out = Vec::new();
-    for cid in bundle.list_concepts(Some(&format!("{TASK_DIR}/"))) {
-        if cid.ends_with(".result") {
-            continue;
-        }
-        let Ok(concept) = bundle.read_concept(&cid) else {
-            continue;
-        };
-        if concept.type_ != "Task" {
-            continue;
-        }
-        let task = concept_to_task(&concept);
-        if let Some(want) = status
-            && task.status != want
-        {
-            continue;
-        }
-        out.push(task);
-    }
-    out
-}
-
 /// LLM task-queue entries as plain dicts, optionally filtered by status.
 pub fn get_task_queue(knowledge_dir: &str, status: Option<&str>) -> Vec<Value> {
-    list_tasks(&Bundle::new(knowledge_dir), status)
+    query_tasks::list_tasks(&Bundle::new(knowledge_dir), status, None, None)
+        .unwrap_or_default()
         .into_iter()
-        .map(|task| task.row)
+        .map(|task| {
+            json!({
+                "id": task.id,
+                "kind": task.task_kind,
+                "status": task.status,
+                "resource": task.resource,
+                "assigned_to": task.assigned_to,
+                "created_at": task.created_at,
+                "claimed_at": task.claimed_at,
+                "completed_at": task.completed_at,
+            })
+        })
         .collect()
 }
 
-/// The task result's critic verdict, or None when the result never landed.
-fn result_critic_status(bundle: &Bundle, task_id: &str) -> Option<String> {
-    let task = cairn_query::tasks::Task {
-        id: task_id.to_string(),
-        ..Default::default()
-    };
-    bundle
-        .read_concept(&task.result_concept_id())
-        .ok()
-        .and_then(|c| c.ext_str("critic_status").map(String::from))
-}
+// --- wiki ---
 
-/// Newest task by (created_at, attempt) — the head of a revise chain.
-fn latest_task<'a>(tasks: &[&'a Task]) -> Option<&'a Task> {
-    tasks
-        .iter()
-        .max_by(|a, b| {
-            a.created_at
-                .cmp(&b.created_at)
-                .then(a.attempt.cmp(&b.attempt))
-        })
-        .copied()
-}
-
-fn is_write_kind(task_kind: &str) -> bool {
-    task_kind.starts_with("wiki-page") && !task_kind.starts_with("wiki-page-enrich")
-}
-
-fn chain_key(task: &Task) -> String {
-    if task.resource.contains('/') {
-        return task.resource.clone();
-    }
-    match &task.facts_repo {
-        Some(repo) => format!("{repo}/{}", task.resource),
-        None => task.resource.clone(),
-    }
-}
-
-/// Composite key `{repo}/{resource}` -> the page's write-chain tasks.
-fn page_chains(bundle: &Bundle) -> Vec<(String, Vec<Task>)> {
-    let mut chains: Vec<(String, Vec<Task>)> = Vec::new();
-    for task in list_tasks(bundle, None) {
-        if !is_write_kind(&task.kind) {
-            continue;
-        }
-        let key = chain_key(&task);
-        match chains.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, chain)) => chain.push(task),
-            None => chains.push((key, vec![task])),
-        }
-    }
-    chains
-}
-
-/// The page's lifecycle state, derived at read time — never stored.
-fn derived_state(bundle: &Bundle, repo: &str, page_id: &str, chain: &[Task]) -> String {
-    if read_page_concept(bundle, repo, page_id).is_some() {
-        return "promoted".into();
-    }
-    if chain.iter().any(|t| t.status == "in-progress") {
-        return "in-progress".into();
-    }
-    if chain.iter().any(|t| t.status == "pending") {
-        return "queued".into();
-    }
-    if chain.iter().any(|t| t.status == "dropped") {
-        return "dropped".into();
-    }
-    let done: Vec<&Task> = chain.iter().filter(|t| t.status == "done").collect();
-    if let Some(head) = latest_task(&done)
-        && result_critic_status(bundle, &head.id).as_deref() != Some("passed")
-    {
-        return "failed".into();
-    }
-    "planned".into()
-}
-
-/// Content-only provenance sha; a page with no content has no sha.
-fn recorded_sha(concept: &Concept) -> Option<String> {
-    concept.ext_str("commit_sha").map(String::from)
-}
-
-/// fresh: recorded sha equals HEAD; stale: both present and differing.
-fn staleness(recorded: Option<&str>, head: Option<&str>) -> &'static str {
-    match (recorded, head) {
-        (Some(recorded), Some(head)) if !recorded.is_empty() && !head.is_empty() => {
-            if recorded == head { "fresh" } else { "stale" }
-        }
-        _ => "unknown",
-    }
-}
-
-/// The promoted `Wiki-Article` concept for a page, or None.
-fn read_page_concept(bundle: &Bundle, repo: &str, page_id: &str) -> Option<Concept> {
-    let concept = bundle.read_concept(&page_concept_id(repo, page_id)).ok()?;
-    if concept.type_ != "Wiki-Article" {
-        return None;
-    }
-    Some(concept)
-}
-
-/// The named repo's HEAD commit hash under the workspace, or None.
+/// The named repo's HEAD commit hash under the workspace, bounded by timeout.
 fn get_repo_head(repo_name: &str, workspace: Option<&str>) -> Option<String> {
     let repo_path = workspace.map(|ws| Path::new(ws).join(repo_name))?;
-    let output = std::process::Command::new("git")
+    let mut child = std::process::Command::new("git")
         .arg("-C")
         .arg(&repo_path)
         .args(["rev-parse", "HEAD"])
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .ok()?;
-    if !output.status.success() {
+    let deadline = Instant::now() + Duration::from_secs(GIT_HEAD_TIMEOUT_S);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    if !status.success() {
         return None;
     }
-    let sha = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let mut buf = Vec::new();
+    child.stdout.take()?.read_to_end(&mut buf).ok()?;
+    let sha = String::from_utf8_lossy(&buf).trim().to_string();
     if sha.is_empty() { None } else { Some(sha) }
 }
 
-/// The workspace registered to the store owning `knowledge_dir`; None when
-/// the store is not a keyed store under CAIRN_HOME.
-fn store_workspace(knowledge_dir: &str) -> Option<String> {
+/// The workspace registered to the store owning `knowledge_dir`; None when unregistered.
+pub(crate) fn store_workspace(knowledge_dir: &str) -> Option<String> {
     let home = crate::store_paths::current_cairn_home();
     let store_dir = crate::store_paths::resolve_path(Path::new(knowledge_dir).parent()?);
     let registry = crate::store_paths::load_registry();
     registry.into_iter().find_map(|(ws, key)| {
-        if !key.is_empty() && home.join(&key) == store_dir {
+        if !key.is_empty() && crate::store_paths::resolve_path(&home.join(&key)) == store_dir {
             Some(ws)
         } else {
             None
@@ -425,129 +280,66 @@ fn store_workspace(knowledge_dir: &str) -> Option<String> {
     })
 }
 
-fn load_manifest(knowledge_dir: &str) -> Result<serde_json::Map<String, Value>, String> {
-    let path = Path::new(knowledge_dir)
-        .join(MANIFEST_DIR)
-        .join(MANIFEST_FILENAME);
-    if !path.is_file() {
-        let doc = json!({"schema": MANIFEST_SCHEMA, "pages": {}});
-        return Ok(doc.as_object().cloned().unwrap_or_default());
-    }
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("wiki manifest {} cannot be read: {e}", path.display()))?;
-    let mut doc: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("wiki manifest {} is not valid JSON: {e}", path.display()))?;
-    if !doc.is_object() {
-        return Err(format!(
-            "wiki manifest {} must contain a JSON object",
-            path.display()
-        ));
-    }
-    if doc.get("pages").is_none() {
-        doc["pages"] = Value::Object(serde_json::Map::new());
-    }
-    if doc["schema"].as_str() != Some(MANIFEST_SCHEMA) {
-        // Schema-1 rows (page_id alone) re-derive their repo from the task
-        // facts or the wiki/pages tree; rows with neither are dropped.
-        let bundle = Bundle::new(knowledge_dir);
-        let pages = doc["pages"].as_object().cloned().unwrap_or_default();
-        let pages_dir = Path::new(knowledge_dir).join("wiki/pages");
-        let mut migrated = serde_json::Map::new();
-        for (key, row) in pages {
-            if key.contains('/') {
-                migrated.insert(key, row);
-                continue;
-            }
-            let page_id = row
-                .get("page_id")
-                .and_then(Value::as_str)
-                .unwrap_or(&key)
-                .to_string();
-            let mut repo = row
-                .get("task_id")
-                .and_then(Value::as_str)
-                .and_then(|task_id| bundle.read_concept(&format!("{TASK_DIR}/{task_id}")).ok())
-                .and_then(|task| task_ext_repo(&task));
-            if repo.is_none()
-                && let Ok(repos) = std::fs::read_dir(&pages_dir)
-            {
-                repo = repos
-                    .flatten()
-                    .filter(|entry| entry.path().is_dir())
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .filter(|repo| pages_dir.join(repo).join(format!("{page_id}.md")).is_file())
-                    .min();
-            }
-            if let Some(repo) = repo {
-                migrated.insert(format!("{repo}/{page_id}"), row);
-            }
-        }
-        doc["pages"] = Value::Object(migrated);
-        doc["schema"] = Value::from(MANIFEST_SCHEMA);
-    }
+fn load_manifest_pages(bundle: &Bundle) -> Result<serde_json::Map<String, Value>, String> {
+    let doc = tools_wiki::load_manifest(bundle).map_err(|e| match e {
+        tools_wiki::PipelineError::Manifest(msg) | tools_wiki::PipelineError::Planner(msg) => msg,
+        tools_wiki::PipelineError::Write => "wiki manifest write failed".to_string(),
+    })?;
     let pages = doc
         .get("pages")
         .and_then(Value::as_object)
         .cloned()
         .ok_or_else(|| {
-            format!(
-                "wiki manifest {} pages must be a mapping keyed by {{repo}}/{{page_id}}",
-                path.display()
-            )
+            "wiki manifest pages must be a mapping keyed by {repo}/{page_id}".to_string()
         })?;
     if let Some((key, _)) = pages.iter().find(|(_, row)| !row.is_object()) {
         return Err(format!(
-            "wiki manifest {} page row {key:?} must be a JSON object",
-            path.display()
+            "wiki manifest page row {key:?} must be a JSON object"
         ));
     }
     Ok(pages)
 }
 
-fn task_ext_repo(task: &Concept) -> Option<String> {
-    match task.ext("facts") {
-        Some(Yaml::Hash(hash)) => hash
-            .get(&yaml_rust2::yaml::Yaml::String("repo".into()))
-            .and_then(|v| v.as_str())
-            .map(String::from),
-        _ => None,
-    }
+fn page_title(row: &Value, concept: Option<&Concept>, key_page: &str) -> String {
+    row.get("title")
+        .and_then(Value::as_str)
+        .filter(|t| !t.is_empty())
+        .map(String::from)
+        .or_else(|| concept.and_then(|c| c.title.clone()))
+        .unwrap_or_else(|| key_page.to_string())
 }
 
 /// Manifest pages with derived lifecycle, promotion, and staleness state.
 pub fn get_wiki_pages(knowledge_dir: &str, repo: Option<&str>) -> Result<Vec<Value>, String> {
     let bundle = Bundle::new(knowledge_dir);
-    let pages_map = load_manifest(knowledge_dir)?;
-    let chains = page_chains(&bundle);
+    let pages_map = load_manifest_pages(&bundle)?;
+    let chains = tools_wiki::page_chains(&bundle);
     let workspace = store_workspace(knowledge_dir);
-    let empty_chain: Vec<Task> = Vec::new();
+    let mut head_cache: HashMap<String, Option<String>> = HashMap::new();
     let mut pages = Vec::new();
     for (key, row) in &pages_map {
-        let (key_repo, key_page) = match key.split_once('/') {
-            Some(pair) => pair,
-            None => continue,
+        let Some((key_repo, key_page)) = key.split_once('/') else {
+            continue;
         };
         if let Some(want) = repo
             && key_repo != want
         {
             continue;
         }
-        let concept = read_page_concept(&bundle, key_repo, key_page);
-        let head = get_repo_head(key_repo, workspace.as_deref());
-        let chain = chains
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, chain)| chain)
-            .unwrap_or(&empty_chain);
+        let concept = tools_wiki::read_page_concept(&bundle, key_repo, key_page);
+        let head = head_cache
+            .entry(key_repo.to_string())
+            .or_insert_with(|| get_repo_head(key_repo, workspace.as_deref()))
+            .as_deref();
+        let chain = chains.get(key).map(Vec::as_slice).unwrap_or(&[]);
         pages.push(json!({
             "repo": key_repo,
             "page_id": key_page,
-            "title": row.get("title").and_then(Value::as_str).filter(|t| !t.is_empty())
-                .map(Value::from).unwrap_or_else(|| Value::from(key_page)),
+            "title": page_title(row, None, key_page),
             "description": row.get("description").and_then(Value::as_str).unwrap_or(""),
-            "state": derived_state(&bundle, key_repo, key_page, chain),
+            "state": tools_wiki::derived_state(&bundle, key_repo, key_page, chain),
             "promoted": concept.is_some(),
-            "staleness": staleness(concept.as_ref().and_then(recorded_sha).as_deref(), head.as_deref()),
+            "staleness": tools_wiki::staleness(concept.as_ref().and_then(|c| c.ext_str("commit_sha")), head),
         }));
     }
     Ok(pages)
@@ -562,28 +354,25 @@ fn symbol_graph_href(symbol: &str, store_suffix: &str) -> String {
     )
 }
 
-/// Map only verified symbol refs to graph links using escaped span keys,
-/// keeping first-seen order.
+/// Map verified symbol refs to graph links using raw symbol keys in first-seen order.
 fn wiki_ref_map(concept: &Concept, row: &Value, store_suffix: &str) -> Vec<(String, String)> {
     let mut refs: Vec<(String, String)> = Vec::new();
     let has = |key: &str, refs: &[(String, String)]| refs.iter().any(|(k, _)| k == key);
     for entry in ext_hashes(concept, "sources") {
-        if let Some(Yaml::String(symbol)) = entry.get("symbol") {
-            let key = super::markdown::html_escape(symbol, false);
-            if !has(&key, &refs) {
-                refs.push((key, symbol_graph_href(symbol, store_suffix)));
-            }
+        if let Some(Yaml::String(symbol)) = entry.get("symbol")
+            && !has(symbol, &refs)
+        {
+            refs.push((symbol.clone(), symbol_graph_href(symbol, store_suffix)));
         }
     }
     if let Some(seeds) = row.get("seeds").and_then(Value::as_object)
         && let Some(symbols) = seeds.get("symbols").and_then(Value::as_array)
     {
         for symbol in symbols {
-            if let Some(symbol) = symbol.as_str() {
-                let key = super::markdown::html_escape(symbol, false);
-                if !has(&key, &refs) {
-                    refs.push((key, symbol_graph_href(symbol, store_suffix)));
-                }
+            if let Some(symbol) = symbol.as_str()
+                && !has(symbol, &refs)
+            {
+                refs.push((symbol.to_string(), symbol_graph_href(symbol, store_suffix)));
             }
         }
     }
@@ -599,65 +388,76 @@ fn refs_to_value(refs: &[(String, String)]) -> Value {
     Value::Object(map)
 }
 
-/// One promoted wiki page with rendered body, refs, and staleness.
-pub fn get_wiki_page(
+/// A wiki page payload with its previous and next promoted siblings.
+type PageWithNeighbors = (Value, Option<Value>, Option<Value>);
+
+/// One promoted wiki page plus its previous and next promoted siblings in the same repo.
+pub fn get_wiki_page_with_neighbors(
     knowledge_dir: &str,
     page_id: &str,
-    repo: Option<&str>,
+    repo: &str,
     store_key: &str,
-) -> Result<Option<Value>, String> {
+) -> Result<Option<PageWithNeighbors>, String> {
     let bundle = Bundle::new(knowledge_dir);
-    let pages_map = load_manifest(knowledge_dir)?;
-    let chains = page_chains(&bundle);
+    let pages_map = load_manifest_pages(&bundle)?;
+    let chains = tools_wiki::page_chains(&bundle);
     let workspace = store_workspace(knowledge_dir);
-    let empty_chain: Vec<Task> = Vec::new();
+    let mut promoted_in_repo: Vec<(String, String)> = Vec::new();
+    let mut target: Option<(String, &Value, Concept)> = None;
     for (key, row) in &pages_map {
         let Some((key_repo, key_page)) = key.split_once('/') else {
             continue;
         };
-        if let Some(want) = repo
-            && key_repo != want
-        {
+        if key_repo != repo {
             continue;
         }
-        if key_page != page_id {
+        let Some(concept) = tools_wiki::read_page_concept(&bundle, key_repo, key_page) else {
             continue;
+        };
+        promoted_in_repo.push((key_page.to_string(), page_title(row, None, key_page)));
+        if key_page == page_id && target.is_none() {
+            target = Some((key.clone(), row, concept));
         }
-        let Some(concept) = read_page_concept(&bundle, key_repo, key_page) else {
-            continue;
-        };
-        let store_suffix = if store_key.is_empty() {
-            String::new()
-        } else {
-            format!("&store={}", super::shell::urlencode(store_key))
-        };
-        let head = get_repo_head(key_repo, workspace.as_deref());
-        let chain = chains
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, chain)| chain)
-            .unwrap_or(&empty_chain);
-        let ref_hrefs = wiki_ref_map(&concept, row, &store_suffix);
-        let link_map: std::collections::HashMap<String, String> =
-            ref_hrefs.iter().cloned().collect();
-        let (html, toc) = render_markdown_with_toc(&concept.body, &link_map);
-        let sources = yaml_to_value(concept.ext("sources"));
-        return Ok(Some(json!({
-            "repo": key_repo,
-            "page_id": key_page,
-            "title": row.get("title").and_then(Value::as_str).filter(|t| !t.is_empty())
-                .map(Value::from)
-                .or(concept.title.clone().map(Value::from))
-                .unwrap_or_else(|| Value::from(key_page)),
-            "state": derived_state(&bundle, key_repo, key_page, chain),
-            "html": html,
-            "toc": toc,
-            "ref_hrefs": refs_to_value(&ref_hrefs),
-            "sources": if sources.is_null() { Value::Array(Vec::new()) } else { sources },
-            "staleness": staleness(recorded_sha(&concept).as_deref(), head.as_deref()),
-        })));
     }
-    Ok(None)
+    let Some((key, row, concept)) = target else {
+        return Ok(None);
+    };
+    let store_suffix = if store_key.is_empty() {
+        String::new()
+    } else {
+        format!("&store={}", super::shell::urlencode(store_key))
+    };
+    let head = get_repo_head(repo, workspace.as_deref());
+    let chain = chains.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+    let ref_hrefs = wiki_ref_map(&concept, row, &store_suffix);
+    let link_map: HashMap<String, String> = ref_hrefs
+        .iter()
+        .map(|(symbol, href)| (super::markdown::html_escape(symbol, false), href.clone()))
+        .collect();
+    let (html, toc) = render_markdown_with_toc(&concept.body, &link_map);
+    let sources = yaml_to_value(concept.ext("sources"));
+    let page = json!({
+        "repo": repo,
+        "page_id": page_id,
+        "title": page_title(row, Some(&concept), page_id),
+        "state": tools_wiki::derived_state(&bundle, repo, page_id, chain),
+        "html": html,
+        "toc": toc,
+        "ref_hrefs": refs_to_value(&ref_hrefs),
+        "sources": if sources.is_null() { Value::Array(Vec::new()) } else { sources },
+        "staleness": tools_wiki::staleness(concept.ext_str("commit_sha"), head.as_deref()),
+    });
+    let index = promoted_in_repo.iter().position(|(id, _)| id == page_id);
+    let to_neighbor =
+        |(id, title): &(String, String)| json!({"repo": repo, "page_id": id, "title": title});
+    let prev = index
+        .filter(|&i| i > 0)
+        .and_then(|i| promoted_in_repo.get(i - 1))
+        .map(to_neighbor);
+    let next = index
+        .and_then(|i| promoted_in_repo.get(i + 1))
+        .map(to_neighbor);
+    Ok(Some((page, prev, next)))
 }
 
 // --- knowledge docs ---
@@ -679,12 +479,9 @@ fn normalize_doc_id(bundle: &Bundle, concept_id: &str) -> String {
 
 /// Resolve a knowledge doc or reject missing and foreign ids.
 fn resolve_knowledge_doc(bundle: &Bundle, doc_id: &str) -> Option<Concept> {
-    let concept = bundle.read_concept(doc_id).ok()?;
-    let normalized = normalize_doc_id(bundle, &concept.concept_id);
-    if normalized == "knowledge" || normalized.starts_with("knowledge/") {
-        return Some(concept);
-    }
-    None
+    tools_km::resolve_knowledge_doc(bundle, doc_id)
+        .ok()
+        .flatten()
 }
 
 /// Distinct bidirectional link counts, zero on stores without the index.
@@ -838,175 +635,46 @@ fn group_related(related: Vec<Value>) -> Vec<Value> {
 
 /// Deterministic normalized neighbors from both edge directions.
 fn related_docs(conn: &rusqlite::Connection, bundle: &Bundle, doc_id: &str) -> Vec<Value> {
-    let normalized = normalize_doc_id(bundle, doc_id);
-    let mut neighbors: Vec<Value> = Vec::new();
-    let mut seen: std::collections::BTreeSet<(String, String, String, String)> = Default::default();
-    for (direction, column, order) in [
-        ("outgoing", "doc_id", "related_id"),
-        ("incoming", "related_id", "doc_id"),
-    ] {
-        let sql = format!(
-            "SELECT doc_id, related_id, relation, kind, provenance, created_at \
-             FROM knowledge_edges WHERE {column} = ? ORDER BY {order}"
-        );
-        let Ok(mut stmt) = conn.prepare(&sql) else {
-            continue;
-        };
-        type EdgeRow = (
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-        );
-        let rows: Vec<EdgeRow> = stmt
-            .query_map([&normalized], |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
-                ))
+    tools_km::related_docs(conn, bundle, doc_id)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|row| {
+            let (family, slug) = split_doc_id(&row.doc_id);
+            json!({
+                "doc_id": row.doc_id,
+                "title": row.title.unwrap_or_default(),
+                "relation": row.relation,
+                "kind": row.kind,
+                "provenance": row.provenance.unwrap_or_default(),
+                "created_at": row.created_at.map(Value::from).unwrap_or(Value::Null),
+                "direction": row.direction,
+                "family": family,
+                "slug": slug,
             })
-            .map(|rows| rows.filter_map(Result::ok).collect())
-            .unwrap_or_default();
-        for (doc, related, relation, kind, provenance, created_at) in rows {
-            let neighbor = if column == "doc_id" { related } else { doc };
-            let key = (
-                doc_id.to_string(),
-                neighbor.clone(),
-                relation.clone(),
-                kind.clone(),
-            );
-            if seen.contains(&key) {
-                continue;
-            }
-            let Ok(concept) = bundle.read_concept(&neighbor) else {
-                continue;
-            };
-            seen.insert(key);
-            neighbors.push(json!({
-                "doc_id": neighbor,
-                "title": concept.title.unwrap_or_default(),
-                "relation": relation,
-                "kind": kind,
-                "provenance": provenance.unwrap_or_default(),
-                "created_at": created_at.unwrap_or_default(),
-                "direction": direction,
-            }));
-        }
-    }
-    neighbors
+        })
+        .collect()
 }
 
 /// The ordered supersede chain, or [] when unavailable or malformed.
-fn doc_chain(conn: Option<&rusqlite::Connection>, knowledge_dir: &str, doc_id: &str) -> Vec<Value> {
-    let Some(conn) = conn else { return Vec::new() };
-    let present = rusqlite::Connection::query_row(
-        conn,
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_edges'",
-        [],
-        |row| row.get::<_, i64>(0),
-    )
-    .unwrap_or(0);
-    if present == 0 {
-        return Vec::new();
-    }
-    let bundle = Bundle::new(knowledge_dir);
-    let Some(concept) = resolve_knowledge_doc(&bundle, doc_id) else {
+fn doc_chain(conn: Option<&rusqlite::Connection>, bundle: &Bundle, doc_id: &str) -> Vec<Value> {
+    let Some(conn) = conn else {
         return Vec::new();
     };
-    let start = normalize_doc_id(&bundle, &concept.concept_id);
-    // Resolvable supersede adjacency over both mirrored relation spellings.
-    let mut newer_of: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
-    let mut older_of: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
-    let mut concepts: BTreeMap<String, Option<Concept>> = BTreeMap::new();
-    let Ok(mut stmt) =
-        conn.prepare("SELECT doc_id, related_id, relation FROM knowledge_edges WHERE relation IN ('supersedes', 'superseded-by')")
-    else {
-        return Vec::new();
-    };
-    let pairs: Vec<(String, String, String)> = stmt
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-        .map(|rows| rows.filter_map(Result::ok).collect())
-        .unwrap_or_default();
-    for (doc, related, relation) in pairs {
-        let (newer, older) = if relation == "supersedes" {
-            (doc, related)
-        } else {
-            (related, doc)
-        };
-        for cid in [&newer, &older] {
-            if !concepts.contains_key(cid) {
-                concepts.insert(cid.clone(), bundle.read_concept(cid).ok());
-            }
-        }
-        if concepts.get(&newer).map(Option::is_some).unwrap_or(false)
-            && concepts.get(&older).map(Option::is_some).unwrap_or(false)
-        {
-            older_of
-                .entry(newer.clone())
-                .or_default()
-                .insert(older.clone());
-            newer_of.entry(older).or_default().insert(newer);
-        }
-    }
-    concepts
-        .entry(start.clone())
-        .or_insert_with(|| Some(concept));
-
-    let mut back: Vec<String> = Vec::new();
-    let mut seen: std::collections::BTreeSet<String> = std::iter::once(start.clone()).collect();
-    let mut current = start.clone();
-    loop {
-        let older = older_of
-            .get(&current)
-            .and_then(|set| set.iter().find(|c| !seen.contains(*c)))
-            .cloned();
-        let Some(older) = older else { break };
-        back.push(older.clone());
-        seen.insert(older.clone());
-        current = older;
-    }
-    let mut forward: Vec<String> = Vec::new();
-    let mut current = start.clone();
-    loop {
-        let newer = newer_of
-            .get(&current)
-            .and_then(|set| set.iter().find(|c| !seen.contains(*c)))
-            .cloned();
-        let Some(newer) = newer else { break };
-        forward.push(newer.clone());
-        seen.insert(newer.clone());
-        current = newer;
-    }
-    let mut chain_ids: Vec<String> = back.into_iter().rev().collect();
-    chain_ids.push(start);
-    chain_ids.extend(forward);
-    let total = chain_ids.len();
-    chain_ids
-        .iter()
-        .enumerate()
-        .filter_map(|(pos, cid)| {
-            let concept = concepts.get(cid)?.clone()?;
-            let (family, slug) = split_doc_id(cid);
-            let relation = if pos + 1 < total {
-                Value::from("superseded-by")
-            } else {
-                Value::Null
-            };
-            let title = concept.title.clone().unwrap_or_default();
-            Some(json!({
-                "concept_id": cid,
-                "title": title,
-                "doc_status": concept.ext_str("doc_status").unwrap_or("active"),
-                "relation": relation,
+    tools_km::supersede_chain(conn, bundle, doc_id)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|member| {
+            let (family, slug) = split_doc_id(&member.concept_id);
+            json!({
+                "concept_id": member.concept_id,
+                "title": member.title.unwrap_or_default(),
+                "doc_status": member.doc_status,
+                "relation": member.relation.map(Value::from).unwrap_or(Value::Null),
                 "family": family,
                 "slug": slug,
-            }))
+            })
         })
         .collect()
 }
@@ -1120,29 +788,16 @@ pub fn get_knowledge_doc_detail(
     store_key: &str,
 ) -> Option<Value> {
     let mut doc = get_knowledge_doc(knowledge_dir, doc_id)?;
+    let bundle = Bundle::new(knowledge_dir);
+    let bare_id = doc["id"].as_str().unwrap_or("").to_string();
     let related = match conn {
-        Some(conn) => {
-            let bundle = Bundle::new(knowledge_dir);
-            related_docs(conn, &bundle, doc["id"].as_str().unwrap_or(""))
-                .into_iter()
-                .map(|mut neighbor| {
-                    let (family, slug) = split_doc_id(neighbor["doc_id"].as_str().unwrap_or(""));
-                    neighbor["family"] = Value::from(family);
-                    neighbor["slug"] = Value::from(slug);
-                    neighbor
-                })
-                .collect::<Vec<_>>()
-        }
+        Some(conn) => related_docs(conn, &bundle, &bare_id),
         None => Vec::new(),
     };
     doc["related"] = Value::from(related.clone());
     doc["related_groups"] = Value::from(group_related(related));
-    doc["chain"] = Value::from(doc_chain(
-        conn,
-        knowledge_dir,
-        doc["id"].as_str().unwrap_or(""),
-    ));
-    doc["refs"] = Value::from(doc_refs(conn, doc["id"].as_str().unwrap_or(""), store_key));
+    doc["chain"] = Value::from(doc_chain(conn, &bundle, &bare_id));
+    doc["refs"] = Value::from(doc_refs(conn, &bare_id, store_key));
     doc["provenance"] = doc_provenance(&doc, workspace);
     Some(doc)
 }
@@ -1258,8 +913,12 @@ pub fn get_knowledge_graph(conn: Option<&rusqlite::Connection>, knowledge_dir: &
 
 /// Memory identity and readable supersedes neighbors without phantoms.
 fn memory_inspect(bundle: &Bundle, memory_id: &str) -> Option<Value> {
-    let concept = bundle.read_concept(memory_id).ok()?;
-    let (tier, slug) = split_doc_id(memory_id);
+    let normalized = normalize_doc_id(bundle, memory_id);
+    if !normalized.starts_with("memory/") {
+        return None;
+    }
+    let concept = bundle.read_concept(&normalized).ok()?;
+    let (tier, slug) = split_doc_id(&normalized);
     let mut related: Vec<Value> = Vec::new();
     let mut add_neighbor = |neighbor_id: &str, relation: &str, direction: &str| {
         let Ok(neighbor) = bundle.read_concept(neighbor_id) else {
@@ -1286,10 +945,10 @@ fn memory_inspect(bundle: &Bundle, memory_id: &str) -> Option<Value> {
     Some(json!({
         "found": true,
         "kind": "memory",
-        "id": memory_id,
+        "id": normalized,
         "family": tier,
         "slug": slug,
-        "title": concept.title.clone().unwrap_or_else(|| memory_id.to_string()),
+        "title": concept.title.clone().unwrap_or_else(|| normalized.clone()),
         "status": concept.ext_str("memory_status").map(String::from).unwrap_or_else(|| tier.clone()),
         "tags": concept.tags,
         "related": related,
@@ -1311,15 +970,7 @@ pub fn get_knowledge_graph_inspect(
     let bare_id = normalize_doc_id(&bundle, &concept.concept_id);
     let (family, slug) = split_doc_id(&bare_id);
     let related = match conn {
-        Some(conn) => related_docs(conn, &bundle, &bare_id)
-            .into_iter()
-            .map(|mut neighbor| {
-                let (family, slug) = split_doc_id(neighbor["doc_id"].as_str().unwrap_or(""));
-                neighbor["family"] = Value::from(family);
-                neighbor["slug"] = Value::from(slug);
-                neighbor
-            })
-            .collect::<Vec<_>>(),
+        Some(conn) => related_docs(conn, &bundle, &bare_id),
         None => Vec::new(),
     };
     let groups = group_related(related.clone());
@@ -1345,6 +996,9 @@ fn compass(bundle: &Bundle, module: &str) -> Value {
         return json!({"found": false, "title": "", "body": ""});
     }
     for cid in bundle.list_concepts(Some("compass/")) {
+        if tools_km::is_promoted_memory(&cid) {
+            continue;
+        }
         let Ok(concept) = bundle.read_concept(&cid) else {
             continue;
         };
@@ -1583,16 +1237,22 @@ mod tests {
         let filtered = get_wiki_pages(&root, Some("repo-a")).unwrap();
         assert_eq!(filtered.len(), 1);
         assert!(get_wiki_pages(&root, Some("repo-b")).unwrap().is_empty());
-        let page = get_wiki_page(&root, "overview", Some("repo-a"), "")
+        let (page, prev, next) = get_wiki_page_with_neighbors(&root, "overview", "repo-a", "")
             .unwrap()
             .unwrap();
         assert_eq!(page["title"], "Overview");
+        assert!(prev.is_none());
+        assert!(next.is_none());
         assert!(
             page["html"].as_str().unwrap().contains("id=\"overview\""),
             "{}",
             page["html"]
         );
-        assert!(get_wiki_page(&root, "missing", None, "").unwrap().is_none());
+        assert!(
+            get_wiki_page_with_neighbors(&root, "missing", "repo-a", "")
+                .unwrap()
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1659,6 +1319,185 @@ mod tests {
         assert_eq!(payload["compass"]["found"], true);
         assert_eq!(payload["compass"]["title"], "Dashboard");
         assert_eq!(payload["memories"].as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn related_docs_preserve_real_created_at_timestamps() {
+        let root = bundle_dir("related-real");
+        write_concept(
+            &root,
+            "knowledge/spec/doc-a",
+            "type: spec\ntitle: Doc A\n",
+            "body a",
+        );
+        write_concept(
+            &root,
+            "knowledge/spec/doc-b",
+            "type: spec\ntitle: Doc B\n",
+            "body b",
+        );
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE knowledge_edges (
+                doc_id TEXT NOT NULL, related_id TEXT NOT NULL,
+                relation TEXT NOT NULL, kind TEXT NOT NULL,
+                provenance TEXT, created_at REAL
+             );
+             INSERT INTO knowledge_edges (doc_id, related_id, relation, kind, provenance, created_at)
+             VALUES ('knowledge/spec/doc-a', 'knowledge/spec/doc-b', 'relates-to', 'curated', 'frontmatter', 1732924800.5);",
+        )
+        .unwrap();
+        let detail =
+            get_knowledge_doc_detail(Some(&conn), &root, "knowledge/spec/doc-a", None, "").unwrap();
+        let related = detail["related"].as_array().unwrap();
+        assert_eq!(related.len(), 1, "REAL created_at row must not be dropped");
+        assert_eq!(related[0]["doc_id"], "knowledge/spec/doc-b");
+        assert_eq!(related[0]["created_at"].as_f64(), Some(1732924800.5));
+        let inspect =
+            get_knowledge_graph_inspect(Some(&conn), &root, "knowledge/spec/doc-a").unwrap();
+        assert_eq!(inspect["related"].as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn wiki_derived_state_matches_cli_precedence() {
+        let root = bundle_dir("wiki-state");
+        std::fs::create_dir_all(std::path::Path::new(&root).join("_wiki")).unwrap();
+        std::fs::write(
+            std::path::Path::new(&root).join("_wiki/manifest.json"),
+            r#"{"schema": "cairn-wiki-manifest-3", "pages": {
+                "r/failed-and-dropped": {"title": "FD", "description": ""},
+                "r/stale-regen": {"title": "SR", "description": ""}
+            }}"#,
+        )
+        .unwrap();
+        write_concept(
+            &root,
+            "_tasks/t1",
+            "type: Task\ntask_kind: wiki-page\nresource: r/failed-and-dropped\nstatus: dropped\ngenerated:\n  at: 2026-01-01T00:00:00Z\n",
+            "",
+        );
+        write_concept(
+            &root,
+            "_tasks/t2",
+            "type: Task\ntask_kind: wiki-page\nresource: r/failed-and-dropped\nstatus: done\ngenerated:\n  at: 2026-01-02T00:00:00Z\n",
+            "",
+        );
+        write_concept(
+            &root,
+            "_tasks/t2.result",
+            "type: TaskResult\ncritic_status: failed\n",
+            "",
+        );
+        write_concept(
+            &root,
+            "wiki/pages/r/stale-regen",
+            "type: Wiki-Article\ntitle: SR\n",
+            "promoted body",
+        );
+        write_concept(
+            &root,
+            "_tasks/t3",
+            "type: Task\ntask_kind: wiki-page\nresource: r/stale-regen\nstatus: done\ngenerated:\n  at: 2026-01-03T00:00:00Z\n",
+            "",
+        );
+        write_concept(
+            &root,
+            "_tasks/t3.result",
+            "type: TaskResult\ncritic_status: failed\n",
+            "",
+        );
+        let pages = get_wiki_pages(&root, Some("r")).unwrap();
+        let state_of = |id: &str| {
+            pages.iter().find(|p| p["page_id"] == id).unwrap()["state"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(state_of("failed-and-dropped"), "failed");
+        assert_eq!(
+            state_of("stale-regen"),
+            "promoted (stale: last regeneration failed)"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn wiki_ref_hrefs_keep_raw_symbol_keys_while_markdown_links_escaped_spans() {
+        let root = bundle_dir("wiki-ref-escape");
+        std::fs::create_dir_all(std::path::Path::new(&root).join("_wiki")).unwrap();
+        std::fs::write(
+            std::path::Path::new(&root).join("_wiki/manifest.json"),
+            r#"{"schema": "cairn-wiki-manifest-3", "pages": {
+                "r/p1": {"title": "P1", "description": ""},
+                "r/p2": {"title": "P2", "description": ""}
+            }}"#,
+        )
+        .unwrap();
+        write_concept(
+            &root,
+            "wiki/pages/r/p1",
+            "type: Wiki-Article\ntitle: P1\nsources:\n  - symbol: \"operator<<\"\n",
+            "See `operator<<` for streaming.\n",
+        );
+        write_concept(
+            &root,
+            "wiki/pages/r/p2",
+            "type: Wiki-Article\ntitle: P2\n",
+            "Second page.\n",
+        );
+        let (page, prev, next) = get_wiki_page_with_neighbors(&root, "p1", "r", "")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            page["ref_hrefs"]["operator<<"],
+            "/graph?scope=symbol&focus=operator%3C%3C"
+        );
+        assert!(
+            page["html"]
+                .as_str()
+                .unwrap()
+                .contains("<a class=\"code-ref\" href=\"/graph?scope=symbol&amp;focus=operator%3C%3C\"><code>operator&lt;&lt;</code></a>"),
+            "{}",
+            page["html"]
+        );
+        assert!(prev.is_none());
+        assert_eq!(next.unwrap()["page_id"], "p2");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn compass_skips_promoted_memories_and_memory_detail_blocks_traversal() {
+        let root = bundle_dir("promoted-compass");
+        write_concept(
+            &root,
+            "compass/promoted-note",
+            "type: decision\ntitle: Promoted Note\nresource: src/app\n",
+            "promoted memory body",
+        );
+        write_concept(
+            &root,
+            "compass/src-app",
+            "type: Compass\ntitle: App Guide\nresource: src/app\n",
+            "real compass guide",
+        );
+        let payload = editor_file_payload(&root, "src/app/main.rs");
+        assert_eq!(payload["compass"]["found"], true);
+        assert_eq!(payload["compass"]["title"], "App Guide");
+
+        assert!(
+            get_memory_detail(&root, "memory/compass/src-app").is_none(),
+            "parent traversal must not read outside memory/"
+        );
+        assert!(
+            get_knowledge_graph_inspect(None, &root, "memory/compass/src-app").is_none(),
+            "inspect must not read outside memory/"
+        );
+        assert!(
+            get_memory_detail(&root, "memory/tribal/missing").is_none(),
+            "unknown memory id stays None"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

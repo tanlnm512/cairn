@@ -38,9 +38,9 @@
       {% endif %}
       {% if prev or next %}
       <p class="wiki-pager">
-        {%- if prev %}<a href="{{ links.url('/wiki/' ~ page.repo ~ '/' ~ prev.page_id) }}">← {{ prev.title }}</a>{% else %}<span class="muted">←</span>{% endif %}
+        {%- if prev %}<a href="{{ links.url('/wiki/' ~ links.seg(page.repo) ~ '/' ~ links.seg(prev.page_id)) }}">← {{ prev.title }}</a>{% else %}<span class="muted">←</span>{% endif %}
         {%- if prev and next %} · {% endif %}
-        {%- if next %}<a href="{{ links.url('/wiki/' ~ page.repo ~ '/' ~ next.page_id) }}">{{ next.title }} →</a>{% else %}<span class="muted">→</span>{% endif %}
+        {%- if next %}<a href="{{ links.url('/wiki/' ~ links.seg(page.repo) ~ '/' ~ links.seg(next.page_id)) }}">{{ next.title }} →</a>{% else %}<span class="muted">→</span>{% endif %}
       </p>
       {% endif %}
     </div>
