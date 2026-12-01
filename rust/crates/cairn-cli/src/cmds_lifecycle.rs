@@ -22,7 +22,7 @@ use crate::store_paths;
 // --- version -----------------------------------------------------------------
 
 pub fn run_version() -> ExitCode {
-    display::info(&format!("cairn {}", env!("CARGO_PKG_VERSION")));
+    println!("cairn {}", env!("CARGO_PKG_VERSION"));
     ExitCode::SUCCESS
 }
 
@@ -75,7 +75,7 @@ pub fn run_upgrade(args: UpgradeArgs) -> ExitCode {
         } else {
             display::warning("Cannot check for upgrades (GitHub Releases unreachable).");
         }
-        return ExitCode::SUCCESS;
+        return ExitCode::FAILURE;
     };
     if args.check {
         display::info(&format!("cairn {current} (latest: {latest})"));
@@ -97,7 +97,20 @@ pub fn run_upgrade(args: UpgradeArgs) -> ExitCode {
     };
     let resolved = std::fs::canonicalize(&exe).unwrap_or(exe);
     let channel = detect_channel_at(&resolved, &cargo_home());
-    if let InstallChannel::Installer { mode, pinned, .. } = &channel {
+    upgrade_for_channel(current, &latest, &resolved, &channel)
+}
+
+/// Dispatch an upgrade for `channel`, printing manual instructions when unknown.
+fn upgrade_for_channel(
+    current: &str,
+    latest: &str,
+    resolved: &Path,
+    channel: &InstallChannel,
+) -> ExitCode {
+    if matches!(channel, InstallChannel::Unknown) {
+        return upgrade_manual_hint();
+    }
+    if let InstallChannel::Installer { mode, pinned, .. } = channel {
         if mode == "source" {
             display::info(
                 "installed from a local checkout; upgrade there: ./scripts/install.sh --source",
@@ -117,7 +130,7 @@ pub fn run_upgrade(args: UpgradeArgs) -> ExitCode {
         channel.name(),
         resolved.display()
     ));
-    if !run_channel_upgrade(&channel, &latest) {
+    if !run_channel_upgrade(channel, latest) {
         return ExitCode::FAILURE;
     }
     display::success(&format!("Upgraded cairn -> {latest}"));
@@ -255,23 +268,102 @@ fn run_channel_upgrade(channel: &InstallChannel, latest: &str) -> bool {
     exec_upgrade(argv)
 }
 
-/// Re-run the standalone installer pinned to LATEST into the recorded dir.
+/// Re-run the standalone installer to LATEST into the recorded dir and clear pin state.
 fn upgrade_via_installer(latest: &str, install_dir: &str) -> bool {
-    let workdir = std::env::temp_dir().join(format!("cairn-upgrade-{}", std::process::id()));
-    if std::fs::create_dir_all(&workdir).is_err() {
+    let Ok(workdir) = create_unique_temp_dir("cairn-upgrade") else {
         display::warning("cannot create a temp directory for the installer script");
         return false;
-    }
+    };
     let script = workdir.join("install.sh");
-    let ok = fetch_file(INSTALLER_SCRIPT_URL, &script)
-        && Command::new("sh")
+    let ok = if !fetch_file(INSTALLER_SCRIPT_URL, &script) {
+        display::warning(&format!(
+            "failed to download installer script from {INSTALLER_SCRIPT_URL}"
+        ));
+        false
+    } else {
+        let ran = Command::new("sh")
             .arg(&script)
             .args(["--version", latest, "--install-dir", install_dir])
             .status()
             .map(|status| status.success())
             .unwrap_or(false);
+        if ran
+            && !install_dir.is_empty()
+            && let Err(e) = unpin_install_manifest(Path::new(install_dir))
+        {
+            display::warning(&format!(
+                "upgraded binary, but could not clear pinned flag in install manifest: {e}"
+            ));
+        }
+        ran
+    };
     let _ = std::fs::remove_dir_all(&workdir);
     ok
+}
+
+/// Create a fresh temp directory exclusively using a unique name.
+fn create_unique_temp_dir(prefix: &str) -> std::io::Result<PathBuf> {
+    let base = std::env::temp_dir();
+    let pid = std::process::id();
+    for attempt in 0..32u32 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let candidate = base.join(format!("{prefix}-{pid}-{nanos}-{attempt}"));
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not allocate a unique temporary directory",
+    ))
+}
+
+/// Set `pinned: false` in the installer manifest so future upgrades remain allowed.
+fn unpin_install_manifest(install_dir: &Path) -> std::io::Result<()> {
+    let manifest_path = install_dir.join(INSTALL_MANIFEST);
+    let body = std::fs::read_to_string(&manifest_path)?;
+    let mut manifest: Value = serde_json::from_str(&body).map_err(std::io::Error::other)?;
+    if let Some(obj) = manifest.as_object_mut() {
+        obj.insert("pinned".to_string(), Value::Bool(false));
+    }
+    atomic_write_file(&manifest_path, &(json_compat::dumps(&manifest) + "\n"))
+}
+
+/// Write `content` to `path` via a sibling temp file, fsync, and rename.
+fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let tmp = parent.join(format!(".{name}.{}.{nanos}.tmp", std::process::id()));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Download a URL via curl, falling back to wget; the binary ships no TLS stack.
@@ -289,15 +381,17 @@ fn fetch_file(url: &str, out: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Run the upgrade argv, surfacing one line of the failure output on faults.
+/// Run the upgrade argv with streamed output, surfacing failures.
 fn exec_upgrade(argv: Vec<String>) -> bool {
     display::dim(&format!("Running: {}", argv.join(" ")));
-    match Command::new(&argv[0]).args(&argv[1..]).output() {
-        Ok(output) if output.status.success() => true,
-        Ok(output) => {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let last = stderr.lines().last().unwrap_or("non-zero exit");
-            display::warning(&format!("{} failed: {last}", argv[0]));
+    match Command::new(&argv[0]).args(&argv[1..]).status() {
+        Ok(status) if status.success() => true,
+        Ok(status) => {
+            let code = status
+                .code()
+                .map(|c| format!("exit {c}"))
+                .unwrap_or_else(|| "terminated by signal".to_string());
+            display::warning(&format!("{} failed ({code})", argv[0]));
             false
         }
         Err(e) => {
@@ -348,27 +442,41 @@ fn is_up_to_date(current: &str, latest: &str) -> bool {
     current >= latest
 }
 
+/// True when any managed daemon process is live (launchd PID or verified pidfile process).
+fn daemon_is_live() -> bool {
+    cairn_daemon::lifecycle::any_managed_daemon_live()
+}
+
 /// Hint when the shared daemon still serves the pre-upgrade binary.
 fn daemon_restart_hint() {
-    let live = cairn_daemon::lifecycle::running_pid().is_some()
-        || cairn_daemon::lifecycle::pidfile_pid().is_some();
-    if live {
+    if daemon_is_live() {
         display::info("daemon is still running the old binary; restart it: cairn serve restart");
     }
 }
 
+/// Per-channel manual upgrade commands shown when the install channel is unknown.
+fn upgrade_manual_hint_lines() -> Vec<String> {
+    vec![
+        "Cannot detect how this cairn was installed; upgrade manually with one of:".to_string(),
+        format!(
+            "  uv tool upgrade {WHEEL_PACKAGE} | pipx upgrade {WHEEL_PACKAGE} | \
+             pip install --upgrade {WHEEL_PACKAGE}"
+        ),
+        format!("  curl -LsSf {INSTALLER_SCRIPT_URL} | sh"),
+        format!(
+            "  cargo binstall --git {UPGRADE_REPO_URL} cairn-cli | \
+             cargo install --git {UPGRADE_REPO_URL} cairn-cli"
+        ),
+    ]
+}
+
 /// No recognized install channel; print the manual per-channel upgrade commands.
 fn upgrade_manual_hint() -> ExitCode {
-    display::warning("Cannot detect how this cairn was installed; upgrade manually with one of:");
-    display::dim(&format!(
-        "  uv tool upgrade {WHEEL_PACKAGE} | pipx upgrade {WHEEL_PACKAGE} | \
-         pip install --upgrade {WHEEL_PACKAGE}"
-    ));
-    display::dim(&format!("  curl -LsSf {INSTALLER_SCRIPT_URL} | sh"));
-    display::dim(&format!(
-        "  cargo binstall --git {UPGRADE_REPO_URL} cairn-cli | \
-         cargo install --git {UPGRADE_REPO_URL} cairn-cli"
-    ));
+    let lines = upgrade_manual_hint_lines();
+    display::warning(&lines[0]);
+    for line in &lines[1..] {
+        display::dim(line);
+    }
     ExitCode::FAILURE
 }
 
@@ -379,10 +487,33 @@ pub struct StatusArgs {
     pub knowledge: Option<String>,
 }
 
+/// Open an existing cairn store read-only without creating or migrating it.
+fn open_readonly_store(db: &str) -> Result<Connection, String> {
+    let path = Path::new(db);
+    if !path.exists() {
+        return Err(format!("store not found at {db} — run `cairn build` first"));
+    }
+    let conn =
+        cairn_store::conn::open_read_only(path).map_err(|e| format!("cannot open {db}: {e}"))?;
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'",
+        [],
+        |_| Ok(()),
+    )
+    .map_err(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => {
+            format!("not a cairn store: {db} holds no schema_meta table")
+        }
+        other => format!("cannot open {db}: {other}"),
+    })?;
+    Ok(conn)
+}
+
 pub fn run_status(args: StatusArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return crate::cmds_core::command_error(&format!("cannot open {db}"));
+    let conn = match open_readonly_store(&db) {
+        Ok(conn) => conn,
+        Err(msg) => return crate::cmds_core::command_error(&msg),
     };
     let stats = cli_rows::get_stats(&conn);
     let knowledge_path = args
@@ -473,6 +604,8 @@ pub struct SyncArgs {
 }
 
 pub fn run_sync(args: SyncArgs) -> ExitCode {
+    let started = std::time::SystemTime::now();
+    let total_timer = Instant::now();
     let db = db_arg(&args.db);
     let workspace = args.workspace.clone().unwrap_or_else(|| {
         store_paths::resolve_workspace(None)
@@ -483,25 +616,35 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
         Ok(opened) => opened,
         Err(e) => return crate::cmds_core::command_error(&e),
     };
-    let changed = cairn_build::incremental::detect_changed(&conn, &workspace);
+    let changed = match cairn_build::incremental::detect_changed_result(&conn, &workspace) {
+        Ok(changed) => changed,
+        Err(e) => return crate::cmds_core::command_error(&e),
+    };
     if changed.is_empty() {
         display::success("No changes detected. Graph is up to date.");
         return ExitCode::SUCCESS;
     }
-    let started = std::time::SystemTime::now();
     let closure_built = table_has_rows(&conn, "transitive_edges");
-    let timer = Instant::now();
+    let progress_timer = Instant::now();
     let description = format!("Syncing {} files", changed.len());
     plain_progress_draw(&description, 0, changed.len(), 0.0, "files");
-    let result = cairn_build::incremental::reindex_paths(&mut conn, &workspace, &changed);
+    let result = cairn_build::incremental::reindex_with_embeddings(&mut conn, &workspace, &changed);
     plain_progress_draw(
         &description,
         changed.len(),
         changed.len(),
-        timer.elapsed().as_secs_f64(),
+        progress_timer.elapsed().as_secs_f64(),
         "files",
     );
     println!();
+    if !result.fatal.is_empty() {
+        drop(conn);
+        drop(lock);
+        for err in &result.fatal {
+            display::error(err);
+        }
+        return ExitCode::FAILURE;
+    }
     let mut errors = result.errors.clone();
     if result.reindexed > 0 || result.deleted > 0 {
         // An absent closure stays absent (prestate rule); the dataflow and
@@ -512,29 +655,50 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
             errors.push(format!("transitive_closure: {e}"));
         }
     }
+    drop(conn);
     drop(lock);
-    display::success(&format!(
-        "Synced: {} reindexed, {} deleted",
-        result.reindexed, result.deleted
-    ));
-    if !errors.is_empty() {
-        display::warning(&format!("{} errors", errors.len()));
+    if errors.is_empty() {
+        display::success(&format!(
+            "Synced: {} reindexed, {} deleted",
+            result.reindexed, result.deleted
+        ));
+    } else {
+        display::warning(&format!(
+            "Synced with {} error(s): {} reindexed, {} deleted",
+            errors.len(),
+            result.reindexed,
+            result.deleted
+        ));
         for error in errors.iter().take(5) {
             display::dim(&format!("  {error}"));
         }
+        if errors.len() > 5 {
+            display::dim(&format!("  ... and {} more", errors.len() - 5));
+        }
+    }
+    if result.symbols_awaiting_embed > 0 {
+        display::warning(&format!(
+            "{} symbol(s) awaiting embed — run `cairn embed`",
+            result.symbols_awaiting_embed
+        ));
     }
     record_build_run(
         &db,
         "sync",
         started,
-        timer.elapsed().as_secs_f64(),
+        total_timer.elapsed().as_secs_f64(),
         BuildRun {
             files: Some(result.reindexed as i64),
-            skipped: result.deleted,
+            parse_errors: Some(errors.len() as i64),
+            skipped: result.skipped_excluded.len(),
             ..Default::default()
         },
     );
-    ExitCode::SUCCESS
+    if errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
 /// One non-TTY `_PlainTextProgress` draw: determinate when `total` > 0,
@@ -595,10 +759,10 @@ pub fn record_build_run(
     duration_s: f64,
     run: BuildRun,
 ) {
-    if telemetry_off() {
+    if telemetry_off() || display::env_flag("CAIRN_READ_ONLY") {
         return;
     }
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(db)) else {
+    let Ok(conn) = cairn_store::schema::open_existing(Path::new(db)) else {
         return;
     };
     let epoch = started
@@ -655,9 +819,15 @@ pub fn run_metrics(args: MetricsArgs) -> ExitCode {
     if !(args.builds || args.quality || args.contention || args.tasks || args.tokens) {
         return metrics_default(&args);
     }
+    if args.tool.is_some() && (args.builds || args.quality || args.contention || args.tasks) {
+        return crate::cmds_core::usage_error(
+            "--tool can only be used with the default tool table or --tokens.",
+        );
+    }
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return crate::cmds_core::command_error(&format!("cannot open {db}"));
+    let conn = match open_readonly_store(&db) {
+        Ok(conn) => conn,
+        Err(msg) => return crate::cmds_core::command_error(&msg),
     };
     let mut sections: Vec<(&str, Value)> = Vec::new();
     if args.builds {
@@ -726,8 +896,9 @@ pub fn run_metrics(args: MetricsArgs) -> ExitCode {
 
 fn metrics_default(args: &MetricsArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return crate::cmds_core::command_error(&format!("cannot open {db}"));
+    let conn = match open_readonly_store(&db) {
+        Ok(conn) => conn,
+        Err(msg) => return crate::cmds_core::command_error(&msg),
     };
     let mut sql = String::from(
         "SELECT tool_name, COUNT(*) AS calls, AVG(duration_ms) AS avg_ms, \
@@ -740,25 +911,33 @@ fn metrics_default(args: &MetricsArgs) -> ExitCode {
     sql.push_str("GROUP BY tool_name ORDER BY calls DESC");
     let mut stmt = match conn.prepare(&sql) {
         Ok(stmt) => stmt,
-        Err(_) => {
-            display::info("No tool metrics recorded yet.");
-            return ExitCode::SUCCESS;
+        Err(e) => {
+            if e.to_string().contains("no such table") {
+                if args.as_json {
+                    println!("[]");
+                } else {
+                    display::info("No tool metrics recorded yet.");
+                }
+                return ExitCode::SUCCESS;
+            }
+            return crate::cmds_core::command_error(&format!("cannot read tool metrics: {e}"));
         }
     };
-    let rows: Vec<(String, i64, Option<f64>, i64)> = match &args.tool {
+    type MetricRow = (String, i64, Option<f64>, i64);
+    let rows_res: rusqlite::Result<Vec<MetricRow>> = match &args.tool {
         Some(tool) => stmt
             .query_map([tool.as_str()], metric_row)
-            .map(|rows| rows.flatten().collect())
-            .unwrap_or_default(),
+            .and_then(|rows| rows.collect()),
         None => stmt
             .query_map([], metric_row)
-            .map(|rows| rows.flatten().collect())
-            .unwrap_or_default(),
+            .and_then(|rows| rows.collect()),
     };
-    if rows.is_empty() {
-        display::info("No tool metrics recorded yet.");
-        return ExitCode::SUCCESS;
-    }
+    let rows = match rows_res {
+        Ok(rows) => rows,
+        Err(e) => {
+            return crate::cmds_core::command_error(&format!("cannot read tool metrics: {e}"));
+        }
+    };
     if args.as_json {
         let items: Vec<Value> = rows
             .iter()
@@ -772,6 +951,10 @@ fn metrics_default(args: &MetricsArgs) -> ExitCode {
             })
             .collect();
         println!("{}", json_compat::dumps(&Value::Array(items)));
+        return ExitCode::SUCCESS;
+    }
+    if rows.is_empty() {
+        display::info("No tool metrics recorded yet.");
         return ExitCode::SUCCESS;
     }
     let table_rows: Vec<Vec<String>> = rows
@@ -1345,7 +1528,12 @@ pub struct ReportArgs {
 }
 
 const REPORT_LIMIT: i64 = 20;
-const ERROR_EVENTS: [&str; 3] = ["ann_fallback", "hash_fallback", "lock_contention"];
+const ERROR_EVENTS: [&str; 4] = [
+    "ann_fallback",
+    "hash_fallback",
+    "lock_contention",
+    "embed_debt",
+];
 
 pub fn run_report(args: ReportArgs) -> ExitCode {
     let db = db_arg(&args.db);
@@ -1357,9 +1545,13 @@ pub fn run_report(args: ReportArgs) -> ExitCode {
     };
     println!("{text}");
     if let Some(out_path) = &args.out {
-        match std::fs::write(out_path, format!("{text}\n")) {
+        match atomic_write_file(Path::new(out_path), &format!("{text}\n")) {
             Ok(()) => eprintln!("wrote report to {out_path}"),
-            Err(e) => eprintln!("warning: could not write --out {out_path}: {e}"),
+            Err(e) => {
+                return crate::cmds_core::command_error(&format!(
+                    "could not write --out {out_path}: {e}"
+                ));
+            }
         }
     }
     ExitCode::SUCCESS
@@ -1438,7 +1630,10 @@ fn open_report_conn(db: &str) -> Option<Connection> {
     if !Path::new(db).exists() {
         return None;
     }
-    cairn_store::conn::open_read_only(Path::new(db)).ok()
+    let conn = cairn_store::conn::open_read_only(Path::new(db)).ok()?;
+    conn.query_row("SELECT 1 FROM sqlite_master LIMIT 1", [], |_| Ok(()))
+        .ok()?;
+    Some(conn)
 }
 
 fn gather_recent_errors(conn: Option<&Connection>) -> Value {
@@ -1581,32 +1776,20 @@ fn report_resolution(conn: Option<&Connection>) -> Value {
 }
 
 fn report_config() -> Map<String, Value> {
-    let env_or = |name: &str, default: &str| {
-        std::env::var(name)
-            .ok()
-            .map(Value::String)
-            .unwrap_or_else(|| json!(default))
+    let knob = |name: &str, default: &str| {
+        let (value, source) = cmds_doctor::knob_source(name, default);
+        Value::String(format!("{value} ({source})"))
     };
     let mut config = Map::new();
-    config.insert("workers".into(), env_or("CAIRN_WORKERS", "<unset>"));
-    config.insert("read_only".into(), env_or("CAIRN_READ_ONLY", "<unset>"));
-    config.insert("fusion".into(), env_or("CAIRN_FUSION", "<unset>"));
+    config.insert("workers".into(), knob("CAIRN_WORKERS", "<unset>"));
+    config.insert("read_only".into(), knob("CAIRN_READ_ONLY", "<unset>"));
+    config.insert("fusion".into(), knob("CAIRN_FUSION", "<unset>"));
     config.insert(
         "ann_backend".into(),
-        env_or("CAIRN_ANN_BACKEND", "<unset (=sqlite-vec)>"),
+        knob("CAIRN_ANN_BACKEND", "sqlite-vec"),
     );
-    config.insert(
-        "embed_backend".into(),
-        json!(cmds_doctor::knob_source("CAIRN_EMBED_BACKEND", "<unset (=local)>").0),
-    );
-    config.insert(
-        "telemetry".into(),
-        env_or("CAIRN_TELEMETRY", "<unset (=on)>"),
-    );
-    config.insert(
-        "log_level".into(),
-        env_or("CAIRN_LOG_LEVEL", "<unset (=WARNING)>"),
-    );
+    config.insert("embed_backend".into(), knob("CAIRN_EMBED_BACKEND", "local"));
+    config.insert("telemetry".into(), knob("CAIRN_TELEMETRY", "on"));
     scrub_strings(config)
 }
 
@@ -1631,48 +1814,51 @@ fn scrub(text: &str) -> String {
 mod privacy {
     //! Secret scrub for report fields.
 
+    use std::sync::OnceLock;
+
     use regex::Regex;
 
-    const SECRET_PATTERNS: [&str; 14] = [
-        r#"(?i)(?:api[_-]?key|secret|token|password|credential|auth)[\s]*[=:]\s*["']?[A-Za-z0-9_\-/.+]{20,}["']?"#,
-        r"(?i)Bearer\s+[A-Za-z0-9._\-+/=]{20,}",
-        r"(?i)sk-proj-[A-Za-z0-9\-_]{20,}",
-        r"(?i)(?:sk|pk|rk|ak)-[A-Za-z0-9][A-Za-z0-9\-_]{19,}",
-        r"(?i)sk-ant-[A-Za-z0-9\-_]{20,}",
-        r"(?i)gh[pus]_[A-Za-z0-9]{36,}",
-        r"(?i)github_pat_[A-Za-z0-9_]{22,}",
-        r"(?i)xoxb-[A-Za-z0-9\-]+",
-        r"AKIA[0-9A-Z]{16}",
-        r"AIza[A-Za-z0-9\-_]{35}",
-        r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
-        r"npm_[A-Za-z0-9]{36}",
-        r"(?i)glpat-[A-Za-z0-9\-_]{20,}",
-        r"(?i)dop_v1_[A-Za-z0-9]{64}",
-    ];
+    struct ExtraRules {
+        uri_cred: Regex,
+        json_key_secret: Regex,
+        json_auth_header: Regex,
+    }
 
     pub fn strip_private_data(text: &str) -> String {
-        let tag = Regex::new(r"(?is)<private>.*?</private>").expect("static");
-        let uri = Regex::new(
-            r"(?i)\b(postgres(?:ql)?|mysql|mariadb|rediss?|mongodb(?:\+srv)?|amqps?|https?|ftps?)://[^/@\s:]*:[^/@\s]+@",
-        )
-        .expect("static");
-        let mut result = tag.replace_all(text, "[REDACTED]").into_owned();
-        result = uri
-            .replace_all(&result, "${1}://[REDACTED_SECRET]@")
-            .into_owned();
-        for pattern in SECRET_PATTERNS {
-            let regex = Regex::new(pattern).expect("static");
-            result = regex.replace_all(&result, "[REDACTED_SECRET]").into_owned();
-        }
-        result
+        static RULES: OnceLock<ExtraRules> = OnceLock::new();
+        let rules = RULES.get_or_init(|| ExtraRules {
+            uri_cred: Regex::new(
+                r"(?i)\b(postgres(?:ql)?|mysql|mariadb|rediss?|mongodb(?:\+srv)?|amqps?|https?|ftps?)://[^/@\s:]*:[^/@\s]+@",
+            )
+            .expect("uri cred regex"),
+            json_key_secret: Regex::new(
+                r#"(?i)\\?["'][A-Za-z0-9_.-]*(?:api[_-]?key|secret(?:[_-]?key)?|token|password|passwd|pwd|credential|auth)\\?["']\s*:\s*\\?["'][A-Za-z0-9_\-/.+=]{16,}\\?["']"#,
+            )
+            .expect("json secret regex"),
+            json_auth_header: Regex::new(
+                r#"(?i)\\?["'](?:proxy-)?authorization\\?["']\s*:\s*\\?["'](?:basic|bearer|digest)\s+[A-Za-z0-9._\-+/=]{4,}\\?["']"#,
+            )
+            .expect("json auth regex"),
+        });
+        let result = cairn_query::tools_km::strip_private_data(text);
+        let result = rules
+            .uri_cred
+            .replace_all(&result, "${1}://[REDACTED_SECRET]@");
+        let result = rules
+            .json_auth_header
+            .replace_all(&result, "[REDACTED_SECRET]");
+        rules
+            .json_key_secret
+            .replace_all(&result, "[REDACTED_SECRET]")
+            .into_owned()
     }
 }
 
-/// Collapse absolute filesystem paths to `[PATH]/<basename>` (hand-rolled;
-/// rust regex has no lookaround).
+/// Collapse absolute filesystem paths to `[PATH]/<basename>`.
 fn redact_paths(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
-    let is_path_char = |c: char| !c.is_whitespace() && c != '"' && c != '\'';
+    let is_path_char =
+        |c: char| !c.is_whitespace() && !matches!(c, '"' | '\'' | ';' | ',' | ')' | ']' | '}');
     let mut out = String::new();
     let mut i = 0;
     while i < chars.len() {
@@ -1683,11 +1869,28 @@ fn redact_paths(text: &str) -> String {
                 !(p.is_alphanumeric() || p == '_' || p == ':' || p == '/' || p == '.' || p == '-')
             });
         let home_start = c == '~'
-            && chars.get(i + 1) == Some(&'/')
+            && matches!(chars.get(i + 1), Some('/') | Some('\\'))
             && prev.is_none_or(|p| !(p.is_alphanumeric() || p == '_'));
-        if (posix_start || home_start)
-            && let Some(end) = match_path(&chars, i, is_path_char)
-        {
+        let drive_start = c.is_ascii_alphabetic()
+            && chars.get(i + 1) == Some(&':')
+            && matches!(chars.get(i + 2), Some('\\') | Some('/'))
+            && prev.is_none_or(|p| !(p.is_alphanumeric() || p == '_'));
+        let unc_start = c == '\\'
+            && chars.get(i + 1) == Some(&'\\')
+            && chars.get(i + 2).copied().is_some_and(is_path_char)
+            && prev.is_none_or(|p| !(p.is_alphanumeric() || p == '_' || p == '\\'));
+        let end = if drive_start {
+            match_windows_path(&chars, i + 2, is_path_char)
+        } else if unc_start {
+            match_windows_path(&chars, i + 1, is_path_char)
+        } else if home_start {
+            match_home_path(&chars, i, is_path_char)
+        } else if posix_start {
+            match_posix_path(&chars, i, is_path_char)
+        } else {
+            None
+        };
+        if let Some(end) = end {
             let matched: String = chars[i..end].iter().collect();
             out.push_str(&redact_match(&matched));
             i = end;
@@ -1699,32 +1902,148 @@ fn redact_paths(text: &str) -> String {
     out
 }
 
-/// End index of a `/seg/.../tail` or `~/tail` match starting at `start`.
-fn match_path(chars: &[char], start: usize, is_path_char: impl Fn(char) -> bool) -> Option<usize> {
-    if chars[start] == '~' {
-        let mut end = start + 2;
-        while end < chars.len() && is_path_char(chars[end]) {
-            end += 1;
-        }
-        return (end > start + 2).then_some(end);
+/// True when `chars[idx..]` begins a new absolute path rather than a segment continuation.
+fn starts_new_path(chars: &[char], idx: usize) -> bool {
+    let Some(&c) = chars.get(idx) else {
+        return false;
+    };
+    if c == '/' || (c == '\\' && chars.get(idx + 1) == Some(&'\\')) {
+        return true;
     }
+    if c == '~' && matches!(chars.get(idx + 1), Some('/') | Some('\\')) {
+        return true;
+    }
+    c.is_ascii_alphabetic()
+        && chars.get(idx + 1) == Some(&':')
+        && matches!(chars.get(idx + 2), Some('\\') | Some('/'))
+}
+
+/// Prose conjunctions and connectors that terminate an unquoted path segment.
+fn is_segment_stop_word(word: &str) -> bool {
+    matches!(
+        word.to_ascii_lowercase().as_str(),
+        "and"
+            | "or"
+            | "in"
+            | "at"
+            | "to"
+            | "for"
+            | "from"
+            | "with"
+            | "of"
+            | "on"
+            | "by"
+            | "is"
+            | "was"
+            | "are"
+            | "not"
+            | "but"
+            | "then"
+            | "else"
+            | "vs"
+    )
+}
+
+/// Index of the next separator when spaces inside a directory name lead directly to one.
+fn space_continues_to_sep(
+    chars: &[char],
+    space_idx: usize,
+    is_sep: impl Fn(char) -> bool,
+    is_path_char: impl Fn(char) -> bool,
+) -> Option<usize> {
+    if chars.get(space_idx) != Some(&' ') {
+        return None;
+    }
+    let mut k = space_idx;
+    for _ in 0..3 {
+        if chars.get(k) != Some(&' ') {
+            return None;
+        }
+        k += 1;
+        if k >= chars.len() || starts_new_path(chars, k) || chars[k] == '-' {
+            return None;
+        }
+        let word_start = k;
+        while k < chars.len() && is_path_char(chars[k]) && !is_sep(chars[k]) {
+            k += 1;
+        }
+        if k == word_start {
+            return None;
+        }
+        let word: String = chars[word_start..k].iter().collect();
+        if is_segment_stop_word(&word) {
+            return None;
+        }
+        if k < chars.len() && is_sep(chars[k]) {
+            return Some(k);
+        }
+    }
+    None
+}
+
+/// End index of a `~/...` match starting at `start`.
+fn match_home_path(
+    chars: &[char],
+    start: usize,
+    is_path_char: impl Fn(char) -> bool,
+) -> Option<usize> {
+    let is_sep = |c: char| c == '/' || c == '\\';
+    let mut i = start + 1;
+    let mut end = i + 1;
+    loop {
+        let mut j = i + 1;
+        let seg_start = j;
+        while j < chars.len() && is_path_char(chars[j]) && !is_sep(chars[j]) {
+            j += 1;
+        }
+        if j == seg_start {
+            break;
+        }
+        end = j;
+        if j < chars.len() && is_sep(chars[j]) {
+            i = j;
+            end = j + 1;
+            continue;
+        }
+        if let Some(next_sep) = space_continues_to_sep(chars, j, is_sep, &is_path_char) {
+            i = next_sep;
+            end = next_sep + 1;
+            continue;
+        }
+        break;
+    }
+    (end > start + 2).then_some(end)
+}
+
+/// End index of a `/seg/.../tail` match starting at `start`.
+fn match_posix_path(
+    chars: &[char],
+    start: usize,
+    is_path_char: impl Fn(char) -> bool,
+) -> Option<usize> {
+    let is_sep = |c: char| c == '/';
     let mut i = start;
     let mut segments = 0;
     loop {
         let mut j = i + 1;
         let segment_start = j;
-        while j < chars.len() && is_path_char(chars[j]) && chars[j] != '/' {
+        while j < chars.len() && is_path_char(chars[j]) && !is_sep(chars[j]) {
             j += 1;
         }
         if j == segment_start {
             break;
         }
-        if j < chars.len() && chars[j] == '/' {
+        if j < chars.len() && is_sep(chars[j]) {
             segments += 1;
             i = j;
-        } else {
-            break;
+            continue;
         }
+        if let Some(next_sep) = space_continues_to_sep(chars, j, is_sep, &is_path_char) {
+            segments += 1;
+            i = next_sep;
+            continue;
+        }
+        break;
     }
     if segments == 0 {
         return None;
@@ -1734,6 +2053,68 @@ fn match_path(chars: &[char], start: usize, is_path_char: impl Fn(char) -> bool)
         end += 1;
     }
     Some(end)
+}
+
+/// Advance past consecutive Windows separators (`\`/`/`), leaving an odd `\` before a quote.
+fn consume_windows_seps(chars: &[char], start: usize) -> usize {
+    let mut idx = start;
+    while idx < chars.len() {
+        if chars[idx] == '/' {
+            idx += 1;
+        } else if chars[idx] == '\\' {
+            let run_start = idx;
+            while idx < chars.len() && chars[idx] == '\\' {
+                idx += 1;
+            }
+            let run = idx - run_start;
+            if matches!(chars.get(idx), Some('"') | Some('\'')) && run % 2 == 1 {
+                idx -= 1;
+                break;
+            }
+        } else {
+            break;
+        }
+    }
+    idx
+}
+
+/// End index of a Windows drive (`C:\...`) or UNC (`\\host\...`) path starting at its separator.
+fn match_windows_path(
+    chars: &[char],
+    sep_start: usize,
+    is_path_char: impl Fn(char) -> bool,
+) -> Option<usize> {
+    let is_sep = |c: char| c == '\\' || c == '/';
+    let mut j = consume_windows_seps(chars, sep_start);
+    let mut end = j;
+    let mut had_segment = false;
+    loop {
+        let segment_start = j;
+        while j < chars.len() && is_path_char(chars[j]) && !is_sep(chars[j]) {
+            j += 1;
+        }
+        if j == segment_start {
+            break;
+        }
+        had_segment = true;
+        end = j;
+        let after_seps = consume_windows_seps(chars, j);
+        if after_seps > j {
+            j = after_seps;
+            end = after_seps;
+            continue;
+        }
+        if let Some(next_sep) = space_continues_to_sep(chars, j, is_sep, &is_path_char) {
+            let after_space_seps = consume_windows_seps(chars, next_sep);
+            if after_space_seps > next_sep {
+                j = after_space_seps;
+                end = after_space_seps;
+                continue;
+            }
+        }
+        break;
+    }
+    had_segment.then_some(end)
 }
 
 fn redact_match(matched: &str) -> String {
@@ -1806,11 +2187,14 @@ fn render_report(bundle: &Value) -> String {
         lines.push("  none".into());
     } else {
         for t in &tool_errors {
+            let msg = t["error_message"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("(no error message recorded)");
             lines.push(format!(
-                "  {} {} {}",
+                "  {} {} {msg}",
                 fmt_ts(&t["invoked_at"]),
-                t["tool_name"].as_str().unwrap_or(""),
-                t["error_message"].as_str().unwrap_or("")
+                t["tool_name"].as_str().unwrap_or("")
             ));
         }
     }
@@ -1928,19 +2312,22 @@ pub fn run_uninstall(args: UninstallArgs) -> ExitCode {
             ));
         }
     }
-    let ws = match &args.workspace {
-        Some(ws) => ws.clone(),
-        None => std::env::var("CAIRN_WORKSPACE").unwrap_or_else(|_| {
-            std::env::current_dir()
-                .map(|cwd| cwd.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        }),
-    };
+    let home = cairn_home_raw();
+    if args.full
+        && let Err(reason) = validate_cairn_home_for_full_removal(&home)
+    {
+        return crate::cmds_core::command_error(&reason);
+    }
+    let ws = store_paths::resolve_workspace(args.workspace.as_deref().map(Path::new))
+        .to_string_lossy()
+        .into_owned();
     let any_only = args.agents_only || args.hooks_only || args.graph_only || args.package_only;
     let mut do_agents = args.full || args.agents_only || !any_only;
     let mut do_hooks = args.full || args.hooks_only || !any_only;
     let mut do_graph = args.full || args.graph_only || !any_only;
     let mut do_package = args.full || args.package_only || !any_only;
+    let custom_home = is_custom_cairn_home(&home);
+    let auto_yes = args.yes || (args.full && !custom_home);
 
     println!();
     println!("Cairn Uninstaller");
@@ -1996,74 +2383,90 @@ pub fn run_uninstall(args: UninstallArgs) -> ExitCode {
                 picked_via_tui = true;
             }
             Some(crate::picker::PickOutcome::Aborted) => {
-                println!("Aborted.");
-                return ExitCode::SUCCESS;
+                eprintln!("Aborted.");
+                return ExitCode::FAILURE;
             }
             None => {}
         }
     }
 
+    let mut all_ok = true;
+
     if do_agents
         && (args.dry_run
             || picked_via_tui
-            || confirm_step(
-                args.yes || args.full,
-                "agent integrations",
-                &mut prompt_aborted,
-            ))
+            || confirm_step(auto_yes, "agent integrations", &mut prompt_aborted))
     {
-        remove_agents(&ws, &args.clients, args.dry_run, agents_scope);
+        if !remove_agents(&ws, &args.clients, args.dry_run, agents_scope) {
+            all_ok = false;
+        }
         println!();
     }
     if prompt_aborted {
-        eprintln!("Aborted!");
+        eprintln!("Aborted.");
         return ExitCode::FAILURE;
     }
     if do_hooks
         && (args.dry_run
             || picked_via_tui
-            || confirm_step(args.yes || args.full, "git hooks", &mut prompt_aborted))
+            || confirm_step(auto_yes, "git hooks", &mut prompt_aborted))
     {
-        remove_hooks(&ws, args.dry_run);
+        if !remove_hooks(&ws, args.dry_run) {
+            all_ok = false;
+        }
         println!();
     }
     if prompt_aborted {
-        eprintln!("Aborted!");
+        eprintln!("Aborted.");
+        return ExitCode::FAILURE;
+    }
+    if args.full
+        && (args.dry_run
+            || picked_via_tui
+            || confirm_step(auto_yes, "daemon service and logs", &mut prompt_aborted))
+    {
+        if !stop_and_remove_daemon(args.dry_run) {
+            all_ok = false;
+        }
+        println!();
+    }
+    if prompt_aborted {
+        eprintln!("Aborted.");
         return ExitCode::FAILURE;
     }
     if do_graph
         && (args.dry_run
             || picked_via_tui
-            || confirm_step(
-                args.yes || args.full,
-                "graph and knowledge data",
-                &mut prompt_aborted,
-            ))
+            || confirm_step(auto_yes, "graph and knowledge data", &mut prompt_aborted))
     {
-        remove_store(&ws, args.full, args.dry_run);
+        if !remove_store(&ws, args.full, args.dry_run) {
+            all_ok = false;
+        }
         println!();
     }
     if prompt_aborted {
-        eprintln!("Aborted!");
+        eprintln!("Aborted.");
         return ExitCode::FAILURE;
     }
     if do_package
         && (args.dry_run
             || picked_via_tui
-            || confirm_step(args.yes || args.full, "cairn binary", &mut prompt_aborted))
+            || confirm_step(auto_yes, "cairn binary", &mut prompt_aborted))
     {
-        remove_binary(args.dry_run);
+        remove_binary();
         println!();
     }
     if prompt_aborted {
-        eprintln!("Aborted!");
+        eprintln!("Aborted.");
         return ExitCode::FAILURE;
     }
     println!();
     if args.dry_run {
         println!("Dry-run complete — nothing was deleted");
-    } else {
+    } else if all_ok {
         println!("Uninstall complete");
+    } else {
+        eprintln!("Uninstall finished with errors");
     }
     println!();
     println!("  Remaining (never removed):");
@@ -2073,10 +2476,14 @@ pub fn run_uninstall(args: UninstallArgs) -> ExitCode {
     println!(
         "  To reinstall: ./scripts/install.sh  (or cargo binstall --git https://github.com/tanlnm512/cairn cairn-cli)"
     );
-    ExitCode::SUCCESS
+    if all_ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
-fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) {
+fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) -> bool {
     println!("➜ Agent integrations");
     let workspace = store_paths::resolve_path(Path::new(ws));
     if dry_run {
@@ -2097,15 +2504,15 @@ fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) {
         println!("  would: strip cairn wiring (scope: {scope})");
         if names.is_empty() {
             println!("  (no clients detected — nothing to remove)");
-            return;
+            return true;
         }
         for client in names {
             println!("    would: strip wiring for {client}");
         }
         println!("  would: remove cross-tool .agents/ copies (workspace scope)");
-        return;
+        return true;
     }
-    let Ok(report) = agent_install::uninstall(
+    let report = match agent_install::uninstall(
         &workspace,
         if clients.is_empty() {
             None
@@ -2113,35 +2520,76 @@ fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) {
             Some(clients)
         },
         scope,
-    ) else {
-        return;
+    ) {
+        Ok(report) => report,
+        Err(e) => {
+            println!("  warning: agent uninstall failed: {e}");
+            return false;
+        }
     };
     if report.results.is_empty() {
         println!("  (no clients detected — nothing to remove)");
-        return;
+        return true;
     }
+    let mut ok = true;
     for res in &report.results {
         println!("  {}:", res.client);
-        if res.written.is_empty() {
+        if res.written.is_empty() && res.failed.is_empty() {
             println!("    (nothing to remove)");
         } else {
             for path in &res.written {
                 println!("    removed: {path}");
             }
+            for err in &res.failed {
+                println!("    failed: {err}");
+                ok = false;
+            }
         }
     }
     if let Some(cross_tool) = &report.cross_tool
-        && !cross_tool.written.is_empty()
+        && (!cross_tool.written.is_empty() || !cross_tool.failed.is_empty())
     {
         println!("  cross-tool (.agents/):");
         for path in &cross_tool.written {
             println!("    removed: {path}");
         }
+        for err in &cross_tool.failed {
+            println!("    failed: {err}");
+            ok = false;
+        }
     }
-    println!("  ✓ done");
+    if ok {
+        println!("  ✓ done");
+    }
+    ok
 }
 
-fn remove_hooks(ws: &str, dry_run: bool) {
+/// Locate an in-repo hooks directory so surviving cairn-managed hooks can be detected.
+fn repo_hooks_dir_for_verify(repo_root: &Path) -> Option<PathBuf> {
+    let root_resolved = store_paths::resolve_path(repo_root);
+    if let Ok(out) = Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks"])
+        .current_dir(repo_root)
+        .output()
+        && out.status.success()
+    {
+        let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !raw.is_empty() {
+            let p = PathBuf::from(raw);
+            let full = if p.is_absolute() {
+                p
+            } else {
+                repo_root.join(p)
+            };
+            let full_resolved = store_paths::resolve_path(&full);
+            return full_resolved.starts_with(&root_resolved).then_some(full);
+        }
+    }
+    let git = repo_root.join(".git");
+    git.is_dir().then(|| git.join("hooks"))
+}
+
+fn remove_hooks(ws: &str, dry_run: bool) -> bool {
     println!("➜ Git hooks");
     let workspace = store_paths::resolve_path(Path::new(ws));
     let repos = agent_install::discover_hook_repos(&workspace);
@@ -2150,18 +2598,517 @@ fn remove_hooks(ws: &str, dry_run: bool) {
             "  would scan {} repo(s) for git hooks (post-commit + post-checkout)",
             repos.len()
         );
-        return;
+        return true;
     }
     let removed = agent_install::uninstall_git_hooks(&repos);
-    if removed.is_empty() {
+    let mut ok = true;
+    for (repo, root) in &repos {
+        let Some(hooks_dir) = repo_hooks_dir_for_verify(root) else {
+            continue;
+        };
+        for hook_name in ["post-commit", "post-checkout"] {
+            let hook_path = hooks_dir.join(hook_name);
+            let still_cairn = std::fs::read_to_string(&hook_path)
+                .map(|t| t.contains("# Auto-generated by cairn (cairn hooks install)"))
+                .unwrap_or(false);
+            if still_cairn {
+                println!(
+                    "  warning: could not remove git hook {} ({repo})",
+                    hook_path.display()
+                );
+                ok = false;
+            }
+        }
+    }
+    if removed.is_empty() && ok {
         println!("  (none found)");
-    } else {
+    } else if !removed.is_empty() {
         println!("  ✓ removed from {}: {}", removed.len(), removed.join(", "));
+    }
+    ok
+}
+
+/// Stop every managed daemon for this home and remove its plists, pidfiles, and log.
+fn stop_and_remove_daemon(dry_run: bool) -> bool {
+    let binds = cairn_daemon::lifecycle::managed_daemon_binds();
+    let log = cairn_daemon::lifecycle::daemon_log_path();
+    let has_service = !binds.is_empty();
+    if !has_service && !log.exists() {
+        return true;
+    }
+    println!("➜ Daemon");
+    if dry_run {
+        let mut files: Vec<PathBuf> = Vec::new();
+        for (host, port) in &binds {
+            println!(
+                "  would: stop cairn daemon ({})",
+                cairn_daemon::lifecycle::format_host_port(host, *port)
+            );
+            if cairn_daemon::lifecycle::is_macos() {
+                let plist = cairn_daemon::lifecycle::plist_path_for(host, *port);
+                if plist.exists() {
+                    files.push(plist);
+                }
+            }
+            let pf = cairn_daemon::lifecycle::pidfile_path_for(host, *port);
+            if pf.exists() {
+                files.push(pf);
+            }
+        }
+        files.push(log);
+        return remove_daemon_files(&files, true);
+    }
+    let mut ok = true;
+    for (host, port) in &binds {
+        if crate::cmds_serve::run_stop_at(Some(*port), Some(host.clone())) != ExitCode::SUCCESS {
+            println!(
+                "  warning: could not cleanly stop the cairn daemon ({})",
+                cairn_daemon::lifecycle::format_host_port(host, *port)
+            );
+            ok = false;
+        }
+    }
+    let mut files: Vec<PathBuf> = Vec::new();
+    for (host, port) in &binds {
+        if cairn_daemon::lifecycle::is_macos() {
+            let label = cairn_daemon::lifecycle::label_for(host, *port);
+            let plist = cairn_daemon::lifecycle::plist_path_for(host, *port);
+            if plist.exists() && !cairn_daemon::lifecycle::is_loaded_label(&label) {
+                files.push(plist);
+            }
+        }
+        let pf = cairn_daemon::lifecycle::pidfile_path_for(host, *port);
+        if pf.exists() && cairn_daemon::lifecycle::live_pidfile_pid_at(&pf).is_none() {
+            files.push(pf);
+        }
+    }
+    files.push(log);
+    if !remove_daemon_files(&files, false) {
+        ok = false;
+    }
+    if ok {
+        println!("  ✓ done");
+    }
+    ok
+}
+
+/// Remove existing daemon files from `paths` (plists, pidfiles, log).
+fn remove_daemon_files(paths: &[PathBuf], dry_run: bool) -> bool {
+    let mut ok = true;
+    for path in paths {
+        if !path.exists() {
+            continue;
+        }
+        if dry_run {
+            println!("  would: rm {}", path.display());
+            continue;
+        }
+        match std::fs::remove_file(path) {
+            Ok(()) => println!("  removed: {}", path.display()),
+            Err(e) => {
+                println!("  warning: could not remove {}: {e}", path.display());
+                ok = false;
+            }
+        }
+    }
+    ok
+}
+
+/// Strip trailing path separators without resolving symlinks.
+fn strip_trailing_slashes(path: &Path) -> PathBuf {
+    path.components().collect()
+}
+
+/// Uncanonicalized absolute CAIRN_HOME (`~`-expanded, joined to cwd if relative).
+fn cairn_home_raw() -> PathBuf {
+    let raw = store_paths::cairn_home().unwrap_or_else(|| PathBuf::from(".cairn"));
+    let expanded = if raw == Path::new("~") {
+        cairn_store::home::platform_home().unwrap_or(raw)
+    } else {
+        raw
+    };
+    let abs = if expanded.is_absolute() {
+        expanded
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(&expanded))
+            .unwrap_or(expanded)
+    };
+    strip_trailing_slashes(&abs)
+}
+
+/// True when `CAIRN_HOME` points somewhere other than `<platform_home>/.cairn`.
+fn is_custom_cairn_home(home: &Path) -> bool {
+    if std::env::var("CAIRN_HOME")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .is_none()
+    {
+        return false;
+    }
+    match cairn_store::home::platform_home() {
+        Some(platform) => {
+            let default = store_paths::resolve_path(&platform.join(".cairn"));
+            store_paths::resolve_path(home) != default
+        }
+        None => true,
     }
 }
 
-fn cairn_home_raw() -> PathBuf {
-    store_paths::cairn_home().unwrap_or_else(|| PathBuf::from(".cairn"))
+/// True when `name` is a 16-char lowercase hex store directory key.
+fn is_store_key_name(name: &str) -> bool {
+    name.len() == 16
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// True when `s` matches a sanitized daemon host/port bind suffix.
+fn is_daemon_bind_suffix(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+/// True when `name` is a bind-keyed daemon pid, lock, or atomic temp file.
+fn is_daemon_bind_entry(name: &str) -> bool {
+    if let Some(rest) = name.strip_prefix("mcp-daemon-")
+        && let Some(suffix) = rest
+            .strip_suffix(".pid")
+            .or_else(|| rest.strip_suffix(".lock"))
+    {
+        return is_daemon_bind_suffix(suffix);
+    }
+    if let Some(rest) = name.strip_prefix("mcp-connect-")
+        && let Some(suffix) = rest.strip_suffix(".lock")
+    {
+        return is_daemon_bind_suffix(suffix);
+    }
+    if let Some(rest) = name.strip_prefix(".mcp-daemon")
+        && let Some((head, tail)) = rest.split_once(".pid.tmp.")
+    {
+        let head_ok = head.is_empty() || head.strip_prefix('-').is_some_and(is_daemon_bind_suffix);
+        let tail_ok = !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+        return head_ok && tail_ok;
+    }
+    false
+}
+
+/// True when an entry inside `CAIRN_HOME` is a recognized cairn-owned file or store dir.
+fn is_known_cairn_home_entry(name: &str, is_dir: bool) -> bool {
+    if is_dir {
+        return is_store_key_name(name) || matches!(name, "models" | "fastembed-cache");
+    }
+    if matches!(
+        name,
+        "workspaces.json"
+            | "workspaces.json.lock"
+            | ".workspaces-rust.tmp"
+            | "config.json"
+            | "config.json.lock"
+            | "mcp-api-key"
+            | "mcp-daemon.lock"
+            | "mcp-connect.lock"
+            | "mcp-daemon.pid"
+            | "cairn-mcp.log"
+            | ".DS_Store"
+    ) {
+        return true;
+    }
+    (name.starts_with(".config.json.") && name.ends_with(".tmp")) || is_daemon_bind_entry(name)
+}
+
+/// Expand leading `~` or `~/` without resolving symlinks; rejects relative paths.
+fn expand_absolute_raw_env(var: &str, raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    let expanded = if trimmed == "~" {
+        cairn_store::home::platform_home().ok_or_else(|| {
+            format!("refusing to remove {var} ({raw}): cannot resolve user home directory")
+        })?
+    } else if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
+        cairn_store::home::platform_home()
+            .ok_or_else(|| {
+                format!("refusing to remove {var} ({raw}): cannot resolve user home directory")
+            })?
+            .join(rest)
+    } else {
+        let p = PathBuf::from(trimmed);
+        if !p.is_absolute() {
+            return Err(format!(
+                "refusing to remove {var} ({raw}): path must be absolute"
+            ));
+        }
+        p
+    };
+    Ok(strip_trailing_slashes(&expanded))
+}
+
+/// Refuse filesystem roots, `$HOME` (and ancestors), temp dirs, and protected system dirs.
+fn check_resolved_not_protected(resolved: &Path, context: &str) -> Result<(), String> {
+    if resolved.parent().is_none() {
+        return Err(format!(
+            "refusing {context}: {} is a filesystem root",
+            resolved.display()
+        ));
+    }
+    if let Some(platform) = cairn_store::home::platform_home() {
+        let platform_resolved = store_paths::resolve_path(&platform);
+        if resolved == platform_resolved || platform_resolved.starts_with(resolved) {
+            return Err(format!(
+                "refusing {context}: {} is or contains the user home directory",
+                resolved.display()
+            ));
+        }
+    }
+    let temp_root = store_paths::resolve_path(&std::env::temp_dir());
+    if resolved == temp_root || temp_root.starts_with(resolved) {
+        return Err(format!(
+            "refusing {context}: {} is or contains the system temp directory",
+            resolved.display()
+        ));
+    }
+    for forbidden in [
+        "/tmp",
+        "/var",
+        "/private",
+        "/private/tmp",
+        "/private/var",
+        "/etc",
+        "/usr",
+        "/Users",
+        "/home",
+        "/opt",
+        "/bin",
+        "/sbin",
+        "/lib",
+        "/System",
+        "/Library",
+        "/Applications",
+    ] {
+        if resolved == store_paths::resolve_path(Path::new(forbidden)) {
+            return Err(format!(
+                "refusing {context}: {} is a protected directory",
+                resolved.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse `uninstall --full` when `CAIRN_HOME` is relative, symlinked, protected, or holds foreign entries.
+fn validate_cairn_home_for_full_removal(home: &Path) -> Result<(), String> {
+    if let Ok(raw) = std::env::var("CAIRN_HOME")
+        && !raw.is_empty()
+    {
+        let raw_expanded = expand_absolute_raw_env("CAIRN_HOME", &raw).map_err(|_| {
+            format!("refusing `uninstall --full`: CAIRN_HOME ({raw}) must be an absolute path")
+        })?;
+        match std::fs::symlink_metadata(&raw_expanded) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(format!(
+                    "refusing `uninstall --full`: CAIRN_HOME ({}) is a symlink",
+                    raw_expanded.display()
+                ));
+            }
+            Ok(meta) if !meta.is_dir() => {
+                return Err(format!(
+                    "refusing `uninstall --full`: CAIRN_HOME ({}) is not a directory",
+                    raw_expanded.display()
+                ));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("cannot inspect {}: {e}", raw_expanded.display())),
+        }
+    }
+    if !home.is_absolute() {
+        return Err(format!(
+            "refusing `uninstall --full`: cairn home ({}) is not an absolute path",
+            home.display()
+        ));
+    }
+    let raw_home = strip_trailing_slashes(home);
+    match std::fs::symlink_metadata(&raw_home) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err(format!(
+                "refusing `uninstall --full`: {} is a symlink",
+                raw_home.display()
+            ));
+        }
+        Ok(meta) if !meta.is_dir() => {
+            return Err(format!(
+                "refusing `uninstall --full`: {} is not a directory",
+                raw_home.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("cannot inspect {}: {e}", raw_home.display())),
+    }
+    let resolved = store_paths::resolve_path(&raw_home);
+    check_resolved_not_protected(&resolved, "`uninstall --full`")?;
+    if resolved.exists() {
+        let entries = std::fs::read_dir(&resolved)
+            .map_err(|e| format!("cannot inspect {}: {e}", resolved.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("cannot inspect {}: {e}", resolved.display()))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            if !is_known_cairn_home_entry(&name, is_dir) {
+                return Err(format!(
+                    "refusing `uninstall --full`: {} contains unrecognized entry '{name}'; \
+                     only directories dedicated to cairn data can be removed",
+                    resolved.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// True when an entry inside `CAIRN_KNOWLEDGE` is a recognized OKF bundle directory or file.
+fn is_known_knowledge_bundle_entry(name: &str, is_dir: bool) -> bool {
+    if is_dir {
+        matches!(
+            name,
+            "compass"
+                | "wiki"
+                | "memory"
+                | "knowledge"
+                | "workflows"
+                | "reports"
+                | "_tasks"
+                | "_wiki"
+        )
+    } else {
+        matches!(name, ".okf.lock" | "log.md" | "index.md" | ".DS_Store")
+    }
+}
+
+/// Validate an env-overridden `CAIRN_DB` path before removal; `Ok(None)` when absent or covered.
+fn validate_external_db(raw: &str, covered_dir: Option<&Path>) -> Result<Option<PathBuf>, String> {
+    let raw_path = expand_absolute_raw_env("CAIRN_DB", raw)?;
+    let meta = match std::fs::symlink_metadata(&raw_path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "cannot inspect CAIRN_DB ({}): {e}",
+                raw_path.display()
+            ));
+        }
+    };
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "refusing to remove CAIRN_DB ({}): symlinks are not allowed",
+            raw_path.display()
+        ));
+    }
+    let resolved = store_paths::resolve_path(&raw_path);
+    check_resolved_not_protected(&resolved, "to remove CAIRN_DB")?;
+    if covered_dir.is_some_and(|dir| resolved.starts_with(dir)) {
+        return Ok(None);
+    }
+    if !meta.is_file() {
+        return Err(format!(
+            "refusing to remove CAIRN_DB ({}): must be a regular file",
+            raw_path.display()
+        ));
+    }
+    let looks_like_kg = raw_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n == ".kg" || n.ends_with(".kg"));
+    let is_cairn_sqlite = cairn_store::conn::open_read_only(&resolved)
+        .ok()
+        .and_then(|conn| {
+            conn.query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'",
+                [],
+                |_| Ok(()),
+            )
+            .ok()
+        })
+        .is_some();
+    if !looks_like_kg && !is_cairn_sqlite {
+        return Err(format!(
+            "refusing to remove CAIRN_DB ({}): file must end with '.kg' or contain a cairn schema_meta table",
+            raw_path.display()
+        ));
+    }
+    Ok(Some(resolved))
+}
+
+/// Validate an env-overridden `CAIRN_KNOWLEDGE` directory as an OKF bundle before removal.
+fn validate_external_knowledge(
+    raw: &str,
+    covered_dir: Option<&Path>,
+) -> Result<Option<PathBuf>, String> {
+    let raw_path = expand_absolute_raw_env("CAIRN_KNOWLEDGE", raw)?;
+    let meta = match std::fs::symlink_metadata(&raw_path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "cannot inspect CAIRN_KNOWLEDGE ({}): {e}",
+                raw_path.display()
+            ));
+        }
+    };
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "refusing to remove CAIRN_KNOWLEDGE ({}): symlinks are not allowed",
+            raw_path.display()
+        ));
+    }
+    let resolved = store_paths::resolve_path(&raw_path);
+    check_resolved_not_protected(&resolved, "to remove CAIRN_KNOWLEDGE")?;
+    if covered_dir.is_some_and(|dir| resolved.starts_with(dir)) {
+        return Ok(None);
+    }
+    if !meta.is_dir() {
+        return Err(format!(
+            "refusing to remove CAIRN_KNOWLEDGE ({}): must be a directory",
+            raw_path.display()
+        ));
+    }
+    let entries = std::fs::read_dir(&resolved).map_err(|e| {
+        format!(
+            "cannot inspect CAIRN_KNOWLEDGE ({}): {e}",
+            resolved.display()
+        )
+    })?;
+    let mut has_okf_entry = false;
+    for entry in entries {
+        let entry = entry.map_err(|e| {
+            format!(
+                "cannot inspect CAIRN_KNOWLEDGE ({}): {e}",
+                resolved.display()
+            )
+        })?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        if !is_known_knowledge_bundle_entry(&name, is_dir) {
+            return Err(format!(
+                "refusing to remove CAIRN_KNOWLEDGE ({}): contains unrecognized entry '{name}'; \
+                 only OKF knowledge bundle directories can be removed",
+                resolved.display()
+            ));
+        }
+        if name != ".DS_Store" {
+            has_okf_entry = true;
+        }
+    }
+    if !has_okf_entry && raw_path.file_name().and_then(|n| n.to_str()) != Some(".knowledge") {
+        return Err(format!(
+            "refusing to remove CAIRN_KNOWLEDGE ({}): empty directory must be named '.knowledge' or contain OKF bundle entries",
+            resolved.display()
+        ));
+    }
+    Ok(Some(resolved))
 }
 
 fn home_has_stores(home: &Path) -> bool {
@@ -2170,7 +3117,7 @@ fn home_has_stores(home: &Path) -> bool {
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        if name == "workspaces.json" || name == "workspaces.json.lock" || name == ".DS_Store" {
+        if name == ".DS_Store" {
             continue;
         }
         return true;
@@ -2196,17 +3143,113 @@ fn dir_size(path: &Path) -> u64 {
     total
 }
 
-fn remove_store(ws: &str, full: bool, dry_run: bool) {
+/// Remove a `.kg` database file and its SQLite/lock sidecar files if present.
+fn remove_db_and_sidecars(db: &Path) -> Result<(), String> {
+    let db_str = db.to_string_lossy();
+    let candidates = [
+        db.to_path_buf(),
+        PathBuf::from(format!("{db_str}-wal")),
+        PathBuf::from(format!("{db_str}-shm")),
+        PathBuf::from(format!("{db_str}.build.lock")),
+        PathBuf::from(format!("{db_str}.probe")),
+    ];
+    for candidate in candidates {
+        if candidate.exists() {
+            std::fs::remove_file(&candidate)
+                .map_err(|e| format!("could not remove {}: {e}", candidate.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Managed daemon binds currently reporting any of `store_ids` on `/healthz`.
+fn daemon_binds_serving_stores(
+    binds: &[(String, u16)],
+    store_ids: &[cairn_store::swap::StoreId],
+) -> Vec<(String, u16)> {
+    if binds.is_empty() || store_ids.is_empty() {
+        return Vec::new();
+    }
+    let expected: Vec<String> = store_ids.iter().map(|id| format!("{id:?}")).collect();
+    binds
+        .iter()
+        .filter(|(host, port)| {
+            cairn_daemon::lifecycle::healthz_json(*port, host)
+                .and_then(|payload| {
+                    payload
+                        .get("store_id")
+                        .and_then(Value::as_str)
+                        .map(String::from)
+                })
+                .is_some_and(|sid| expected.iter().any(|e| e == &sid))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Print stop/restart hints for every daemon bind that served the just-removed store.
+fn print_daemon_served_store_hint(serving_binds: &[(String, u16)]) {
+    for (host, port) in serving_binds {
+        let flags = if host == cairn_daemon::lifecycle::DEFAULT_HOST
+            && *port == cairn_daemon::lifecycle::DEFAULT_PORT
+        {
+            String::new()
+        } else if host == cairn_daemon::lifecycle::DEFAULT_HOST {
+            format!(" --port {port}")
+        } else {
+            format!(" --host {host} --port {port}")
+        };
+        println!(
+            "  hint: the cairn daemon was serving this store; run `cairn serve stop{flags}` or `cairn serve restart{flags}`"
+        );
+    }
+}
+
+fn remove_store(ws: &str, full: bool, dry_run: bool) -> bool {
     println!("➜ Graph and knowledge data");
     let workspace = store_paths::resolve_path(Path::new(ws));
     let home = cairn_home_raw();
     let target: Option<(PathBuf, bool)> = if full {
-        (home.exists() && home_has_stores(&home)).then_some((home, true))
+        (home.exists() && home_has_stores(&home)).then_some((home.clone(), true))
     } else {
         let store = home.join(store_paths::store_key(&workspace));
         store.exists().then_some((store, false))
     };
-    let Some((target, whole_home)) = target else {
+
+    let covered_dir = target.as_ref().map(|(p, _)| store_paths::resolve_path(p));
+
+    let mut ok = true;
+    // Env-overridden CAIRN_DB / CAIRN_KNOWLEDGE outside the covered target directory.
+    let ext_db = match std::env::var("CAIRN_DB").ok().filter(|v| !v.is_empty()) {
+        Some(raw) => match validate_external_db(&raw, covered_dir.as_deref()) {
+            Ok(path) => path,
+            Err(reason) => {
+                eprintln!("  error: {reason}");
+                ok = false;
+                None
+            }
+        },
+        None => None,
+    };
+    let ext_knowledge = match std::env::var("CAIRN_KNOWLEDGE")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
+        Some(raw) => match validate_external_knowledge(&raw, covered_dir.as_deref()) {
+            Ok(path) => path,
+            Err(reason) => {
+                eprintln!("  error: {reason}");
+                ok = false;
+                None
+            }
+        },
+        None => None,
+    };
+
+    if target.is_none() && ext_db.is_none() && ext_knowledge.is_none() {
+        if !ok {
+            return false;
+        }
         if full {
             println!("  (no cairn store found — nothing to remove)");
         } else {
@@ -2215,58 +3258,133 @@ fn remove_store(ws: &str, full: bool, dry_run: bool) {
                 workspace.display()
             );
         }
-        return;
-    };
-    let label = if whole_home {
-        let count = std::fs::read_dir(&target)
-            .map(|entries| entries.flatten().filter(|e| e.path().is_dir()).count())
-            .unwrap_or(0);
-        format!(
-            "{} (entire cairn home, {count} workspace(s))",
-            target.display()
-        )
-    } else {
-        target.display().to_string()
-    };
-    let size = crate::cmds_core::human_bytes(dir_size(&target) as f64);
-    println!("  removing: {label}");
-    println!("  size:     {size}");
-    if dry_run {
-        println!("  would: rm -rf {}", target.display());
-        return;
+        return true;
     }
-    let _ = std::fs::remove_dir_all(&target);
-    if target.exists() {
-        println!(
-            "  warning: {} could not be fully removed (check permissions); \
-             leaving it and its registry entry in place",
-            target.display()
-        );
-        return;
-    }
-    if !whole_home {
-        let reg_path = cairn_home_raw().join("workspaces.json");
-        if reg_path.exists() {
-            prune_registry(&reg_path, &workspace);
+
+    // Probe managed daemons before unlinking `.kg` files so `/healthz` still reports store_id.
+    let mut probed_dbs: Vec<(PathBuf, cairn_store::swap::StoreId)> = Vec::new();
+    if !dry_run && !full {
+        if let Some((ref store_dir, false)) = target {
+            let db_file = store_dir.join(".kg");
+            if let Some(id) = cairn_store::swap::store_id(&db_file) {
+                probed_dbs.push((db_file, id));
+            }
+        }
+        if let Some(ref db_path) = ext_db
+            && let Some(id) = cairn_store::swap::store_id(db_path)
+        {
+            probed_dbs.push((db_path.clone(), id));
         }
     }
-    println!("  ✓ done");
+    let store_ids: Vec<cairn_store::swap::StoreId> = probed_dbs.iter().map(|(_, id)| *id).collect();
+    let serving_binds = if !dry_run && !full && !store_ids.is_empty() {
+        let binds = cairn_daemon::lifecycle::managed_daemon_binds();
+        daemon_binds_serving_stores(&binds, &store_ids)
+    } else {
+        Vec::new()
+    };
+
+    if let Some((target, whole_home)) = target {
+        let label = if whole_home {
+            let count = std::fs::read_dir(&target)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .filter(|e| {
+                            e.file_type().map(|t| t.is_dir()).unwrap_or(false)
+                                && is_store_key_name(&e.file_name().to_string_lossy())
+                        })
+                        .count()
+                })
+                .unwrap_or(0);
+            format!(
+                "{} (entire cairn home, {count} workspace(s))",
+                target.display()
+            )
+        } else {
+            target.display().to_string()
+        };
+        let size = crate::cmds_core::human_bytes(dir_size(&target) as f64);
+        println!("  removing: {label}");
+        println!("  size:     {size}");
+        if dry_run {
+            println!("  would: rm -rf {}", target.display());
+        } else if whole_home && let Err(reason) = validate_cairn_home_for_full_removal(&target) {
+            eprintln!("  error: {reason}");
+            ok = false;
+        } else {
+            let _ = std::fs::remove_dir_all(&target);
+            if target.exists() {
+                println!(
+                    "  warning: {} could not be fully removed (check permissions); \
+                     leaving it and its registry entry in place",
+                    target.display()
+                );
+                ok = false;
+            } else if !whole_home {
+                let reg_path = cairn_home_raw().join("workspaces.json");
+                if reg_path.exists() && !prune_registry(&reg_path, &workspace) {
+                    ok = false;
+                }
+            }
+        }
+    }
+
+    if let Some(db_path) = ext_db {
+        println!("  removing: {} (CAIRN_DB)", db_path.display());
+        if dry_run {
+            println!("  would: rm {}", db_path.display());
+        } else if let Err(e) = remove_db_and_sidecars(&db_path) {
+            println!("  warning: {e}");
+            ok = false;
+        }
+    }
+
+    if let Some(k_path) = ext_knowledge {
+        println!("  removing: {} (CAIRN_KNOWLEDGE)", k_path.display());
+        if dry_run {
+            println!("  would: rm -rf {}", k_path.display());
+        } else {
+            let _ = std::fs::remove_dir_all(&k_path);
+            if k_path.exists() {
+                println!(
+                    "  warning: {} could not be fully removed (check permissions)",
+                    k_path.display()
+                );
+                ok = false;
+            }
+        }
+    }
+
+    if !dry_run
+        && !full
+        && !serving_binds.is_empty()
+        && probed_dbs.iter().any(|(path, _)| !path.exists())
+    {
+        print_daemon_served_store_hint(&serving_binds);
+    }
+    if !dry_run && ok {
+        println!("  ✓ done");
+    }
+    ok
 }
 
-fn prune_registry(reg_path: &Path, workspace: &Path) {
-    let mut reg = store_paths::load_registry();
+fn prune_registry(reg_path: &Path, workspace: &Path) -> bool {
     let key = workspace.to_string_lossy().into_owned();
-    reg.remove(&key);
-    if let Err(e) = store_paths::save_registry(&reg) {
+    if let Err(e) = store_paths::update_registry(|reg| {
+        reg.remove(&key);
+    }) {
         println!(
             "  warning: registry prune failed ({e}); \
              {} still references the removed store",
             reg_path.display()
         );
+        return false;
     }
+    true
 }
 
-fn remove_binary(dry_run: bool) {
+fn remove_binary() {
     println!("➜ cairn binary");
     let Ok(exe) = std::env::current_exe() else {
         println!("  (cannot resolve the running binary)");
@@ -2274,16 +3392,9 @@ fn remove_binary(dry_run: bool) {
     };
     println!("  binary: {}", exe.display());
     println!("  remove it with the channel that owns it:");
-    println!("    brew uninstall cairn | cargo uninstall cairn-cli | rm <binary>");
-    let manifest = exe.parent().map(|dir| dir.join(INSTALL_MANIFEST));
-    if let Some(manifest) = manifest.filter(|path| path.exists()) {
-        if dry_run {
-            println!("  would remove install manifest: {}", manifest.display());
-        } else {
-            let _ = std::fs::remove_file(&manifest);
-            println!("  removed install manifest: {}", manifest.display());
-        }
-    }
+    println!(
+        "    uv tool uninstall {WHEEL_PACKAGE} | pipx uninstall {WHEEL_PACKAGE} | cargo uninstall cairn-cli | rm <binary>"
+    );
 }
 
 #[cfg(test)]
@@ -2598,5 +3709,205 @@ mod tests {
         let channel = detect_channel_at(&bin.join("cairn"), Path::new("/nonexistent-cargo-home"));
         assert!(matches!(channel, InstallChannel::Unknown));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unpin_install_manifest_clears_pinned_flag() {
+        let dir = temp_dir("unpin-manifest");
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest_path = dir.join(INSTALL_MANIFEST);
+        std::fs::write(
+            &manifest_path,
+            r#"{"channel":"install.sh","mode":"release","version":"0.25.8","install_dir":"/opt/cairn/bin","pinned":true}"#,
+        )
+        .unwrap();
+        unpin_install_manifest(&dir).expect("unpin");
+        let parsed: Value =
+            serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
+        assert_eq!(parsed["pinned"], json!(false));
+        assert_eq!(parsed["mode"], json!("release"));
+        assert_eq!(parsed["install_dir"], json!("/opt/cairn/bin"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unknown_upgrade_channel_returns_failure() {
+        let code = upgrade_for_channel(
+            "0.25.0",
+            "0.25.8",
+            Path::new("/usr/local/bin/cairn"),
+            &InstallChannel::Unknown,
+        );
+        assert_eq!(code, ExitCode::FAILURE);
+        let hint = upgrade_manual_hint_lines().join("\n");
+        assert!(
+            hint.contains("Cannot detect how this cairn was installed"),
+            "{hint}"
+        );
+        assert!(hint.contains("uv tool upgrade"), "{hint}");
+        assert!(hint.contains("install.sh"), "{hint}");
+        assert!(hint.contains("cargo binstall"), "{hint}");
+    }
+
+    #[test]
+    fn create_unique_temp_dir_allocates_distinct_exclusive_dirs() {
+        let a = create_unique_temp_dir("cairn-test-uniq").expect("first");
+        let b = create_unique_temp_dir("cairn-test-uniq").expect("second");
+        assert_ne!(a, b);
+        assert!(a.is_dir());
+        assert!(b.is_dir());
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
+    #[test]
+    fn daemon_is_live_ignores_dead_pidfile() {
+        let env = crate::test_env::EnvScope::new("dead-pidfile");
+        let cairn_home = env.dir().join(".cairn");
+        std::fs::create_dir_all(&cairn_home).unwrap();
+        std::fs::write(cairn_home.join("mcp-daemon.pid"), "99999999\n").unwrap();
+        std::fs::write(
+            cairn_home.join("mcp-daemon-9877.pid"),
+            format!("{}\n", std::process::id()),
+        )
+        .unwrap();
+        assert!(!daemon_is_live());
+    }
+
+    #[test]
+    fn redact_paths_handles_windows_unc_and_spaced_paths() {
+        assert_eq!(
+            redact_paths(r"store not found at C:\Users\alice\proj\x.rs"),
+            "store not found at [PATH]/x.rs"
+        );
+        assert_eq!(
+            redact_paths("at C:/Users/alice/proj/x.rs end"),
+            "at [PATH]/x.rs end"
+        );
+        assert_eq!(
+            redact_paths(r#"{"path":"C:\\Users\\alice\\repo\\main.rs"}"#),
+            r#"{"path":"[PATH]/main.rs"}"#
+        );
+        assert_eq!(
+            redact_paths(r#"{\"path\":\"C:\\Users\\alice\\repo\\main.rs\"}"#),
+            r#"{\"path\":\"[PATH]/main.rs\"}"#
+        );
+        assert_eq!(
+            redact_paths(r#"{"dir":"C:\\Users\\alice\\repo\\"}"#),
+            r#"{"dir":"[PATH]"}"#
+        );
+        assert_eq!(
+            redact_paths(r"at C:\Program Files\My App\bin\cairn.exe --help"),
+            "at [PATH]/cairn.exe --help"
+        );
+        assert_eq!(
+            redact_paths("in /Users/alice/My Projects/acme/x.rs and /tmp/b/c.py"),
+            "in [PATH]/x.rs and [PATH]/c.py"
+        );
+        assert_eq!(
+            redact_paths(r"see \\server\share\dir\file.txt"),
+            "see [PATH]/file.txt"
+        );
+        assert_eq!(
+            redact_paths(r#"{"unc":"\\\\server\\share\\dir\\file.txt"}"#),
+            r#"{"unc":"[PATH]/file.txt"}"#
+        );
+        assert_eq!(
+            redact_paths("see /a/b.rs and rel/c.rs"),
+            "see [PATH]/b.rs and rel/c.rs"
+        );
+    }
+
+    #[test]
+    fn privacy_strip_redacts_json_quoted_and_basic_auth() {
+        let token = "x".repeat(32);
+        for key in [
+            "api_key",
+            "x_api_key",
+            "access_token",
+            "refresh_token",
+            "client_secret",
+        ] {
+            let payload = format!(r#"{{"{key}":"{token}"}}"#);
+            let scrubbed = privacy::strip_private_data(&payload);
+            assert!(!scrubbed.contains(&token), "{key}: {scrubbed}");
+            assert!(scrubbed.contains("[REDACTED_SECRET]"), "{key}: {scrubbed}");
+        }
+        let basic = "Authorization: Basic dXNlcjpwYXNz";
+        let scrubbed_basic = privacy::strip_private_data(basic);
+        assert!(!scrubbed_basic.contains("dXNlcjpwYXNz"), "{scrubbed_basic}");
+        let json_basic = r#"{"Authorization": "Basic dXNlcjpwYXNz"}"#;
+        let scrubbed_json_basic = privacy::strip_private_data(json_basic);
+        assert!(
+            !scrubbed_json_basic.contains("dXNlcjpwYXNz"),
+            "{scrubbed_json_basic}"
+        );
+    }
+
+    #[test]
+    fn validate_cairn_home_guards_against_foreign_and_unsafe_dirs() {
+        let env = crate::test_env::EnvScope::new("validate-home");
+        let good = env.dir().join("valid-cairn");
+        std::fs::create_dir_all(good.join("0123456789abcdef")).unwrap();
+        std::fs::write(good.join("workspaces.json"), "{}\n").unwrap();
+        std::fs::write(good.join("config.json"), "{}\n").unwrap();
+        std::fs::write(good.join("mcp-daemon-9877.pid"), "99999999\n").unwrap();
+        std::fs::write(good.join("mcp-daemon-9877.lock"), "").unwrap();
+        std::fs::write(good.join("mcp-connect-9877.lock"), "").unwrap();
+        // SAFETY: EnvScope holds the env lock and restores CAIRN_HOME on drop.
+        unsafe { std::env::set_var("CAIRN_HOME", &good) };
+        assert!(validate_cairn_home_for_full_removal(&good).is_ok());
+
+        #[cfg(unix)]
+        {
+            let link = env.dir().join("symlink-cairn");
+            std::os::unix::fs::symlink(&good, &link).unwrap();
+            unsafe { std::env::set_var("CAIRN_HOME", &link) };
+            assert!(
+                validate_cairn_home_for_full_removal(&link).is_err(),
+                "symlinked CAIRN_HOME must be refused"
+            );
+            let with_slash = format!("{}/", link.display());
+            unsafe { std::env::set_var("CAIRN_HOME", &with_slash) };
+            assert!(
+                validate_cairn_home_for_full_removal(Path::new(&with_slash)).is_err(),
+                "symlinked CAIRN_HOME with trailing slash must be refused"
+            );
+        }
+
+        let foreign = env.dir().join("foreign-dir");
+        std::fs::create_dir_all(&foreign).unwrap();
+        std::fs::write(foreign.join("notes.txt"), "keep").unwrap();
+        unsafe { std::env::set_var("CAIRN_HOME", &foreign) };
+        assert!(validate_cairn_home_for_full_removal(&foreign).is_err());
+
+        unsafe { std::env::set_var("CAIRN_HOME", "relative/path") };
+        assert!(validate_cairn_home_for_full_removal(&good).is_err());
+    }
+
+    #[test]
+    fn remove_daemon_files_deletes_plist_and_log() {
+        let dir = temp_dir("daemon-files");
+        std::fs::create_dir_all(&dir).unwrap();
+        let plist = dir.join("dev.cairn.mcp.plist");
+        let log = dir.join("cairn-mcp.log");
+        std::fs::write(&plist, "<plist/>").unwrap();
+        std::fs::write(&log, "log").unwrap();
+        let paths = vec![plist.clone(), log.clone()];
+        assert!(remove_daemon_files(&paths, true));
+        assert!(plist.exists() && log.exists());
+        assert!(remove_daemon_files(&paths, false));
+        assert!(!plist.exists() && !log.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cairn_home_raw_is_always_absolute() {
+        let _env = crate::test_env::EnvScope::new("abs-home");
+        // SAFETY: EnvScope holds the env lock and restores CAIRN_HOME on drop.
+        unsafe { std::env::set_var("CAIRN_HOME", "rel-cairn-home") };
+        let home = cairn_home_raw();
+        assert!(home.is_absolute(), "{home:?}");
+        assert!(home.ends_with("rel-cairn-home"), "{home:?}");
     }
 }

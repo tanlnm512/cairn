@@ -84,17 +84,13 @@ pub fn run(args: DoctorArgs) -> ExitCode {
         }
     }
     if args.as_json {
-        let payload = match &actions {
-            None => Value::Array(results.iter().map(CheckResult::to_json).collect()),
-            Some(actions) => {
-                let summary = fix_summary_lines(actions);
-                json!({
-                    "checks": results.iter().map(CheckResult::to_json).collect::<Vec<_>>(),
-                    "actions": actions,
-                    "summary": summary,
-                })
-            }
-        };
+        let actions_slice = actions.as_deref().unwrap_or(&[]);
+        let summary = fix_summary_lines(actions_slice);
+        let payload = json!({
+            "checks": results.iter().map(CheckResult::to_json).collect::<Vec<_>>(),
+            "actions": actions_slice,
+            "summary": summary,
+        });
         println!("{}", json_compat::dumps(&payload));
     } else {
         for r in &results {
@@ -147,11 +143,13 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
             return degraded;
         }
     };
-    let mut results = vec![
-        check_schema(&conn),
-        check_embeddings(&conn),
-        check_ann(&conn),
-    ];
+    let schema = check_schema(&conn);
+    if schema.status == FAIL {
+        let mut degraded = db_unavailable_with_schema(schema);
+        degraded.push(check_environment(db));
+        return degraded;
+    }
+    let mut results = vec![schema, check_embeddings(&conn), check_ann(&conn)];
     results.extend(check_embed_server(&conn));
     results.push(check_freshness(
         &conn,
@@ -178,8 +176,12 @@ fn open_store(path: &Path) -> rusqlite::Result<Connection> {
 
 fn db_unavailable_results(error: &str) -> Vec<CheckResult> {
     let msg = format!("cannot open database: {error}");
+    db_unavailable_with_schema(result("schema", FAIL, msg, None))
+}
+
+fn db_unavailable_with_schema(schema: CheckResult) -> Vec<CheckResult> {
     vec![
-        result("schema", FAIL, msg, None),
+        schema,
         result(
             "embeddings",
             WARN,
@@ -238,15 +240,51 @@ fn query_i64(conn: &Connection, sql: &str, params: &[&dyn rusqlite::ToSql], fall
 
 fn check_schema(conn: &Connection) -> CheckResult {
     match conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0)) {
-        Ok(verdict) if verdict == "ok" => result("schema", PASS, "integrity ok", None),
-        Ok(verdict) => result(
+        Ok(verdict) if verdict == "ok" => {}
+        Ok(verdict) => {
+            return result(
+                "schema",
+                FAIL,
+                format!("integrity check reported: {verdict}"),
+                None,
+            );
+        }
+        Err(e) => {
+            return result("schema", FAIL, format!("integrity check failed: {e}"), None);
+        }
+    }
+    let has_table = |name: &str| {
+        conn.query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [name],
+            |_| Ok(true),
+        )
+        .unwrap_or(false)
+    };
+    if !has_table("schema_meta") {
+        return result(
             "schema",
             FAIL,
-            format!("integrity check reported: {verdict}"),
-            None,
-        ),
-        Err(e) => result("schema", FAIL, format!("integrity check failed: {e}"), None),
+            "not a cairn store: missing schema_meta table",
+            Some("pass a cairn .kg store or run `cairn build` to initialize one".to_string()),
+        );
     }
+    let missing: Vec<&str> = ["repos", "files", "symbols", "edges"]
+        .into_iter()
+        .filter(|table| !has_table(table))
+        .collect();
+    if !missing.is_empty() {
+        return result(
+            "schema",
+            FAIL,
+            format!(
+                "incomplete cairn schema: missing table(s) {}",
+                missing.join(", ")
+            ),
+            Some("run `cairn build` to rebuild the store".to_string()),
+        );
+    }
+    result("schema", PASS, "integrity ok", None)
 }
 
 // --- 2. embeddings ----------------------------------------------------------------
@@ -360,6 +398,25 @@ fn check_ann(conn: &Connection) -> CheckResult {
         }
     }
     if emb_n <= 0 {
+        let other_emb_n = query_i64(
+            conn,
+            "SELECT COUNT(*) FROM embeddings WHERE model != ?1",
+            &[&model],
+            0,
+        );
+        if other_emb_n > 0 {
+            let stamps = other_embedding_models(conn, &model);
+            return result(
+                "ann",
+                WARN,
+                format!(
+                    "no embeddings for current model '{model}', but {other_emb_n} embedding(s) \
+                     exist under stale model stamp(s): {}",
+                    stamps.join(", ")
+                ),
+                Some("run `cairn embed` to re-embed for the configured model".to_string()),
+            );
+        }
         return result(
             "ann",
             PASS,
@@ -410,6 +467,16 @@ fn check_ann(conn: &Connection) -> CheckResult {
         format!("sqlite-vec available ({emb_n} vector(s) indexed)"),
         None,
     )
+}
+
+/// Up to three distinct embedding model stamps present other than `current`.
+fn other_embedding_models(conn: &Connection, current: &str) -> Vec<String> {
+    conn.prepare("SELECT DISTINCT model FROM embeddings WHERE model != ?1 ORDER BY model LIMIT 3")
+        .and_then(|mut stmt| {
+            let mapped = stmt.query_map([current], |row| row.get::<_, String>(0))?;
+            mapped.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap_or_default()
 }
 
 // --- 4. embed server -----------------------------------------------------------------
@@ -484,7 +551,28 @@ fn check_embed_server(conn: &Connection) -> Vec<CheckResult> {
         Ok(ParityOutcome::Passed(mean)) => {
             parity_note = format!("parity {mean:.4} over {PARITY_SAMPLE_LIMIT} stored chunk(s)");
         }
-        Ok(ParityOutcome::Vacuous) => {}
+        Ok(ParityOutcome::Vacuous) => {
+            let other_emb_n = query_i64(
+                conn,
+                "SELECT COUNT(*) FROM embeddings WHERE model != ?1",
+                &[&stamp],
+                0,
+            );
+            if other_emb_n > 0 {
+                let stamps = other_embedding_models(conn, &stamp);
+                results.push(result(
+                    "embed_server",
+                    WARN,
+                    format!(
+                        "no stored embeddings under configured stamp '{stamp}', but {other_emb_n} \
+                         row(s) exist under stale model stamp(s): {}",
+                        stamps.join(", ")
+                    ),
+                    Some("re-embed with `cairn embed` to align stored vectors".to_string()),
+                ));
+                return results;
+            }
+        }
         Ok(ParityOutcome::Failed(reason)) => {
             results.push(result(
                 "embed_server",
@@ -846,7 +934,10 @@ fn check_parse_errors(conn: &Connection) -> CheckResult {
         "parse_errors",
         WARN,
         detail,
-        Some("run `cairn status` for the full list".to_string()),
+        Some(
+            "query `SELECT file_path, error_message FROM parse_errors` on the store for the full list"
+                .to_string(),
+        ),
     )
 }
 
@@ -1047,11 +1138,28 @@ fn check_tool_health(conn: &Connection) -> CheckResult {
 
 // --- 9. memory staleness ----------------------------------------------------------------------
 
-fn check_memory_staleness(conn: &Connection, db: &str) -> CheckResult {
-    let tribal_dir = Path::new(db)
+/// Resolve the tribal-memory directory, honoring `CAIRN_KNOWLEDGE` over the db sibling.
+fn resolve_tribal_dir(db: &str) -> PathBuf {
+    if let Some(knowledge) = std::env::var("CAIRN_KNOWLEDGE")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
+        return PathBuf::from(knowledge).join("memory").join("tribal");
+    }
+    Path::new(db)
         .parent()
+        .filter(|p| !p.as_os_str().is_empty())
         .map(|p| p.join(".knowledge").join("memory").join("tribal"))
-        .unwrap_or_else(|| PathBuf::from(".knowledge/memory/tribal"));
+        .unwrap_or_else(|| {
+            store_paths::resolve_store(None)
+                .knowledge
+                .join("memory")
+                .join("tribal")
+        })
+}
+
+fn check_memory_staleness(conn: &Connection, db: &str) -> CheckResult {
+    let tribal_dir = resolve_tribal_dir(db);
     let cutoff = now_epoch() - (MEMORY_REF_WINDOW_DAYS * 86400) as f64;
     let mut tribal: Vec<PathBuf> = std::fs::read_dir(&tribal_dir)
         .map(|entries| {
@@ -1138,26 +1246,12 @@ pub(crate) fn knob_source(name: &str, default: &str) -> (String, &'static str) {
 }
 
 fn check_config() -> CheckResult {
-    let env_echo =
-        |name: &str, fallback: &str| std::env::var(name).unwrap_or_else(|_| fallback.to_string());
-    let mut knobs: Vec<(String, String)> = vec![
-        ("workers".into(), env_echo("CAIRN_WORKERS", "<unset>")),
-        ("read_only".into(), env_echo("CAIRN_READ_ONLY", "<unset>")),
-        ("fusion".into(), env_echo("CAIRN_FUSION", "<unset>")),
-        (
-            "ann_backend".into(),
-            env_echo("CAIRN_ANN_BACKEND", "<unset (=sqlite-vec)>"),
-        ),
-        (
-            "telemetry".into(),
-            env_echo("CAIRN_TELEMETRY", "<unset (=on)>"),
-        ),
-        (
-            "log_level".into(),
-            env_echo("CAIRN_LOG_LEVEL", "<unset (=WARNING)>"),
-        ),
-    ];
-    let embed_knobs: [(&str, &str, &str); 6] = [
+    let all_knobs: [(&str, &str, &str); 11] = [
+        ("workers", "CAIRN_WORKERS", "<unset>"),
+        ("read_only", "CAIRN_READ_ONLY", "<unset>"),
+        ("fusion", "CAIRN_FUSION", "<unset>"),
+        ("ann_backend", "CAIRN_ANN_BACKEND", "sqlite-vec"),
+        ("telemetry", "CAIRN_TELEMETRY", "on"),
         ("embed_backend", "CAIRN_EMBED_BACKEND", "local"),
         ("embed_base_url", "CAIRN_EMBED_BASE_URL", "<preset>"),
         ("embed_server_model", "CAIRN_EMBED_SERVER_MODEL", "bge-m3"),
@@ -1165,7 +1259,8 @@ fn check_config() -> CheckResult {
         ("embed_server_batch", "CAIRN_EMBED_SERVER_BATCH", "32"),
         ("embed_model_stamp", "CAIRN_EMBED_MODEL_STAMP", "<derived>"),
     ];
-    for (label, env_name, default) in embed_knobs {
+    let mut knobs: Vec<(String, String)> = Vec::with_capacity(all_knobs.len() + 1);
+    for (label, env_name, default) in all_knobs {
         let (value, source) = knob_source(env_name, default);
         knobs.push((label.to_string(), format!("{value} ({source})")));
     }
@@ -1355,7 +1450,138 @@ fn registration_url_of(entry: &Value) -> Option<String> {
     None
 }
 
-/// Transport-class findings: stdio spawn-shaped, SSE endpoint, unsupported desktop.
+/// Outcome of inspecting one client registration JSON config file.
+enum ConfigInspection {
+    Missing,
+    NoEntry,
+    Entry(Value),
+    Unreadable(String),
+    Malformed,
+}
+
+/// Strip BOM, `//` / `/* */` comments, and trailing commas from JSONC text.
+fn strip_jsonc(text: &str) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    while let Some(ch) = chars.next() {
+        if in_string {
+            out.push(ch);
+            if ch == '\\' {
+                if let Some(escaped) = chars.next() {
+                    out.push(escaped);
+                }
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => {
+                in_string = true;
+                out.push(ch);
+            }
+            '/' if chars.peek() == Some(&'/') => {
+                for c in chars.by_ref() {
+                    if c == '\n' {
+                        out.push(c);
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut prev = '\0';
+                for c in chars.by_ref() {
+                    if prev == '*' && c == '/' {
+                        break;
+                    }
+                    prev = c;
+                }
+                out.push(' ');
+            }
+            ',' => {
+                let mut lookahead = chars.clone();
+                let next_non_space = lookahead.by_ref().find(|c| !c.is_whitespace());
+                if matches!(next_non_space, Some(']') | Some('}')) {
+                    continue;
+                }
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Inspect `path`, distinguishing missing/no-entry from unreadable or malformed JSON.
+fn inspect_registration_file(path: &Path) -> ConfigInspection {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return ConfigInspection::Missing,
+        Err(e) => return ConfigInspection::Unreadable(e.to_string()),
+    };
+    if let Some(entry) = agent_install::registration_entry(path) {
+        return ConfigInspection::Entry(entry);
+    }
+    let parsed: Option<Value> = serde_json::from_str(&text)
+        .ok()
+        .or_else(|| serde_json::from_str(&strip_jsonc(&text)).ok());
+    match parsed {
+        Some(v) if v.is_object() => ConfigInspection::NoEntry,
+        _ => ConfigInspection::Malformed,
+    }
+}
+
+/// Parse an HTTP(S) URL into normalized `(scheme, host, port, path)` for comparison.
+fn normalize_url(url: &str) -> Option<(String, String, u16, String)> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let default_port = match scheme.as_str() {
+        "http" => 80u16,
+        "https" => 443u16,
+        _ => return None,
+    };
+    let (authority, raw_path) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
+    let (raw_host, port) = if let Some(after_open) = authority.strip_prefix('[') {
+        let (h, tail) = after_open.split_once(']')?;
+        let port = match tail.strip_prefix(':') {
+            Some(p) if !p.is_empty() => p.parse::<u16>().ok()?,
+            None | Some("") => default_port,
+            _ => return None,
+        };
+        (h, port)
+    } else if let Some((h, p)) = authority.rsplit_once(':')
+        && !p.is_empty()
+        && p.chars().all(|c| c.is_ascii_digit())
+    {
+        (h, p.parse::<u16>().ok()?)
+    } else {
+        (authority, default_port)
+    };
+    let mut host = raw_host.to_ascii_lowercase();
+    if host == "localhost" {
+        host = "127.0.0.1".to_string();
+    }
+    let trimmed_path = raw_path.trim_end_matches('/');
+    let path = if trimmed_path.is_empty() {
+        "/".to_string()
+    } else {
+        format!("/{trimmed_path}")
+    };
+    Some((scheme, host, port, path))
+}
+
+/// True when two daemon endpoint URLs refer to the same normalized endpoint.
+fn urls_equivalent(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    matches!((normalize_url(a), normalize_url(b)), (Some(na), Some(nb)) if na == nb)
+}
+
+/// Transport-class findings: stdio spawn-shaped, SSE endpoint, unsupported desktop, unreadable/malformed.
 fn registration_findings() -> (Vec<(&'static str, String)>, Vec<String>) {
     let rewrite_hint = "run `cairn install-agents` to rewrite registrations to the \
                         daemon URL (`cairn doctor --fix` repoints user-owned configs)"
@@ -1363,14 +1589,31 @@ fn registration_findings() -> (Vec<(&'static str, String)>, Vec<String>) {
     let daemon_url = agent_install::daemon_mcp_url();
     let mut findings = Vec::new();
     let mut hints = Vec::new();
-    let installed = agent_install::check_installed(&std::env::current_dir().unwrap_or_default());
-    for (client, is_installed) in &installed {
-        if !is_installed {
-            continue;
-        }
+    for client in agent_install::CLIENTS {
         for (path, disp, workspace_owned) in client_config_paths(client) {
-            let Some(entry) = agent_install::registration_entry(&path) else {
-                continue;
+            let entry = match inspect_registration_file(&path) {
+                ConfigInspection::Missing | ConfigInspection::NoEntry => continue,
+                ConfigInspection::Unreadable(reason) => {
+                    findings.push((
+                        WARN,
+                        format!("{client}: could not read config {disp}: {reason}"),
+                    ));
+                    hints.push(format!(
+                        "check permissions on {disp} and re-run `cairn doctor`"
+                    ));
+                    continue;
+                }
+                ConfigInspection::Malformed => {
+                    findings.push((
+                        WARN,
+                        format!("{client}: config {disp} is not a valid JSON object"),
+                    ));
+                    hints.push(format!(
+                        "fix malformed JSON in {disp} and re-run `cairn doctor`"
+                    ));
+                    continue;
+                }
+                ConfigInspection::Entry(entry) => entry,
             };
             if client == "claude-desktop" {
                 findings.push((
@@ -1413,7 +1656,18 @@ fn registration_findings() -> (Vec<(&'static str, String)>, Vec<String>) {
             }
             match registration_url_of(&entry) {
                 None => {}
-                Some(url) if url == daemon_url => {}
+                Some(url) if urls_equivalent(&url, &daemon_url) => {}
+                Some(url) if workspace_owned => {
+                    findings.push((
+                        WARN,
+                        format!(
+                            "{client}: registration in {disp} points at {url} but \
+                             the daemon serves {daemon_url} (workspace-owned; doctor \
+                             does not rewrite it)"
+                        ),
+                    ));
+                    hints.push(rewrite_hint.clone());
+                }
                 Some(url) => {
                     findings.push((
                         FAIL,
@@ -1428,6 +1682,20 @@ fn registration_findings() -> (Vec<(&'static str, String)>, Vec<String>) {
         }
     }
     for (client, path, disp, _workspace_owned) in hook_config_paths() {
+        match std::fs::read_to_string(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                findings.push((
+                    WARN,
+                    format!("{client}: could not read hook config {disp}: {e}"),
+                ));
+                hints.push(format!(
+                    "check permissions on {disp} and re-run `cairn doctor`"
+                ));
+                continue;
+            }
+            Ok(_) => {}
+        }
         let broken = agent_install::broken_cairn_hooks(&path);
         if !broken.is_empty() {
             findings.push((
@@ -1461,7 +1729,7 @@ fn stale_registration(entry: &Value, daemon_url: &str) -> bool {
         return true;
     }
     match registration_url_of(entry) {
-        Some(url) => url != daemon_url,
+        Some(url) => !urls_equivalent(&url, daemon_url),
         None => false,
     }
 }
@@ -1510,16 +1778,29 @@ fn replace_registration(data: &mut Value, client: &str) -> bool {
 fn apply_doctor_fixes() -> Vec<Value> {
     let destination = agent_install::daemon_mcp_url();
     let mut actions = Vec::new();
-    let installed = agent_install::check_installed(&std::env::current_dir().unwrap_or_default());
-    for (client, is_installed) in &installed {
-        if !is_installed {
-            continue;
-        }
+    for client in agent_install::CLIENTS {
         for (path, disp, workspace_owned) in client_config_paths(client) {
-            let Some(entry) = agent_install::registration_entry(&path) else {
-                continue;
+            let entry = match inspect_registration_file(&path) {
+                ConfigInspection::Missing | ConfigInspection::NoEntry => continue,
+                ConfigInspection::Unreadable(_) => {
+                    actions.push(json!({
+                        "client": client,
+                        "config": disp,
+                        "action": UNREADABLE_CONFIG,
+                    }));
+                    continue;
+                }
+                ConfigInspection::Malformed => {
+                    actions.push(json!({
+                        "client": client,
+                        "config": disp,
+                        "action": MALFORMED_CONFIG,
+                    }));
+                    continue;
+                }
+                ConfigInspection::Entry(entry) => entry,
             };
-            let url = registration_url_of(&entry);
+            let from_url = registration_url_of(&entry);
             if client == "claude-desktop" {
                 actions.push(json!({
                     "client": client, "config": disp, "action": UNSUPPORTED_DESKTOP,
@@ -1534,7 +1815,8 @@ fn apply_doctor_fixes() -> Vec<Value> {
                     "client": client,
                     "config": disp,
                     "action": name,
-                    "url": url,
+                    "from": from_url,
+                    "url": destination,
                 })
             };
             if workspace_owned {
@@ -1545,6 +1827,7 @@ fn apply_doctor_fixes() -> Vec<Value> {
                 actions.push(action(REFUSED_RECENT));
                 continue;
             }
+            let pre_mtime = file_mtime(&path);
             let Some(mut data) = load_json_object(&path) else {
                 actions.push(action(MALFORMED_CONFIG));
                 continue;
@@ -1553,14 +1836,26 @@ fn apply_doctor_fixes() -> Vec<Value> {
                 actions.push(action(UNREPLACEABLE));
                 continue;
             }
-            actions.push(action(if backup_and_write(&path, &data) {
-                REPOINTED
-            } else {
-                WRITE_FAILED
+            actions.push(action(match backup_and_write(&path, &data, pre_mtime) {
+                WriteOutcome::Written => REPOINTED,
+                WriteOutcome::ChangedDuringWrite => REFUSED_RECENT,
+                WriteOutcome::Failed => WRITE_FAILED,
             }));
         }
     }
     for (client, path, disp, workspace_owned) in hook_config_paths() {
+        match std::fs::read_to_string(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                actions.push(json!({
+                    "client": client,
+                    "config": disp,
+                    "action": UNREADABLE_CONFIG,
+                }));
+                continue;
+            }
+            Ok(_) => {}
+        }
         let broken = agent_install::broken_cairn_hooks(&path);
         if broken.is_empty() {
             continue;
@@ -1582,6 +1877,7 @@ fn apply_doctor_fixes() -> Vec<Value> {
             actions.push(action(REFUSED_RECENT));
             continue;
         }
+        let pre_mtime = file_mtime(&path);
         let Some(data) = load_json_object(&path) else {
             actions.push(action(MALFORMED_CONFIG));
             continue;
@@ -1590,32 +1886,119 @@ fn apply_doctor_fixes() -> Vec<Value> {
             actions.push(action(UNREPLACEABLE));
             continue;
         };
-        actions.push(action(if backup_and_write(&path, &repaired) {
-            REPAIRED_HOOKS
-        } else {
-            WRITE_FAILED
-        }));
+        actions.push(action(
+            match backup_and_write(&path, &repaired, pre_mtime) {
+                WriteOutcome::Written => REPAIRED_HOOKS,
+                WriteOutcome::ChangedDuringWrite => REFUSED_RECENT,
+                WriteOutcome::Failed => WRITE_FAILED,
+            },
+        ));
     }
     actions
 }
 
-/// A client may be mid-write on a file changed in the last minute.
-fn changed_within_a_minute(path: &Path) -> bool {
-    path.metadata()
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .is_some_and(|age| age.as_secs_f64() > now_epoch() - 60.0)
+/// Outcome of an atomic backup-and-rewrite guarded by the pre-read mtime.
+#[derive(Debug, PartialEq, Eq)]
+enum WriteOutcome {
+    Written,
+    ChangedDuringWrite,
+    Failed,
 }
 
-/// Backup beside the file, then write (the merge module's contract).
-fn backup_and_write(path: &Path, data: &Value) -> bool {
-    let backup = path.with_file_name(format!(
-        "{}.bak",
-        path.file_name().unwrap_or_default().to_string_lossy()
-    ));
-    crate::agent_install::copy_to_backup(path, &backup)
-        && std::fs::write(path, json_compat::dumps(data) + "\n").is_ok()
+fn file_mtime(path: &Path) -> Option<std::time::SystemTime> {
+    path.metadata().and_then(|m| m.modified()).ok()
+}
+
+/// A client may be mid-write on a file modified in the last 60 seconds; future mtimes pass.
+fn changed_within_a_minute(path: &Path) -> bool {
+    file_mtime(path)
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .is_some_and(|mtime| {
+            let delta = now_epoch() - mtime.as_secs_f64();
+            (0.0..60.0).contains(&delta)
+        })
+}
+
+/// First unused numbered backup path (`<name>.bak`, `<name>.bak.1`, ...).
+fn next_backup_path(path: &Path) -> PathBuf {
+    let base = path.file_name().unwrap_or_default().to_string_lossy();
+    let first = path.with_file_name(format!("{base}.bak"));
+    if !first.exists() {
+        return first;
+    }
+    let mut n = 1usize;
+    loop {
+        let candidate = path.with_file_name(format!("{base}.bak.{n}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// Write `content` via a synced temp file preserving source permissions, then rename if unchanged.
+fn atomic_write_if_unchanged(
+    path: &Path,
+    content: &str,
+    expected_mtime: Option<std::time::SystemTime>,
+) -> WriteOutcome {
+    use std::io::Write as _;
+    let Some(parent) = path.parent() else {
+        return WriteOutcome::Failed;
+    };
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let tmp = parent.join(format!(".{name}.{}.{nanos}.tmp", std::process::id()));
+    let existing = std::fs::metadata(path);
+    let wrote = (|| -> std::io::Result<()> {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        if let Ok(meta) = &existing {
+            use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+            opts.mode(meta.permissions().mode() & 0o777);
+        }
+        let mut file = opts.open(&tmp)?;
+        if let Ok(meta) = &existing {
+            file.set_permissions(meta.permissions())?;
+        }
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if wrote.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return WriteOutcome::Failed;
+    }
+    if expected_mtime.is_some() && file_mtime(path) != expected_mtime {
+        let _ = std::fs::remove_file(&tmp);
+        return WriteOutcome::ChangedDuringWrite;
+    }
+    if std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return WriteOutcome::Failed;
+    }
+    WriteOutcome::Written
+}
+
+/// Numbered backup beside the file, then atomic write if mtime still matches `expected_mtime`.
+fn backup_and_write(
+    path: &Path,
+    data: &Value,
+    expected_mtime: Option<std::time::SystemTime>,
+) -> WriteOutcome {
+    if expected_mtime.is_some() && file_mtime(path) != expected_mtime {
+        return WriteOutcome::ChangedDuringWrite;
+    }
+    let backup = next_backup_path(path);
+    if !crate::agent_install::copy_to_backup(path, &backup) {
+        return WriteOutcome::Failed;
+    }
+    let content = json_compat::dumps(data) + "\n";
+    atomic_write_if_unchanged(path, &content, expected_mtime)
 }
 
 fn load_json_object(path: &Path) -> Option<Value> {
@@ -2276,5 +2659,160 @@ mod tests {
                 .all(|a| a.eq_ignore_ascii_case("Bearer secret-key")),
             "{auths:?}"
         );
+    }
+
+    #[test]
+    fn changed_within_a_minute_allows_old_and_future_mtimes() {
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-doctor-mtime-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("cfg.json");
+        std::fs::write(&file, "{}").unwrap();
+        assert!(
+            changed_within_a_minute(&file),
+            "just-written file is recent"
+        );
+
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        assert!(!changed_within_a_minute(&file), "old mtime is not recent");
+
+        let future = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(future)
+            .unwrap();
+        assert!(
+            !changed_within_a_minute(&file),
+            "future mtime must not refuse indefinitely"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_and_write_refuses_mtime_race_and_numbers_backups() {
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-doctor-backup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("mcp.json");
+        std::fs::write(&file, r#"{"old":true}"#).unwrap();
+        let pre_mtime = file_mtime(&file);
+
+        // A concurrent write bumps mtime: backup_and_write must refuse without clobbering.
+        let newer = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(newer)
+            .unwrap();
+        assert_eq!(
+            backup_and_write(&file, &json!({"new": true}), pre_mtime),
+            WriteOutcome::ChangedDuringWrite
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{"old":true}"#);
+
+        // Matching mtime succeeds, preserves 0600 mode, and uses numbered backups when .bak exists.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let cur_mtime = file_mtime(&file);
+        std::fs::write(dir.join("mcp.json.bak"), "keep-me").unwrap();
+        assert_eq!(
+            backup_and_write(&file, &json!({"updated": true}), cur_mtime),
+            WriteOutcome::Written
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        assert_eq!(
+            std::fs::read_to_string(dir.join("mcp.json.bak")).unwrap(),
+            "keep-me"
+        );
+        assert!(dir.join("mcp.json.bak.1").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn urls_equivalent_normalizes_scheme_host_port_and_slash() {
+        assert!(urls_equivalent(
+            "http://localhost:9876/mcp",
+            "http://127.0.0.1:9876/mcp"
+        ));
+        assert!(urls_equivalent(
+            "HTTP://LOCALHOST:9876/mcp/",
+            "http://127.0.0.1:9876/mcp"
+        ));
+        assert!(urls_equivalent(
+            "http://127.0.0.1:80/mcp",
+            "http://127.0.0.1/mcp"
+        ));
+        assert!(urls_equivalent(
+            "http://[::1]:9876/mcp/",
+            "http://[::1]:9876/mcp"
+        ));
+        assert!(!urls_equivalent(
+            "http://127.0.0.1:9876/sse",
+            "http://127.0.0.1:9876/mcp"
+        ));
+        assert!(!urls_equivalent(
+            "http://127.0.0.1:9877/mcp",
+            "http://127.0.0.1:9876/mcp"
+        ));
+    }
+
+    #[test]
+    fn parse_errors_hint_does_not_claim_status_shows_full_list() {
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-doctor-pe-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).unwrap();
+        conn.execute(
+            "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO parse_errors (repo_id, file_path, error_message, timestamp) \
+             VALUES ('r', 'a.py', 'syntax error', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        let check = check_parse_errors(&conn);
+        assert_eq!(check.status, WARN);
+        let hint = check.hint.unwrap_or_default();
+        assert!(!hint.contains("cairn status"), "{hint}");
+        assert!(hint.contains("parse_errors"), "{hint}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
