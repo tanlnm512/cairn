@@ -79,30 +79,42 @@ pub fn resolve_path(path: &Path) -> PathBuf {
     out
 }
 
-/// The {workspace path: store key} registry, sorted by path; empty when absent/corrupt.
-pub fn load_registry() -> BTreeMap<String, String> {
-    let Some(home) = cairn_home() else {
-        return BTreeMap::new();
+/// The `workspaces.json` location under the absolute cairn home.
+pub fn registry_path() -> PathBuf {
+    current_cairn_home().join("workspaces.json")
+}
+
+/// The {workspace path: store key} registry, sorted by path: an empty map when
+/// the file is absent, Err naming it when it is not a JSON object.
+pub fn try_load_registry() -> Result<BTreeMap<String, String>, String> {
+    let path = registry_path();
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    let Ok(text) = std::fs::read_to_string(home.join("workspaces.json")) else {
-        return BTreeMap::new();
-    };
-    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return BTreeMap::new();
-    };
-    parsed
-        .as_object()
+    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text)
         .map(|map| {
-            map.iter()
-                .filter_map(|(ws, key)| {
-                    let key = key.as_str()?;
+            map.into_iter()
+                .filter_map(|(ws, value)| {
+                    let key = value.as_str()?;
                     // Registry values are joined into store paths; keep only
                     // canonical keys so a crafted file cannot steer them.
-                    is_store_key(key).then(|| (ws.clone(), key.to_string()))
+                    is_store_key(key).then(|| (ws, key.to_string()))
                 })
                 .collect()
         })
-        .unwrap_or_default()
+        .map_err(|e| {
+            format!(
+                "{} is not a parseable workspace registry ({e})",
+                path.display()
+            )
+        })
+}
+
+/// `try_load_registry` with an absent or unparseable registry read as empty.
+pub fn load_registry() -> BTreeMap<String, String> {
+    try_load_registry().unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -171,6 +183,45 @@ mod tests {
     }
 
     #[test]
+    fn registry_path_is_absolute_and_follows_the_cairn_home() {
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let saved = std::env::var_os("CAIRN_HOME");
+        let home_key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        let saved_home = std::env::var_os(home_key);
+        // SAFETY: ENV_LOCK held; restored before returning.
+        unsafe { std::env::set_var("CAIRN_HOME", "relative-cairn-home") };
+        let relative = registry_path();
+        unsafe {
+            std::env::remove_var("CAIRN_HOME");
+            std::env::remove_var(home_key);
+        }
+        let without_home = registry_path();
+        // SAFETY: restoring the saved values.
+        unsafe {
+            match saved {
+                Some(v) => std::env::set_var("CAIRN_HOME", v),
+                None => std::env::remove_var("CAIRN_HOME"),
+            }
+            match saved_home {
+                Some(v) => std::env::set_var(home_key, v),
+                None => std::env::remove_var(home_key),
+            }
+        }
+        for path in [&relative, &without_home] {
+            assert!(path.is_absolute(), "{path:?}");
+            assert!(path.ends_with("workspaces.json"), "{path:?}");
+        }
+        assert!(
+            relative.ends_with(Path::new("relative-cairn-home").join("workspaces.json")),
+            "{relative:?}"
+        );
+        assert!(
+            without_home.ends_with(Path::new(".cairn").join("workspaces.json")),
+            "{without_home:?}"
+        );
+    }
+
+    #[test]
     fn registry_drops_non_canonical_store_keys() {
         let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = temp_home("registry");
@@ -188,7 +239,7 @@ mod tests {
         let saved = std::env::var_os("CAIRN_HOME");
         // SAFETY: ENV_LOCK held; restored before returning.
         unsafe { std::env::set_var("CAIRN_HOME", &dir) };
-        let reg = load_registry();
+        let reg = try_load_registry().expect("parseable registry");
         match saved {
             // SAFETY: restoring the saved value.
             Some(v) => unsafe { std::env::set_var("CAIRN_HOME", v) },
@@ -203,6 +254,39 @@ mod tests {
             reg.get("/proj/ok").map(String::as_str),
             Some("0123456789abcdef")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn try_load_registry_names_a_registry_that_is_no_json_object() {
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = temp_home("unreadable-registry");
+        let saved = std::env::var_os("CAIRN_HOME");
+        // SAFETY: ENV_LOCK held; restored before any assertion.
+        unsafe { std::env::set_var("CAIRN_HOME", &dir) };
+        let registry = registry_path();
+        let absent_is_empty = try_load_registry().is_ok_and(|reg| reg.is_empty());
+        let unreadable: Vec<Option<String>> =
+            ["", "{ \"/kept\": \"0123456789abcdef\",\n", "[]", "null"]
+                .iter()
+                .map(|content| {
+                    std::fs::write(&registry, content).expect("registry fixture");
+                    let strict = try_load_registry().err();
+                    assert!(load_registry().is_empty(), "the lax read stays empty");
+                    strict
+                })
+                .collect();
+        match saved {
+            // SAFETY: restoring the saved value.
+            Some(v) => unsafe { std::env::set_var("CAIRN_HOME", v) },
+            None => unsafe { std::env::remove_var("CAIRN_HOME") },
+        }
+        assert!(absent_is_empty, "an absent registry is an empty map");
+        let named = registry.display().to_string();
+        for err in unreadable {
+            let err = err.expect("a registry that is no JSON object is an error");
+            assert!(err.contains(&named), "the error must name the file: {err}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

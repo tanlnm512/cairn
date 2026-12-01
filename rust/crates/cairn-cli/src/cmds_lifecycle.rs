@@ -2170,7 +2170,7 @@ fn home_has_stores(home: &Path) -> bool {
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        if name == "workspaces.json" || name == ".DS_Store" {
+        if name == "workspaces.json" || name == "workspaces.json.lock" || name == ".DS_Store" {
             continue;
         }
         return true;

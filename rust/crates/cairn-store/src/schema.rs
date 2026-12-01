@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 /// Base DDL; column definitions and their order are the store contract (pinned by the rust/golden dumps).
 pub const SCHEMA_SQL: &str = r#"
@@ -469,14 +469,59 @@ pub fn apply_schema(conn: &Connection) -> rusqlite::Result<()> {
 /// Open a store fully: writable pragmas and schema application (the writable counterpart of
 /// `conn::open_read_only`; pragma-only opens use `conn::open_writable`).
 pub fn open_initialized(path: &Path) -> Result<Connection, rusqlite::Error> {
+    open_store(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_URI,
+    )
+}
+
+/// `open_initialized` over an existing store only: a missing file is an error
+/// and no file is created; a store behind on migrations is brought up to date.
+pub fn open_existing(path: &Path) -> Result<Connection, rusqlite::Error> {
+    open_store(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_URI,
+    )
+}
+
+/// Open `path` with `flags`, then apply the writable pragmas and the schema;
+/// a non-empty file that is not a store is refused before anything is written.
+fn open_store(path: &Path, flags: OpenFlags) -> Result<Connection, rusqlite::Error> {
     crate::conn::register_vec0();
-    let conn = Connection::open(path)?;
+    let conn = Connection::open_with_flags(path, flags)?;
     conn.busy_timeout(Duration::from_millis(crate::conn::DEFAULT_BUSY_TIMEOUT_MS))?;
-    conn.execute_batch(
-        "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA mmap_size = 268435456;",
-    )?;
+    conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+    refuse_foreign_store(&conn, path)?;
+    conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA mmap_size = 268435456;")?;
     apply_schema(&conn)?;
     Ok(conn)
+}
+
+/// Err when `path` is a non-empty database without the `schema_meta` table.
+fn refuse_foreign_store(conn: &Connection, path: &Path) -> rusqlite::Result<()> {
+    if !std::fs::metadata(path).is_ok_and(|meta| meta.len() > 0) {
+        return Ok(());
+    }
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'",
+        [],
+        |_| Ok(()),
+    )
+    .map_err(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_NOTADB),
+            Some(format!(
+                "not a cairn store: {} holds no schema_meta table",
+                path.display()
+            )),
+        ),
+        other => other,
+    })
 }
 
 #[cfg(test)]
@@ -498,6 +543,57 @@ mod tests {
         ));
         fs::create_dir_all(&dir).expect("temp dir");
         dir.join("t.kg")
+    }
+
+    #[test]
+    fn open_existing_never_creates_and_brings_an_older_store_up_to_date() {
+        let path = temp_db("existing");
+        let dir = path.parent().expect("temp dir");
+        let missing = dir.join("missing.kg");
+        assert!(
+            open_existing(&missing).is_err(),
+            "a missing store must be an error"
+        );
+        assert!(!missing.exists(), "nothing may be created");
+
+        // A store from before the migrations: the base DDL alone.
+        Connection::open(&path)
+            .expect("create")
+            .execute_batch(SCHEMA_SQL)
+            .expect("base ddl");
+        let conn = open_existing(&path).expect("open existing");
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).expect("count") };
+        assert_eq!(
+            count("SELECT COUNT(*) FROM pragma_table_info('edges') WHERE name = 'resolution'"),
+            1,
+            "the migration must run"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM schema_meta WHERE key = 'edges.resolution'"),
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM sqlite_master WHERE name = 'closure_state'"),
+            1
+        );
+        let journal: String = conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .expect("journal_mode");
+        assert_eq!(journal.to_lowercase(), "wal");
+        let pragma = |name: &str| -> i64 {
+            conn.query_row(&format!("PRAGMA {name}"), [], |r| r.get(0))
+                .expect("pragma")
+        };
+        assert_eq!(
+            (
+                pragma("foreign_keys"),
+                pragma("mmap_size"),
+                pragma("busy_timeout")
+            ),
+            (1, 268435456, 5000)
+        );
+        conn.close().expect("close");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

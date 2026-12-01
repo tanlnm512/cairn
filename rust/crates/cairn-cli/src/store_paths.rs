@@ -2,8 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
+
+/// Longest a registry writer waits for the one ahead of it.
+const REGISTRY_LOCK_WAIT: Duration = Duration::from_secs(5);
 
 /// Effective CAIRN_HOME: `~`-expanded env value when set, else `~/.cairn`.
 pub fn cairn_home() -> Option<PathBuf> {
@@ -13,6 +17,11 @@ pub fn cairn_home() -> Option<PathBuf> {
 /// `~`-expanded, absolute CAIRN_HOME.
 pub fn current_cairn_home() -> PathBuf {
     cairn_store::paths::current_cairn_home()
+}
+
+/// The `workspaces.json` location under the absolute cairn home.
+pub fn registry_path() -> PathBuf {
+    cairn_store::paths::registry_path()
 }
 
 /// `Path.resolve()` (non-strict): absolute with symlinks resolved where possible.
@@ -53,20 +62,60 @@ pub fn load_registry() -> BTreeMap<String, String> {
     cairn_store::paths::load_registry()
 }
 
-/// Persist the registry atomically (tmp file + rename).
+/// Persist the registry atomically (tmp file + rename), serialized on the
+/// registry lock; Err rather than replace a file that is not a JSON object.
 pub fn save_registry(reg: &BTreeMap<String, String>) -> std::io::Result<()> {
-    let home = cairn_home().ok_or_else(|| {
-        std::io::Error::other("CAIRN_HOME unavailable: no env override and no HOME")
-    })?;
-    std::fs::create_dir_all(&home)?;
+    let _lock = lock_registry()?;
+    readable_registry()?;
+    write_registry(reg)
+}
+
+/// Load the registry, let `edit` change it and persist it under one hold of
+/// the registry lock.
+pub fn update_registry(edit: impl FnOnce(&mut BTreeMap<String, String>)) -> std::io::Result<()> {
+    let _lock = lock_registry()?;
+    let mut reg = readable_registry()?;
+    edit(&mut reg);
+    write_registry(&reg)
+}
+
+/// The registry through `try_load_registry`: an empty map for a missing file,
+/// Err naming the file when it is not a JSON object.
+fn readable_registry() -> std::io::Result<BTreeMap<String, String>> {
+    cairn_store::paths::try_load_registry().map_err(std::io::Error::other)
+}
+
+/// The registry's exclusive flock; writers queue on it for REGISTRY_LOCK_WAIT.
+fn lock_registry() -> std::io::Result<cairn_store::swap::BuildLock> {
+    let lock = registry_dir()?.join("workspaces.json.lock");
+    cairn_store::swap::lock_file(&lock, REGISTRY_LOCK_WAIT).map_err(std::io::Error::other)
+}
+
+/// The registry file's directory, created when absent.
+fn registry_dir() -> std::io::Result<PathBuf> {
+    let path = registry_path();
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .ok_or_else(|| {
+            std::io::Error::other(format!("{} has no parent directory", path.display()))
+        })?;
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Serialize `reg` to tmp + rename.
+fn write_registry(reg: &BTreeMap<String, String>) -> std::io::Result<()> {
+    let path = registry_path();
+    let tmp = registry_dir()?.join(".workspaces-rust.tmp");
     let mut value = serde_json::Map::new();
     for (ws, key) in reg {
         value.insert(ws.clone(), serde_json::Value::String(key.clone()));
     }
     let body = serde_json::to_string_pretty(&value).map_err(std::io::Error::other)?;
-    let tmp = home.join(".workspaces-rust.tmp");
     std::fs::write(&tmp, format!("{body}\n"))?;
-    std::fs::rename(&tmp, home.join("workspaces.json"))
+    std::fs::rename(&tmp, path)
 }
 
 /// Which workspace cairn is operating on: explicit > env > registered ancestor > cwd.
@@ -102,9 +151,7 @@ pub fn resolve_workspace(explicit: Option<&Path>) -> PathBuf {
 pub fn resolve_store(explicit: Option<&Path>) -> StorePaths {
     let workspace = resolve_workspace(explicit);
     let key = store_key(&workspace);
-    let home = cairn_home()
-        .unwrap_or_else(|| PathBuf::from(".cairn"))
-        .join(&key);
+    let home = current_cairn_home().join(&key);
     let db = std::env::var("CAIRN_DB").ok().filter(|v| !v.is_empty());
     let knowledge = std::env::var("CAIRN_KNOWLEDGE")
         .ok()
@@ -123,9 +170,7 @@ pub fn resolve_store(explicit: Option<&Path>) -> StorePaths {
 pub fn register_workspace(workspace: &Path) -> std::io::Result<StorePaths> {
     let ws = resolve_path(workspace);
     let key = store_key(&ws);
-    let home = cairn_home()
-        .ok_or_else(|| std::io::Error::other("CAIRN_HOME unavailable"))?
-        .join(&key);
+    let home = current_cairn_home().join(&key);
     let paths = StorePaths {
         workspace: ws.clone(),
         home: home.clone(),
@@ -133,9 +178,9 @@ pub fn register_workspace(workspace: &Path) -> std::io::Result<StorePaths> {
         knowledge: home.join(".knowledge"),
     };
     paths.ensure()?;
-    let mut reg = load_registry();
-    reg.insert(ws.to_string_lossy().to_string(), key);
-    save_registry(&reg)?;
+    update_registry(|reg| {
+        reg.insert(ws.to_string_lossy().to_string(), key);
+    })?;
     Ok(paths)
 }
 
@@ -175,5 +220,80 @@ mod tests {
         assert_eq!(keys, ["/a", "/b"]);
         assert_eq!(loaded.get("/a").map(String::as_str), Some(key_a.as_str()));
         assert_eq!(loaded.get("/b").map(String::as_str), Some(key_b.as_str()));
+    }
+
+    #[test]
+    fn store_paths_are_absolute_for_a_relative_or_missing_home() {
+        let _env = crate::test_env::EnvScope::new("absolute-home");
+        // SAFETY: EnvScope holds the env lock and restores CAIRN_HOME on drop.
+        unsafe { std::env::set_var("CAIRN_HOME", "relative-cairn-home") };
+        let store = resolve_store(None);
+        let tail = Path::new("relative-cairn-home").join(store_key(&store.workspace));
+        for path in [&store.home, &store.db, &store.knowledge] {
+            assert!(path.is_absolute(), "{path:?}");
+        }
+        assert!(store.home.ends_with(&tail), "{:?}", store.home);
+        assert!(store.db.ends_with(tail.join(".kg")), "{:?}", store.db);
+        assert!(
+            store.knowledge.ends_with(tail.join(".knowledge")),
+            "{:?}",
+            store.knowledge
+        );
+
+        // SAFETY: still holding the env lock; every value is restored on drop.
+        unsafe {
+            std::env::remove_var("CAIRN_HOME");
+            std::env::remove_var("HOME");
+            std::env::remove_var("USERPROFILE");
+        }
+        let store = resolve_store(None);
+        for path in [&store.home, &store.db, &store.knowledge] {
+            assert!(path.is_absolute(), "{path:?}");
+        }
+        assert!(
+            store
+                .home
+                .ends_with(Path::new(".cairn").join(store_key(&store.workspace))),
+            "{:?}",
+            store.home
+        );
+    }
+
+    #[test]
+    fn register_workspace_refuses_to_replace_an_unparseable_registry() {
+        let _env = crate::test_env::EnvScope::new("corrupt-registry");
+        registry_dir().expect("registry dir");
+        let corrupt = "{ \"/kept\": \"0123456789abcdef\",\n";
+        std::fs::write(registry_path(), corrupt).expect("corrupt registry");
+        let err =
+            register_workspace(Path::new("/ws")).expect_err("an unparseable registry must stand");
+        assert!(
+            err.to_string().contains("workspaces.json"),
+            "the error must name the file: {err}"
+        );
+        assert_eq!(std::fs::read_to_string(registry_path()).unwrap(), corrupt);
+    }
+
+    #[test]
+    fn registry_writers_queue_on_the_lock_and_keep_concurrent_entries() {
+        let _env = crate::test_env::EnvScope::new("registry-lock");
+        registry_dir().expect("registry dir");
+        let held = lock_registry().expect("hold the registry lock");
+        let writer = std::thread::spawn(|| {
+            register_workspace(Path::new("/ws-b")).expect("register while the lock is held");
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(
+            !writer.is_finished(),
+            "a registry writer must wait for the lock"
+        );
+        let holder = BTreeMap::from([("/ws-a".to_string(), store_key(Path::new("/ws-a")))]);
+        write_registry(&holder).expect("the lock holder's write");
+        drop(held);
+        writer.join().expect("writer thread");
+        assert_eq!(
+            load_registry().keys().collect::<Vec<_>>(),
+            ["/ws-a", "/ws-b"]
+        );
     }
 }
