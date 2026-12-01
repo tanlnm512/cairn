@@ -419,11 +419,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
         .map(|(model, _)| model.clone())
         .collect();
     if result.reindexed > 0 || result.deleted > 0 {
-        let _ = conn.execute(
-            "INSERT INTO closure_state (key, value) VALUES ('stale', '1') \
-             ON CONFLICT(key) DO UPDATE SET value = '1'",
-            [],
-        );
+        crate::closure::mark_closure_stale(conn);
         mark_derived_stale(conn);
     }
 
@@ -502,11 +498,7 @@ pub(crate) fn mark_derived_stale(conn: &Connection) {
             })
             .unwrap_or(false);
         if holds_rows {
-            let _ = conn.execute(
-                "INSERT INTO closure_state (key, value) VALUES (?1, '1') \
-                 ON CONFLICT(key) DO UPDATE SET value = '1'",
-                [key],
-            );
+            let _ = crate::dataflow::set_closure_flag(conn, key, "1");
         }
     }
 }
@@ -676,7 +668,8 @@ fn stored_repo_ids_all(conn: &Connection) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Reindex changed files; the entry the CLI update command drives.
+/// Reindex the changed files of every discovered repository, or of `repo` only;
+/// the entry the CLI update command drives.
 pub fn incremental_update(
     workspace: &str,
     db_path: &str,
@@ -690,10 +683,20 @@ pub fn incremental_update(
             .map(|r| r.repo_id)
             .collect(),
     };
+    incremental_update_repos(workspace, db_path, &repos, diff_ref)
+}
+
+/// Reindex the changed files of exactly `repos` under the store's build lock.
+pub fn incremental_update_repos(
+    workspace: &str,
+    db_path: &str,
+    repos: &[String],
+    diff_ref: Option<&str>,
+) -> Result<UpdateSummary, String> {
     let (_lock, mut conn) = cairn_store::swap::open_locked(Path::new(db_path))?;
     let mut all_paths: Vec<String> = Vec::new();
     let mut detect_errors: Vec<String> = Vec::new();
-    for r in &repos {
+    for r in repos {
         let repo_path = scanner::resolve_repo_path(workspace, r)?;
         match changed_source_files(workspace, &repo_path, Some(&conn), diff_ref) {
             Ok(changed) => {

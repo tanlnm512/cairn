@@ -80,6 +80,17 @@ fn closure_rows(db: &Path) -> Vec<String> {
     rows
 }
 
+/// Value of one `closure_state` key, or `None` when the key is absent.
+fn state(db: &Path, key: &str) -> Option<String> {
+    let conn = Connection::open(db).expect("open");
+    conn.query_row(
+        "SELECT value FROM closure_state WHERE key = ?",
+        [key],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+}
+
 #[test]
 fn chain_distances_and_target_ids_follow_the_bfs() {
     let db = temp_db("chain");
@@ -282,5 +293,161 @@ fn empty_store_yields_no_rows() {
     assert_eq!(outcome.rows, 0);
     assert_eq!(outcome.levels, 0);
     assert_eq!(closure_rows(&db), Vec::<String>::new());
+    let _ = fs::remove_dir_all(db.parent().expect("parent"));
+}
+
+#[test]
+fn same_named_targets_each_keep_their_own_row() {
+    let db = temp_db("same-name");
+    let mut conn = cairn_store::schema::open_initialized(&db).expect("open");
+    // `g` calls two distinct symbols both named `parse`; only the second one
+    // reaches `leaf`, so a row keyed on the name alone loses that path.
+    seed(
+        &conn,
+        &[
+            ("g", "g"),
+            ("p1", "parse"),
+            ("p2", "parse"),
+            ("leaf", "leaf"),
+            ("top", "top"),
+        ],
+        &[
+            ("g", Some("p1"), None, "calls"),
+            ("g", Some("p2"), None, "calls"),
+            ("p2", Some("leaf"), None, "calls"),
+            ("top", Some("g"), None, "calls"),
+        ],
+    );
+    build_transitive_closure(&mut conn, CLOSURE_MAX_DEPTH).expect("closure");
+    let rows = closure_rows(&db);
+    assert!(
+        rows.contains(&"g\tparse\tp1\t1".to_string()),
+        "first target: {rows:?}"
+    );
+    assert!(
+        rows.contains(&"g\tparse\tp2\t1".to_string()),
+        "second target: {rows:?}"
+    );
+    // Both targets extend through their own adjacency.
+    assert!(
+        rows.contains(&"g\tleaf\tleaf\t2".to_string()),
+        "path through the second target: {rows:?}"
+    );
+    assert!(
+        rows.contains(&"top\tleaf\tleaf\t3".to_string()),
+        "indirect caller behind a same-named callee: {rows:?}"
+    );
+    let _ = fs::remove_dir_all(db.parent().expect("parent"));
+}
+
+#[test]
+fn fresh_marker_is_cleared_before_rows_and_set_only_after_the_last_batch() {
+    let db = temp_db("marker");
+    let mut conn = cairn_store::schema::open_initialized(&db).expect("open");
+    seed(
+        &conn,
+        &[("s1", "a"), ("t1", "b")],
+        &[("s1", Some("t1"), None, "calls")],
+    );
+    // A fresh closure from an earlier build, then a rebuild over the same graph.
+    build_transitive_closure(&mut conn, CLOSURE_MAX_DEPTH).expect("first");
+    assert_eq!(state(&db, "stale").as_deref(), Some("0"));
+
+    // The rebuild's first committed transaction must already read stale, so a
+    // reader mid-rebuild never sees fresh rows that are only partially written.
+    conn.execute_batch(
+        "CREATE TRIGGER probe BEFORE INSERT ON transitive_edges
+         BEGIN
+             SELECT RAISE(ABORT, 'stop after the reset');
+         END;",
+    )
+    .expect("trigger");
+    let failed = build_transitive_closure(&mut conn, CLOSURE_MAX_DEPTH);
+    assert!(failed.is_err(), "the injected failure must surface");
+    conn.execute_batch("DROP TRIGGER probe;")
+        .expect("drop trigger");
+    assert_eq!(
+        state(&db, "stale").as_deref(),
+        Some("1"),
+        "a failed rebuild must leave the closure stale"
+    );
+    assert!(
+        closure_rows(&db).is_empty(),
+        "the reset removed the previous rows"
+    );
+    let _ = fs::remove_dir_all(db.parent().expect("parent"));
+}
+
+#[test]
+fn built_depth_is_recorded_with_the_closure() {
+    let db = temp_db("built-depth");
+    let mut conn = cairn_store::schema::open_initialized(&db).expect("open");
+    seed(
+        &conn,
+        &[("s1", "a"), ("t1", "b")],
+        &[("s1", Some("t1"), None, "calls")],
+    );
+    build_transitive_closure(&mut conn, CLOSURE_MAX_DEPTH).expect("closure");
+    assert_eq!(
+        state(&db, "depth").as_deref(),
+        Some(CLOSURE_MAX_DEPTH.to_string().as_str())
+    );
+    let _ = fs::remove_dir_all(db.parent().expect("parent"));
+}
+
+#[test]
+fn unresolved_hop_fires_once_alongside_a_resolved_same_named_target() {
+    let db = temp_db("mixed-hop");
+    let mut conn = cairn_store::schema::open_initialized(&db).expect("open");
+    // `s` holds one exact edge to `p.parse` and one unresolved edge that also
+    // reads `parse`; `parse` is ambiguous (two definitions), so it never hops.
+    seed(
+        &conn,
+        &[("s", "s"), ("p", "parse"), ("q", "parse"), ("leaf", "leaf")],
+        &[
+            ("s", Some("p"), None, "calls"),
+            ("s", None, Some("parse"), "calls"),
+            ("p", Some("leaf"), None, "calls"),
+        ],
+    );
+    build_transitive_closure(&mut conn, CLOSURE_MAX_DEPTH).expect("closure");
+    let rows = closure_rows(&db);
+    assert_eq!(
+        rows,
+        vec![
+            "p\tleaf\tleaf\t1".to_string(),
+            "s\tleaf\tleaf\t2".to_string(),
+            "s\tparse\t<NULL>\t1".to_string(),
+            "s\tparse\tp\t1".to_string(),
+        ],
+        "{rows:?}"
+    );
+    let _ = fs::remove_dir_all(db.parent().expect("parent"));
+}
+
+#[test]
+fn unique_name_hop_still_extends_under_the_target_keyed_frontier() {
+    let db = temp_db("hop-kept");
+    let mut conn = cairn_store::schema::open_initialized(&db).expect("open");
+    // `s` reaches `helper` only by name; `helper` is unique and calls `t2`.
+    seed(
+        &conn,
+        &[("s", "starter"), ("h1", "helper"), ("t2", "target_two")],
+        &[
+            ("s", None, Some("helper"), "calls"),
+            ("h1", Some("t2"), None, "calls"),
+        ],
+    );
+    build_transitive_closure(&mut conn, CLOSURE_MAX_DEPTH).expect("closure");
+    let rows = closure_rows(&db);
+    assert_eq!(
+        rows,
+        vec![
+            "h1\ttarget_two\tt2\t1".to_string(),
+            "s\thelper\t<NULL>\t1".to_string(),
+            "s\ttarget_two\tt2\t2".to_string(),
+        ],
+        "{rows:?}"
+    );
     let _ = fs::remove_dir_all(db.parent().expect("parent"));
 }

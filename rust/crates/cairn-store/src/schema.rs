@@ -292,8 +292,9 @@ CREATE TABLE IF NOT EXISTS transitive_edges (
     target_name TEXT NOT NULL,
     target_id TEXT,
     distance INTEGER NOT NULL,
-    PRIMARY KEY (source_id, target_name, distance)
+    PRIMARY KEY (source_id, target_id, distance)
 );
+
 CREATE INDEX IF NOT EXISTS idx_transitive_source ON transitive_edges(source_id);
 CREATE INDEX IF NOT EXISTS idx_transitive_target ON transitive_edges(target_name);
 CREATE INDEX IF NOT EXISTS idx_transitive_distance ON transitive_edges(distance);
@@ -418,6 +419,21 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "ALTER TABLE edges ADD COLUMN call_arity INTEGER",
     ),
     ("pending_sync.drop", "DROP TABLE IF EXISTS pending_sync"),
+    (
+        "transitive_edges.key",
+        "CREATE TABLE IF NOT EXISTS transitive_edges_new (
+            source_id TEXT NOT NULL,
+            target_name TEXT NOT NULL,
+            target_id TEXT,
+            distance INTEGER NOT NULL,
+            PRIMARY KEY (source_id, target_id, distance)
+        );
+        INSERT OR IGNORE INTO transitive_edges_new (source_id, target_name, target_id, distance) \
+            SELECT source_id, target_name, target_id, distance FROM transitive_edges; \
+        DROP TABLE transitive_edges; \
+        ALTER TABLE transitive_edges_new RENAME TO transitive_edges; \
+        UPDATE closure_state SET value = '1' WHERE key = 'stale';",
+    ),
 ];
 
 fn migration_applied(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
@@ -460,9 +476,15 @@ pub fn apply_schema(conn: &Connection) -> rusqlite::Result<()> {
             Err(e) => return Err(e),
         }
     }
+    // A migration that rebuilds a table drops its indexes; the idempotent DDL restores them.
+    conn.execute_batch(SCHEMA_SQL)?;
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_transitive_target_id ON transitive_edges(target_id)",
     )?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version != MIGRATIONS.len() as i64 {
+        conn.pragma_update(None, "user_version", MIGRATIONS.len() as i32)?;
+    }
     Ok(())
 }
 
@@ -704,5 +726,166 @@ mod tests {
         }
         let _ = fs::remove_file(&path);
         let _ = fs::remove_dir(path.parent().expect("parent"));
+    }
+
+    #[test]
+    fn apply_schema_sets_user_version_to_migration_count() {
+        let path = temp_db("user-version");
+        let conn = open_initialized(&path).expect("open initialized");
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .expect("user_version");
+        assert_eq!(version, MIGRATIONS.len() as i64);
+        conn.close().expect("close");
+        let _ = fs::remove_dir_all(path.parent().expect("parent"));
+    }
+
+    #[test]
+    fn reopening_an_up_to_date_store_commits_nothing() {
+        let path = temp_db("reopen");
+        open_initialized(&path)
+            .expect("first open")
+            .close()
+            .expect("close first");
+        let watcher = crate::conn::open_read_only(&path).expect("watcher");
+        let data_version = |conn: &Connection| -> i64 {
+            conn.query_row("PRAGMA data_version", [], |r| r.get(0))
+                .expect("data_version")
+        };
+        let before = data_version(&watcher);
+        let reopened = open_existing(&path).expect("second open");
+        let version: i64 = reopened
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .expect("user_version");
+        reopened.close().expect("close second");
+        assert_eq!(version, MIGRATIONS.len() as i64);
+        assert_eq!(
+            data_version(&watcher),
+            before,
+            "a writable open of an up-to-date store must not commit anything"
+        );
+        watcher.close().expect("close watcher");
+        let _ = fs::remove_dir_all(path.parent().expect("parent"));
+    }
+
+    /// A store carrying the narrow `transitive_edges` primary key and one row.
+    fn narrow_key_store(tag: &str) -> std::path::PathBuf {
+        let path = temp_db(tag);
+        Connection::open(&path)
+            .expect("open raw")
+            .execute_batch(
+                "CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT);
+                 CREATE TABLE closure_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE transitive_edges (
+                     source_id TEXT NOT NULL,
+                     target_name TEXT NOT NULL,
+                     target_id TEXT,
+                     distance INTEGER NOT NULL,
+                     PRIMARY KEY (source_id, target_name, distance)
+                 );
+                 INSERT INTO closure_state VALUES ('stale', '0');
+                 INSERT INTO transitive_edges VALUES ('s1', 'parse', 'p1', 1);",
+            )
+            .expect("seed old store");
+        path
+    }
+
+    /// Sorted names of the `idx_transitive_*` indexes the open store carries.
+    fn transitive_indexes(conn: &Connection) -> Vec<String> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'index' AND name LIKE 'idx_transitive_%' ORDER BY name",
+            )
+            .expect("prepare");
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .expect("query");
+        rows.map(|name| name.expect("index name")).collect()
+    }
+
+    #[test]
+    fn transitive_indexes_exist_after_a_fresh_open_and_after_the_key_migration() {
+        let mut expected: Vec<String> = SCHEMA_SQL
+            .split_whitespace()
+            .filter(|token| token.starts_with("idx_transitive_"))
+            .map(str::to_string)
+            .collect();
+        expected.push("idx_transitive_target_id".to_string());
+        expected.sort();
+
+        let fresh = temp_db("te-indexes-fresh");
+        let conn = open_initialized(&fresh).expect("open fresh");
+        assert_eq!(transitive_indexes(&conn), expected, "fresh store");
+        conn.close().expect("close fresh");
+        let _ = fs::remove_dir_all(fresh.parent().expect("parent"));
+
+        let old = narrow_key_store("te-indexes-upgrade");
+        let upgraded = open_existing(&old).expect("upgrade old store");
+        assert_eq!(transitive_indexes(&upgraded), expected, "migrated store");
+        upgraded.close().expect("close upgraded");
+        let _ = fs::remove_dir_all(old.parent().expect("parent"));
+    }
+
+    #[test]
+    fn transitive_edges_key_keeps_distinct_targets_sharing_a_name() {
+        let fresh = temp_db("te-fresh");
+        let conn = open_initialized(&fresh).expect("open fresh");
+        conn.execute(
+            "INSERT OR IGNORE INTO transitive_edges (source_id, target_name, target_id, distance) \
+             VALUES ('s1', 'parse', 'p1', 1)",
+            [],
+        )
+        .expect("insert p1");
+        conn.execute(
+            "INSERT OR IGNORE INTO transitive_edges (source_id, target_name, target_id, distance) \
+             VALUES ('s1', 'parse', 'p2', 1)",
+            [],
+        )
+        .expect("insert p2");
+        // An exact duplicate of a stored row still collapses under INSERT OR IGNORE.
+        conn.execute(
+            "INSERT OR IGNORE INTO transitive_edges (source_id, target_name, target_id, distance) \
+             VALUES ('s1', 'parse', 'p2', 1)",
+            [],
+        )
+        .expect("dup p2");
+        conn.execute(
+            "INSERT OR IGNORE INTO transitive_edges (source_id, target_name, target_id, distance) \
+             VALUES ('s1', 'ext', NULL, 1)",
+            [],
+        )
+        .expect("insert unresolved target");
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM transitive_edges", [], |r| r.get(0))
+            .expect("count");
+        assert_eq!(count, 3);
+        conn.close().expect("close fresh");
+        let _ = fs::remove_dir_all(fresh.parent().expect("parent"));
+
+        // An older store built with the narrow primary key upgrades in place.
+        let old = narrow_key_store("te-upgrade");
+        let upgraded = open_existing(&old).expect("upgrade old store");
+        upgraded
+            .execute(
+                "INSERT OR IGNORE INTO transitive_edges (source_id, target_name, target_id, distance) \
+                 VALUES ('s1', 'parse', 'p2', 1)",
+                [],
+            )
+            .expect("insert p2 after upgrade");
+        let count: i64 = upgraded
+            .query_row("SELECT COUNT(*) FROM transitive_edges", [], |r| r.get(0))
+            .expect("count upgraded");
+        assert_eq!(count, 2);
+        let stale: String = upgraded
+            .query_row(
+                "SELECT value FROM closure_state WHERE key = 'stale'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("stale");
+        assert_eq!(stale, "1");
+        upgraded.close().expect("close upgraded");
+        let _ = fs::remove_dir_all(old.parent().expect("parent"));
     }
 }

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::Connection;
 
 /// Languages whose `calls` edges stay name-based on the repair path.
-pub const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
+const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
 
 /// Names bound per `IN (...)` list (SQLite parameter-limit chunking).
 pub(crate) const SQLITE_IN_CHUNK: usize = 400;
@@ -55,15 +55,6 @@ impl Stats {
             Label::Exact => self.exact += 1,
             Label::Ambiguous => self.ambiguous += 1,
             Label::Unresolved => self.unresolved += 1,
-        }
-    }
-
-    /// Count for `label`.
-    pub fn get(&self, label: Label) -> usize {
-        match label {
-            Label::Exact => self.exact,
-            Label::Ambiguous => self.ambiguous,
-            Label::Unresolved => self.unresolved,
         }
     }
 }
@@ -116,7 +107,7 @@ impl ResolverIndexes {
 }
 
 /// Build a global bare-name -> candidates index over non-module symbols.
-pub fn build_symbol_index(conn: &Connection) -> rusqlite::Result<HashMap<String, Vec<Cand>>> {
+fn build_symbol_index(conn: &Connection) -> rusqlite::Result<HashMap<String, Vec<Cand>>> {
     let mut index: HashMap<String, Vec<Cand>> = HashMap::new();
     let mut stmt = conn.prepare(
         "SELECT s.id AS sid, s.name AS name, s.qualified_name AS qname,
@@ -149,10 +140,7 @@ type ImportIndex = (
 );
 
 /// Build per-file import and alias indexes over the `imports` table.
-pub fn build_import_index(
-    conn: &Connection,
-    repo_id: Option<&str>,
-) -> rusqlite::Result<ImportIndex> {
+fn build_import_index(conn: &Connection, repo_id: Option<&str>) -> rusqlite::Result<ImportIndex> {
     fn row(r: &rusqlite::Row) -> rusqlite::Result<(String, String, Option<String>)> {
         Ok((
             r.get("file_id")?,
@@ -204,7 +192,7 @@ fn member_kind_params<'a>(repo_slot: Option<&'a [&'a str; 1]>) -> Vec<&'a dyn ru
 }
 
 /// Build a {(enclosing_type_simple_name, member_name): [symbol_id, ...]} index.
-pub fn build_members_index(
+fn build_members_index(
     conn: &Connection,
     repo_id: Option<&str>,
 ) -> rusqlite::Result<HashMap<(String, String), Vec<String>>> {
@@ -267,7 +255,7 @@ pub fn build_members_index(
 }
 
 /// Build a {child_type_name: [parent_type_name, ...]} index from inheritance edges.
-pub fn build_ancestor_index(
+fn build_ancestor_index(
     conn: &Connection,
     repo_id: Option<&str>,
 ) -> rusqlite::Result<HashMap<String, Vec<String>>> {
@@ -309,7 +297,7 @@ pub fn build_ancestor_index(
 }
 
 /// Symbol ids for `member` on `recv_type`, walking ancestors until found.
-pub fn members_of(recv_type: &str, member: &str, ix: &ResolverIndexes) -> Vec<String> {
+fn members_of(recv_type: &str, member: &str, ix: &ResolverIndexes) -> Vec<String> {
     fn walk(
         recv_type: &str,
         member: &str,

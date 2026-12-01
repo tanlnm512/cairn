@@ -22,6 +22,12 @@ const DOMINANT_SEGMENT_SHARE: f64 = 0.60;
 const HUB_LABEL_PREFIX: &str = "hub:";
 /// Modularity gain below which a level counts as converged (float tie-cycle guard).
 const LEVEL_GAIN_EPS: f64 = 1e-12;
+const COMMUNITIES_STALE_KEY: &str = "communities_stale";
+
+/// True when the graph changed since the last communities refresh.
+pub fn is_communities_stale(conn: &Connection) -> bool {
+    crate::dataflow::closure_flag(conn, COMMUNITIES_STALE_KEY)
+}
 
 /// Hub summary row: member qualified name and structural degree.
 pub struct HubRow {
@@ -87,6 +93,7 @@ pub fn refresh_communities(conn: &mut Connection) -> Result<usize, String> {
             }
         }
     }
+    crate::dataflow::set_closure_flag(&tx, COMMUNITIES_STALE_KEY, "0")?;
     tx.commit().map_err(str_err)?;
     Ok(communities.len())
 }
@@ -322,7 +329,7 @@ fn dominant_segment(paths: &[&str]) -> Option<String> {
 }
 
 /// Deterministic seeded Louvain: community label per node (dense 0..k-1).
-pub fn louvain_partition(n: usize, edges: &[(usize, usize, f64)]) -> Vec<usize> {
+fn louvain_partition(n: usize, edges: &[(usize, usize, f64)]) -> Vec<usize> {
     let mut labels: Vec<usize> = (0..n).collect();
     let mut graph = CsrGraph::build(n, edges);
     let mut node_of_orig: Vec<usize> = (0..n).collect();
@@ -351,7 +358,8 @@ pub fn louvain_partition(n: usize, edges: &[(usize, usize, f64)]) -> Vec<usize> 
 }
 
 /// Weighted modularity of a partition: Q = Σ_c [L_c/m − (D_c/2m)²].
-pub fn modularity(n: usize, edges: &[(usize, usize, f64)], labels: &[usize]) -> f64 {
+#[cfg(test)]
+fn modularity(n: usize, edges: &[(usize, usize, f64)], labels: &[usize]) -> f64 {
     let mut degree = vec![0.0f64; n];
     for &(u, v, w) in edges {
         if u == v {
@@ -996,5 +1004,44 @@ mod tests {
             alpha_hubs,
             vec![("alpha.API".to_string(), 4), ("alpha.parse".to_string(), 3),]
         );
+    }
+
+    #[test]
+    fn refresh_clears_communities_stale_flag_and_preserves_on_rollback() {
+        let mut conn = fixture_conn(CLUSTERED);
+        conn.execute(
+            "CREATE TABLE closure_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(refresh_communities(&mut conn).unwrap(), 3);
+        assert!(!is_communities_stale(&conn));
+
+        crate::incremental::mark_derived_stale(&conn);
+        assert!(is_communities_stale(&conn));
+
+        // A failed refresh must roll back and leave the stale flag intact.
+        conn.execute_batch(
+            "CREATE TRIGGER refuse_member BEFORE INSERT ON symbol_communities \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+        let err = refresh_communities(&mut conn).expect_err("abort must fail refresh");
+        assert!(err.contains("refused"), "{err}");
+        assert!(is_communities_stale(&conn));
+        assert_eq!(community_table(&conn).len(), 3);
+        conn.execute("DROP TRIGGER refuse_member", []).unwrap();
+
+        // A successful refresh clears the stale marker.
+        assert_eq!(refresh_communities(&mut conn).unwrap(), 3);
+        assert!(!is_communities_stale(&conn));
+
+        // Clearing to zero communities also clears a stale marker.
+        conn.execute("DELETE FROM edges", []).unwrap();
+        crate::incremental::mark_derived_stale(&conn);
+        assert!(is_communities_stale(&conn));
+        assert_eq!(refresh_communities(&mut conn).unwrap(), 0);
+        assert!(!is_communities_stale(&conn));
     }
 }

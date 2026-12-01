@@ -11,9 +11,6 @@ use crate::timefmt::now_iso;
 
 /// scip.SymbolRole.Definition (bit 0x1); definition occurrences never emit edges.
 const ROLE_DEFINITION: i32 = 0x1;
-/// scip.SymbolInformation.Kind values that classify an edge as a call.
-const KIND_FUNCTION: i32 = 17;
-const KIND_METHOD: i32 = 26;
 
 const SKIP_PARSE_ERROR: &str = "scip_parse_error";
 const SKIP_JOIN_ANOMALY: &str = "scip_join_anomaly";
@@ -21,13 +18,15 @@ const SKIP_INDEX_TOO_LARGE: &str = "scip_index_too_large";
 /// Reading an index larger than this would size the whole file into memory
 /// up front (fs::read preallocates from metadata length) and OOM the build.
 const MAX_INDEX_BYTES: u64 = 256 * 1024 * 1024;
+/// Chunk size for `WHERE repo_id IN (...)` when preloading admissible files.
+const REPO_ID_CHUNK: usize = 500;
 
-/// Per-document edge-yield rate below which the file keeps its tree-sitter
-/// edges and the anomaly is recorded.
+/// Per-document edge-yield rate (kept / (kept + unjoined)) below which the
+/// file keeps its tree-sitter edges and the anomaly is recorded.
 const JOIN_ANOMALY_THRESHOLD: f64 = 0.5;
 
 const SYMBOL_SPANS_SQL: &str = "
-    SELECT id, line_start, line_end
+    SELECT id, kind, line_start, line_end
     FROM symbols
     WHERE file_id = ? AND line_start IS NOT NULL AND line_end IS NOT NULL
     ORDER BY (line_end - line_start) ASC, line_start DESC,
@@ -84,6 +83,21 @@ pub struct ImportRecord {
 
 /// (symbol id, 1-based line span) rows from `SYMBOL_SPANS_SQL`, innermost first.
 type SpanRow = (String, i64, i64);
+
+/// Declared symbol spans plus optional module fallback and file line count.
+struct FileSpans {
+    spans: Vec<SpanRow>,
+    module_id: Option<String>,
+    line_count: Option<i64>,
+}
+
+/// One preloaded admissible row from the `files` table.
+struct FileRecord {
+    id: String,
+    repo_id: String,
+    line_count: Option<i64>,
+    mtime: Option<f64>,
+}
 
 /// (start_line, end_line, start_char, end_char), 0-based inclusive lines.
 type Span = [i64; 4];
@@ -162,20 +176,95 @@ fn innermost(spans: &[SpanRow], span: &Span) -> Option<String> {
         .map(|(id, _, _)| id.clone())
 }
 
+/// True when `span` lies within the file's 0-based line bounds.
+fn span_in_file(span: &Span, line_count: Option<i64>) -> bool {
+    let (start_line, end_line) = (span[0], span[1]);
+    start_line >= 0 && start_line <= end_line && line_count.is_none_or(|lc| lc > 0 && end_line < lc)
+}
+
+/// Owner of a position: the innermost declared symbol containing it, else the
+/// file's module symbol when the position lies within the file; None outside.
+fn containing_symbol(file_spans: &FileSpans, span: &Span) -> Option<String> {
+    innermost(&file_spans.spans, span).or_else(|| {
+        file_spans
+            .module_id
+            .clone()
+            .filter(|_| span_in_file(span, file_spans.line_count))
+    })
+}
+
+/// True when a SCIP symbol kind represents a callable entity.
+fn is_callable_kind(kind: i32) -> bool {
+    use proto::symbol_information::Kind;
+    matches!(
+        Kind::try_from(kind),
+        Ok(Kind::Constructor
+            | Kind::Function
+            | Kind::Macro
+            | Kind::Method
+            | Kind::Operator
+            | Kind::AbstractMethod
+            | Kind::MethodSpecification
+            | Kind::ProtocolMethod
+            | Kind::PureVirtualMethod
+            | Kind::TraitMethod
+            | Kind::TypeClassMethod
+            | Kind::MethodAlias
+            | Kind::SingletonMethod
+            | Kind::StaticMethod
+            | Kind::Delegate
+            | Kind::Extension
+            | Kind::Getter
+            | Kind::Setter
+            | Kind::Subscript)
+    )
+}
+
+/// True when a non-local SCIP symbol ends with its final descriptor written as
+/// a method `name(<disambiguator>).` or a macro `name!`; a parameter `(name)`
+/// or any type, term, namespace or meta descriptor is not a call.
+fn has_callable_descriptor(symbol: &str) -> bool {
+    if symbol.is_empty() || symbol.starts_with("local ") {
+        return false;
+    }
+    let is_name_byte = |b: u8| !matches!(b, b' ' | b'/' | b'#' | b'.' | b':' | b'(' | b')');
+    if let Some(stem) = symbol.strip_suffix('!') {
+        return stem.bytes().last().is_some_and(is_name_byte);
+    }
+    let Some(before_close) = symbol.strip_suffix(").") else {
+        return false;
+    };
+    before_close.rfind('(').is_some_and(|open| {
+        before_close[..open]
+            .bytes()
+            .last()
+            .is_some_and(is_name_byte)
+    })
+}
+
+/// Classify a reference occurrence as `calls` or `references`.
+fn edge_kind(occ: &proto::Occurrence, symbol_kinds: &HashMap<String, i32>) -> &'static str {
+    if let Some(kind) = symbol_kinds.get(&occ.symbol).copied() {
+        return if is_callable_kind(kind) {
+            "calls"
+        } else {
+            "references"
+        };
+    }
+    let callable_syntax = matches!(
+        proto::SyntaxKind::try_from(occ.syntax_kind),
+        Ok(proto::SyntaxKind::IdentifierFunction | proto::SyntaxKind::IdentifierMacro)
+    );
+    if callable_syntax || has_callable_descriptor(&occ.symbol) {
+        "calls"
+    } else {
+        "references"
+    }
+}
+
 /// Canonical /-separated form of a document's repo-relative path.
 fn norm_rel(rel_path: &str) -> String {
     rel_path.replace('\\', "/")
-}
-
-/// Whether the indexed file's recorded mtime is strictly newer than the index
-/// itself (unix seconds); false on any missing value.
-fn file_is_newer(conn: &Connection, file_id: &str, index_mtime_secs: f64) -> Result<bool, String> {
-    let mtime: Option<f64> = conn
-        .query_row("SELECT mtime FROM files WHERE id = ?", [file_id], |row| {
-            row.get(0)
-        })
-        .map_err(|e| e.to_string())?;
-    Ok(mtime.is_some_and(|t| t > index_mtime_secs))
 }
 
 /// The ids the store files each discovered repository under, scanned id first.
@@ -192,47 +281,76 @@ fn workspace_repo_ids(conn: &Connection, workspace: &str) -> Result<Vec<Vec<Stri
         .collect()
 }
 
-/// (files.id, repo_id) attributing a document's repo-relative path to
-/// exactly one workspace repo; None when unmatched or ambiguous -- never a
-/// guessed repo. Of a repository filed under several ids, the first listed wins.
-fn match_document_path(
+/// Preload the `files` rows of the admissible repo ids whose path is a document
+/// path, keyed by path; one `files` scan per chunk of repo ids.
+fn load_admissible_files(
     conn: &Connection,
+    repo_ids: &[Vec<String>],
+    document_paths: &HashSet<String>,
+) -> Result<HashMap<String, Vec<FileRecord>>, String> {
+    let mut unique_ids: Vec<&str> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for group in repo_ids {
+        for id in group {
+            if seen.insert(id.as_str()) {
+                unique_ids.push(id.as_str());
+            }
+        }
+    }
+    let mut by_path: HashMap<String, Vec<FileRecord>> = HashMap::new();
+    for chunk in unique_ids.chunks(REPO_ID_CHUNK) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT id, repo_id, path, line_count, mtime FROM files WHERE repo_id IN ({placeholders})"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mapped = stmt
+            .query_map(rusqlite::params_from_iter(chunk.iter().copied()), |row| {
+                Ok((
+                    row.get::<_, String>(2)?,
+                    FileRecord {
+                        id: row.get::<_, String>(0)?,
+                        repo_id: row.get::<_, String>(1)?,
+                        line_count: row.get::<_, Option<i64>>(3)?,
+                        mtime: row.get::<_, Option<f64>>(4)?,
+                    },
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in mapped {
+            let (path, rec) = row.map_err(|e| e.to_string())?;
+            if document_paths.contains(&path) {
+                by_path.entry(path).or_default().push(rec);
+            }
+        }
+    }
+    Ok(by_path)
+}
+
+/// Match `rel_path` to exactly one workspace repo; None when unmatched or ambiguous.
+fn match_document_path<'a>(
+    files_by_path: &'a HashMap<String, Vec<FileRecord>>,
     rel_path: &str,
     repo_ids: &[Vec<String>],
-) -> Result<Option<(String, String)>, String> {
-    let mut stmt = conn
-        .prepare("SELECT id, repo_id FROM files WHERE path = ?")
-        .map_err(|e| e.to_string())?;
-    let matches: Vec<(String, String)> = stmt
-        .query_map([rel_path], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .collect();
+) -> Option<&'a FileRecord> {
+    let matches = files_by_path.get(rel_path)?;
     let repos: Vec<usize> = repo_ids
         .iter()
         .enumerate()
-        .filter(|(_, ids)| matches.iter().any(|(_, repo_id)| ids.contains(repo_id)))
+        .filter(|(_, ids)| matches.iter().any(|rec| ids.contains(&rec.repo_id)))
         .map(|(index, _)| index)
         .collect();
-    Ok(match repos.as_slice() {
-        [only] => repo_ids[*only].iter().find_map(|id| {
-            matches
-                .iter()
-                .find(|(_, repo_id)| repo_id == id)
-                .map(|(file_id, repo_id)| (file_id.clone(), repo_id.clone()))
-        }),
+    match repos.as_slice() {
+        [only] => repo_ids[*only]
+            .iter()
+            .find_map(|id| matches.iter().find(|rec| &rec.repo_id == id)),
         _ => None,
-    })
+    }
 }
 
-/// Parsed Index protobuf; a corrupt file surfaces a "corrupt SCIP index" error
-/// to the caller, which records scip_parse_error via `record_parse_error`.
-fn parse_index(scip_path: &str) -> Result<proto::Index, String> {
-    let bytes = std::fs::read(scip_path).map_err(|e| e.to_string())?;
-    proto::Index::decode(bytes.as_slice())
-        .map_err(|e| format!("corrupt SCIP index: {scip_path} ({e})"))
+/// Read an index file; the error names the path.
+fn read_index(scip_path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(scip_path).map_err(|e| format!("cannot read SCIP index {scip_path}: {e}"))
 }
 
 /// Replace the (repo, path, reason) skip row for an index the overlay could
@@ -253,15 +371,14 @@ pub(crate) fn replace_skip_row(
     Ok(())
 }
 
-/// Decode-failure counterpart of `_parse_index`: record scip_parse_error for
-/// this index, replacing any earlier row, before the caller sees the error.
+/// Record `scip_parse_error` for an index that fails to decode, replacing any earlier row.
 fn record_parse_error(conn: &Connection, scip_path: &str) -> Result<(), String> {
     replace_skip_row(conn, "", scip_path, SKIP_PARSE_ERROR)
 }
 
 /// Return exact position-joined resolution, dropping counted join misses.
 fn resolve_target(
-    spans_by_rel: &HashMap<String, Option<Vec<SpanRow>>>,
+    spans_by_rel: &HashMap<String, Option<FileSpans>>,
     def_sites: &HashMap<String, Vec<(String, Option<Span>)>>,
     symbol: &str,
     doc_rel: &str,
@@ -284,11 +401,11 @@ fn resolve_target(
     };
     let mut saw_unjoinable = false;
     for (rel, span) in candidates {
-        let Some(spans) = spans_by_rel.get(&norm_rel(rel)).and_then(|s| s.as_ref()) else {
+        let Some(file_spans) = spans_by_rel.get(&norm_rel(rel)).and_then(|s| s.as_ref()) else {
             continue;
         };
         let Some(span) = span else { continue };
-        if let Some(target) = innermost(spans, span) {
+        if let Some(target) = containing_symbol(file_spans, span) {
             return TargetResolution::Exact(target);
         }
         saw_unjoinable = true;
@@ -302,37 +419,48 @@ fn resolve_target(
 /// Return edge rows and anomaly status for one document's occurrences.
 fn plan_document(
     doc: &proto::Document,
-    spans_by_rel: &HashMap<String, Option<Vec<SpanRow>>>,
+    spans_by_rel: &HashMap<String, Option<FileSpans>>,
     def_sites: &HashMap<String, Vec<(String, Option<Span>)>>,
     symbol_kinds: &HashMap<String, i32>,
     external_symbols: &HashSet<String>,
     record: &mut ImportRecord,
 ) -> (Vec<EdgeRow>, bool) {
     let rel = norm_rel(&doc.relative_path);
-    let Some(spans) = spans_by_rel.get(&rel).and_then(|s| s.as_ref()) else {
+    let Some(file_spans) = spans_by_rel.get(&rel).and_then(|s| s.as_ref()) else {
         return (Vec::new(), false);
     };
-    let mut total = 0usize;
+    let mut checked_total = 0usize;
+    let mut checked_kept = 0usize;
     let mut rows: Vec<EdgeRow> = Vec::new();
     for occ in &doc.occurrences {
         if occ.symbol_roles & ROLE_DEFINITION != 0 {
             continue;
         }
-        total += 1;
         let Some(span) = occurrence_span(occ) else {
+            checked_total += 1;
             record.unjoined_occurrences += 1;
             continue;
         };
-        let Some(source_id) = innermost(spans, &span) else {
+        let declared = innermost(&file_spans.spans, &span);
+        let Some(source_id) = declared
+            .clone()
+            .or_else(|| containing_symbol(file_spans, &span))
+        else {
+            checked_total += 1;
             record.unjoined_occurrences += 1;
             continue;
         };
+        // Module-owned occurrences sit out of the yield ratio.
+        let module_fallback = declared.is_none();
         record.joined_occurrences += 1;
 
         let (target_id, resolution) =
             match resolve_target(spans_by_rel, def_sites, &occ.symbol, &rel) {
                 TargetResolution::Dropped => {
                     record.unjoined_occurrences += 1;
+                    if !module_fallback {
+                        checked_total += 1;
+                    }
                     continue;
                 }
                 TargetResolution::Exact(target) => (Some(target), "exact"),
@@ -346,14 +474,11 @@ fn plan_document(
                 TargetResolution::Unresolved => (None, "unresolved"),
             };
 
-        let kind = if matches!(
-            symbol_kinds.get(&occ.symbol).copied(),
-            Some(KIND_FUNCTION | KIND_METHOD)
-        ) {
-            "calls"
-        } else {
-            "references"
-        };
+        if !module_fallback {
+            checked_total += 1;
+            checked_kept += 1;
+        }
+        let kind = edge_kind(occ, symbol_kinds);
         if kind == "calls" {
             record.calls += 1;
         } else {
@@ -375,8 +500,9 @@ fn plan_document(
             resolution,
         });
     }
-    // The guard keys on row yield, so target-dropped occurrences count against it.
-    let anomalous = total > 0 && (rows.len() as f64) / (total as f64) < JOIN_ANOMALY_THRESHOLD;
+    // Yield is kept / (kept + unjoined) over declared-symbol and out-of-bounds occurrences.
+    let anomalous = checked_total > 0
+        && (checked_kept as f64) / (checked_total as f64) < JOIN_ANOMALY_THRESHOLD;
     (rows, anomalous)
 }
 
@@ -441,11 +567,11 @@ fn count_disagreements(
     Ok((disagreements, upgrades))
 }
 
-/// Apply anomaly skip rows, per-file authority DELETEs, and edge INSERTs
-/// atomically; undoes them and re-raises on any failure.
+/// Apply anomaly skip rows, clear resolved anomaly rows, and replace file edges atomically.
 fn write_overlay(
     conn: &Connection,
     anomaly_rows: &[(String, String)],
+    clear_anomaly_rows: &[(String, String)],
     delete_file_ids: &[String],
     kept_rows: &[EdgeRow],
 ) -> Result<(), String> {
@@ -454,6 +580,13 @@ fn write_overlay(
     let apply = (|| -> Result<(), String> {
         for (repo_id, path) in anomaly_rows {
             replace_skip_row(conn, repo_id, path, SKIP_JOIN_ANOMALY)?;
+        }
+        for (repo_id, path) in clear_anomaly_rows {
+            conn.execute(
+                DELETE_PRIOR_SKIP,
+                rusqlite::params![repo_id, path, SKIP_JOIN_ANOMALY],
+            )
+            .map_err(|e| e.to_string())?;
         }
         for file_id in delete_file_ids {
             conn.execute(DELETE_FILE_CALLREF_EDGES, rusqlite::params![file_id])
@@ -498,8 +631,8 @@ pub fn import_scip_file(
 }
 
 /// Overlay-path import: with `stale_guard`, documents whose file mtime is
-/// newer than the index keep their tree-sitter edges; their current spans
-/// stay joinable, so references from other documents still resolve.
+/// newer than the index keep their tree-sitter edges. Replaced edges flag the
+/// closure stale; a caller that rebuilds it in the same command clears that.
 pub fn import_scip_file_opts(
     conn: &Connection,
     scip_path: &str,
@@ -516,11 +649,13 @@ pub fn import_scip_file_opts(
             meta.len()
         ));
     }
-    let index = match parse_index(scip_path) {
+    // An unreadable index is a bad path, not a bad index: no skip row.
+    let bytes = read_index(scip_path)?;
+    let index = match proto::Index::decode(bytes.as_slice()) {
         Ok(index) => index,
         Err(e) => {
             record_parse_error(conn, scip_path)?;
-            return Err(e);
+            return Err(format!("corrupt SCIP index: {scip_path} ({e})"));
         }
     };
 
@@ -531,9 +666,11 @@ pub fn import_scip_file_opts(
     };
 
     // Whole-index validate pass: target kinds and definition sites, no writes.
+    let unspecified = proto::symbol_information::Kind::UnspecifiedKind as i32;
     let mut symbol_kinds: HashMap<String, i32> = index
         .external_symbols
         .iter()
+        .filter(|info| info.kind != unspecified)
         .map(|info| (info.symbol.clone(), info.kind))
         .collect();
     let external_symbols: HashSet<String> = index
@@ -549,7 +686,9 @@ pub fn import_scip_file_opts(
     let mut def_sites: HashMap<String, Vec<(String, Option<Span>)>> = HashMap::new();
     for doc in &index.documents {
         for info in &doc.symbols {
-            symbol_kinds.insert(info.symbol.clone(), info.kind);
+            if info.kind != unspecified {
+                symbol_kinds.insert(info.symbol.clone(), info.kind);
+            }
         }
         for occ in &doc.occurrences {
             if occ.symbol_roles & ROLE_DEFINITION != 0 {
@@ -561,50 +700,71 @@ pub fn import_scip_file_opts(
         }
     }
 
-    // Match every document before planning: an abort must leave no partial overlay.
+    // Match every document against preloaded files before planning: an abort leaves no partial overlay.
     let repo_ids = workspace_repo_ids(conn, workspace)?;
-    let mut spans_by_rel: HashMap<String, Option<Vec<SpanRow>>> = HashMap::new();
+    let document_paths: HashSet<String> = index
+        .documents
+        .iter()
+        .map(|doc| norm_rel(&doc.relative_path))
+        .collect();
+    let files_by_path = load_admissible_files(conn, &repo_ids, &document_paths)?;
+    let mut spans_stmt = conn.prepare(SYMBOL_SPANS_SQL).map_err(|e| e.to_string())?;
+    let mut spans_by_rel: HashMap<String, Option<FileSpans>> = HashMap::new();
     let mut covered_file_ids: HashMap<String, String> = HashMap::new();
     let mut covered_repo_ids: HashMap<String, String> = HashMap::new();
     let mut stale_rels: HashSet<String> = HashSet::new();
     for doc in &index.documents {
         let rel = norm_rel(&doc.relative_path);
-        match match_document_path(conn, &rel, &repo_ids)? {
+        match match_document_path(&files_by_path, &rel, &repo_ids) {
             None => {
-                spans_by_rel.insert(rel.clone(), None);
+                spans_by_rel.insert(rel, None);
                 record.skipped_documents += 1;
             }
-            Some((file_id, repo_id)) => {
-                let mut stmt = conn.prepare(SYMBOL_SPANS_SQL).map_err(|e| e.to_string())?;
-                let spans = stmt
-                    .query_map([&file_id], |row| {
+            Some(file) => {
+                let mut spans: Vec<SpanRow> = Vec::new();
+                let mut module_id: Option<String> = None;
+                let mapped = spans_stmt
+                    .query_map([&file.id], |row| {
                         Ok((
                             row.get::<_, String>(0)?,
-                            row.get::<_, i64>(1)?,
+                            row.get::<_, String>(1)?,
                             row.get::<_, i64>(2)?,
+                            row.get::<_, i64>(3)?,
                         ))
                     })
-                    .map_err(|e| e.to_string())?
-                    .filter_map(Result::ok)
-                    .collect::<Vec<SpanRow>>();
-                spans_by_rel.insert(rel.clone(), Some(spans));
+                    .map_err(|e| e.to_string())?;
+                for row in mapped.filter_map(Result::ok) {
+                    let (id, kind, line_start, line_end) = row;
+                    if kind == "module" {
+                        module_id.get_or_insert(id);
+                    } else {
+                        spans.push((id, line_start, line_end));
+                    }
+                }
+                spans_by_rel.insert(
+                    rel.clone(),
+                    Some(FileSpans {
+                        spans,
+                        module_id,
+                        line_count: file.line_count,
+                    }),
+                );
                 if stale_guard
                     && let Some(index_mtime) = index_mtime
-                    && file_is_newer(conn, &file_id, index_mtime)?
+                    && file.mtime.is_some_and(|t| t > index_mtime)
                 {
-                    // A stale document joins as a target but plans no rows
-                    // and keeps its tree-sitter edges: no covered id means
-                    // no kept rows and no authority DELETE.
+                    // Stale documents join as targets but plan no rows and keep tree-sitter edges.
                     stale_rels.insert(rel);
                     record.stale_documents += 1;
                     continue;
                 }
-                covered_file_ids.insert(rel.clone(), file_id);
-                covered_repo_ids.insert(rel, repo_id);
+                covered_file_ids.insert(rel.clone(), file.id.clone());
+                covered_repo_ids.insert(rel, file.repo_id.clone());
                 record.matched_documents += 1;
             }
         }
     }
+    drop(spans_stmt);
 
     let mut planned: Vec<(String, bool, Vec<EdgeRow>)> = Vec::new();
     for doc in &index.documents {
@@ -623,23 +783,25 @@ pub fn import_scip_file_opts(
         planned.push((rel, anomalous, rows));
     }
 
-    // Read phase: every fallible step (per-document disagreement scan, counter
-    // updates) runs before the first write, so the write phase below is pure SQL.
+    // Read phase: every fallible step runs before the first write.
     let mut anomaly_rows: Vec<(String, String)> = Vec::new();
+    let mut clear_anomaly_rows: Vec<(String, String)> = Vec::new();
     let mut kept_rows: Vec<EdgeRow> = Vec::new();
     let mut delete_file_ids: Vec<String> = Vec::new();
     for (rel, anomalous, rows) in planned {
         let Some(matched_id) = covered_file_ids.get(&rel) else {
             continue;
         };
+        let repo_id = covered_repo_ids.get(&rel).cloned().unwrap_or_default();
         if anomalous {
-            anomaly_rows.push((covered_repo_ids.get(&rel).cloned().unwrap_or_default(), rel));
+            anomaly_rows.push((repo_id, rel));
             record.join_anomalies += 1;
             continue;
         }
+        // A non-anomalous verdict retires the document's earlier anomaly row.
+        clear_anomaly_rows.push((repo_id, rel));
         if rows.is_empty() {
-            // No occurrences to replace tree-sitter edges with -- keep them
-            // rather than deleting the file's calls/references into nothing.
+            // Keep tree-sitter edges when the document produces no replacement rows.
             continue;
         }
         let (disagreements, upgrades) = count_disagreements(conn, matched_id, &rows)?;
@@ -648,7 +810,16 @@ pub fn import_scip_file_opts(
         delete_file_ids.push(matched_id.clone());
         kept_rows.extend(rows);
     }
-    write_overlay(conn, &anomaly_rows, &delete_file_ids, &kept_rows)?;
+    write_overlay(
+        conn,
+        &anomaly_rows,
+        &clear_anomaly_rows,
+        &delete_file_ids,
+        &kept_rows,
+    )?;
+    if !delete_file_ids.is_empty() {
+        crate::closure::mark_closure_stale(conn);
+    }
     record.edges = kept_rows.len();
     Ok(record)
 }
@@ -691,5 +862,274 @@ mod tests {
         assert_eq!(innermost(&spans, &[5, 5, 0, 1]).as_deref(), Some("outer"));
         assert_eq!(innermost(&spans, &[6, 6, 0, 1]), None);
         assert_eq!(innermost(&spans, &[1, 5, 0, 1]).as_deref(), Some("outer"));
+    }
+
+    #[test]
+    fn callable_descriptor_recognizes_methods_and_macros_only() {
+        assert!(has_callable_descriptor("python . len()."));
+        assert!(has_callable_descriptor(
+            "scip-java maven x 1.0.0 com/example/Foo#bar(+1)."
+        ));
+        assert!(has_callable_descriptor(
+            "scip-java maven x 1.0.0 com/example/Foo#`<init>`()."
+        ));
+        assert!(has_callable_descriptor(
+            "scip-python pypi app 1.0.0/pkg/app.py/ghost( f)."
+        ));
+        assert!(has_callable_descriptor(
+            "rust-analyzer cargo core 1.0.0 macros/assert!"
+        ));
+        assert!(!has_callable_descriptor(
+            "scip-java maven x 1.0.0 com/example/Foo#bar().(param)"
+        ));
+        assert!(!has_callable_descriptor(
+            "scip-python pypi app 1.0.0/pkg/app.py/Klass."
+        ));
+        assert!(!has_callable_descriptor("scip-go go . . os/pkg#File.Read."));
+        assert!(!has_callable_descriptor("scip-x pkg 1.0.0/Utils:"));
+        assert!(!has_callable_descriptor("local app.py:1:1-2"));
+        assert!(!has_callable_descriptor("scip-x pkg 1.0.0/()."));
+        assert!(!has_callable_descriptor("scip-x pkg 1.0.0/prefix/!"));
+    }
+
+    #[test]
+    fn edge_kind_prefers_a_stated_kind_then_syntax_then_descriptor() {
+        let kinds: HashMap<String, i32> = [
+            ("scip-x pkg 1.0.0/typed_fn.".to_string(), 17),
+            ("scip-x pkg 1.0.0/typed_class.".to_string(), 7),
+            ("scip-x pkg 1.0.0/typed_method_shaped.".to_string(), 7),
+        ]
+        .into_iter()
+        .collect();
+        let kind_of = |symbol: &str, syntax_kind: i32| {
+            edge_kind(
+                &proto::Occurrence {
+                    symbol: symbol.to_string(),
+                    syntax_kind,
+                    ..proto::Occurrence::default()
+                },
+                &kinds,
+            )
+        };
+        assert_eq!(kind_of("scip-x pkg 1.0.0/typed_fn.", 0), "calls");
+        assert_eq!(kind_of("scip-x pkg 1.0.0/typed_class.", 0), "references");
+        // A stated kind outranks both the descriptor shape and the syntax kind.
+        assert_eq!(
+            kind_of(
+                "scip-x pkg 1.0.0/typed_method_shaped.",
+                proto::SyntaxKind::IdentifierFunction as i32
+            ),
+            "references"
+        );
+        // No stated kind: the occurrence's syntax kind decides.
+        assert_eq!(
+            kind_of(
+                "scip-x pkg 1.0.0/untyped_term.",
+                proto::SyntaxKind::IdentifierFunction as i32
+            ),
+            "calls"
+        );
+        assert_eq!(
+            kind_of(
+                "scip-x pkg 1.0.0/untyped_term.",
+                proto::SyntaxKind::IdentifierMacro as i32
+            ),
+            "calls"
+        );
+        // No stated kind, no syntax kind: the descriptor shape decides.
+        assert_eq!(kind_of("scip-x pkg 1.0.0/untyped_fn().", 0), "calls");
+        assert_eq!(kind_of("scip-x pkg 1.0.0/untyped_term.", 0), "references");
+    }
+
+    #[test]
+    fn containing_symbol_falls_back_to_the_module_within_the_file() {
+        let spans = FileSpans {
+            spans: vec![("inner".to_string(), 4, 4), ("outer".to_string(), 2, 6)],
+            module_id: Some("module".to_string()),
+            line_count: Some(10),
+        };
+        assert_eq!(
+            containing_symbol(&spans, &[3, 3, 0, 1]).as_deref(),
+            Some("inner")
+        );
+        assert_eq!(
+            containing_symbol(&spans, &[0, 0, 0, 1]).as_deref(),
+            Some("module")
+        );
+        assert_eq!(
+            containing_symbol(&spans, &[8, 9, 0, 1]).as_deref(),
+            Some("module")
+        );
+        // Past the last line the index no longer describes this file.
+        assert_eq!(containing_symbol(&spans, &[10, 10, 0, 1]), None);
+        let no_module = FileSpans {
+            module_id: None,
+            ..spans
+        };
+        assert_eq!(containing_symbol(&no_module, &[0, 0, 0, 1]), None);
+    }
+
+    #[test]
+    fn preloaded_file_map_matches_unique_skips_ambiguous_and_prefers_scanned() {
+        let dir = std::env::temp_dir().join(format!("cairn-scip-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let conn = cairn_store::schema::open_initialized(&dir.join("s.kg")).expect("open");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES
+                 ('repo-a', 'repo-a', 'a'),
+                 ('',       'legacy', '.'),
+                 ('repo-b', 'repo-b', 'b'),
+                 ('other',  'other',  'o');
+             INSERT INTO files (id, repo_id, path, language, line_count, mtime) VALUES
+                 ('fa-uniq',   'repo-a', 'a.py',      'python', 12, 10.0),
+                 ('fa-legacy', '',       'both.py',   'python', 8,  10.0),
+                 ('fa-scan',   'repo-a', 'both.py',   'python', 9,  20.0),
+                 ('fa-amb',    'repo-a', 'shared.py', 'python', 5,  10.0),
+                 ('fb-amb',    'repo-b', 'shared.py', 'python', 5,  10.0),
+                 ('fo-other',  'other',  'ext.py',    'python', 5,  10.0),
+                 ('fa-unused', 'repo-a', 'unused.py', 'python', 5,  10.0);",
+        )
+        .expect("seed");
+
+        let repo_ids = vec![
+            vec!["repo-a".to_string(), "".to_string()],
+            vec!["repo-b".to_string()],
+        ];
+        let document_paths: HashSet<String> = ["a.py", "both.py", "shared.py", "ext.py"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let map = load_admissible_files(&conn, &repo_ids, &document_paths).expect("preload");
+        assert!(
+            !map.contains_key("ext.py"),
+            "a repo outside the workspace must be omitted"
+        );
+        assert!(
+            !map.contains_key("unused.py"),
+            "only document paths are retained"
+        );
+
+        let uniq = match_document_path(&map, "a.py", &repo_ids).expect("unique");
+        assert_eq!(uniq.id, "fa-uniq");
+        assert_eq!(uniq.line_count, Some(12));
+
+        let preferred = match_document_path(&map, "both.py", &repo_ids).expect("scanned wins");
+        assert_eq!(preferred.id, "fa-scan");
+        assert_eq!(preferred.repo_id, "repo-a");
+
+        assert!(match_document_path(&map, "shared.py", &repo_ids).is_none());
+        assert!(match_document_path(&map, "ext.py", &repo_ids).is_none());
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Workspace holding one git repo with two python files and a store whose
+    /// graph matches `tests/fixtures/scip/sample.scip`; returns (ws, conn).
+    fn sample_workspace(tag: &str) -> (std::path::PathBuf, Connection) {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let ws =
+            std::env::temp_dir().join(format!("cairn-scip-{tag}-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(ws.join("pkg")).expect("temp dir");
+        std::fs::create_dir_all(ws.join(".git")).expect("git marker");
+        std::fs::write(
+            ws.join("pkg").join("util.py"),
+            "def add(a, b):\n    return a + b\n",
+        )
+        .expect("util");
+        std::fs::write(
+            ws.join("pkg").join("app.py"),
+            "def main():\n    return add(1, 2)\n",
+        )
+        .expect("app");
+        let conn = cairn_store::schema::open_initialized(&ws.join("store.kg")).expect("store");
+        let repo_id = scanner::discover_repo_records(ws.to_str().expect("utf8 ws"))
+            .expect("discover")
+            .into_iter()
+            .next()
+            .expect("one repo")
+            .repo_id;
+        conn.execute_batch(&format!(
+            "INSERT INTO repos (id, name, path) VALUES ('{repo_id}', '{repo_id}', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES
+                 ('f-util', '{repo_id}', 'pkg/util.py', 'python'),
+                 ('f-app',  '{repo_id}', 'pkg/app.py',  'python');
+             INSERT INTO symbols (id, file_id, name, kind, line_start, line_end, column_start, column_end) VALUES
+                 ('s-add',    'f-util', 'add',    'function', 2, 3,  0, 100),
+                 ('s-helper', 'f-util', 'helper', 'function', 6, 7,  0, 100),
+                 ('s-main',   'f-app',  'main',   'function', 4, 5,  0, 100),
+                 ('s-klass',  'f-app',  'Klass',  'class',    8, 12, 0, 100),
+                 ('s-method', 'f-app',  'method', 'method',   9, 9,  4, 10);
+             INSERT INTO closure_state (key, value) VALUES ('stale', '0');"
+        ))
+        .expect("seed graph");
+        (ws, conn)
+    }
+
+    fn closure_stale(conn: &Connection) -> String {
+        conn.query_row(
+            "SELECT value FROM closure_state WHERE key = 'stale'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("stale marker")
+    }
+
+    #[test]
+    fn an_unreadable_index_names_its_path_and_records_no_skip_row() {
+        let (ws, conn) = sample_workspace("unreadable");
+        let missing = ws.join("absent.scip");
+        let err = import_scip_file(
+            &conn,
+            missing.to_str().expect("utf8 path"),
+            ws.to_str().expect("utf8 ws"),
+        )
+        .expect_err("an unreadable index must fail");
+        assert!(
+            err.contains("absent.scip"),
+            "the error must name the file: {err}"
+        );
+        let skips: i64 = conn
+            .query_row("SELECT COUNT(*) FROM skipped_files", [], |r| r.get(0))
+            .expect("count");
+        assert_eq!(skips, 0, "a path that cannot be read is not a bad index");
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn a_written_overlay_flags_the_closure_stale() {
+        let (ws, conn) = sample_workspace("overlay-stale");
+        let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/scip/sample.scip");
+        let record = import_scip_file(
+            &conn,
+            sample.to_str().expect("utf8 path"),
+            ws.to_str().expect("utf8 ws"),
+        )
+        .expect("import");
+        assert!(record.edges > 0, "the fixture must replace edges");
+        assert_eq!(closure_stale(&conn), "1");
+
+        // An index that replaces nothing leaves the marker alone.
+        conn.execute(
+            "UPDATE closure_state SET value = '0' WHERE key = 'stale'",
+            [],
+        )
+        .expect("fresh marker");
+        let empty_ws = ws.join("empty");
+        std::fs::create_dir_all(empty_ws.join(".git")).expect("git marker");
+        let record = import_scip_file(
+            &conn,
+            sample.to_str().expect("utf8 path"),
+            empty_ws.to_str().expect("utf8 ws"),
+        )
+        .expect("import");
+        assert_eq!(record.edges, 0);
+        assert_eq!(closure_stale(&conn), "0");
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&ws);
     }
 }

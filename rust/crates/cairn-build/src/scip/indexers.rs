@@ -6,25 +6,31 @@ use std::time::{Duration, Instant};
 
 /// A real index run is a heavyweight step (full compile); bound it generously.
 const INDEX_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Pipe drains get this long after a normal exit before the wait is abandoned.
+const NORMAL_DRAIN_GRACE: Duration = Duration::from_secs(2);
+/// Pipe drains get this long after a timeout or a wait error.
+const TIMEOUT_DRAIN_GRACE: Duration = Duration::from_millis(200);
+/// Longest stderr tail kept for the failure log.
+const MAX_STDERR_BYTES: usize = 64 * 1024;
 
 /// skipped_files.reason values for generation failures; the column is CHECK-free
 /// TEXT and skipped_by_reason aggregates whatever values land there.
-pub const GEN_MISSING_BINARY: &str = "scip_gen_missing_binary";
-pub const GEN_NONZERO_EXIT: &str = "scip_gen_nonzero_exit";
-pub const GEN_TIMEOUT: &str = "scip_gen_timeout";
-pub const GEN_OS_ERROR: &str = "scip_gen_os_error";
+const GEN_MISSING_BINARY: &str = "scip_gen_missing_binary";
+const GEN_NONZERO_EXIT: &str = "scip_gen_nonzero_exit";
+const GEN_TIMEOUT: &str = "scip_gen_timeout";
+const GEN_OS_ERROR: &str = "scip_gen_os_error";
 /// No registered indexer for the language, or a scip.commands entry that
 /// cannot express a command.
-pub const GEN_MISCONFIGURED: &str = "scip_gen_misconfigured";
+const GEN_MISCONFIGURED: &str = "scip_gen_misconfigured";
 
 /// How to invoke one known SCIP indexer: PATH binary, argv template, env template, install hint.
 #[derive(Debug, Clone, Copy)]
-pub struct IndexerSpec {
-    pub language: &'static str,
-    pub tool: &'static str,
-    pub build_command: fn(repo: &str, out: &str) -> Vec<String>,
-    pub env: fn(out: &str) -> Vec<(String, String)>,
-    pub install_hint: &'static str,
+struct IndexerSpec {
+    language: &'static str,
+    tool: &'static str,
+    build_command: fn(repo: &str, out: &str) -> Vec<String>,
+    env: fn(out: &str) -> Vec<(String, String)>,
+    install_hint: &'static str,
 }
 
 fn no_env(_out: &str) -> Vec<(String, String)> {
@@ -147,16 +153,19 @@ See https://github.com/sourcegraph/scip-typescript",
     },
 ];
 
-/// Languages cairn can auto-generate a missing index for, sorted.
-pub fn known_languages() -> Vec<&'static str> {
-    let mut languages: Vec<&'static str> = KNOWN_INDEXERS.iter().map(|s| s.language).collect();
-    languages.sort_unstable();
-    languages
+/// The registered indexer spec for `language`, or None.
+fn spec_for(language: &str) -> Option<&'static IndexerSpec> {
+    KNOWN_INDEXERS.iter().find(|spec| spec.language == language)
 }
 
-/// The registered indexer spec for `language`, or None.
-pub fn spec_for(language: &str) -> Option<&'static IndexerSpec> {
-    KNOWN_INDEXERS.iter().find(|spec| spec.language == language)
+/// True when `path` is a regular file with at least one byte.
+fn has_nonempty_output(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+
+/// Remove the output of a failed run; a leftover would read as a present index.
+fn discard_output(path: &Path) {
+    let _ = std::fs::remove_file(path);
 }
 
 /// One generation attempt: ok=true, or a scip_gen_* reason with a human detail.
@@ -209,7 +218,7 @@ pub fn generate_index_result(
         };
     };
 
-    if output_path.exists() {
+    if has_nonempty_output(output_path) {
         // Never rebuild an existing index -- the user (or CI) owns regeneration.
         return GenerationResult::success();
     }
@@ -254,7 +263,7 @@ pub fn run_configured_command(
     repo_path: &str,
     log: &mut dyn FnMut(&str),
 ) -> GenerationResult {
-    if output_path.exists() {
+    if has_nonempty_output(output_path) {
         // Never rebuild an existing index -- the user (or CI) owns regeneration.
         return GenerationResult::success();
     }
@@ -329,6 +338,7 @@ fn configured_fail(
     }
 }
 
+#[derive(Debug)]
 enum ToolFailure {
     MissingBinary,
     NonZeroExit(i32),
@@ -393,8 +403,50 @@ fn run_tool(
     )
 }
 
+/// Drain `reader` keeping at most `cap` trailing bytes.
+fn read_tail(reader: &mut impl std::io::Read, cap: usize) -> Vec<u8> {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.len() > cap {
+                    let drop_len = buf.len() - cap;
+                    buf.drain(..drop_len);
+                }
+            }
+        }
+    }
+    buf
+}
+
+/// Kill and reap `child`; descendants the tool spawned may outlive it.
+fn kill_child(child: &mut std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Wait up to `grace` for a pipe drain thread to finish; detach if a writer
+/// that inherited the pipe is still holding it open.
+fn recv_with_grace<T>(
+    rx: std::sync::mpsc::Receiver<T>,
+    handle: std::thread::JoinHandle<()>,
+    grace: Duration,
+) -> Option<T> {
+    match rx.recv_timeout(grace) {
+        Ok(val) => {
+            let _ = handle.join();
+            Some(val)
+        }
+        Err(_) => None,
+    }
+}
+
 /// Spawn the resolved indexer binary and babysit it to completion: drained
-/// pipes, deadline enforcement, and the nonzero/missing-output contract.
+/// pipes, a bounded deadline, and the nonzero/missing-output contract. The
+/// child stays in the caller's process group so an interrupt reaches it.
 #[allow(clippy::too_many_arguments)]
 fn exec_tool_argv(
     resolved: std::path::PathBuf,
@@ -420,42 +472,64 @@ fn exec_tool_argv(
     // Drain both pipes so a chatty indexer cannot deadlock on full buffers.
     let mut stdout_pipe = child.stdout.take();
     let mut stderr_pipe = child.stderr.take();
+    let (out_tx, out_rx) = std::sync::mpsc::channel();
+    let (err_tx, err_rx) = std::sync::mpsc::channel();
     let out_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
         if let Some(pipe) = stdout_pipe.as_mut() {
-            let _ = std::io::Read::read_to_end(pipe, &mut buf);
+            let _ = std::io::copy(pipe, &mut std::io::sink());
         }
-        buf
+        let _ = out_tx.send(());
     });
     let err_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(pipe) = stderr_pipe.as_mut() {
-            let _ = std::io::Read::read_to_end(pipe, &mut buf);
-        }
-        buf
+        let buf = stderr_pipe
+            .as_mut()
+            .map(|pipe| read_tail(pipe, MAX_STDERR_BYTES))
+            .unwrap_or_default();
+        let _ = err_tx.send(buf);
     });
 
+    enum WaitOutcome {
+        Exited(std::process::ExitStatus),
+        Timeout,
+        WaitError(String),
+    }
+
     let deadline = Instant::now() + timeout;
-    let status = loop {
+    let outcome = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
+            Ok(Some(status)) => break WaitOutcome::Exited(status),
             Ok(None) if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
+                kill_child(&mut child);
+                break WaitOutcome::Timeout;
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(ToolFailure::Invocation(e.to_string())),
+            Err(e) => {
+                kill_child(&mut child);
+                break WaitOutcome::WaitError(e.to_string());
+            }
         }
     };
-    let stderr = err_handle.join().unwrap_or_default();
-    let _stdout = out_handle.join().unwrap_or_default();
 
-    let Some(status) = status else {
-        return Err(ToolFailure::Timeout);
+    let grace = match outcome {
+        WaitOutcome::Exited(_) => NORMAL_DRAIN_GRACE,
+        WaitOutcome::Timeout | WaitOutcome::WaitError(_) => TIMEOUT_DRAIN_GRACE,
     };
-    let code = status.code().unwrap_or(-1);
-    if code != 0 || !output_path.exists() {
+    let stderr = recv_with_grace(err_rx, err_handle, grace).unwrap_or_default();
+    let _ = recv_with_grace(out_rx, out_handle, grace);
+
+    let code = match outcome {
+        WaitOutcome::Exited(status) => status.code().unwrap_or(-1),
+        WaitOutcome::Timeout => {
+            discard_output(output_path);
+            return Err(ToolFailure::Timeout);
+        }
+        WaitOutcome::WaitError(msg) => {
+            discard_output(output_path);
+            return Err(ToolFailure::Invocation(msg));
+        }
+    };
+    if code != 0 || !has_nonempty_output(output_path) {
+        discard_output(output_path);
         let stderr_text = String::from_utf8_lossy(&stderr).into_owned();
         let all_lines: Vec<&str> = stderr_text.trim().lines().collect();
         let tail = &all_lines[all_lines.len().saturating_sub(5)..];
@@ -467,30 +541,21 @@ fn exec_tool_argv(
     Ok(())
 }
 
-/// shutil.which counterpart: first executable `tool` on a PATH-style string.
+/// First executable `tool` on a PATH-style string, scanned in order; empty
+/// entries probe nothing.
 fn find_on_path(path_env: &str, tool: &str) -> Option<std::path::PathBuf> {
     if tool.contains('/') {
-        return exec_bit(std::path::Path::new(tool)).then(|| tool.into());
+        return cairn_store::exec::is_executable(Path::new(tool)).then(|| tool.into());
     }
     let path_var: std::ffi::OsString = path_env.into();
     std::env::split_paths(&path_var).find_map(|dir| {
+        if dir.as_os_str().is_empty() {
+            return None;
+        }
         cairn_store::exec::exec_candidates(&dir, tool)
             .into_iter()
-            .find(|cand| exec_bit(cand))
+            .find(|cand| cairn_store::exec::is_executable(cand))
     })
-}
-
-/// isfile + X_OK, the two checks shutil.which makes on POSIX; isfile on Windows.
-fn exec_bit(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        path.is_file() && std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file()
-    }
 }
 
 #[cfg(test)]
@@ -499,8 +564,10 @@ mod tests {
 
     #[test]
     fn registry_covers_the_language_table() {
+        let mut languages: Vec<&'static str> = KNOWN_INDEXERS.iter().map(|s| s.language).collect();
+        languages.sort_unstable();
         assert_eq!(
-            known_languages(),
+            languages,
             vec![
                 "go",
                 "java",
@@ -700,7 +767,7 @@ mod tests {
         path_env: &str,
         log: &mut dyn FnMut(&str),
     ) -> GenerationResult {
-        if output_path.exists() {
+        if has_nonempty_output(output_path) {
             return GenerationResult::success();
         }
         match run_tool(spec, output_path, repo_path, path_env, INDEX_TIMEOUT, log) {
@@ -750,10 +817,167 @@ mod tests {
                 Some(dir.join("tool"))
             );
         }
-        // An empty PATH entry resolves relative to the cwd, where no `tool`
-        // exists; a separator-only PATH probes nothing but those entries.
+        // An empty PATH entry probes nothing: no cwd-relative lookup, as in
+        // `cairn_store::exec::which`.
         let sep = if cfg!(windows) { ";" } else { ":" };
         assert_eq!(find_on_path(sep, "tool"), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn failed_or_empty_generation_removes_partial_output() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("scip-partial-{}", std::process::id()));
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin dir");
+        let fake = bin.join("scip-partial");
+        let out = dir.join("index.scip");
+
+        let spec = IndexerSpec {
+            language: "fixture",
+            tool: "scip-partial",
+            build_command: |_repo, out| vec!["scip-partial".to_string(), out.to_string()],
+            env: no_env,
+            install_hint: "install the fixture tool",
+        };
+
+        // Nonzero exit after writing partial output must delete the partial file.
+        std::fs::write(&fake, "#!/bin/sh\necho partial > \"$1\"\nexit 2\n").expect("script");
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let res = generate_with(
+            &spec,
+            &out,
+            &dir.to_string_lossy(),
+            &bin.to_string_lossy(),
+            &mut |_| {},
+        );
+        assert!(!res.ok);
+        assert_eq!(res.reason, Some(GEN_NONZERO_EXIT));
+        assert!(
+            !out.exists(),
+            "partial output must be removed on nonzero exit"
+        );
+
+        // Zero-byte output on exit 0 must fail and remove the empty file.
+        std::fs::write(&fake, "#!/bin/sh\n: > \"$1\"\nexit 0\n").expect("script");
+        let res = generate_with(
+            &spec,
+            &out,
+            &dir.to_string_lossy(),
+            &bin.to_string_lossy(),
+            &mut |_| {},
+        );
+        assert!(!res.ok, "empty output must not count as success");
+        assert_eq!(res.reason, Some(GEN_NONZERO_EXIT));
+        assert!(!out.exists(), "empty output must be removed");
+
+        // Subsequent valid run regenerates without being blocked by prior leftovers.
+        std::fs::write(&fake, "#!/bin/sh\necho valid > \"$1\"\n").expect("script");
+        let res = generate_with(
+            &spec,
+            &out,
+            &dir.to_string_lossy(),
+            &bin.to_string_lossy(),
+            &mut |_| {},
+        );
+        assert!(res.ok, "{}", res.detail);
+        assert_eq!(std::fs::read_to_string(&out).expect("read").trim(), "valid");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn timeout_kills_the_indexer_removes_partial_output_and_stops_draining() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("scip-timeout-{}", std::process::id()));
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin dir");
+        let fake = bin.join("scip-hang");
+        let out = dir.join("index.scip");
+        let indexer_pid_file = dir.join("indexer.pid");
+        let helper_pid_file = dir.join("helper.pid");
+        // A helper inherits both pipes and outlives the indexer by a wide margin.
+        std::fs::write(
+            &fake,
+            format!(
+                "#!/bin/sh\necho partial > \"$1\"\necho $$ > \"{}\"\nsleep 60 &\necho $! > \"{}\"\nsleep 60\n",
+                indexer_pid_file.display(),
+                helper_pid_file.display()
+            ),
+        )
+        .expect("script");
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        let spec = IndexerSpec {
+            language: "fixture",
+            tool: "scip-hang",
+            build_command: |_repo, out| vec!["scip-hang".to_string(), out.to_string()],
+            env: no_env,
+            install_hint: "install the fixture tool",
+        };
+        let read_pid = |file: &Path| {
+            std::fs::read_to_string(file)
+                .ok()
+                .and_then(|text| text.trim().parse::<u32>().ok())
+        };
+        let alive = |pid: u32| {
+            Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+
+        let timeout = Duration::from_secs(2);
+        let started = Instant::now();
+        let err = run_tool(
+            &spec,
+            &out,
+            &dir.to_string_lossy(),
+            &bin.to_string_lossy(),
+            timeout,
+            &mut |_| {},
+        );
+        let elapsed = started.elapsed();
+
+        assert!(matches!(err, Err(ToolFailure::Timeout)), "{err:?}");
+        assert!(!out.exists(), "partial output must be removed on timeout");
+        assert!(
+            elapsed < timeout + Duration::from_secs(3),
+            "the drain waited for the helper's pipe: {elapsed:?}"
+        );
+        let indexer_pid = read_pid(&indexer_pid_file).expect("the indexer must have started");
+        assert!(
+            !alive(indexer_pid),
+            "indexer pid {indexer_pid} was not reaped"
+        );
+        if let Some(helper) = read_pid(&helper_pid_file) {
+            let _ = Command::new("kill").arg(helper.to_string()).status();
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recv_with_grace_stops_draining_after_grace_period() {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let handle = std::thread::spawn(move || {
+            let _ = release_rx.recv();
+            let _ = tx.send(b"late".to_vec());
+        });
+
+        let started = Instant::now();
+        let got = recv_with_grace(rx, handle, Duration::from_millis(50));
+        let elapsed = started.elapsed();
+
+        let _ = release_tx.send(());
+        assert!(got.is_none());
+        assert!(elapsed < Duration::from_secs(1), "blocked for {elapsed:?}");
     }
 }

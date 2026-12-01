@@ -33,17 +33,33 @@ pub fn build_transitive_closure(
          CREATE INDEX IF NOT EXISTS idx_transitive_distance ON transitive_edges(distance);",
     )
     .map_err(str_err)?;
-    let tx = conn.transaction().map_err(str_err)?;
-    tx.execute("DELETE FROM transitive_edges", [])
-        .map_err(str_err)?;
-    tx.execute(
-        "INSERT INTO closure_state (key, value) VALUES ('stale', '0') \
-         ON CONFLICT(key) DO UPDATE SET value = '0'",
-        [],
-    )
-    .map_err(str_err)?;
-    tx.commit().map_err(str_err)?;
+    {
+        let tx = conn.transaction().map_err(str_err)?;
+        tx.execute("DELETE FROM transitive_edges", [])
+            .map_err(str_err)?;
+        crate::dataflow::set_closure_flag(&tx, "stale", "1")?;
+        tx.commit().map_err(str_err)?;
+    }
 
+    let built = write_closure(conn, max_depth);
+    match built {
+        Ok(outcome) => {
+            let tx = conn.transaction().map_err(str_err)?;
+            crate::dataflow::set_closure_flag(&tx, "depth", &max_depth.to_string())?;
+            crate::dataflow::set_closure_flag(&tx, "stale", "0")?;
+            tx.commit().map_err(str_err)?;
+            Ok(outcome)
+        }
+        Err(message) => {
+            mark_closure_stale(conn);
+            Err(message)
+        }
+    }
+}
+
+/// Rows are written stale-first: the marker reads fresh only once the last
+/// batch has committed, and a failed build leaves it stale.
+fn write_closure(conn: &mut Connection, max_depth: usize) -> Result<ClosureOutcome, String> {
     let graph = load_graph(conn)?;
 
     let mut batch: Vec<Row> = Vec::with_capacity(ROWS_PER_COMMIT);
@@ -52,7 +68,7 @@ pub fn build_transitive_closure(
     let mut level = Level::default();
     for seeds in &graph.seeds {
         for &(src, tgt, name) in seeds {
-            level.or_insert(Key::new(src, name), tgt);
+            level.insert(Key::new(src, tgt, name), tgt);
         }
     }
     if !level.is_empty() {
@@ -71,7 +87,10 @@ pub fn build_transitive_closure(
                 for entry in graph.adjacency(t) {
                     let name = entry_name(*entry);
                     if let Some(n) = name {
-                        next.or_insert(Key::new(key.src(), Some(n)), entry_target(*entry));
+                        next.insert(
+                            Key::new(key.src(), entry_target(*entry), Some(n)),
+                            entry_target(*entry),
+                        );
                     }
                 }
             }
@@ -90,7 +109,7 @@ pub fn build_transitive_closure(
             for hop in &graph.case2 {
                 if let Some(sources) = unresolved.get(&hop.mid) {
                     for &src in sources {
-                        next.or_insert(Key::new(src, hop.name), hop.target);
+                        next.insert(Key::new(src, hop.target, hop.name), hop.target);
                     }
                 }
             }
@@ -108,20 +127,29 @@ pub fn build_transitive_closure(
     Ok(outcome)
 }
 
-/// Frontier key: (source id, resolved target name); name `0` encodes None.
+/// Flag the closure stale after structural edges changed under it; a store
+/// without a closure table keeps none.
+pub(crate) fn mark_closure_stale(conn: &Connection) {
+    let _ = crate::dataflow::set_closure_flag(conn, "stale", "1");
+}
+
+/// Frontier key: (source id, target id, target name); a `0` half is None.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Key(u64);
+struct Key(u128);
 
 impl Key {
-    fn new(src: u32, name: Option<u32>) -> Self {
-        Self(((src as u64) << 32) | name.map_or(0, |n| u64::from(n) + 1))
+    fn new(src: u32, target: Option<u32>, name: Option<u32>) -> Self {
+        let target = u64::from(target.map_or(0, |t| t.wrapping_add(1)));
+        let name = name.map_or(0, |n| n.wrapping_add(1));
+        Self((u128::from(src) << 96) | (u128::from(target) << 32) | u128::from(name))
     }
     fn src(&self) -> u32 {
-        (self.0 >> 32) as u32
+        (self.0 >> 96) as u32
     }
     fn name(&self) -> Option<u32> {
-        let low = self.0 & 0xffff_ffff;
-        u32::try_from(low).ok().and_then(|v| v.checked_sub(1))
+        u32::try_from(self.0 & 0xffff_ffff)
+            .ok()
+            .and_then(|v| v.checked_sub(1))
     }
 }
 
@@ -145,7 +173,7 @@ fn pack_entry(target: Option<u32>, name: Option<u32>) -> AdjEntry {
     AdjEntry(t << 32 | n)
 }
 
-/// Insertion-ordered frontier: first occurrence of a key wins its target.
+/// Insertion-ordered frontier: the first occurrence of a key wins.
 #[derive(Default)]
 struct Level {
     slots: HashMap<Key, usize>,
@@ -154,7 +182,7 @@ struct Level {
 }
 
 impl Level {
-    fn or_insert(&mut self, key: Key, target: Option<u32>) {
+    fn insert(&mut self, key: Key, target: Option<u32>) {
         if let Entry::Vacant(v) = self.slots.entry(key) {
             v.insert(self.keys.len());
             self.keys.push(key);
@@ -381,12 +409,17 @@ fn emit(
     Ok(())
 }
 
-/// Insert one committed batch ordered by the global (source_id, target_name,
-/// distance) sort so index inserts append. Rows are unique per level
+/// Insert one committed batch sorted by interned (source, name, target, distance): symbols scan
+/// order, not the `(source_id, target_id, distance)` primary key; rows are unique per level
 /// (content-neutral).
 fn flush(conn: &mut Connection, graph: &Graph, batch: &mut Vec<Row>) -> Result<(), String> {
     batch.sort_by(|a, b| {
-        (a.key.src(), a.key.name(), a.distance).cmp(&(b.key.src(), b.key.name(), b.distance))
+        (a.key.src(), a.key.name(), a.target, a.distance).cmp(&(
+            b.key.src(),
+            b.key.name(),
+            b.target,
+            b.distance,
+        ))
     });
     let tx = conn.transaction().map_err(str_err)?;
     {
