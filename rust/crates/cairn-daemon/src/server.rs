@@ -307,11 +307,25 @@ fn split_host(header: &str) -> Option<(&str, u16)> {
 #[derive(Debug)]
 pub struct ServeHandle {
     cancellation_token: CancellationToken,
+    stopped: tokio::sync::watch::Receiver<bool>,
 }
 
 impl ServeHandle {
+    /// Request graceful shutdown without waiting for active requests to drain.
     pub fn stop(&self) {
         self.cancellation_token.cancel();
+    }
+
+    /// Request graceful shutdown and wait up to `timeout` for the server task to exit.
+    pub async fn shutdown(&self, timeout: std::time::Duration) -> bool {
+        self.stop();
+        let mut rx = self.stopped.clone();
+        if *rx.borrow() {
+            return true;
+        }
+        tokio::time::timeout(timeout, rx.wait_for(|done| *done))
+            .await
+            .is_ok_and(|res| res.is_ok())
     }
 }
 
@@ -326,11 +340,9 @@ pub async fn serve_config(
              API key. Set CAIRN_MCP_API_KEY or pass --api-key."
         )));
     }
-    let mut http_config = StreamableHttpServerConfig::default();
+    let mut http_config = StreamableHttpServerConfig::default().disable_allowed_hosts();
     http_config.json_response = true;
-    let handle = ServeHandle {
-        cancellation_token: http_config.cancellation_token.clone(),
-    };
+    let cancellation_token = http_config.cancellation_token.clone();
     let ctx = tools::ToolCtx::new(
         &config.db_path,
         &config.workspace,
@@ -364,13 +376,13 @@ pub async fn serve_config(
         Some(key) => router.layer(axum::middleware::from_fn_with_state(key, bearer_gate)),
         None => router,
     };
-    serve_on(bind, router, handle, config.api_key.is_none()).await
+    serve_on(bind, router, cancellation_token, config.api_key.is_none()).await
 }
 
 async fn serve_on(
     bind: SocketAddr,
     router: axum::Router,
-    handle: ServeHandle,
+    cancellation_token: CancellationToken,
     keyless: bool,
 ) -> io::Result<(SocketAddr, ServeHandle)> {
     let listener = tokio::net::TcpListener::bind(bind).await?;
@@ -380,7 +392,8 @@ async fn serve_on(
     } else {
         router
     };
-    let shutdown = handle.cancellation_token.clone();
+    let (stopped_tx, stopped_rx) = tokio::sync::watch::channel(false);
+    let shutdown = cancellation_token.clone();
     tokio::spawn(async move {
         let _ = axum::serve(
             listener,
@@ -388,7 +401,12 @@ async fn serve_on(
         )
         .with_graceful_shutdown(async move { shutdown.cancelled_owned().await })
         .await;
+        let _ = stopped_tx.send(true);
     });
+    let handle = ServeHandle {
+        cancellation_token,
+        stopped: stopped_rx,
+    };
     Ok((addr, handle))
 }
 
