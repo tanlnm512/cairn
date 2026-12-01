@@ -31,23 +31,43 @@ All flags below work on both `cairn serve` and `cairn serve run`:
 
 `cairn serve start\|stop\|status\|restart` manage the daemon — the macOS
 launchd LaunchAgent (the plist execs the `cairn` binary), or a daemonized
-background process elsewhere. `cairn connect` is the lighter entrypoint: it
+background process elsewhere. `serve start` and `serve restart` take
+`--db`, `--read-only`, `--read-write` and `--compact`; `serve stop` and
+`serve status` take `--host` and `--port`. `cairn connect` is the lighter entrypoint: it
 starts the daemon on first dial and reuses a healthy one (its reuse-guard
-reads `/healthz`). A start that loads but never turns healthy unloads the
+reads `/healthz`, and reuses only a daemon that serves the same store —
+one serving another store is reported with its `store_id`). `--host` and
+`--port` are optional on `connect`: without them it dials the default bind.
+A start that loads but never turns healthy unloads the
 launchd job before failing, so a broken daemon is not respawned by KeepAlive;
 a wedged job from an older crash loop clears with `cairn serve stop` (or
 `launchctl unload ~/Library/LaunchAgents/dev.cairn.mcp.plist`) before the
 next start. `launchctl unload` sends SIGTERM: the daemon drains in-flight
 calls and bundle writes for up to 5s before exiting (SIGINT behaves the
-same).
+same). `serve status` and `connect` exit 1 when `/healthz` does not answer
+200 with `{"status": "ok"}`; `serve stop` is durable — it removes the
+LaunchAgent plist once the job is unloaded, and a stop that cannot unload
+the job leaves the plist in place.
+
+A daemon on a non-default bind is managed separately: its launchd label,
+plist, pidfile and locks carry the bind (`dev.cairn.mcp.<suffix>.plist`,
+`mcp-daemon-<suffix>.pid`), so daemons on several ports coexist, and
+`cairn uninstall --full` stops each one this `CAIRN_HOME` manages. The
+plist, the pidfile and the daemon log are written with owner-only
+permissions.
 
 ## Key policy
 
 - The key resolves from the `--api-key` flag, else the `CAIRN_MCP_API_KEY`
-  environment variable; the flag wins.
+  environment variable, else the key `cairn init` persisted under
+  `CAIRN_HOME`; the flag wins. An empty `--api-key ""` counts as no key.
 - `cairn init` generates and persists a key once under `CAIRN_HOME`;
   generated client configs embed it, and it stays dormant while the loopback
   daemon runs keyless.
+- `--read-only` / `--read-write` set the store mode; without either,
+  `CAIRN_READ_ONLY` does, and an unset variable leaves the daemon
+  read-write. A read-only daemon refuses `record_memory` and
+  `wiki_generate` before touching the store or the bundle.
 - Keyless operation is allowed only on loopback binds. A non-loopback
   `--host` without a key refuses to start with a clear error (exit code 1,
   before binding). `cairn connect` and `cairn serve restart` resolve the key

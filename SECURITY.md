@@ -39,15 +39,33 @@ code** via tree-sitter. The following are in scope:
   `knowledge_delete`, `knowledge_status`, `generate_flow`, `wiki_generate`)
   additionally require a key or an
   explicit `serve --allow-writes` — keyless loopback serves reads only.
-  A keyless daemon and the dashboard each reject any request whose Host
-  header is not loopback (DNS rebinding), and `/healthz` discloses the store
+  A keyless daemon's Host gate covers every route and rejects any request
+  whose Host header is not loopback on the bound port (DNS rebinding); a
+  keyed daemon gates its routes with the bearer key instead, and the
+  dashboard applies the same loopback-only Host allowlist to every route.
+  `/healthz` answers everyone with a bounded payload and discloses the store
   directory only to authenticated requesters (everyone else sees the file
-  name and a `store_id` identity hash).
+  name and a `store_id` identity hash). Daemon launch plists, pidfiles, and
+  daemon logs are written with owner-only (0600) permissions, and
+  `cairn uninstall --full` refuses to delete an unsafe or foreign
+  `CAIRN_HOME` — a symlink, a filesystem root, `$HOME`, or a directory
+  holding unrecognized entries — before removing anything.
+- Hook execution: the cairn git hooks (post-commit, post-checkout) and the
+  agent-hook runner run `cairn update` and memory verbs only — they never
+  rewrite knowledge files, and no stale-marking runs from a hook. Every
+  cairn child a hook spawns carries `CAIRN_HOOK_CHILD=1`, so a hook run
+  inside a hook-spawned process tree is a no-op and hooks cannot recurse.
 - Path traversal or arbitrary file read/write outside the indexed workspace.
 - Injection via `.knowledge/` markdown or graph data being rendered/executed
   unsafely. Task-queue results (wiki/compass/catalog/memory) and their facts
   are scrubbed of secret-shaped substrings before storage, so injected
-  credentials never reach `ask_compass` or the knowledge bundle.
+  credentials never reach `ask_compass` or the knowledge bundle. The
+  dashboard renders bundle markdown through an allowlist: link targets must
+  be `http(s)://`, site-relative, or `#` fragments (protocol-relative and
+  `javascript:` targets stay literal text), a CSV export prefixes a guard
+  apostrophe to any cell that could parse as a spreadsheet formula, and a
+  Settings save validates the embedding base URL against the same loopback
+  rule the engine enforces before it writes `config.json`.
 
 The Rust dependency tree (tree-sitter grammars, sqlite-vec, crypto and HTTP
 crates) is vendored/pinned and gated by cargo-deny. Treat
