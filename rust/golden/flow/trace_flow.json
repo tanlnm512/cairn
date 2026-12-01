@@ -43,11 +43,11 @@
   "content": [
    {
     "type": "text",
-    "text": "Traced 13 step(s) from 'kickoff' (3 branches, 1 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `execute`\n\nCyclic calls: `a`, `recurse`"
+    "text": "Traced 13 step(s) from 'kickoff' (3 branches, 3 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `Cur`, `Db`, `execute`\n\nCyclic calls: `a`, `recurse`"
    }
   ],
   "structuredContent": {
-   "result": "Traced 13 step(s) from 'kickoff' (3 branches, 1 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `execute`\n\nCyclic calls: `a`, `recurse`"
+   "result": "Traced 13 step(s) from 'kickoff' (3 branches, 3 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `Cur`, `Db`, `execute`\n\nCyclic calls: `a`, `recurse`"
   }
  },
  "cases": [
@@ -61,11 +61,11 @@
     "content": [
      {
       "type": "text",
-      "text": "Traced 13 step(s) from 'kickoff' (3 branches, 1 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `execute`\n\nCyclic calls: `a`, `recurse`"
+      "text": "Traced 13 step(s) from 'kickoff' (3 branches, 3 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `Cur`, `Db`, `execute`\n\nCyclic calls: `a`, `recurse`"
      }
     ],
     "structuredContent": {
-     "result": "Traced 13 step(s) from 'kickoff' (3 branches, 1 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `execute`\n\nCyclic calls: `a`, `recurse`"
+     "result": "Traced 13 step(s) from 'kickoff' (3 branches, 3 terminals):\n- `kickoff` (function)\n  - `a` (function)\n  - `recurse` (function)\n  - `run_pipeline` (function)\n    - `b` (function)\n    - `dispatch` (function)\n    - `read_config` (function)\n      - `run_query` (function)\n        - `cursor` (method)\n        - `execute` (method)\n        - `get_db` (function)\n          - `Cur` (class)\n          - `Db` (class)\n\nBranch points:\n  `run_query` -> `get_db`, `cursor`, `execute`\n  `run_pipeline` -> `dispatch`, `read_config`\n  `kickoff` -> `a`, `run_pipeline`, `recurse`\n\nTerminal calls: `Cur`, `Db`, `execute`\n\nCyclic calls: `a`, `recurse`"
     }
    }
   },
