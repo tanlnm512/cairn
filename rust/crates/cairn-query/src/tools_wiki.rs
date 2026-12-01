@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -691,27 +690,6 @@ pub fn live_generation_task_ids(bundle: &Bundle) -> BTreeSet<String> {
         .collect()
 }
 
-static TASK_SEQ: AtomicU64 = AtomicU64::new(0);
-
-/// A 12-hex task id (uuid4().hex[:12] shape) from time/pid/counter entropy.
-fn new_task_id() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
-    let mut x = nanos
-        ^ ((std::process::id() as u64) << 32)
-        ^ TASK_SEQ
-            .fetch_add(1, Ordering::Relaxed)
-            .wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    for _ in 0..4 {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-    }
-    format!("{:012x}", x & 0x0000_ffff_ffff)
-}
-
 fn json_to_yaml(value: &Value) -> Yaml {
     match value {
         Value::Null => Yaml::Null,
@@ -735,58 +713,19 @@ fn json_to_yaml(value: &Value) -> Yaml {
     }
 }
 
-/// Queue a new task concept; returns its id.
+/// Queue a new task concept through the shared task queue; returns its id.
 fn create_task(
     bundle: &Bundle,
     task_kind: &str,
     resource: &str,
     facts: &Value,
 ) -> Result<String, ToolError> {
-    let id = new_task_id();
-    let mut body = format!("# Task: {task_kind}\n\n");
-    body.push_str(&format!("**Resource:** `{resource}`  \n"));
-    body.push_str("**Status:** pending  \n");
-    body.push_str("**Attempt:** 1/4\n\n");
-    if let Some(map) = facts.as_object()
-        && !map.is_empty()
-    {
-        body.push_str("## Facts (graph-grounded — do not invent beyond these)\n");
-        for (key, value) in map {
-            body.push_str(&format!(
-                "**{key}:** {}\n",
-                serde_json::to_string(value).unwrap_or_default()
-            ));
-        }
-        body.push('\n');
-    }
-    body.push_str("## Output spec\n");
-    body.push_str(&format!(
-        "Write your result, then run: `cairn task complete {id}`\n"
-    ));
-    let mut concept = Concept {
-        type_: "Task".to_string(),
-        title: Some(format!("{task_kind}: {resource}")),
-        description: None,
-        resource: Some(resource.to_string()),
-        tags: vec![task_kind.to_string()],
-        timestamp: Some(iso_utc_now()),
-        generated_by: None,
-        status: Some("pending".to_string()),
-        stale_after: None,
-        concept_id: format!("_tasks/{id}"),
-        body,
-        extensions: vec![
-            ("task_kind".into(), Yaml::String(task_kind.to_string())),
-            ("assigned_to".into(), Yaml::String(String::new())),
-            ("attempt".into(), Yaml::Integer(1)),
-            ("result_path".into(), Yaml::String(String::new())),
-            ("completed_at".into(), Yaml::String(String::new())),
-            ("claimed_at".into(), Yaml::String(String::new())),
-            ("facts".into(), json_to_yaml(facts)),
-        ],
+    let facts_hash = match json_to_yaml(facts) {
+        Yaml::Hash(h) => h,
+        _ => Hash::new(),
     };
-    bundle.write_concept(&mut concept)?;
-    Ok(id)
+    let task = crate::tasks::create_task(bundle, task_kind, resource, facts_hash, 0)?;
+    Ok(task.id)
 }
 
 /// The work-order projection of a plan entry.
@@ -806,10 +745,7 @@ fn plan_facts(entry: &PageEntry, repo: &str, diagrams: bool) -> Value {
 }
 
 fn is_promoted(bundle: &Bundle, repo: &str, page_id: &str) -> bool {
-    bundle
-        .read_concept(&format!("wiki/pages/{repo}/{page_id}"))
-        .map(|c| c.type_ == "Wiki-Article")
-        .unwrap_or(false)
+    read_page_concept(bundle, repo, page_id).is_some()
 }
 
 // --- pipeline ----------------------------------------
@@ -850,8 +786,10 @@ fn queue_pages(
             .and_then(|r| r.get("input_hash"))
             .and_then(Value::as_str)
             == Some(entry.input_hash.as_str());
-        let skip =
-            hash_matches && (is_promoted(bundle, repo, &entry.page_id) || live.contains_key(&key));
+        let has_matching_live = live
+            .get(&key)
+            .is_some_and(|tasks| tasks.iter().any(|t| t.facts_input_hash == entry.input_hash));
+        let skip = hash_matches && (is_promoted(bundle, repo, &entry.page_id) || has_matching_live);
         if !force && row.is_some() && skip {
             continue;
         }
@@ -866,6 +804,14 @@ fn queue_pages(
                     .cloned()
             })
         };
+        if let Some(tasks) = live.get(&key) {
+            for stale in tasks {
+                let is_kept = match_task.as_ref().is_some_and(|m| m.id == stale.id);
+                if !is_kept && (force || stale.facts_input_hash != entry.input_hash) {
+                    crate::tasks::drop_task(bundle, &stale.id, None, true)?;
+                }
+            }
+        }
         let mut queue_attempts = row
             .as_ref()
             .and_then(|r| r.get("queue_attempts"))
@@ -1160,8 +1106,12 @@ pub fn split_page_key(key: &str) -> (String, String) {
 
 /// The promoted `Wiki-Article` concept for a page, or None (never fatal).
 pub fn read_page_concept(bundle: &Bundle, repo: &str, page_id: &str) -> Option<Concept> {
+    let cid = format!("wiki/pages/{repo}/{page_id}");
+    if crate::tools_km::is_promoted_memory(&cid) {
+        return None;
+    }
     bundle
-        .read_concept(&format!("wiki/pages/{repo}/{page_id}"))
+        .read_concept(&cid)
         .ok()
         .filter(|c| c.type_ == "Wiki-Article")
 }
@@ -1462,6 +1412,11 @@ fn graph_derived_wiki(
             |r| r.get(0),
         )
         .map_err(|e| ToolError(e.to_string()))?;
+    if file_count == 0 {
+        return Err(ToolError(format!(
+            "no indexed files for repo '{repo}'; run 'cairn build' first"
+        )));
+    }
     let by_kind: Vec<(String, i64)> = {
         let mut stmt = conn
             .prepare(
@@ -1754,5 +1709,97 @@ mod tests {
             page_input_hash(&entry),
             "51473a7d87151e26460a67cf973bb3f08182a77d3db66da4791dfe87803e9c88"
         );
+    }
+
+    #[test]
+    fn queue_pages_drops_superseded_live_task_on_hash_change() {
+        let bundle = scratch_bundle("supersede");
+        let p1 = vec![make_page(
+            "overview",
+            "cairn overview",
+            "desc",
+            "",
+            vec!["src/a.rs".into()],
+            vec!["a".into()],
+        )];
+        let q1 = queue_pages(&bundle, "cairn", &p1, false, false).expect("q1");
+        assert_eq!(q1.len(), 1);
+
+        let p2 = vec![make_page(
+            "overview",
+            "cairn overview",
+            "desc",
+            "",
+            vec!["src/a.rs".into(), "src/b.rs".into()],
+            vec!["a".into(), "b".into()],
+        )];
+        let q2 = queue_pages(&bundle, "cairn", &p2, false, false).expect("q2");
+        assert_eq!(q2.len(), 1);
+        assert_ne!(q1[0], q2[0]);
+
+        let old_task = crate::tasks::get_task(&bundle, &q1[0])
+            .expect("get old")
+            .expect("exists");
+        assert_eq!(
+            old_task.status, "dropped",
+            "superseded pending task must be dropped"
+        );
+        let new_task = crate::tasks::get_task(&bundle, &q2[0])
+            .expect("get new")
+            .expect("exists");
+        assert_eq!(new_task.status, "pending");
+    }
+
+    #[test]
+    fn wiki_tasks_carry_output_spec_and_48_bit_ids() {
+        let bundle = scratch_bundle("wiki-spec");
+        let plan = vec![make_page(
+            "overview",
+            "cairn overview",
+            "desc",
+            "",
+            vec!["src/a.rs".into()],
+            vec!["a".into()],
+        )];
+        let queued = queue_pages(&bundle, "cairn", &plan, false, false).expect("queue");
+        let concept = bundle
+            .read_concept(&format!("_tasks/{}", queued[0]))
+            .expect("task concept");
+        assert!(
+            concept.body.contains("## Sources"),
+            "first-attempt wiki-page task must include the Sources output spec: {}",
+            concept.body
+        );
+        let mut promoted = Concept {
+            type_: "Wiki-Article".into(),
+            title: Some("overview".into()),
+            concept_id: "wiki/pages/cairn/overview".into(),
+            body: "existing".into(),
+            ..Default::default()
+        };
+        bundle.write_concept(&mut promoted).expect("promoted");
+        let _ = crate::tasks::drop_task(&bundle, &queued[0], None, true);
+        let enriched =
+            queue_enrich_tasks(&bundle, Some("cairn"), Some("overview"), false).expect("enrich");
+        assert_eq!(enriched.len(), 1);
+        let enrich_concept = bundle
+            .read_concept(&format!("_tasks/{}", enriched[0].task_id))
+            .expect("enrich concept");
+        assert!(
+            enrich_concept.body.contains("append"),
+            "enrich task must include append-only output spec: {}",
+            enrich_concept.body
+        );
+    }
+
+    #[test]
+    fn generate_wiki_with_critic_rejects_unknown_repo() {
+        let conn = Connection::open_in_memory().expect("mem db");
+        cairn_store::schema::apply_schema(&conn).expect("schema");
+        let bundle = scratch_bundle("unknown-repo");
+        let err = generate_wiki_with_critic(&conn, &bundle, "no-such-repo", Path::new("/tmp"))
+            .err()
+            .expect("unknown repo must return an error");
+        assert!(err.0.contains("no-such-repo"), "{err:?}");
     }
 }

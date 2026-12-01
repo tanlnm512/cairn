@@ -8,7 +8,9 @@ use rusqlite::Connection;
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
-use crate::tasks::{create_task, latest_task, list_tasks, read_result, result_critic_status};
+use crate::tasks::{
+    create_task, drop_task, latest_task, list_tasks, read_result, result_critic_status, update_task,
+};
 use crate::tools_km::{
     self, Bundle, Concept, ToolError, emit_yaml, extract_file_refs, extract_symbol_refs,
     file_exists, find_compass_concept, graph_verification, symbol_exists, ys,
@@ -38,8 +40,9 @@ pub fn resolve_selector(conn: &Connection, selector: &str) -> SelectorResolution
     let mut unmatched: Vec<String> = Vec::new();
     for token in selector.split_whitespace() {
         match resolve_token(conn, token) {
-            Some(resolved) => candidates.extend(resolved),
-            None => unmatched.push(token.to_string()),
+            Ok(Some(resolved)) => candidates.extend(resolved),
+            Ok(None) => unmatched.push(token.to_string()),
+            Err(reason) => unmatched.push(format!("{token}: {reason}")),
         }
     }
     let mut unique = candidates;
@@ -57,13 +60,13 @@ pub fn resolve_selector(conn: &Connection, selector: &str) -> SelectorResolution
     }
 }
 
-fn resolve_token(conn: &Connection, token: &str) -> Option<Vec<String>> {
+fn resolve_token(conn: &Connection, token: &str) -> Result<Option<Vec<String>>, String> {
     let exact = exact_symbol_names(conn, token);
     if !exact.is_empty() {
-        return Some(exact);
+        return Ok(Some(exact));
     }
-    let under = symbols_under_path(conn, token);
-    (!under.is_empty()).then_some(under)
+    let under = symbols_under_path(conn, token)?;
+    Ok((!under.is_empty()).then_some(under))
 }
 
 fn exact_symbol_names(conn: &Connection, token: &str) -> Vec<String> {
@@ -99,10 +102,9 @@ fn exact_symbol_names(conn: &Connection, token: &str) -> Vec<String> {
     names
 }
 
-fn symbols_under_path(conn: &Connection, token: &str) -> Vec<String> {
-    let Some((repo, module_path)) = crate::tools_km::resolve_module(conn, token, None).ok() else {
-        return Vec::new();
-    };
+fn symbols_under_path(conn: &Connection, token: &str) -> Result<Vec<String>, String> {
+    let (repo, module_path) =
+        crate::tools_km::resolve_module(conn, token, None).map_err(|e| e.0)?;
     let mut sql = String::from(
         "SELECT s.qualified_name, s.name FROM symbols s \
          JOIN files f ON s.file_id = f.id \
@@ -115,7 +117,7 @@ fn symbols_under_path(conn: &Connection, token: &str) -> Vec<String> {
         params.push(repo);
     }
     let Ok(mut stmt) = conn.prepare(&sql).map_err(|_| ()) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let refs: Vec<&dyn rusqlite::ToSql> =
         params.iter().map(|p| p as &dyn rusqlite::ToSql).collect();
@@ -128,7 +130,7 @@ fn symbols_under_path(conn: &Connection, token: &str) -> Vec<String> {
         })
         .map_err(|_| ())
     else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let mut names: Vec<String> = mapped
         .flatten()
@@ -137,7 +139,7 @@ fn symbols_under_path(conn: &Connection, token: &str) -> Vec<String> {
         .collect();
     names.sort();
     names.dedup();
-    names
+    Ok(names)
 }
 
 // --- ranking ------------------------------------------
@@ -362,8 +364,25 @@ fn common_prefix(a: &[String], b: &[String]) -> Vec<String> {
 }
 
 fn compass_body(bundle: &Bundle, module: &str) -> String {
-    if module.is_empty() {
+    let target = module.trim_matches('/');
+    if target.is_empty() {
         return String::new();
+    }
+    let target_cid = format!("compass/{}", target.replace('/', "-"));
+    for cid in bundle.list_concepts(Some("compass/")) {
+        if tools_km::is_promoted_memory(&cid) {
+            continue;
+        }
+        let Ok(concept) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        let exact_resource = concept
+            .resource
+            .as_deref()
+            .is_some_and(|r| r.trim_matches('/') == target);
+        if exact_resource || bundle.relativize_id(&cid) == target_cid {
+            return concept.body;
+        }
     }
     find_compass_concept(bundle, module)
         .ok()
@@ -581,6 +600,13 @@ pub struct PolishOutcome {
     pub reason: String,
 }
 
+fn draft_sha256(rendered: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(rendered.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
 /// Advance the polish stage for the skill `slug`.
 pub fn run_polish_stage(
     bundle: &Bundle,
@@ -589,16 +615,27 @@ pub fn run_polish_stage(
     rendered: &str,
     skill_path: &str,
 ) -> Result<PolishOutcome, ToolError> {
+    let _lock = bundle.lock()?;
+    let draft_hash = draft_sha256(rendered);
     let tasks: Vec<_> = list_tasks(bundle, None, None, Some(POLISH_KIND))?
         .into_iter()
         .filter(|t| t.resource == slug)
         .collect();
-    let live: Vec<_> = tasks
+    let mut matching_live = Vec::new();
+    for task in tasks
         .iter()
         .filter(|t| matches!(t.status.as_str(), "pending" | "in-progress"))
-        .cloned()
-        .collect();
-    if let Some(head) = latest_task(&live) {
+    {
+        let task_hash = task.fact_str("draft_hash");
+        if !task_hash.is_empty() && task_hash != draft_hash {
+            if task.status == "pending" {
+                let _ = drop_task(bundle, &task.id, None, true);
+            }
+            continue;
+        }
+        matching_live.push(task.clone());
+    }
+    if let Some(head) = latest_task(&matching_live) {
         return Ok(PolishOutcome {
             state: "pending".into(),
             task_id: head.id.clone(),
@@ -607,7 +644,13 @@ pub fn run_polish_stage(
     }
     let done: Vec<_> = tasks
         .iter()
-        .filter(|t| t.status == "done")
+        .filter(|t| {
+            if t.status != "done" {
+                return false;
+            }
+            let task_hash = t.fact_str("draft_hash");
+            task_hash.is_empty() || task_hash == draft_hash
+        })
         .cloned()
         .collect();
     if let Some(latest) = latest_task(&done) {
@@ -616,6 +659,7 @@ pub fn run_polish_stage(
             .map(|body| body.trim_start_matches('\n').to_string())
             .filter(|body| !body.is_empty());
         let Some(polished) = polished else {
+            let _ = update_task(bundle, &latest.id, |t| t.status = "failed".into());
             return Ok(PolishOutcome {
                 state: "unavailable".into(),
                 task_id: latest.id.clone(),
@@ -624,6 +668,7 @@ pub fn run_polish_stage(
             });
         };
         if result_critic_status(bundle, &latest.id, Some("failed")).as_deref() == Some("failed") {
+            let _ = update_task(bundle, &latest.id, |t| t.status = "failed".into());
             return Ok(PolishOutcome {
                 state: "unavailable".into(),
                 task_id: latest.id.clone(),
@@ -631,11 +676,23 @@ pub fn run_polish_stage(
                 ..Default::default()
             });
         }
-        return gate(conn, &latest.id, rendered, &polished);
+        let outcome = gate(conn, &latest.id, rendered, &polished)?;
+        if outcome.state == "applied" {
+            if latest.fact_str("draft_hash").is_empty() {
+                let hash_copy = draft_hash.clone();
+                let _ = update_task(bundle, &latest.id, |t| {
+                    t.facts.insert(ys("draft_hash"), ys(hash_copy));
+                });
+            }
+        } else {
+            let _ = update_task(bundle, &latest.id, |t| t.status = "failed".into());
+        }
+        return Ok(outcome);
     }
     let mut facts = Hash::new();
     facts.insert(ys("skill_path"), ys(skill_path));
     facts.insert(ys("instructions"), ys(POLISH_INSTRUCTIONS));
+    facts.insert(ys("draft_hash"), ys(draft_hash));
     let task = create_task(bundle, POLISH_KIND, slug, facts, 0)?;
     Ok(PolishOutcome {
         state: "queued".into(),
@@ -746,5 +803,173 @@ mod tests {
         assert!(landing_dir(ws, "").is_err());
         assert!(landing_dir(ws, "a/b").is_err());
         assert!(landing_dir(ws, "..").is_err());
+    }
+
+    fn scratch_bundle(tag: &str) -> Bundle {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-skillgen-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("bundle dir");
+        Bundle::new(dir)
+    }
+
+    fn seeded_skill_conn() -> Connection {
+        let conn = Connection::open_in_memory().expect("mem db");
+        cairn_store::schema::apply_schema(&conn).expect("schema");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('repo-a', 'repo-a', '/w/repo-a');
+             INSERT INTO repos (id, name, path) VALUES ('repo-b', 'repo-b', '/w/repo-b');
+             INSERT INTO files (id, repo_id, path, language) VALUES (1, 'repo-a', 'src/lib.rs', 'rust');
+             INSERT INTO files (id, repo_id, path, language) VALUES (2, 'repo-b', 'src/lib.rs', 'rust');
+             INSERT INTO symbols (id, file_id, name, kind, qualified_name, line_start, line_end)
+             VALUES (1, 1, 'alpha', 'function', 'repo_a.alpha', 1, 10);
+             INSERT INTO symbols (id, file_id, name, kind, qualified_name, line_start, line_end)
+             VALUES (2, 2, 'beta', 'function', 'repo_b.beta', 1, 10);",
+        )
+        .expect("seed");
+        conn
+    }
+
+    #[test]
+    fn polish_stage_queues_fresh_task_when_draft_changes() {
+        let bundle = scratch_bundle("polish-hash");
+        let conn = seeded_skill_conn();
+        let draft_v1 =
+            render_skill("cairn-demo", "v1", &[("Key Symbols", "- `alpha`\n")]).expect("v1");
+        let polished_v1 = render_skill(
+            "cairn-demo",
+            "v1 polished",
+            &[("Key Symbols", "- `alpha`\n")],
+        )
+        .expect("pv1");
+
+        let o1 = run_polish_stage(&bundle, &conn, "demo", &draft_v1, "/tmp/SKILL.md").expect("o1");
+        assert_eq!(o1.state, "queued");
+        crate::tasks::claim_task(&bundle, &o1.task_id, "agent")
+            .expect("claim")
+            .expect("ok");
+        crate::tasks::complete_task(
+            &bundle,
+            &o1.task_id,
+            &polished_v1,
+            Some(&conn),
+            Some("agent"),
+            None,
+        )
+        .expect("complete");
+
+        let o2 = run_polish_stage(&bundle, &conn, "demo", &draft_v1, "/tmp/SKILL.md").expect("o2");
+        assert_eq!(o2.state, "applied");
+        assert_eq!(o2.rendered, polished_v1);
+
+        let draft_v2 = render_skill(
+            "cairn-demo",
+            "v2 changed",
+            &[("Key Symbols", "- `alpha`\n- `beta`\n")],
+        )
+        .expect("v2");
+        let o3 = run_polish_stage(&bundle, &conn, "demo", &draft_v2, "/tmp/SKILL.md").expect("o3");
+        assert_eq!(
+            o3.state, "queued",
+            "changed draft must queue a fresh polish task instead of re-applying old polish: {o3:?}"
+        );
+        assert_ne!(o3.task_id, o1.task_id);
+    }
+
+    #[test]
+    fn polish_stage_unblocks_after_rejected_or_unavailable_result() {
+        let bundle = scratch_bundle("polish-reject");
+        let conn = seeded_skill_conn();
+        let draft =
+            render_skill("cairn-demo", "v1", &[("Key Symbols", "- `alpha`\n")]).expect("v1");
+        let bad_polish =
+            render_skill("wrong-name", "v1", &[("Key Symbols", "- `alpha`\n")]).expect("bad");
+
+        let o1 = run_polish_stage(&bundle, &conn, "demo", &draft, "/tmp/SKILL.md").expect("o1");
+        assert_eq!(o1.state, "queued");
+        crate::tasks::claim_task(&bundle, &o1.task_id, "agent")
+            .expect("claim")
+            .expect("ok");
+        crate::tasks::complete_task(
+            &bundle,
+            &o1.task_id,
+            &bad_polish,
+            Some(&conn),
+            Some("agent"),
+            None,
+        )
+        .expect("complete");
+
+        let o2 = run_polish_stage(&bundle, &conn, "demo", &draft, "/tmp/SKILL.md").expect("o2");
+        assert_eq!(o2.state, "rejected");
+
+        let o3 = run_polish_stage(&bundle, &conn, "demo", &draft, "/tmp/SKILL.md").expect("o3");
+        assert_eq!(
+            o3.state, "queued",
+            "rejected polish task must not permanently block re-polish: {o3:?}"
+        );
+        assert_ne!(o3.task_id, o1.task_id);
+
+        // An unreadable result on a completed polish task must also unblock re-polish.
+        crate::tasks::claim_task(&bundle, &o3.task_id, "agent")
+            .expect("claim3")
+            .expect("ok");
+        crate::tasks::complete_task(
+            &bundle,
+            &o3.task_id,
+            &draft,
+            Some(&conn),
+            Some("agent"),
+            None,
+        )
+        .expect("complete3");
+        let _ = std::fs::remove_file(bundle.root.join(format!("_tasks/{}.result.md", o3.task_id)));
+        let o4 = run_polish_stage(&bundle, &conn, "demo", &draft, "/tmp/SKILL.md").expect("o4");
+        assert_eq!(o4.state, "unavailable");
+        let o5 = run_polish_stage(&bundle, &conn, "demo", &draft, "/tmp/SKILL.md").expect("o5");
+        assert_eq!(o5.state, "queued");
+        assert_ne!(o5.task_id, o3.task_id);
+    }
+
+    #[test]
+    fn resolve_selector_surfaces_ambiguous_module_error() {
+        let conn = seeded_skill_conn();
+        let res = resolve_selector(&conn, "src");
+        assert!(res.candidates.is_empty());
+        assert!(
+            res.unmatched.iter().any(|u| u.contains("multiple repos")),
+            "expected multi-repo ambiguity message in unmatched: {:?}",
+            res.unmatched
+        );
+    }
+
+    #[test]
+    fn compass_body_prefers_exact_module_match() {
+        let bundle = scratch_bundle("compass-exact");
+        let mut sibling = Concept {
+            type_: "Compass".into(),
+            title: Some("Alpha Core".into()),
+            resource: Some("alpha/core".into()),
+            concept_id: "compass/alpha-core".into(),
+            body: "wrong sibling compass\n".into(),
+            ..Default::default()
+        };
+        bundle.write_concept(&mut sibling).expect("sibling");
+        let mut exact = Concept {
+            type_: "Compass".into(),
+            title: Some("Core".into()),
+            resource: Some("core".into()),
+            concept_id: "compass/core".into(),
+            body: "exact core compass\n".into(),
+            ..Default::default()
+        };
+        bundle.write_concept(&mut exact).expect("exact");
+
+        assert_eq!(compass_body(&bundle, "core"), "exact core compass\n");
     }
 }
