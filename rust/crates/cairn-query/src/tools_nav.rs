@@ -893,7 +893,7 @@ pub struct ImpactResult {
 
 struct Dfs<'a> {
     conn: &'a Connection,
-    allowed: Option<&'static [&'static str]>,
+    allowed: &'static [&'static str],
     fuzzy: bool,
     /// Id-pinned mode: each hop resolves callers by the symbol's exact id.
     seeded: bool,
@@ -917,7 +917,7 @@ impl Dfs<'_> {
         if let Some(rows) = self.callers_memo.get(key) {
             return rows.clone();
         }
-        let kinds = self.allowed.unwrap_or(&[]);
+        let kinds = self.allowed;
         let mut rows = get_callers_kinds(
             self.conn,
             name,
@@ -1011,25 +1011,19 @@ impl Dfs<'_> {
     }
 }
 
-/// Recursive caller traversal with cycle detection (precise by default).
-/// Precise structural traversals under the closure depth take the
-/// precomputed `transitive_edges` fast path; everything else walks the DFS.
+/// Recursive caller traversal over the structural edge kinds (precise by default).
+/// Precise traversals under the closure depth take the precomputed
+/// `transitive_edges` fast path; everything else walks the DFS.
 pub fn impact_analysis(
     conn: &Connection,
     name: &str,
     max_depth: i64,
     fuzzy: bool,
     limit: i64,
-    include_service_edges: bool,
     seed_id: Option<&str>,
 ) -> rusqlite::Result<ImpactResult> {
     let max_depth = max_depth.min(MAX_TRAVERSAL_DEPTH);
     let limit = clamp(limit, 1, 1000);
-    let allowed = if include_service_edges {
-        None
-    } else {
-        Some(STRUCTURAL_EDGE_KINDS.as_slice())
-    };
     // Seeds: the pinned id, else the name's definitions — exact, qualified, or
     // (only when neither matched) substring matches, which the result reports.
     let (seed_ids, seed_capped, substring_seeds): (Vec<String>, bool, Vec<String>) = match seed_id {
@@ -1053,13 +1047,14 @@ pub fn impact_analysis(
         }
     };
     if !fuzzy
-        && !include_service_edges
         && seed_id.is_none()
         && max_depth < crate::graph::CLOSURE_MAX_DEPTH
-        && crate::graph::closure_ready(conn)
+        && crate::graph::closure_ready_for(conn, max_depth)
     {
-        // One seeded traversal per resolved definition over the fresh closure table.
+        // One seeded traversal per resolved definition over the fresh closure
+        // table; a caller reached from several seeds is listed once.
         let mut impacted: Vec<ImpactEntry> = Vec::new();
+        let mut at: HashMap<(String, String, String), usize> = HashMap::new();
         let mut cycles: Vec<(String, i64)> = Vec::new();
         let mut truncated = seed_capped;
         let mut any = false;
@@ -1075,16 +1070,37 @@ pub fn impact_analysis(
                 continue;
             };
             any = true;
-            impacted.extend(fast.impacted.into_iter().map(|e| ImpactEntry {
-                symbol: e.symbol,
-                file: e.file,
-                repo: e.repo,
-                depth: e.depth,
-            }));
+            for e in fast.impacted {
+                let key = (e.symbol.clone(), e.file.clone(), e.repo.clone());
+                match at.get(&key) {
+                    Some(&idx) => {
+                        if e.depth < impacted[idx].depth {
+                            impacted[idx].depth = e.depth;
+                        }
+                    }
+                    None => {
+                        at.insert(key, impacted.len());
+                        impacted.push(ImpactEntry {
+                            symbol: e.symbol,
+                            file: e.file,
+                            repo: e.repo,
+                            depth: e.depth,
+                        });
+                    }
+                }
+            }
             cycles.extend(fast.cycles);
             truncated |= fast.truncated;
         }
         if any {
+            impacted.sort_by(|a, b| {
+                a.depth
+                    .cmp(&b.depth)
+                    .then_with(|| a.symbol.cmp(&b.symbol))
+                    .then_with(|| a.file.cmp(&b.file))
+            });
+            truncated |= impacted.len() > limit as usize;
+            impacted.truncate(limit as usize);
             return Ok(ImpactResult {
                 total: impacted.len(),
                 impacted,
@@ -1096,7 +1112,7 @@ pub fn impact_analysis(
     }
     let mut dfs = Dfs {
         conn,
-        allowed,
+        allowed: STRUCTURAL_EDGE_KINDS.as_slice(),
         fuzzy,
         seeded: seed_id.is_some(),
         max_depth,
@@ -1292,7 +1308,7 @@ pub fn impact_analysis_text(
 ) -> rusqlite::Result<String> {
     let depth = clamp(depth, 1, 10);
     let limit = clamp(limit, 1, 1000);
-    let result = impact_analysis(conn, name, depth, fuzzy, limit, false, None)?;
+    let result = impact_analysis(conn, name, depth, fuzzy, limit, None)?;
     let dependents = cross_repo_xref(conn, name, namespaces)?;
     let mut data = impact_data(&result, dependents, name, fuzzy);
     data.stale_banner = freshness_banner.to_string();

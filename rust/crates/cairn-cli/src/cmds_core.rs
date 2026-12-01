@@ -2,13 +2,12 @@
 //! the graph-read surface (def/callers/callees/search/impact/deps/tree/path/
 //! taint/federated-search/pack).
 
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::Subcommand;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value};
 
 use crate::cli_paths::db_arg;
@@ -18,12 +17,27 @@ use crate::json_compat;
 use crate::pack;
 use crate::rail::{self, Rail};
 use crate::store_paths;
+use crate::targz::{AtomicOpts, Mode, write_renamed_with};
 
 const TRAVERSAL_MAX_DEPTH: i64 = 100;
 const CLOSURE_MAX_DEPTH: i64 = cairn_query::graph::CLOSURE_MAX_DEPTH;
 const DEFAULT_PATH_LIMIT: i64 = 50;
+/// Rows `def` prints before its cap note.
+const DEF_ROW_CAP: usize = 50;
+/// Rows `search` prints before its cap note.
+const SEARCH_ROW_CAP: usize = 100;
 /// Impacted-symbol budget of one `impact` traversal.
 const IMPACT_SYMBOL_CAP: i64 = 500;
+/// An exported artifact: not synced, the umask's permission bits.
+const UNSYNCED: AtomicOpts = AtomicOpts {
+    fsync: false,
+    mode: Mode::Umask,
+};
+/// A secret file: synced, owner-readable and -writable only.
+const SECRET: AtomicOpts = AtomicOpts {
+    fsync: true,
+    mode: Mode::Fixed(0o600),
+};
 
 #[derive(Subcommand)]
 pub enum CoreCommand {
@@ -107,6 +121,10 @@ pub enum DataflowCommand {
 static CLI_RESP_CHARS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static CLI_NEGATIVE_ANSWER: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+static CLI_LAST_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Longest command error kept for the metrics row.
+const METRIC_ERROR_CHARS: usize = 500;
 
 /// Accumulate stdout characters emitted by the active CLI command.
 pub(crate) fn add_cli_resp_chars(n: usize) {
@@ -118,6 +136,17 @@ pub(crate) fn add_cli_resp_chars(n: usize) {
 fn negative_answer() -> ExitCode {
     CLI_NEGATIVE_ANSWER.store(true, std::sync::atomic::Ordering::Relaxed);
     ExitCode::FAILURE
+}
+
+/// The text of the last printed command or usage error; reading clears it.
+fn take_error() -> Option<String> {
+    CLI_LAST_ERROR.lock().ok().and_then(|mut slot| slot.take())
+}
+
+fn remember_error(message: &str) {
+    if let Ok(mut slot) = CLI_LAST_ERROR.lock() {
+        *slot = Some(message.chars().take(METRIC_ERROR_CHARS).collect());
+    }
 }
 
 macro_rules! println {
@@ -139,6 +168,7 @@ pub fn run(command: CoreCommand) -> ExitCode {
     CLI_NEGATIVE_ANSWER.store(false, std::sync::atomic::Ordering::Relaxed);
     let started = Instant::now();
     let code = dispatch_core(command);
+    let error = take_error();
     let resp_chars = CLI_RESP_CHARS.swap(0, std::sync::atomic::Ordering::Relaxed);
     if let Some((db, tool_name, args_summary)) = metric {
         let duration_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -155,6 +185,7 @@ pub fn run(command: CoreCommand) -> ExitCode {
             duration_ms,
             status,
             resp_chars,
+            error.as_deref(),
         );
     }
     code
@@ -235,6 +266,7 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
 }
 
 /// Record one best-effort `source='cli'` row in `tool_metrics` when telemetry is active.
+#[allow(clippy::too_many_arguments)]
 fn record_cli_metric(
     db: &str,
     tool_name: &str,
@@ -242,6 +274,7 @@ fn record_cli_metric(
     duration_ms: f64,
     status: &str,
     resp_chars: usize,
+    error_message: Option<&str>,
 ) {
     let telemetry_off = cairn_query::tools_search::telemetry_off();
     let read_only = display::env_flag("CAIRN_READ_ONLY");
@@ -262,7 +295,7 @@ fn record_cli_metric(
         "INSERT INTO tool_metrics \
          (tool_name, session_id, invoked_at, duration_ms, status, error_message, \
           req_chars, resp_chars, args_summary, source) \
-         VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6, ?7, ?8, 'cli')",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?9, ?6, ?7, ?8, 'cli')",
         rusqlite::params![
             tool_name,
             session_id,
@@ -271,7 +304,8 @@ fn record_cli_metric(
             status,
             req_chars,
             resp_chars as i64,
-            args_summary
+            args_summary,
+            error_message
         ],
     );
 }
@@ -331,7 +365,7 @@ mod cli_metrics_tests {
 
         {
             let _env = EnvRestore::set("CAIRN_TELEMETRY", None);
-            record_cli_metric(db.to_str().unwrap(), "def", "foo", 12.5, "ok", 48);
+            record_cli_metric(db.to_str().unwrap(), "def", "foo", 12.5, "ok", 48, None);
         }
 
         let ro = cairn_store::conn::open_read_only(&db).expect("reopen ro");
@@ -346,10 +380,14 @@ mod cli_metrics_tests {
         assert_eq!(tool, "def");
         assert_eq!(resp_chars, 48);
         assert_eq!(count, 1);
+        let message: Option<String> = ro
+            .query_row("SELECT error_message FROM tool_metrics", [], |r| r.get(0))
+            .expect("message");
+        assert_eq!(message, None, "an ok row carries no error");
 
         {
             let _env = EnvRestore::set("CAIRN_TELEMETRY", Some("off"));
-            record_cli_metric(db.to_str().unwrap(), "callers", "bar", 3.0, "ok", 10);
+            record_cli_metric(db.to_str().unwrap(), "callers", "bar", 3.0, "ok", 10, None);
         }
         let total: i64 = ro
             .query_row("SELECT COUNT(*) FROM tool_metrics", [], |r| r.get(0))
@@ -357,8 +395,51 @@ mod cli_metrics_tests {
         assert_eq!(total, 1, "CAIRN_TELEMETRY=off must suppress writes");
 
         let missing = dir.join("missing.db");
-        record_cli_metric(missing.to_str().unwrap(), "def", "x", 1.0, "ok", 5);
+        record_cli_metric(missing.to_str().unwrap(), "def", "x", 1.0, "ok", 5, None);
         assert!(!missing.exists(), "missing DB must not be created");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_error_row_carries_the_printed_command_error() {
+        let dir =
+            std::env::temp_dir().join(format!("cairn-cli-metrics-err-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("cairn.db");
+        drop(cairn_store::schema::open_initialized(&db).expect("seed store"));
+        let _env = EnvRestore::set("CAIRN_TELEMETRY", None);
+
+        let printed = command_error("cannot open store: database is locked");
+        let error = take_error();
+        assert_eq!(printed, ExitCode::FAILURE);
+        assert_eq!(take_error(), None, "reading clears the error");
+        assert_eq!(
+            error.as_deref(),
+            Some("cannot open store: database is locked")
+        );
+        record_cli_metric(
+            db.to_str().unwrap(),
+            "callers",
+            "x",
+            1.0,
+            "error",
+            0,
+            error.as_deref(),
+        );
+
+        let ro = cairn_store::conn::open_read_only(&db).expect("reopen ro");
+        let (status, message): (String, Option<String>) = ro
+            .query_row("SELECT status, error_message FROM tool_metrics", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .expect("row");
+        assert_eq!(status, "error");
+        assert_eq!(
+            message.as_deref(),
+            Some("cannot open store: database is locked"),
+            "the report's tool-error row must name the cause"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -404,12 +485,14 @@ pub(crate) fn shorten(path: &str) -> String {
 /// Usage error: exit code 2 with an `Error:` line.
 pub fn usage_error(message: &str) -> ExitCode {
     eprintln!("Error: {message}");
+    remember_error(message);
     ExitCode::from(2)
 }
 
 /// Command error: exit code 1 with an `Error:` line.
 pub fn command_error(message: &str) -> ExitCode {
     eprintln!("Error: {message}");
+    remember_error(message);
     ExitCode::FAILURE
 }
 
@@ -763,29 +846,7 @@ fn ensure_api_key() {
         }
         let _ = keep;
     }
-    use std::io::Write as _;
-    #[cfg(unix)]
-    let mut options = {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        let mut o = std::fs::OpenOptions::new();
-        o.mode(0o600);
-        o
-    };
-    #[cfg(not(unix))]
-    let mut options = std::fs::OpenOptions::new();
-    let tmp = key_file.with_file_name(format!("mcp-api-key.{}.tmp", std::process::id()));
-    let written = options
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp)
-        .and_then(|mut file| {
-            writeln!(file, "{token}")?;
-            file.sync_all()
-        });
-    if written.is_ok() && std::fs::rename(&tmp, &key_file).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
+    let _ = write_renamed_with(&key_file, format!("{token}\n").as_bytes(), &SECRET);
 }
 
 // --- cairn config ------------------------------------------------------------
@@ -1284,13 +1345,20 @@ fn build(args: crate::cmds_core::BuildArgs) -> ExitCode {
                 kv_pairs.push(("scip".into(), scip_text));
             }
             let resolution = &summary.resolution;
-            let total_edges = i64::max(summary.edges as i64, 1);
+            // The resolved share is taken over reference edges; `contains` edges are exact by construction.
+            let reference_edges =
+                (resolution.exact + resolution.ambiguous + resolution.unresolved) as i64;
             let exact = resolution.exact as i64;
+            let exact_share = if reference_edges > 0 {
+                100 * exact / reference_edges
+            } else {
+                0
+            };
             let mut subtitle_parts = vec![
                 format!(
                     "edges resolved: {} exact ({}%)",
                     fmt_int(exact),
-                    100 * exact / total_edges
+                    exact_share
                 ),
                 format!("{} ambiguous", fmt_int(resolution.ambiguous as i64)),
                 format!("{} unresolved", fmt_int(resolution.unresolved as i64)),
@@ -1330,13 +1398,15 @@ fn import_scip(args: crate::cmds_core::ImportScipArgs) -> ExitCode {
             .to_string_lossy()
             .into_owned()
     });
-    if !Path::new(&db_path).exists() {
+    let db = Path::new(&db_path);
+    if !db.exists() {
         return command_error(&format!(
             "no graph DB at {db_path} — run `cairn build` first"
         ));
     }
-    let conn = match cairn_store::schema::open_initialized(Path::new(&db_path)) {
-        Ok(conn) => conn,
+    // Holds the build lock for the write.
+    let (_lock, mut conn) = match cairn_store::swap::open_locked(db) {
+        Ok(opened) => opened,
         Err(e) => return command_error(&format!("cannot open {db_path}: {e}")),
     };
     let symbols: i64 = conn
@@ -1353,22 +1423,23 @@ fn import_scip(args: crate::cmds_core::ImportScipArgs) -> ExitCode {
             Ok(record) => record,
             Err(message) => return command_error(&message),
         };
-    if record.documents > 0 && record.matched_documents == 0 {
+    if record.documents == 0 {
+        return command_error(&format!(
+            "{} holds no documents; nothing imported",
+            args.scip_file
+        ));
+    }
+    if record.matched_documents == 0 {
         return command_error(&format!(
             "none of {} documents in {} matched the graph — check that \
              --workspace/--db point at the workspace this index covers",
             record.documents, args.scip_file
         ));
     }
-    drop(conn);
-    if args.with_closure {
-        let mut reopened = match Connection::open(&db_path) {
-            Ok(reopened) => reopened,
-            Err(e) => return command_error(&format!("closure rebuild failed: {e}")),
-        };
-        if let Err(message) = cairn_build::closure::build_transitive_closure(&mut reopened, 4) {
-            return command_error(&format!("closure rebuild failed: {message}"));
-        }
+    if args.with_closure
+        && let Err(message) = cairn_build::closure::build_transitive_closure(&mut conn, 4)
+    {
+        return command_error(&format!("closure rebuild failed: {message}"));
     }
     let skipped_note = if record.skipped_documents > 0 {
         format!(", {} skipped", record.skipped_documents)
@@ -1577,8 +1648,7 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
         store_paths::resolve_path(Path::new(&default_workspace(args.workspace.as_deref())));
     let workspace = workspace.to_string_lossy().into_owned();
     let knowledge = args.knowledge.clone().unwrap_or_else(|| {
-        store_paths::resolve_store(None)
-            .knowledge
+        crate::cmds_knowledge::knowledge_default_for(args.db.as_deref())
             .to_string_lossy()
             .into_owned()
     });
@@ -1633,6 +1703,8 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
         let awaiting = result.symbols_awaiting_embed;
         if !result.skipped_excluded.is_empty() {
             display::warning(&format!("Skipped (excluded) {rel_path} in repo {repo}"));
+        } else if result.reindexed == 0 && result.deleted > 0 {
+            display::success(&format!("Removed {rel_path} from repo {repo}"));
         } else if result.reindexed + result.deleted == 0 {
             display::warning(&format!(
                 "no reindexable change for {rel_path} in repo {repo}"
@@ -1655,70 +1727,66 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
         };
         drop(conn);
         drop(_lock);
-        if code == ExitCode::SUCCESS {
-            let elapsed = started.elapsed();
-            crate::cmds_lifecycle::record_build_run(
-                &db,
-                "incremental",
-                std::time::SystemTime::now() - elapsed,
-                elapsed.as_secs_f64(),
-                crate::cmds_lifecycle::BuildRun {
-                    files: Some(result.reindexed as i64),
-                    skipped: result.deleted,
-                    ..Default::default()
-                },
-            );
-        }
+        let elapsed = started.elapsed();
+        crate::cmds_lifecycle::record_build_run(
+            &db,
+            "incremental",
+            std::time::SystemTime::now() - elapsed,
+            elapsed.as_secs_f64(),
+            crate::cmds_lifecycle::BuildRun {
+                files: Some(result.reindexed as i64),
+                skipped: result.skipped_excluded.len(),
+                ..Default::default()
+            },
+        );
         return code;
     }
 
-    if let Some(diff_ref) = &args.diff_ref {
-        let sep = if diff_ref.contains("...") {
-            "..."
-        } else {
-            ".."
-        };
-        let endpoints: Vec<&str> = diff_ref.split(sep).filter(|p| !p.is_empty()).collect();
-        let repos: Vec<String> = match &args.repo {
-            Some(repo) => vec![repo.clone()],
-            None => cairn_build::scanner::discover_repo_records(&workspace)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|r| r.repo_id)
-                .collect(),
-        };
-        for repo in &repos {
-            let Ok(repo_path) = cairn_build::scanner::resolve_repo_path(&workspace, repo) else {
-                continue;
-            };
-            for endpoint in &endpoints {
-                let output = match std::process::Command::new("git")
-                    .args(["rev-parse", "-q", "--verify", endpoint])
-                    .current_dir(&repo_path)
-                    .output()
-                {
-                    Ok(output) => output,
-                    Err(e) => {
-                        // A git launch failure is not an unresolvable ref.
-                        display::error(&format!("git failed in {}: {e}", repo_path.display()));
-                        return ExitCode::FAILURE;
-                    }
+    // An update over no repository is an error.
+    let repos: Vec<String> = match &args.repo {
+        Some(repo) => vec![repo.clone()],
+        None => match cairn_build::scanner::discover_repo_records(&workspace) {
+            Ok(records) => records.into_iter().map(|r| r.repo_id).collect(),
+            Err(message) => return command_error(&message),
+        },
+    };
+    if repos.is_empty() {
+        return command_error(&format!("no repositories discovered under {workspace}"));
+    }
+    let repos = match &args.diff_ref {
+        Some(diff_ref) => {
+            let (resolved, unresolved) =
+                match repos_resolving(&workspace, &repos, &diff_ref_endpoints(diff_ref)) {
+                    Ok(split) => split,
+                    Err(message) => return command_error(&message),
                 };
-                if !output.status.success() {
-                    display::error(&format!(
-                        "--diff-ref endpoint '{endpoint}' does not resolve in {}",
-                        repo_path.display()
-                    ));
-                    return ExitCode::FAILURE;
+            // The range names refs the user typed: report every repository it misses.
+            for missed in &unresolved {
+                let note = format!(
+                    "--diff-ref endpoint '{}' does not resolve in {}",
+                    missed.endpoint,
+                    missed.repo_path.display()
+                );
+                if resolved.is_empty() {
+                    display::error(&note);
+                } else {
+                    display::warning(&format!("skipping repo {}: {note}", missed.repo));
                 }
             }
+            if resolved.is_empty() {
+                return command_error(&format!(
+                    "--diff-ref '{diff_ref}' resolves in no repository under {workspace}"
+                ));
+            }
+            resolved
         }
-    }
+        None => repos,
+    };
 
-    let summary = match cairn_build::incremental::incremental_update(
+    let summary = match cairn_build::incremental::incremental_update_repos(
         &workspace,
         &db,
-        args.repo.as_deref(),
+        &repos,
         args.diff_ref.as_deref(),
     ) {
         Ok(summary) => summary,
@@ -1764,17 +1832,21 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
         elapsed.as_secs_f64(),
         crate::cmds_lifecycle::BuildRun {
             files: Some(summary.files_reindexed as i64),
-            skipped: deleted,
+            skipped: summary.skipped_excluded.len(),
             ..Default::default()
         },
     );
 
     // Memory decay: archive stale raw/tribal memories after the reindex.
     if args.no_decay {
-        return ExitCode::SUCCESS;
+        return if summary.errors.is_empty() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
     }
     let bundle = cairn_query::tools_km::Bundle::new(&knowledge);
-    match Connection::open(&db) {
+    match cairn_store::schema::open_existing(Path::new(&db)) {
         Ok(reap_conn) => match cairn_query::tools_km::decay(&bundle, 7, 90, Some(&reap_conn)) {
             Ok((expired_raw, archived_tribal)) => {
                 if expired_raw > 0 || archived_tribal > 0 {
@@ -1795,6 +1867,63 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Endpoints of an `A..B` or `A...B` range, else the single ref.
+fn diff_ref_endpoints(diff_ref: &str) -> Vec<&str> {
+    let separator = if diff_ref.contains("...") {
+        "..."
+    } else {
+        ".."
+    };
+    diff_ref
+        .split(separator)
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// A repository whose checkout lacks one endpoint of a `--diff-ref` range.
+struct UnresolvedRange<'a> {
+    repo: String,
+    endpoint: &'a str,
+    repo_path: PathBuf,
+}
+
+/// Split `repos` into those whose checkout resolves every endpoint and those
+/// that miss one; a git launch failure is Err.
+fn repos_resolving<'a>(
+    workspace: &str,
+    repos: &[String],
+    endpoints: &[&'a str],
+) -> Result<(Vec<String>, Vec<UnresolvedRange<'a>>), String> {
+    let mut resolved = Vec::new();
+    let mut unresolved = Vec::new();
+    for repo in repos {
+        let Ok(repo_path) = cairn_build::scanner::resolve_repo_path(workspace, repo) else {
+            continue;
+        };
+        let mut missed: Option<&'a str> = None;
+        for endpoint in endpoints {
+            let output = std::process::Command::new("git")
+                .args(["rev-parse", "-q", "--verify", endpoint])
+                .current_dir(&repo_path)
+                .output()
+                .map_err(|e| format!("git failed in {}: {e}", repo_path.display()))?;
+            if !output.status.success() {
+                missed = Some(endpoint);
+                break;
+            }
+        }
+        match missed {
+            Some(endpoint) => unresolved.push(UnresolvedRange {
+                repo: repo.clone(),
+                endpoint,
+                repo_path,
+            }),
+            None => resolved.push(repo.clone()),
+        }
+    }
+    Ok((resolved, unresolved))
+}
+
 // --- graph-read commands -----------------------------------------------------
 
 /// A no-match answer: `[]` on stdout under `--json`, `note` on stderr, exit 1.
@@ -1804,6 +1933,21 @@ fn no_match(as_json: bool, note: String) -> ExitCode {
     }
     eprintln!("{note}");
     negative_answer()
+}
+
+/// Stderr note naming the fixed row cap a lookup hit.
+fn cap_note(capped: bool, cap: usize) {
+    if capped {
+        eprintln!("Results capped at {cap}; narrow the query for more.");
+    }
+}
+
+/// `[kind resolution]` for a text row, `[kind]` when the edge carries no resolution label.
+fn edge_label(kind: &str, resolution: Option<&str>) -> String {
+    match resolution {
+        Some(resolution) if !resolution.is_empty() => format!("[{kind} {resolution}]"),
+        _ => format!("[{kind}]"),
+    }
 }
 
 /// def handler.
@@ -1817,10 +1961,17 @@ fn find_def(args: crate::cmds_core::DefArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
-    let rows = match cairn_query::tools_nav::find_definition(&conn, &args.symbol, 50) {
+    // Fetches one row past the cap.
+    let found = match cairn_query::tools_nav::find_definition(
+        &conn,
+        &args.symbol,
+        DEF_ROW_CAP as i64 + 1,
+    ) {
         Ok(rows) => rows,
         Err(e) => return command_error(&e.to_string()),
     };
+    let capped = found.len() > DEF_ROW_CAP;
+    let rows = &found[..found.len().min(DEF_ROW_CAP)];
     if rows.is_empty() {
         return no_match(
             args.as_json,
@@ -1830,9 +1981,10 @@ fn find_def(args: crate::cmds_core::DefArgs) -> ExitCode {
     if args.as_json {
         let mapped: Vec<Value> = rows.iter().map(def_row_json).collect();
         println!("{}", json_compat::dumps(&Value::Array(mapped)));
+        cap_note(capped, DEF_ROW_CAP);
         return ExitCode::SUCCESS;
     }
-    for row in &rows {
+    for row in rows {
         let modifiers = row
             .modifiers
             .as_deref()
@@ -1856,6 +2008,7 @@ fn find_def(args: crate::cmds_core::DefArgs) -> ExitCode {
             }
         );
     }
+    cap_note(capped, DEF_ROW_CAP);
     ExitCode::SUCCESS
 }
 
@@ -1939,7 +2092,7 @@ fn callers(args: crate::cmds_core::CallersArgs) -> ExitCode {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
-    neighbor_notes(&data, true);
+    neighbor_notes(&data, "callers");
     if data.rows.is_empty() {
         return no_match(
             args.as_json,
@@ -1970,25 +2123,30 @@ fn callers(args: crate::cmds_core::CallersArgs) -> ExitCode {
     for row in &data.rows {
         let line = row.edge_line.map(|n| n.to_string()).unwrap_or_default();
         println!(
-            "{}:{}  {} {}  ({})",
-            row.file_path, line, row.caller_kind, row.caller_name, row.repo,
+            "{}:{}  {} {}  ({})  {}",
+            row.file_path,
+            line,
+            row.caller_kind,
+            row.caller_name,
+            row.repo,
+            edge_label(&row.edge_kind, row.resolution.as_deref()),
         );
     }
     ExitCode::SUCCESS
 }
 
 /// Stderr notices shared by the neighbor commands: staleness, the result cap, and with `fallback` the fuzzy fallback of a non-empty result.
-fn neighbor_notes(data: &cairn_query::tools_nav::NeighborData<impl Sized>, fallback: bool) {
+fn neighbor_notes<T>(data: &cairn_query::tools_nav::NeighborData<T>, noun: &str) {
     if !data.stale_banner.is_empty() {
         eprintln!("{}", data.stale_banner);
     }
-    if fallback && data.used_fallback && !data.rows.is_empty() {
+    if data.used_fallback && !data.rows.is_empty() {
         eprintln!(
-            "0 precise callers; showing fuzzy name-match candidates (verify each against the code)."
+            "0 precise {noun}; showing fuzzy name-match candidates (verify each against the code)."
         );
     }
     if data.hit_limit {
-        eprintln!("Results capped at the limit; narrow the query or raise it for more.");
+        eprintln!("Results capped at the limit; narrow the query for more.");
     }
 }
 
@@ -2003,11 +2161,18 @@ fn search(args: crate::cmds_core::SearchArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
-    let rows =
-        match cli_rows::try_search_symbol_rows(&conn, &args.pattern, args.kind.as_deref(), 100) {
-            Ok(rows) => rows,
-            Err(e) => return command_error(&e.to_string()),
-        };
+    // Fetches one row past the cap.
+    let found = match cli_rows::try_search_symbol_rows(
+        &conn,
+        &args.pattern,
+        args.kind.as_deref(),
+        SEARCH_ROW_CAP as i64 + 1,
+    ) {
+        Ok(rows) => rows,
+        Err(e) => return command_error(&e.to_string()),
+    };
+    let capped = found.len() > SEARCH_ROW_CAP;
+    let rows = &found[..found.len().min(SEARCH_ROW_CAP)];
     if rows.is_empty() {
         return no_match(
             args.as_json,
@@ -2017,11 +2182,14 @@ fn search(args: crate::cmds_core::SearchArgs) -> ExitCode {
     if args.as_json {
         println!(
             "{}",
-            json_compat::dumps(&Value::Array(rows.into_iter().map(Value::Object).collect()))
+            json_compat::dumps(&Value::Array(
+                rows.iter().cloned().map(Value::Object).collect()
+            ))
         );
+        cap_note(capped, SEARCH_ROW_CAP);
         return ExitCode::SUCCESS;
     }
-    for row in &rows {
+    for row in rows {
         println!(
             "{:<10} {:<35} {}:{}  ({})",
             str_of(row.get("kind")),
@@ -2031,6 +2199,7 @@ fn search(args: crate::cmds_core::SearchArgs) -> ExitCode {
             str_of(row.get("repo")),
         );
     }
+    cap_note(capped, SEARCH_ROW_CAP);
     ExitCode::SUCCESS
 }
 
@@ -2050,7 +2219,7 @@ fn callees(args: crate::cmds_core::CalleesArgs) -> ExitCode {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
-    neighbor_notes(&data, false);
+    neighbor_notes(&data, "callees");
     if data.rows.is_empty() {
         return no_match(
             args.as_json,
@@ -2082,12 +2251,14 @@ fn callees(args: crate::cmds_core::CalleesArgs) -> ExitCode {
         let resolved = if row.resolved { "" } else { "  (unresolved)" };
         let line = row.edge_line.map(|n| n.to_string()).unwrap_or_default();
         println!(
-            "{:<10} {:<35} {}:{}{}",
+            "{:<10} {:<35} {}:{}{}  ({})  {}",
             row.kind,
             row.name.clone().unwrap_or_else(|| "None".to_string()),
             row.file_path,
             line,
             resolved,
+            row.repo,
+            edge_label(&row.edge_kind, row.resolution.as_deref()),
         );
     }
     ExitCode::SUCCESS
@@ -2112,7 +2283,6 @@ fn impact(args: crate::cmds_core::ImpactArgs) -> ExitCode {
         args.depth,
         args.fuzzy,
         IMPACT_SYMBOL_CAP,
-        false,
         None,
     ) {
         Ok(result) => result,
@@ -2512,9 +2682,14 @@ fn federated_search(args: crate::cmds_core::FederatedSearchArgs) -> ExitCode {
             states_map.insert(ws.clone(), Value::from(state.clone()));
         }
         object.insert("states".into(), Value::Object(states_map));
+        let mut errors_map = Map::new();
+        for (ws, message) in &result.errors {
+            errors_map.insert(ws.clone(), Value::from(message.clone()));
+        }
+        object.insert("errors".into(), Value::Object(errors_map));
         println!("{}", json_compat::dumps(&Value::Object(object)));
         if searched == 0 {
-            return ExitCode::FAILURE;
+            return command_error("No store could be searched.");
         }
         if result.hits.is_empty() {
             return negative_answer();
@@ -2522,8 +2697,7 @@ fn federated_search(args: crate::cmds_core::FederatedSearchArgs) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if result.states.is_empty() {
-        eprintln!("No stores are registered.");
-        return ExitCode::FAILURE;
+        return command_error("No stores are registered.");
     }
     for (hit, workspace) in &result.hits {
         println!(
@@ -2547,12 +2721,17 @@ fn federated_search(args: crate::cmds_core::FederatedSearchArgs) -> ExitCode {
                 .find(|(w, _)| w == ws)
                 .map(|(_, s)| s.as_str())
                 .unwrap_or("unknown");
-            println!("  {state:<10} {ws}");
+            let detail = result
+                .errors
+                .iter()
+                .find(|(w, _)| w == ws)
+                .map(|(_, message)| format!(": {message}"))
+                .unwrap_or_default();
+            println!("  {state:<10} {ws}{detail}");
         }
     }
     if searched == 0 {
-        eprintln!("No store could be searched.");
-        return ExitCode::FAILURE;
+        return command_error("No store could be searched.");
     }
     if result.hits.is_empty() {
         eprintln!("No hits for '{}'.", args.query);
@@ -2563,7 +2742,7 @@ fn federated_search(args: crate::cmds_core::FederatedSearchArgs) -> ExitCode {
 
 /// The registry error when `workspaces.json` exists but is not a parseable registry.
 fn unreadable_registry() -> Option<String> {
-    cairn_store::paths::try_load_registry().err()
+    store_paths::try_load_registry().err()
 }
 
 /// `format(value, "g")` for the score column (6 significant digits).
@@ -2576,7 +2755,12 @@ fn format_g(value: f64) -> String {
         return format!("{value:e}");
     }
     let decimals = (5 - exp).max(0) as usize;
-    format!("{value:.decimals$}")
+    let fixed = format!("{value:.decimals$}");
+    // Only a fractional part may be trimmed: integral zeros are significant.
+    if decimals == 0 {
+        return fixed;
+    }
+    fixed
         .trim_end_matches('0')
         .trim_end_matches('.')
         .to_string()
@@ -2665,13 +2849,15 @@ fn path(args: crate::cmds_core::PathArgs) -> ExitCode {
     }
     let from_ids: std::collections::HashSet<String> = from_syms.into_iter().map(|s| s.id).collect();
     let to_ids: std::collections::HashSet<String> = to_syms.into_iter().map(|s| s.id).collect();
+    let limit = args.limit as usize;
+    // Fetches one path past the limit.
     let paths = match cairn_query::graph::find_symbol_paths_limited(
         &conn,
         &from_ids,
         &to_ids,
         args.fuzzy,
         effective_depth,
-        args.limit as usize,
+        limit + 1,
     ) {
         Ok(paths) => paths,
         Err(e) => return command_error(&e.to_string()),
@@ -2685,13 +2871,14 @@ fn path(args: crate::cmds_core::PathArgs) -> ExitCode {
             ),
         );
     }
-    for (index, symbol_path) in paths.iter().enumerate() {
+    // Hops count edges, the unit `--max-depth` and the negative answer use.
+    for (index, symbol_path) in paths.iter().take(limit).enumerate() {
         println!(
             "path {} ({} -> {}, {} hops):",
             index + 1,
             args.from_pattern,
             args.to_pattern,
-            symbol_path.hops.len()
+            symbol_path.hops.len().saturating_sub(1)
         );
         for hop in &symbol_path.hops {
             let line = hop
@@ -2703,6 +2890,9 @@ fn path(args: crate::cmds_core::PathArgs) -> ExitCode {
                 hop.file, line, hop.symbol, hop.resolution
             );
         }
+    }
+    if paths.len() > limit {
+        eprintln!("Paths capped at {limit}; raise --limit for more.");
     }
     ExitCode::SUCCESS
 }
@@ -2748,7 +2938,7 @@ fn taint(args: crate::cmds_core::TaintArgs) -> ExitCode {
     })
     .collect();
     if !unknown.is_empty() {
-        return command_error(&unknown.join("; "));
+        return usage_error(&unknown.join("; "));
     }
     let db = db_arg(&args.db);
     let conn = match read_or_exit(&db) {
@@ -2756,14 +2946,16 @@ fn taint(args: crate::cmds_core::TaintArgs) -> ExitCode {
         Err(code) => return code,
     };
     let effective_depth = args.max_depth.unwrap_or(CLOSURE_MAX_DEPTH);
-    let paths = match cairn_query::graph::find_paths_registry(
+    let limit = args.limit as usize;
+    // Fetches one path past the limit.
+    let paths = match cairn_query::graph::find_paths_registry_limited(
         &conn,
-        &registry.0,
-        &registry.1,
+        &registry,
         &args.from_pattern,
         &args.to_pattern,
         args.fuzzy,
         effective_depth,
+        limit + 1,
     ) {
         Ok(paths) => paths,
         Err(e) => return command_error(&e.to_string()),
@@ -2775,17 +2967,28 @@ fn taint(args: crate::cmds_core::TaintArgs) -> ExitCode {
         );
         return negative_answer();
     }
-    for (index, taint_path) in paths.iter().take(args.limit as usize).enumerate() {
+    // Hops count edges, the unit `--max-depth` uses.
+    for (index, taint_path) in paths.iter().take(limit).enumerate() {
         println!(
             "taint path {} ({} -> {}, {} hops):",
             index + 1,
             args.from_pattern,
             args.to_pattern,
-            taint_path.hops.len()
+            taint_path.hops.len().saturating_sub(1)
         );
         for hop in &taint_path.hops {
-            println!("  {}:{} [{}]", hop.file, hop.symbol, hop.resolution);
+            let line = hop
+                .line
+                .map(|l| l.to_string())
+                .unwrap_or_else(|| "?".into());
+            println!(
+                "  {}:{} {} [{}]",
+                hop.file, line, hop.symbol, hop.resolution
+            );
         }
+    }
+    if paths.len() > limit {
+        eprintln!("Taint paths capped at {limit}; raise --limit for more.");
     }
     ExitCode::SUCCESS
 }
@@ -2801,12 +3004,17 @@ fn exit_backend_unavailable() -> ExitCode {
         tools_search::backend_name().as_str(),
         "server" | "omlx" | "ollama"
     );
+    let headline = if server_family {
+        "Embedding server unavailable"
+    } else {
+        "Semantic dependencies unavailable"
+    };
+    display::error(headline);
+    remember_error(headline);
     if !server_family {
-        display::error("Semantic dependencies unavailable");
         display::dim(&tools_search::install_hint());
         return ExitCode::FAILURE;
     }
-    display::error("Embedding server unavailable");
     match tools_search::server_base_url(&tools_search::backend_name()) {
         Ok(base) => {
             let base = base.trim_end_matches('/');
@@ -2878,16 +3086,29 @@ fn semantic(args: crate::cmds_core::SemanticArgs) -> ExitCode {
         Err(code) => return code,
     };
     if embed_count(&conn, &env.model) == 0 {
-        display::warning(&format!(
-            "Semantic index is empty under model '{}'. Run `cairn embed` once to index, then retry.",
+        return command_error(&format!(
+            "semantic index is empty under model '{}'; run `cairn embed` once to index, then retry",
             env.model
         ));
-        return ExitCode::FAILURE;
     }
     let rows = tools_search::semantic_search(&conn, &args.query, args.limit, args.threshold, &env);
+    // A failed query embedding is an error, not a lexical-only answer.
+    if let Some(reason) = tools_search::take_dense_error() {
+        return command_error(&format!(
+            "query embedding failed, vector scan skipped: {reason}"
+        ));
+    }
+    let neighbors: Vec<(Vec<Value>, Vec<Value>)> = if args.include_callers {
+        rows.iter()
+            .map(|row| attach_neighbors(&conn, &row.id))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let rows_json: Vec<Value> = rows
         .iter()
-        .map(|row| {
+        .enumerate()
+        .map(|(index, row)| {
             let mut map = Map::new();
             map.insert("id".into(), Value::from(row.id.clone()));
             map.insert("name".into(), Value::from(row.name.clone()));
@@ -2908,11 +3129,9 @@ fn semantic(args: crate::cmds_core::SemanticArgs) -> ExitCode {
             if row.reranked {
                 map.insert("rerank_score".into(), number_value(row.score));
             }
-            if args.include_callers {
-                let callers = attach_neighbors(&conn, &row.name, true);
-                let callees = attach_neighbors(&conn, &row.name, false);
-                map.insert("callers".into(), Value::Array(callers));
-                map.insert("callees".into(), Value::Array(callees));
+            if let Some((callers, callees)) = neighbors.get(index) {
+                map.insert("callers".into(), Value::Array(callers.clone()));
+                map.insert("callees".into(), Value::Array(callees.clone()));
             }
             Value::Object(map)
         })
@@ -2933,18 +3152,39 @@ fn semantic(args: crate::cmds_core::SemanticArgs) -> ExitCode {
         rows.len(),
         args.query
     )];
-    for row in &rows {
-        let short = row.file_path.rsplit('/').next().unwrap_or("");
+    for (row, neighbors) in rows.iter().zip(&neighbors) {
         let score_label = if row.reranked {
             format!("rerank {:.2}", row.score)
         } else {
             format!("{:.2}", row.score)
         };
         out.push(format!(
-            "  [{score_label}] {} {}  ({short})",
+            "  [{score_label}] {} {}  ({}/{})",
             row.kind,
             row.qualified_name.as_deref().unwrap_or(&row.name),
+            row.repo,
+            row.file_path
         ));
+        let name = |entry: &Value| {
+            format!(
+                "{} {} ({})",
+                str_of(entry.get("kind")),
+                str_of(entry.get("name")),
+                str_of(entry.get("file_path"))
+            )
+        };
+        if !neighbors.0.is_empty() {
+            out.push(format!(
+                "    callers: {}",
+                neighbors.0.iter().map(name).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if !neighbors.1.is_empty() {
+            out.push(format!(
+                "    callees: {}",
+                neighbors.1.iter().map(name).collect::<Vec<_>>().join(", ")
+            ));
+        }
     }
     println!("{}", out.join("\n"));
     ExitCode::SUCCESS
@@ -2957,34 +3197,32 @@ fn number_value(value: f64) -> Value {
         .unwrap_or(Value::Null)
 }
 
-fn attach_neighbors(conn: &Connection, name: &str, callers: bool) -> Vec<Value> {
-    let caller_rows = callers
-        .then(|| cairn_query::graph::get_callers(conn, name, false, 5, None).unwrap_or_default());
-    let callee_rows = (!callers)
-        .then(|| cairn_query::graph::get_callees(conn, name, false, 5, None).unwrap_or_default());
-    let mut out = Vec::new();
-    if let Some(rows) = caller_rows {
-        for row in rows.iter().take(5) {
-            let mut map = Map::new();
-            map.insert("name".into(), Value::from(row.caller_name.clone()));
-            map.insert("kind".into(), Value::from(row.caller_kind.clone()));
-            map.insert("file_path".into(), Value::from(row.file_path.clone()));
-            out.push(Value::Object(map));
-        }
+/// The hit's own 1-hop callers and callees, each capped at 5, pinned to `id`.
+fn attach_neighbors(conn: &Connection, id: &str) -> (Vec<Value>, Vec<Value>) {
+    let caller_rows =
+        cairn_query::graph::get_callers(conn, "", false, 5, Some(id)).unwrap_or_default();
+    let callee_rows =
+        cairn_query::graph::get_callees(conn, "", false, 5, Some(id)).unwrap_or_default();
+    let mut callers = Vec::new();
+    for row in caller_rows.iter().take(5) {
+        let mut map = Map::new();
+        map.insert("name".into(), Value::from(row.caller_name.clone()));
+        map.insert("kind".into(), Value::from(row.caller_kind.clone()));
+        map.insert("file_path".into(), Value::from(row.file_path.clone()));
+        callers.push(Value::Object(map));
     }
-    if let Some(rows) = callee_rows {
-        for row in rows.iter().take(5) {
-            let Some(callee_name) = &row.callee_name else {
-                continue;
-            };
-            let mut map = Map::new();
-            map.insert("name".into(), Value::from(callee_name.clone()));
-            map.insert("kind".into(), Value::from(row.callee_kind.clone()));
-            map.insert("file_path".into(), Value::from(row.file_path.clone()));
-            out.push(Value::Object(map));
-        }
+    let mut callees = Vec::new();
+    for row in callee_rows.iter().take(5) {
+        let Some(callee_name) = &row.callee_name else {
+            continue;
+        };
+        let mut map = Map::new();
+        map.insert("name".into(), Value::from(callee_name.clone()));
+        map.insert("kind".into(), Value::from(row.callee_kind.clone()));
+        map.insert("file_path".into(), Value::from(row.file_path.clone()));
+        callees.push(Value::Object(map));
     }
-    out
+    (callers, callees)
 }
 
 /// embed handler.
@@ -3217,7 +3455,14 @@ fn grep(args: crate::cmds_core::GrepArgs) -> ExitCode {
         &|repo, stored| cairn_build::scanner::resolve_file_path(&workspace_str, repo, stored),
     ) {
         Ok(payload) => payload,
-        Err(message) => return usage_error(&message),
+        // Only a bad pattern is a usage error; a failing scan is a command error.
+        Err(message) => {
+            return if message.starts_with("invalid pattern") {
+                usage_error(&message)
+            } else {
+                command_error(&message)
+            };
+        }
     };
     if args.as_json {
         println!("{}", json_compat::dumps(&payload));
@@ -3420,40 +3665,69 @@ impl RationaleRecord {
     }
 }
 
+/// Rationale rows joined to their file path under `where` (over `rationale r`, `files f`), ordered by (path, line, kind, text).
+fn rationale_rows(
+    conn: &Connection,
+    where_clause: &str,
+    params: &[&dyn rusqlite::ToSql],
+) -> Result<Vec<RationaleRecord>, String> {
+    let sql = format!(
+        "SELECT r.file_id, r.symbol_id, r.line, r.kind, r.text, f.path \
+         FROM rationale r JOIN files f ON f.id = r.file_id {where_clause} \
+         ORDER BY f.path, r.line, r.kind, r.text"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mapped = stmt
+        .query_map(params, |r| {
+            let mut record = rationale_row(r)?;
+            record.path = Some(r.get(5)?);
+            Ok(record)
+        })
+        .map_err(|e| e.to_string())?;
+    mapped.collect::<Result<_, _>>().map_err(|e| e.to_string())
+}
+
+/// Case-insensitive file-path substring, the `--file` filter shared by every branch.
+const FILE_PATTERN_CLAUSE: &str = "instr(lower(f.path), lower(?)) > 0";
+
+/// Symbol-id chunks per `IN (...)` list, under SQLite's bound-parameter limit.
+const RATIONALE_ID_CHUNK: usize = 400;
+
 fn rationale_collect(
     conn: &Connection,
     symbol: Option<&str>,
     file_pattern: Option<&str>,
 ) -> Result<Vec<Value>, String> {
-    let file_ids = match_file_ids(conn, file_pattern)?;
-    let mut records: Vec<RationaleRecord> = if let Some(symbol) = symbol {
-        let symbol_ids: Vec<String> = cairn_query::graph::resolve_pattern_symbols(conn, symbol)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .map(|row| row.id)
-            .collect();
-        let mut records = records_for_symbol_ids(conn, &symbol_ids)?;
-        if file_pattern.is_some() {
-            records.retain(|r| file_ids.contains(&r.file_id));
+    let mut records: Vec<RationaleRecord> = Vec::new();
+    match symbol {
+        Some(symbol) => {
+            let symbol_ids: Vec<String> = cairn_query::graph::resolve_pattern_symbols(conn, symbol)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .map(|row| row.id)
+                .collect();
+            for chunk in symbol_ids.chunks(RATIONALE_ID_CHUNK) {
+                let placeholders = vec!["?"; chunk.len()].join(",");
+                let mut clause = format!("r.symbol_id IN ({placeholders})");
+                let mut params: Vec<&dyn rusqlite::ToSql> =
+                    chunk.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
+                if let Some(pattern) = file_pattern.as_ref() {
+                    clause.push_str(" AND ");
+                    clause.push_str(FILE_PATTERN_CLAUSE);
+                    params.push(pattern);
+                }
+                records.extend(rationale_rows(conn, &format!("WHERE {clause}"), &params)?);
+            }
         }
-        records
-    } else if let Some(_pattern) = file_pattern {
-        let mut records = Vec::new();
-        for fid in file_path_sorted_ids(conn, &file_ids)? {
-            records.extend(records_for_file(conn, &fid)?);
-        }
-        records
-    } else {
-        let mut records = Vec::new();
-        for fid in all_file_ids(conn)? {
-            records.extend(records_for_file(conn, &fid)?);
-        }
-        records
-    };
-    let paths = file_paths(conn, &records)?;
-    for record in &mut records {
-        record.path = paths.get(&record.file_id).cloned();
+        None => match file_pattern {
+            Some(pattern) => {
+                records =
+                    rationale_rows(conn, &format!("WHERE {FILE_PATTERN_CLAUSE}"), &[&pattern])?
+            }
+            None => records = rationale_rows(conn, "", &[])?,
+        },
     }
+    // Chunked symbol lookups arrive in id order; the contract is file then line.
     records.sort_by(|a, b| {
         a.path
             .as_deref()
@@ -3466,103 +3740,6 @@ fn rationale_collect(
     Ok(records.iter().map(RationaleRecord::json).collect())
 }
 
-fn match_file_ids(conn: &Connection, pattern: Option<&str>) -> Result<HashSet<String>, String> {
-    let Some(pattern) = pattern else {
-        return Ok(HashSet::new());
-    };
-    let mut stmt = conn
-        .prepare("SELECT id FROM files WHERE instr(lower(path), lower(?1)) > 0 ORDER BY path")
-        .map_err(|e| e.to_string())?;
-    let mapped = stmt
-        .query_map(rusqlite::params![pattern], |r| r.get::<_, String>(0))
-        .map_err(|e| e.to_string())?;
-    mapped
-        .collect::<Result<HashSet<_>, _>>()
-        .map_err(|e| e.to_string())
-}
-
-fn file_path_sorted_ids(conn: &Connection, ids: &HashSet<String>) -> Result<Vec<String>, String> {
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for chunk in ids.iter().collect::<Vec<_>>().chunks(400) {
-        let placeholders = std::iter::once("?".to_string())
-            .cycle()
-            .take(chunk.len())
-            .collect::<Vec<_>>()
-            .join(",");
-        let sql = format!("SELECT id, path FROM files WHERE id IN ({placeholders})");
-        let params: Vec<&dyn rusqlite::ToSql> =
-            chunk.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let mapped = stmt
-            .query_map(params.as_slice(), |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })
-            .map_err(|e| e.to_string())?;
-        for row in mapped {
-            pairs.push(row.map_err(|e| e.to_string())?);
-        }
-    }
-    pairs.sort_by(|a, b| a.1.cmp(&b.1));
-    Ok(pairs.into_iter().map(|(id, _)| id).collect())
-}
-
-fn all_file_ids(conn: &Connection) -> Result<Vec<String>, String> {
-    let mut stmt = conn
-        .prepare("SELECT id FROM files ORDER BY path")
-        .map_err(|e| e.to_string())?;
-    let mapped = stmt
-        .query_map([], |r| r.get::<_, String>(0))
-        .map_err(|e| e.to_string())?;
-    mapped.collect::<Result<_, _>>().map_err(|e| e.to_string())
-}
-
-fn records_for_file(conn: &Connection, file_id: &str) -> Result<Vec<RationaleRecord>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT file_id, symbol_id, line, kind, text FROM rationale \
-             WHERE file_id = ?1 ORDER BY line, kind",
-        )
-        .map_err(|e| e.to_string())?;
-    let mapped = stmt
-        .query_map(rusqlite::params![file_id], rationale_row)
-        .map_err(|e| e.to_string())?;
-    mapped.collect::<Result<_, _>>().map_err(|e| e.to_string())
-}
-
-fn records_for_symbol_ids(
-    conn: &Connection,
-    ids: &[String],
-) -> Result<Vec<RationaleRecord>, String> {
-    let mut rows: Vec<RationaleRecord> = Vec::new();
-    for chunk in ids.chunks(400) {
-        let placeholders = std::iter::once("?".to_string())
-            .cycle()
-            .take(chunk.len())
-            .collect::<Vec<_>>()
-            .join(",");
-        let sql = format!(
-            "SELECT file_id, symbol_id, line, kind, text FROM rationale \
-             WHERE symbol_id IN ({placeholders}) ORDER BY line, symbol_id, kind"
-        );
-        let params: Vec<&dyn rusqlite::ToSql> =
-            chunk.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let mapped = stmt
-            .query_map(params.as_slice(), rationale_row)
-            .map_err(|e| e.to_string())?;
-        for row in mapped {
-            rows.push(row.map_err(|e| e.to_string())?);
-        }
-    }
-    rows.sort_by(|a, b| {
-        a.line
-            .cmp(&b.line)
-            .then_with(|| a.symbol_id.cmp(&b.symbol_id))
-            .then_with(|| a.kind.cmp(&b.kind))
-    });
-    Ok(rows)
-}
-
 fn rationale_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RationaleRecord> {
     Ok(RationaleRecord {
         file_id: r.get(0)?,
@@ -3572,35 +3749,6 @@ fn rationale_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RationaleRecord> {
         text: r.get(4)?,
         path: None,
     })
-}
-
-fn file_paths(
-    conn: &Connection,
-    records: &[RationaleRecord],
-) -> Result<HashMap<String, String>, String> {
-    let ids: HashSet<String> = records.iter().map(|r| r.file_id.clone()).collect();
-    let mut paths = HashMap::new();
-    for chunk in ids.iter().collect::<Vec<_>>().chunks(400) {
-        let placeholders = std::iter::once("?".to_string())
-            .cycle()
-            .take(chunk.len())
-            .collect::<Vec<_>>()
-            .join(",");
-        let sql = format!("SELECT id, path FROM files WHERE id IN ({placeholders})");
-        let params: Vec<&dyn rusqlite::ToSql> =
-            chunk.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let mapped = stmt
-            .query_map(params.as_slice(), |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })
-            .map_err(|e| e.to_string())?;
-        for row in mapped {
-            let (id, path) = row.map_err(|e| e.to_string())?;
-            paths.insert(id, path);
-        }
-    }
-    Ok(paths)
 }
 
 // --- cairn blast -------------------------------------------------------------------
@@ -3658,10 +3806,17 @@ fn blast(args: crate::cmds_core::BlastArgs) -> ExitCode {
         }
         rendered
     };
+    // A diagram stays pure on stdout: its taint warning is a stderr notice instead.
+    if matches!(args.output_format, BlastFormat::Mermaid) {
+        let warning = cairn_query::blast::taint_warning(&result.taint_paths);
+        if !warning.is_empty() {
+            eprintln!("{warning}");
+        }
+    }
     match &args.output {
         None => println!("{rendered}"),
         Some(path) => {
-            if let Err(e) = std::fs::write(path, rendered.as_bytes()) {
+            if let Err(e) = write_renamed_with(Path::new(path), rendered.as_bytes(), &UNSYNCED) {
                 return command_error(&format!("cannot write {path}: {e}"));
             }
         }
@@ -3708,11 +3863,14 @@ fn route_json(outcome: &cairn_query::tools_km::RouteOutcome) -> Value {
     Value::Object(object)
 }
 
-/// Print the intent header, the queried layers, and one section per layer.
+/// Print the intent header, the queried layers, the degraded/empty notices, and one section per layer.
 fn print_route(outcome: &cairn_query::tools_km::RouteOutcome) {
     use yaml_rust2::Yaml;
     println!("Intent: {} (routed to {})", outcome.intent, outcome.layer);
     println!("Layers queried: {}", outcome.layers_queried.join(", "));
+    if outcome.degraded {
+        println!("(Showing fallback results — targeted layer had no coverage.)");
+    }
     for (layer, data) in &outcome.results {
         println!("\n--- {layer} ---");
         match data {
@@ -3733,6 +3891,12 @@ fn print_route(outcome: &cairn_query::tools_km::RouteOutcome) {
             _ => {}
         }
     }
+    if outcome.empty {
+        println!(
+            "\n(No results from any layer — coverage for this query is thin; drill down with \
+             `cairn def`, `cairn knowledge search`, or `cairn memory search`.)"
+        );
+    }
 }
 
 /// ask handler: natural-language routing across the knowledge layers.
@@ -3748,7 +3912,11 @@ fn ask(args: crate::cmds_core::AskArgs) -> ExitCode {
         return ask_all_repos(&args);
     }
     let db = db_arg(&args.db);
-    let knowledge = args.knowledge.clone().unwrap_or_else(knowledge_default);
+    let knowledge = args.knowledge.clone().unwrap_or_else(|| {
+        crate::cmds_knowledge::knowledge_default_for(None)
+            .to_string_lossy()
+            .into_owned()
+    });
     let conn = match read_or_exit(&db) {
         Ok(conn) => conn,
         Err(code) => return code,
@@ -3757,9 +3925,12 @@ fn ask(args: crate::cmds_core::AskArgs) -> ExitCode {
     let outcome = cairn_query::tools_km::route_query(&conn, &bundle, &args.question);
     if args.as_json {
         println!("{}", json_compat::dumps(&route_json(&outcome)));
-        return ExitCode::SUCCESS;
+    } else {
+        print_route(&outcome);
     }
-    print_route(&outcome);
+    if outcome.empty {
+        return negative_answer();
+    }
     ExitCode::SUCCESS
 }
 
@@ -3798,6 +3969,13 @@ fn ask_all_repos(args: &crate::cmds_core::AskArgs) -> ExitCode {
             states.push((ws_path, state));
         }
     }
+    let failure = if states.is_empty() {
+        Some("No stores are registered.")
+    } else if answers.is_empty() {
+        Some("No store could be searched.")
+    } else {
+        None
+    };
     if args.as_json {
         let answers_map: Map<String, Value> = answers
             .iter()
@@ -3820,49 +3998,70 @@ fn ask_all_repos(args: &crate::cmds_core::AskArgs) -> ExitCode {
             Value::Array(dropped.iter().cloned().map(Value::from).collect()),
         );
         println!("{}", json_compat::dumps(&Value::Object(payload)));
-        return if answers.is_empty() {
-            ExitCode::FAILURE
-        } else {
-            ExitCode::SUCCESS
-        };
-    }
-    if states.is_empty() {
-        eprintln!("No stores are registered.");
-        return ExitCode::FAILURE;
-    }
-    for (ws_path, outcome) in &answers {
-        println!("=== {ws_path} ===");
-        print_route(outcome);
-    }
-    if !dropped.is_empty() {
-        println!("\nDropped stores:");
-        for ws_path in &dropped {
-            let detail = errors
-                .iter()
-                .find(|(k, _)| k == ws_path)
-                .map(|(_, v)| format!(" ({v})"))
-                .unwrap_or_default();
-            let state = states
-                .iter()
-                .find(|(k, _)| k == ws_path)
-                .map(|(_, v)| v.clone())
-                .unwrap_or_default();
-            println!("  {state}: {ws_path}{detail}");
+    } else {
+        for (ws_path, outcome) in &answers {
+            println!("=== {ws_path} ===");
+            print_route(outcome);
+        }
+        if !dropped.is_empty() {
+            println!("\nDropped stores:");
+            for ws_path in &dropped {
+                let detail = errors
+                    .iter()
+                    .find(|(k, _)| k == ws_path)
+                    .map(|(_, v)| format!(" ({v})"))
+                    .unwrap_or_default();
+                let state = states
+                    .iter()
+                    .find(|(k, _)| k == ws_path)
+                    .map(|(_, v)| v.clone())
+                    .unwrap_or_default();
+                println!("  {state}: {ws_path}{detail}");
+            }
         }
     }
-    if answers.is_empty() {
-        eprintln!("No store answered.");
-        return ExitCode::FAILURE;
+    if let Some(message) = failure {
+        return command_error(message);
+    }
+    // Every answer empty is the negative answer.
+    if answers.iter().all(|(_, outcome)| outcome.empty) {
+        return negative_answer();
     }
     ExitCode::SUCCESS
 }
 
-/// The default knowledge bundle path for the current context.
-fn knowledge_default() -> String {
-    store_paths::resolve_store(None)
-        .knowledge
-        .to_string_lossy()
-        .into_owned()
+/// The indexed `files.path` a context argument names: the exact row, else the
+/// shortest path a relative argument is the `/`-tail of, else the longest path
+/// that is the `/`-tail of an absolute one.
+fn indexed_file_path(conn: &Connection, arg: &str) -> rusqlite::Result<Option<String>> {
+    let exact: Option<String> = conn
+        .query_row(
+            "SELECT path FROM files WHERE path = ?1 LIMIT 1",
+            [arg],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if exact.is_some() {
+        return Ok(exact);
+    }
+    let relative: Option<String> = conn
+        .query_row(
+            "SELECT path FROM files WHERE substr(path, -length(?1) - 1) = '/' || ?1 \
+             ORDER BY length(path), path LIMIT 1",
+            [arg],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if relative.is_some() {
+        return Ok(relative);
+    }
+    conn.query_row(
+        "SELECT path FROM files WHERE substr(?1, -length(path) - 1) = '/' || path \
+         ORDER BY length(path) DESC, path LIMIT 1",
+        [arg],
+        |r| r.get(0),
+    )
+    .optional()
 }
 
 /// context handler: compass + wiki + memory context for a file.
@@ -3870,25 +4069,40 @@ fn context(args: crate::cmds_core::ContextArgs) -> ExitCode {
     let store = store_paths::resolve_store(None);
     let db = store.db.to_string_lossy().into_owned();
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    if let Err(message) = fresh_conn(&db, refresh) {
-        return command_error(&message);
-    }
+    let argument = args.file_path.trim().trim_end_matches('/');
+    // The store only resolves the argument against the index; an explicit --knowledge stands without one.
+    let indexed = match fresh_conn(&db, refresh) {
+        Ok(conn) => match indexed_file_path(&conn, argument) {
+            Ok(path) => path,
+            Err(e) => return command_error(&e.to_string()),
+        },
+        Err(message) => {
+            if args.knowledge.is_none() {
+                return command_error(&message);
+            }
+            None
+        }
+    };
+    let file_path = indexed
+        .as_deref()
+        .filter(|_| !argument.is_empty())
+        .unwrap_or(argument);
     let knowledge = args
         .knowledge
         .clone()
         .unwrap_or_else(|| store.knowledge.to_string_lossy().into_owned());
     let bundle = cairn_query::tools_km::Bundle::new(knowledge);
-    let file_path = &args.file_path;
     let parts: Vec<&str> = file_path.split('/').filter(|p| !p.is_empty()).collect();
     let module_guess = if parts.len() >= 4 {
         parts[..4].join("/")
     } else {
-        file_path.clone()
+        file_path.to_string()
     };
     let mut out = vec![
         format!("Context for {file_path}:"),
         format!("  inferred module: {module_guess}"),
     ];
+    let mut found = false;
     for cid in bundle.list_concepts(Some("compass/")) {
         let Ok(concept) = bundle.read_concept(&cid) else {
             continue;
@@ -3901,6 +4115,7 @@ fn context(args: crate::cmds_core::ContextArgs) -> ExitCode {
                 concept.title.unwrap_or_default(),
                 concept.body
             ));
+            found = true;
             break;
         }
     }
@@ -3916,6 +4131,7 @@ fn context(args: crate::cmds_core::ContextArgs) -> ExitCode {
                     concept.title.unwrap_or_default(),
                     concept.body.chars().take(500).collect::<String>()
                 ));
+                found = true;
                 break;
             }
         }
@@ -3929,9 +4145,15 @@ fn context(args: crate::cmds_core::ContextArgs) -> ExitCode {
                 {
                     out.push(format!("  {description}"));
                 }
+                found = true;
                 break;
             }
         }
+    }
+    if !found {
+        out.push("(no compass, wiki, or memory context found)".to_string());
+        println!("{}", out.join("\n"));
+        return negative_answer();
     }
     println!("{}", out.join("\n"));
     ExitCode::SUCCESS
@@ -4003,7 +4225,9 @@ fn review(args: crate::cmds_core::ReviewArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
-    let bundle = cairn_query::tools_km::Bundle::new(knowledge_default());
+    let bundle = cairn_query::tools_km::Bundle::new(crate::cmds_knowledge::knowledge_default_for(
+        args.db.as_deref(),
+    ));
     let config = load_config(ws);
     let registry = cairn_query::graph::merged_registry(&config.taint_sources, &config.taint_sinks);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
@@ -4073,10 +4297,17 @@ fn review_capture_event(args: &crate::cmds_core::ReviewArgs) -> ExitCode {
         Ok(value) => value,
         Err(e) => return command_error(&format!("cannot read event file {event_path}: {e}")),
     };
-    let bundle = cairn_query::tools_km::Bundle::new(knowledge_default());
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot read store {db}"));
+    // The store must already exist.
+    if !Path::new(&db).is_file() {
+        return command_error(&format!("no graph DB at {db} — run `cairn build` first"));
+    }
+    let bundle = cairn_query::tools_km::Bundle::new(crate::cmds_knowledge::knowledge_default_for(
+        args.db.as_deref(),
+    ));
+    let conn = match cairn_store::schema::open_existing(Path::new(&db)) {
+        Ok(conn) => conn,
+        Err(e) => return command_error(&format!("cannot open {db}: {e}")),
     };
     match cairn_query::review::capture_review_event(&conn, &bundle, &payload) {
         Err(message) => command_error(&message),
@@ -4103,6 +4334,8 @@ fn review_capture_event(args: &crate::cmds_core::ReviewArgs) -> ExitCode {
                     path,
                     outcome.tier.unwrap_or_default()
                 );
+            } else if let Some(existing) = outcome.duplicate_of.as_deref() {
+                println!("Duplicate of the existing memory '{existing}'; nothing recorded.");
             } else {
                 println!("Comment is not resolved; nothing recorded.");
             }
@@ -4116,9 +4349,14 @@ fn review_capture_event(args: &crate::cmds_core::ReviewArgs) -> ExitCode {
 /// dataflow build handler.
 fn dataflow_build(args: crate::cmds_core::DataflowBuildArgs) -> ExitCode {
     let db = db_arg(&args.db);
+    if !Path::new(&db).is_file() {
+        return command_error(&format!("no graph DB at {db} — run `cairn build` first"));
+    }
     let workspace = store_paths::resolve_workspace(None);
-    let Ok(mut conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    // Holds the build lock for the write.
+    let (_lock, mut conn) = match cairn_store::swap::open_locked(Path::new(&db)) {
+        Ok(opened) => opened,
+        Err(e) => return command_error(&format!("cannot open {db}: {e}")),
     };
     let count = match cairn_build::dataflow::build_dataflow_index(
         &mut conn,
@@ -4155,12 +4393,46 @@ fn dataflow_lookup(args: crate::cmds_core::DataflowLookupArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn missing_dataflow_message(conn: &Connection, symbol: &str) -> String {
-    if cairn_build::dataflow::symbol_exists(conn, symbol) {
-        format!("No dataflow entry for '{symbol}': the index covers public symbols only.")
-    } else {
-        format!("No dataflow entry for '{symbol}'. Run `cairn dataflow build` first.")
+/// The `stale` / `truncated` notes a dataflow row carries, text form.
+fn dataflow_notes(row: &cairn_build::dataflow::DataflowRow) -> Vec<String> {
+    let mut notes = Vec::new();
+    if row.stale {
+        notes.push(
+            "Note: the graph changed since this row was built; run `cairn dataflow build` to refresh."
+                .to_string(),
+        );
     }
+    if row.truncated {
+        notes.push(
+            "Note: the index was built under a symbol cap, so this row may be incomplete; \
+             raise --max-symbols on `cairn dataflow build` for full coverage."
+                .to_string(),
+        );
+    }
+    notes
+}
+
+/// Why `symbol` has no dataflow row, naming the state that explains the miss.
+fn missing_dataflow_message(conn: &Connection, symbol: &str) -> String {
+    if cairn_build::dataflow::is_dataflow_stale(conn) {
+        return format!(
+            "No dataflow entry for '{symbol}': the index is stale (the graph changed since \
+             the last build). Run `cairn dataflow build` first."
+        );
+    }
+    let empty: bool = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM dataflow)", [], |r| r.get(0))
+        .unwrap_or(true);
+    if empty || !cairn_build::dataflow::symbol_exists(conn, symbol) {
+        return format!("No dataflow entry for '{symbol}'. Run `cairn dataflow build` first.");
+    }
+    if cairn_build::dataflow::is_dataflow_truncated(conn) {
+        return format!(
+            "No dataflow entry for '{symbol}': the index was capped below the public symbol \
+             count. Run `cairn dataflow build` with a higher --max-symbols for full coverage."
+        );
+    }
+    format!("No dataflow entry for '{symbol}': the index covers public symbols only.")
 }
 
 fn dataflow_json(row: &cairn_build::dataflow::DataflowRow) -> Value {
@@ -4178,11 +4450,20 @@ fn dataflow_json(row: &cairn_build::dataflow::DataflowRow) -> Value {
     if row.ambiguous {
         map.insert("ambiguous".into(), Value::from(true));
     }
+    if row.stale {
+        map.insert("stale".into(), Value::from(true));
+    }
+    if row.truncated {
+        map.insert("truncated".into(), Value::from(true));
+    }
     Value::Object(map)
 }
 
 fn print_dataflow(row: &cairn_build::dataflow::DataflowRow) {
     println!("Symbol: {}  (repo: {})", row.symbol, row.repo);
+    for note in dataflow_notes(row) {
+        println!("{note}");
+    }
     if row.ambiguous {
         println!(
             "Note: '{}' is public in multiple repos; showing the {} row.",
@@ -4215,16 +4496,25 @@ fn print_dataflow(row: &cairn_build::dataflow::DataflowRow) {
 /// communities handler: seeded Louvain partition persisted, then the hub summary.
 fn communities(args: crate::cmds_core::CommunitiesArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    let path = PathBuf::from(&db);
-    if !path.is_file() {
-        return command_error(&format!("cannot open {db}"));
+    if !Path::new(&db).is_file() {
+        return command_error(&format!("no graph DB at {db} — run `cairn build` first"));
     }
-    let Ok(mut conn) = cairn_store::conn::open_writable(&path) else {
-        return command_error(&format!("cannot open {db}"));
+    // Holds the build lock for the write.
+    let (_lock, mut conn) = match cairn_store::swap::open_locked(Path::new(&db)) {
+        Ok(opened) => opened,
+        Err(e) => return command_error(&format!("cannot open {db}: {e}")),
     };
     let count = match cairn_build::communities::refresh_communities(&mut conn) {
         Ok(count) => count,
-        Err(e) => return command_error(&format!("cairn communities: {e} ({db})")),
+        Err(e) => {
+            // A failed refresh leaves the previous partition in place; say whether it is stale.
+            let stale = if cairn_build::communities::is_communities_stale(&conn) {
+                "; the stored communities are stale"
+            } else {
+                ""
+            };
+            return command_error(&format!("cairn communities: {e} ({db}){stale}"));
+        }
     };
     if count == 0 {
         println!("no communities found");
@@ -4272,8 +4562,19 @@ fn viz(args: crate::cmds_core::VizArgs) -> ExitCode {
     if args.export_path.is_some() && args.output.is_some() {
         return usage_error("--export and --output are mutually exclusive.");
     }
+    if args.do_embed && (args.export_path.is_some() || args.format != VizFormat::Mermaid) {
+        return usage_error(
+            "--embed wraps a Mermaid diagram: it needs --format mermaid and excludes --export.",
+        );
+    }
+    if args.depth < 1 || args.depth > TRAVERSAL_MAX_DEPTH {
+        return usage_error(&format!(
+            "--depth must be between 1 and {TRAVERSAL_MAX_DEPTH}."
+        ));
+    }
     let db = db_arg(&args.db);
-    let conn = match read_or_exit(&db) {
+    let refresh = refresh_flag(args.refresh, args.no_refresh);
+    let conn = match fresh_or_exit(&db, refresh) {
         Ok(conn) => conn,
         Err(code) => return code,
     };
@@ -4326,7 +4627,7 @@ fn viz(args: crate::cmds_core::VizArgs) -> ExitCode {
         let viewer = viewer_js();
         let graph_json = json_compat::dumps_compact(&graph).replace('<', "\\u003c");
         let html = cairn_query::graph::to_html(&graph, &viewer, &graph_json);
-        if let Err(e) = std::fs::write(export_path, html.as_bytes()) {
+        if let Err(e) = write_renamed_with(Path::new(export_path), html.as_bytes(), &UNSYNCED) {
             return command_error(&format!("cannot write {export_path}: {e}"));
         }
         println!("Wrote {export_path}");
@@ -4346,7 +4647,7 @@ fn viz(args: crate::cmds_core::VizArgs) -> ExitCode {
     match &args.output {
         None => println!("{out}"),
         Some(path) => {
-            if let Err(e) = std::fs::write(path, out.as_bytes()) {
+            if let Err(e) = write_renamed_with(Path::new(path), out.as_bytes(), &UNSYNCED) {
                 return command_error(&format!("cannot write {path}: {e}"));
             }
             println!("Wrote {path}");
@@ -4453,8 +4754,11 @@ pub struct UpdateArgs {
     /// Specific repo to update.
     #[arg(long = "repo")]
     pub repo: Option<String>,
-    /// Specific file changed (for PostToolUse hooks).
-    #[arg(long = "file")]
+    /// Specific file changed (for PostToolUse hooks); excludes --diff-ref, --no-decay and --knowledge.
+    #[arg(
+        long = "file",
+        conflicts_with_all = ["diff_ref", "no_decay", "knowledge"]
+    )]
     pub file_path: Option<String>,
     /// Git ref range A..B or A...B to scope changed-file detection to.
     #[arg(long = "diff-ref")]
@@ -4484,7 +4788,7 @@ pub struct DefArgs {
     #[arg(long = "json")]
     pub as_json: bool,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4505,7 +4809,7 @@ pub struct CallersArgs {
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4526,7 +4830,7 @@ pub struct SearchArgs {
     #[arg(long = "json")]
     pub as_json: bool,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4547,7 +4851,7 @@ pub struct CalleesArgs {
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4568,7 +4872,7 @@ pub struct ImpactArgs {
     #[arg(long = "json")]
     pub as_json: bool,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4595,7 +4899,7 @@ pub struct DepsArgs {
     #[arg(long = "json")]
     pub as_json: bool,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4622,7 +4926,7 @@ pub struct TreeArgs {
     #[arg(long = "db")]
     pub db: Option<String>,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4650,7 +4954,7 @@ pub struct PathArgs {
     #[arg(long = "limit", default_value_t = DEFAULT_PATH_LIMIT)]
     pub limit: i64,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4695,7 +4999,7 @@ pub struct SemanticArgs {
     /// Emit JSON.
     #[arg(long = "json")]
     pub as_json: bool,
-    /// Attach each hit's 1-hop callers/callees (precise-only, capped at 5 each).
+    /// Attach each hit's own 1-hop callers/callees (precise-only, capped at 5 each).
     #[arg(long = "include-callers")]
     pub include_callers: bool,
 }
@@ -4717,7 +5021,7 @@ pub struct EmbedArgs {
     /// Download the native bge-m3 model weights and exit (local-embed builds).
     #[arg(long = "download-model")]
     pub download_model: bool,
-    /// Rebuild native ANN index after embedding.
+    /// Force the ANN index rebuild when CAIRN_ANN_BACKEND disables it (otherwise every embed rebuilds it).
     #[arg(long = "build-index")]
     pub build_index: bool,
     /// Store one vector per symbol (the single-vector build).
@@ -4748,7 +5052,7 @@ pub struct GrepArgs {
     #[arg(long = "max-hits", default_value_t = cairn_query::grep::DEFAULT_MAX_HITS, value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..))]
     pub max_hits: usize,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4773,7 +5077,7 @@ pub struct MapArgs {
     #[arg(long = "max-hotspots", default_value_t = CLI_DEFAULT_HOTSPOT_CAP, value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..))]
     pub max_hotspots: usize,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4815,7 +5119,7 @@ pub struct BlastArgs {
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
     /// Reindex drifted files before diffing.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4851,7 +5155,7 @@ pub struct ContextArgs {
     #[arg(long = "knowledge")]
     pub knowledge: Option<String>,
     /// Reindex drifted files before answering.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4885,8 +5189,11 @@ pub struct ReviewArgs {
     /// Check the diff against recorded mistake and pattern memories.
     #[arg(long = "pre-submit")]
     pub pre_submit: bool,
-    /// Record a resolved review-comment event JSON as a memory.
-    #[arg(long = "capture-event")]
+    /// Record a resolved review-comment event JSON as a memory (uses none of the diff flags).
+    #[arg(
+        long = "capture-event",
+        conflicts_with_all = ["output_format", "fuzzy", "refresh", "no_refresh"]
+    )]
     pub capture_event: Option<String>,
     /// With --pre-submit, exit non-zero when a mistake or pattern matches the diff.
     #[arg(long = "gate")]
@@ -4898,7 +5205,7 @@ pub struct ReviewArgs {
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
     /// Reindex drifted files before diffing.
-    #[arg(long = "refresh")]
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
     /// Diff against the current graph without reindexing.
     #[arg(long = "no-refresh")]
@@ -4954,21 +5261,11 @@ pub struct RationaleArgs {
 }
 
 /// The viz `--format` choices (click.Choice parity).
-#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum VizFormat {
     Mermaid,
     Dot,
     Json,
-}
-
-impl VizFormat {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Mermaid => "mermaid",
-            Self::Dot => "dot",
-            Self::Json => "json",
-        }
-    }
 }
 
 /// The viz `--scope` choices (click.Choice parity).
@@ -4979,18 +5276,6 @@ pub enum VizScope {
     Impact,
     Repo,
     Deps,
-}
-
-impl VizScope {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Symbol => "symbol",
-            Self::Module => "module",
-            Self::Impact => "impact",
-            Self::Repo => "repo",
-            Self::Deps => "deps",
-        }
-    }
 }
 
 #[derive(clap::Args)]
@@ -5010,26 +5295,46 @@ pub struct VizArgs {
     /// Repo name (scope=repo).
     #[arg(long = "repo")]
     pub repo: Option<String>,
-    /// Traversal depth (scope=impact).
+    /// Traversal depth (scope=impact, 1-100).
     #[arg(long = "depth", default_value_t = 3)]
     pub depth: i64,
     /// Write to file instead of stdout.
     #[arg(long = "output")]
     pub output: Option<String>,
-    /// Wrap in OKF markdown block.
+    /// Wrap in OKF markdown block (Mermaid only, not with --export).
     #[arg(long = "embed")]
     pub do_embed: bool,
-    /// Write one self-contained HTML file (overrides --format; not valid with --output).
+    /// Write one self-contained HTML file (overrides --format; not valid with --output or --embed).
     #[arg(long = "export")]
     pub export_path: Option<String>,
     /// SQLite DB path.
     #[arg(long = "db")]
     pub db: Option<String>,
+    /// Reindex drifted files before reading.
+    #[arg(long = "refresh", conflicts_with = "no_refresh")]
+    pub refresh: bool,
+    /// Answer from the current graph without reindexing.
+    #[arg(long = "no-refresh")]
+    pub no_refresh: bool,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn format_g_keeps_integral_zeros_and_trims_only_fractions() {
+        for (value, expected) in [
+            (120000.0, "120000"),
+            (-120000.0, "-120000"),
+            (1500.0, "1500"),
+            (12.5, "12.5"),
+            (0.016389, "0.016389"),
+            (0.0, "0"),
+        ] {
+            assert_eq!(format_g(value), expected, "{value}");
+        }
+    }
 
     #[test]
     fn staging_build_swaps_the_temp_db_over_the_store() {

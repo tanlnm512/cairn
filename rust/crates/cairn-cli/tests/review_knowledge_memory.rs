@@ -436,7 +436,7 @@ fn workflow_add_rejects_an_empty_steps_file() {
             ],
             &env,
         );
-        assert_eq!(out.code, Some(1), "{name}: {}", out.report());
+        assert_eq!(out.code, Some(2), "{name}: {}", out.report());
         assert!(
             out.stderr
                 .contains("--steps-file must contain a YAML/JSON list of step dicts."),
@@ -709,6 +709,21 @@ fn a_bare_relative_db_name_resolves_against_the_working_directory() {
     );
     assert!(captured.ok(), "{}", captured.report());
 
+    // A workflow makes the preview open the store the bare name points at.
+    let added = run(
+        &fx,
+        &[
+            "knowledge",
+            "workflow",
+            "add",
+            "--title",
+            "w",
+            "--step",
+            "Keep::entry",
+        ],
+        &env,
+    );
+    assert!(added.ok(), "{}", added.report());
     let synced = run(
         &fx,
         &[
@@ -724,10 +739,13 @@ fn a_bare_relative_db_name_resolves_against_the_working_directory() {
     );
     assert!(synced.ok(), "{}", synced.report());
     assert!(
-        synced.stdout.contains("All workflows are up to date"),
+        synced
+            .stdout
+            .contains("Sync preview for 1 workflow(s); nothing is written."),
         "a bare store name is opened, not treated as a missing store: {}",
         synced.report()
     );
+    assert!(synced.stderr.is_empty(), "{}", synced.report());
 }
 
 #[test]
@@ -867,6 +885,48 @@ fn memory_record_confidence_must_be_a_finite_unit_value() {
         assert!(out.ok(), "{good}: {}", out.report());
     }
     assert_eq!(memory_files(&fx.ws.join(".knowledge")).len(), 3);
+}
+
+#[test]
+fn memory_record_recurrence_key_reports_a_signature_store_failure() {
+    let fx = Fixture::new("sig-failure");
+    init_store(Path::new(&fx.db));
+    rusqlite::Connection::open(&fx.db)
+        .expect("store")
+        .execute_batch(
+            "CREATE TRIGGER reject_signature BEFORE INSERT ON memory_failure_signatures \
+             BEGIN SELECT RAISE(ABORT, 'signature table is read-only'); END;",
+        )
+        .expect("trigger");
+
+    let out = run(
+        &fx,
+        &[
+            "memory",
+            "record",
+            "mistake",
+            "Tool failure: Bash",
+            "--body",
+            "Bash failed.",
+            "--recurrence-key",
+            "aaaaaaaaaaaaaaaa",
+            "--db",
+            fx.db.as_str(),
+        ],
+        &[],
+    );
+    assert_eq!(out.code, Some(1), "{}", out.report());
+    assert!(
+        out.stderr
+            .contains("could not record failure signature 'aaaaaaaaaaaaaaaa'")
+            && out.stderr.contains("signature table is read-only"),
+        "an unreadable occurrence count is an error, not a silent skip: {}",
+        out.stderr
+    );
+    assert!(
+        memory_files(&fx.ws.join(".knowledge")).is_empty(),
+        "nothing is captured when the count cannot be recorded"
+    );
 }
 
 #[test]

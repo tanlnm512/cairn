@@ -18,6 +18,13 @@ use crate::cmds_doctor;
 use crate::display;
 use crate::json_compat;
 use crate::store_paths;
+use crate::targz::{AtomicOpts, Mode, write_renamed_with};
+
+/// A persisted cairn file: synced before it replaces its target.
+const SYNCED: AtomicOpts = AtomicOpts {
+    fsync: true,
+    mode: Mode::Umask,
+};
 
 // --- version -----------------------------------------------------------------
 
@@ -331,39 +338,8 @@ fn unpin_install_manifest(install_dir: &Path) -> std::io::Result<()> {
     if let Some(obj) = manifest.as_object_mut() {
         obj.insert("pinned".to_string(), Value::Bool(false));
     }
-    atomic_write_file(&manifest_path, &(json_compat::dumps(&manifest) + "\n"))
-}
-
-/// Write `content` to `path` via a sibling temp file, fsync, and rename.
-fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let tmp = parent.join(format!(".{name}.{}.{nanos}.tmp", std::process::id()));
-    let write_res = (|| -> std::io::Result<()> {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        Ok(())
-    })();
-    if let Err(e) = write_res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(())
+    let body = format!("{}\n", json_compat::dumps(&manifest));
+    write_renamed_with(&manifest_path, body.as_bytes(), &SYNCED)
 }
 
 /// Download a URL via curl, falling back to wget; the binary ships no TLS stack.
@@ -1545,7 +1521,8 @@ pub fn run_report(args: ReportArgs) -> ExitCode {
     };
     println!("{text}");
     if let Some(out_path) = &args.out {
-        match atomic_write_file(Path::new(out_path), &format!("{text}\n")) {
+        let body = format!("{text}\n");
+        match write_renamed_with(Path::new(out_path), body.as_bytes(), &SYNCED) {
             Ok(()) => eprintln!("wrote report to {out_path}"),
             Err(e) => {
                 return crate::cmds_core::command_error(&format!(
@@ -2803,7 +2780,6 @@ fn is_known_cairn_home_entry(name: &str, is_dir: bool) -> bool {
         name,
         "workspaces.json"
             | "workspaces.json.lock"
-            | ".workspaces-rust.tmp"
             | "config.json"
             | "config.json.lock"
             | "mcp-api-key"
@@ -2815,7 +2791,10 @@ fn is_known_cairn_home_entry(name: &str, is_dir: bool) -> bool {
     ) {
         return true;
     }
-    (name.starts_with(".config.json.") && name.ends_with(".tmp")) || is_daemon_bind_entry(name)
+    [".config.json.", ".workspaces.json.", ".mcp-api-key."]
+        .iter()
+        .any(|prefix| name.starts_with(prefix) && name.ends_with(".tmp"))
+        || is_daemon_bind_entry(name)
 }
 
 /// Expand leading `~` or `~/` without resolving symlinks; rejects relative paths.

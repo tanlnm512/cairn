@@ -11,6 +11,13 @@ use crate::agent_install;
 use crate::display;
 use crate::json_compat;
 use crate::store_paths;
+use crate::targz::{AtomicOpts, Mode};
+
+/// A rewritten client config: synced, the replaced file's permission bits.
+const SYNCED_PRESERVING: AtomicOpts = AtomicOpts {
+    fsync: true,
+    mode: Mode::Preserve,
+};
 
 const PASS: &str = "PASS";
 const WARN: &str = "WARN";
@@ -1936,52 +1943,19 @@ fn next_backup_path(path: &Path) -> PathBuf {
     }
 }
 
-/// Write `content` via a synced temp file preserving source permissions, then rename if unchanged.
+/// Write `content` through a synced temp file that keeps the source permissions, renamed into place only when the file is unchanged.
 fn atomic_write_if_unchanged(
     path: &Path,
     content: &str,
     expected_mtime: Option<std::time::SystemTime>,
 ) -> WriteOutcome {
-    use std::io::Write as _;
-    let Some(parent) = path.parent() else {
-        return WriteOutcome::Failed;
-    };
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let tmp = parent.join(format!(".{name}.{}.{nanos}.tmp", std::process::id()));
-    let existing = std::fs::metadata(path);
-    let wrote = (|| -> std::io::Result<()> {
-        let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        if let Ok(meta) = &existing {
-            use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
-            opts.mode(meta.permissions().mode() & 0o777);
-        }
-        let mut file = opts.open(&tmp)?;
-        if let Ok(meta) = &existing {
-            file.set_permissions(meta.permissions())?;
-        }
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        Ok(())
-    })();
-    if wrote.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        return WriteOutcome::Failed;
-    }
     if expected_mtime.is_some() && file_mtime(path) != expected_mtime {
-        let _ = std::fs::remove_file(&tmp);
         return WriteOutcome::ChangedDuringWrite;
     }
-    if std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        return WriteOutcome::Failed;
+    match crate::targz::write_renamed_with(path, content.as_bytes(), &SYNCED_PRESERVING) {
+        Ok(()) => WriteOutcome::Written,
+        Err(_) => WriteOutcome::Failed,
     }
-    WriteOutcome::Written
 }
 
 /// Numbered backup beside the file, then atomic write if mtime still matches `expected_mtime`.

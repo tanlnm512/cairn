@@ -184,7 +184,7 @@ fn callees_omit_unresolved_precise_and_tag_them_fuzzy() {
 #[test]
 fn impact_walks_depths_marks_cycles_and_truncates() {
     let conn = store();
-    let result = impact_analysis(&conn, "helper", 5, false, 500, false, None).unwrap();
+    let result = impact_analysis(&conn, "helper", 5, false, 500, None).unwrap();
     let rows: Vec<(String, i64)> = result
         .impacted
         .iter()
@@ -205,7 +205,7 @@ fn impact_walks_depths_marks_cycles_and_truncates() {
     assert_eq!(result.cycles, vec![("helper".to_string(), 2)]);
 
     // Limit cap stops discovery mid-walk and flips the truncation flag.
-    let capped = impact_analysis(&conn, "helper", 5, false, 2, false, None).unwrap();
+    let capped = impact_analysis(&conn, "helper", 5, false, 2, None).unwrap();
     assert_eq!(capped.total, 2);
     assert!(capped.truncated);
 
@@ -218,7 +218,7 @@ fn impact_walks_depths_marks_cycles_and_truncates() {
 #[test]
 fn impact_renders_tests_cycles_and_zero_caller_note() {
     let conn = store();
-    let result = impact_analysis(&conn, "helper", 5, false, 500, false, None).unwrap();
+    let result = impact_analysis(&conn, "helper", 5, false, 500, None).unwrap();
     let data = super::impact_data(&result, Vec::new(), "helper", false);
     let text = super::render_impact(&data, 500);
     assert!(text.contains("Affected tests (1 — run these to verify the change):"));
@@ -228,7 +228,7 @@ fn impact_renders_tests_cycles_and_zero_caller_note() {
     assert!(text.contains("  Depth 1: 2 callers"));
 
     // No callers, no tests: the fuzzy-retry note, then the cross-repo line.
-    let empty = impact_analysis(&conn, "zzz", 3, false, 500, false, None).unwrap();
+    let empty = impact_analysis(&conn, "zzz", 3, false, 500, None).unwrap();
     let empty_data = super::impact_data(
         &empty,
         vec![super::Dependent {
@@ -411,12 +411,12 @@ fn impact_reports_substring_seeds_and_keeps_named_seeds_exact() {
     )
     .expect("seed rows");
     // A named symbol never expands: its own callers only, no seed note.
-    let exact = impact_analysis(&conn, "handle", 3, false, 500, false, None).unwrap();
+    let exact = impact_analysis(&conn, "handle", 3, false, 500, None).unwrap();
     assert_eq!(exact.total, 1);
     assert!(exact.substring_seeds.is_empty());
     assert!(!exact.truncated);
     // A name no definition carries exactly falls back to substring seeds and says so.
-    let expanded = impact_analysis(&conn, "handl", 3, false, 500, false, None).unwrap();
+    let expanded = impact_analysis(&conn, "handl", 3, false, 500, None).unwrap();
     assert_eq!(expanded.total, 2);
     assert_eq!(expanded.substring_seeds, vec!["handle", "handler"]);
     let mut data = super::impact_data(&expanded, Vec::new(), "handl", false);
@@ -512,4 +512,87 @@ fn trace_flow_rewalks_a_node_from_its_shortest_route() {
     assert_eq!(flow.cycles, vec![("mid".to_string(), 3)]);
     let branch_owners: Vec<&str> = flow.branches.iter().map(|(s, _)| s.as_str()).collect();
     assert_eq!(branch_owners, vec!["deep", "mid", "entry"]);
+}
+
+/// The store plus an empty fresh closure table the fast path serves.
+fn closure_store() -> Connection {
+    let conn = store();
+    conn.execute_batch(
+        "CREATE TABLE closure_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         INSERT INTO closure_state VALUES ('stale', '0'), ('depth', '4');
+         CREATE TABLE transitive_edges (
+             source_id TEXT NOT NULL,
+             target_name TEXT NOT NULL,
+             target_id TEXT,
+             distance INTEGER NOT NULL,
+             PRIMARY KEY (source_id, target_id, distance)
+         );",
+    )
+    .expect("closure fixture");
+    conn
+}
+
+#[test]
+fn closure_path_dedups_a_caller_shared_by_two_seeds() {
+    let conn = closure_store();
+    conn.execute_batch(
+        "INSERT INTO transitive_edges (source_id, target_name, target_id, distance) VALUES
+             ('s_caller', 'over', 's_over_a', 1),
+             ('s_caller', 'over', 's_over_b', 1);
+         INSERT INTO symbols VALUES
+             ('s_over_a', 'f1', 'over', 'over', 'function', 30, 31, NULL, NULL, NULL, NULL),
+             ('s_over_b', 'f1', 'over', 'over', 'function', 32, 33, NULL, NULL, NULL, NULL);",
+    )
+    .expect("closure rows");
+    // Two definitions named `over`; `caller_fn` is a direct caller of both.
+    conn.execute_batch(
+        "INSERT INTO edges VALUES
+            ('e_over_a', 's_caller', 's_over_a', NULL, 'calls', 14, NULL, 'exact'),
+            ('e_over_b', 's_caller', 's_over_b', NULL, 'calls', 15, NULL, 'exact');",
+    )
+    .expect("caller edges");
+    let result = impact_analysis(&conn, "over", 2, false, 500, None).unwrap();
+    let listed: Vec<&str> = result.impacted.iter().map(|e| e.symbol.as_str()).collect();
+    assert_eq!(
+        listed.iter().filter(|s| **s == "caller_fn").count(),
+        1,
+        "a caller of both seeds must be listed once: {listed:?}"
+    );
+    assert_eq!(
+        result.total,
+        result.impacted.len(),
+        "total must count distinct impacted symbols"
+    );
+}
+
+#[test]
+fn closure_path_flags_a_merged_result_the_limit_cuts() {
+    let conn = closure_store();
+    conn.execute_batch(
+        "INSERT INTO transitive_edges (source_id, target_name, target_id, distance) VALUES
+             ('s_caller', 'split', 's_split_a', 1),
+             ('s_test',   'split', 's_split_a', 1),
+             ('s_worker', 'split', 's_split_b', 1),
+             ('s_view',   'split', 's_split_b', 1);
+         INSERT INTO symbols VALUES
+             ('s_split_a', 'f1', 'split', 'split', 'function', 30, 31, NULL, NULL, NULL, NULL),
+             ('s_split_b', 'f5', 'split', 'split', 'function', 30, 31, NULL, NULL, NULL, NULL);",
+    )
+    .expect("closure rows");
+    // Two definitions named `split` with two callers each; every seed stays under the
+    // limit while their merged result does not.
+    let merged = impact_analysis(&conn, "split", 2, false, 3, None).unwrap();
+    assert_eq!(merged.total, 3);
+    assert!(
+        merged.truncated,
+        "a merged list cut by the limit must be flagged: {:?}",
+        merged
+            .impacted
+            .iter()
+            .map(|e| e.symbol.as_str())
+            .collect::<Vec<_>>()
+    );
+    let complete = impact_analysis(&conn, "split", 2, false, 4, None).unwrap();
+    assert_eq!(complete.total, 4);
+    assert!(!complete.truncated);
 }

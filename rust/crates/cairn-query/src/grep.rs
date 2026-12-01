@@ -81,7 +81,6 @@ pub fn graph_grep(
         .build()
         .map_err(|e| format!("invalid pattern: {e}"))?;
 
-    let incoming = incoming_counts(conn);
     let mut file_rows: Vec<(String, String, String)> = Vec::new();
     {
         let mut stmt = conn
@@ -95,7 +94,13 @@ pub fn graph_grep(
         }
     }
     let prefix = normalized_prefix(path_prefix);
-    let symbols_by_file = symbols_by_file(conn, &incoming)?;
+    let mut symbols_stmt = conn
+        .prepare(
+            "SELECT id, qualified_name, kind, line_start, line_end FROM symbols \
+             WHERE file_id = ? AND kind != 'module' \
+             ORDER BY line_start, line_end, qualified_name, id",
+        )
+        .map_err(|e| e.to_string())?;
 
     let mut searched = 0usize;
     let mut unreadable = 0usize;
@@ -115,14 +120,17 @@ pub fn graph_grep(
         };
         let source = String::from_utf8_lossy(&bytes).into_owned();
         searched += 1;
-        let empty = Vec::new();
-        let symbols = symbols_by_file.get(&file_id).unwrap_or(&empty);
+        let lines: Vec<&str> = source.lines().collect();
+        if !lines.iter().any(|line| matcher.is_match(line)) {
+            continue;
+        }
+        let symbols = symbols_for_file(&mut symbols_stmt, &file_id)?;
         let (stored, excess_hits, excess_groups) = collect_file_hits(
             &matcher,
-            &crate::textfmt::split_lines_universal(&source),
+            &lines,
             &repo,
             &path,
-            symbols,
+            &symbols,
             &mut groups,
             max_hits - collected_hits,
         );
@@ -135,7 +143,22 @@ pub fn graph_grep(
         }
     }
 
-    let mut ordered: Vec<Group> = groups.into_values().collect();
+    let sym_ids: Vec<String> = groups
+        .values()
+        .filter_map(|g| g.symbol.as_ref().map(|s| s.id.clone()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let incoming = incoming_counts_for(conn, &sym_ids);
+    let mut ordered: Vec<Group> = groups
+        .into_values()
+        .map(|mut g| {
+            if let Some(sym) = g.symbol.as_mut() {
+                sym.incoming = incoming.get(&sym.id).copied().unwrap_or(0);
+            }
+            g
+        })
+        .collect();
     ordered.sort_by(|a, b| {
         b.incoming()
             .cmp(&a.incoming())
@@ -175,57 +198,56 @@ pub fn graph_grep(
     }))
 }
 
-fn incoming_counts(conn: &Connection) -> HashMap<String, i64> {
+fn incoming_counts_for(conn: &Connection, symbol_ids: &[String]) -> HashMap<String, i64> {
+    const IN_CHUNK: usize = 900;
     let mut map = HashMap::new();
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT target_id, COUNT(*) AS incoming FROM edges \
-         WHERE target_id IS NOT NULL GROUP BY target_id",
-    ) else {
-        return map;
-    };
-    let Ok(mapped) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
-    else {
-        return map;
-    };
-    for row in mapped.flatten() {
-        map.insert(row.0, row.1);
+    for chunk in symbol_ids.chunks(IN_CHUNK) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT target_id, COUNT(*) AS incoming FROM edges \
+             WHERE target_id IN ({placeholders}) GROUP BY target_id"
+        );
+        let Ok(mut stmt) = conn.prepare(&sql) else {
+            return map;
+        };
+        let Ok(mapped) = stmt.query_map(
+            rusqlite::params_from_iter(chunk.iter().map(String::as_str)),
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+        ) else {
+            return map;
+        };
+        for row in mapped.flatten() {
+            map.insert(row.0, row.1);
+        }
     }
     map
 }
 
-fn symbols_by_file(
-    conn: &Connection,
-    incoming: &HashMap<String, i64>,
-) -> Result<HashMap<String, Vec<SymbolSpan>>, String> {
-    let mut result: HashMap<String, Vec<SymbolSpan>> = HashMap::new();
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, file_id, qualified_name, kind, line_start, line_end FROM symbols \
-             WHERE kind != 'module' ORDER BY file_id, line_start, line_end, qualified_name, id",
-        )
-        .map_err(|e| e.to_string())?;
+fn symbols_for_file(
+    stmt: &mut rusqlite::Statement<'_>,
+    file_id: &str,
+) -> Result<Vec<SymbolSpan>, String> {
     let mapped = stmt
-        .query_map([], |r| {
+        .query_map([file_id], |r| {
             Ok((
                 r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, Option<String>>(2)?,
-                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<i64>>(3)?,
                 r.get::<_, Option<i64>>(4)?,
-                r.get::<_, Option<i64>>(5)?,
             ))
         })
         .map_err(|e| e.to_string())?;
+    let mut result = Vec::new();
     for row in mapped {
-        let (id, file_id, qualified_name, kind, line_start, line_end) =
-            row.map_err(|e| e.to_string())?;
-        result.entry(file_id).or_default().push(SymbolSpan {
-            incoming: incoming.get(&id).copied().unwrap_or(0),
+        let (id, qualified_name, kind, line_start, line_end) = row.map_err(|e| e.to_string())?;
+        result.push(SymbolSpan {
             id,
             qualified_name: qualified_name.filter(|q| !q.is_empty()),
             kind,
             line_start: line_start.unwrap_or(1),
             line_end: line_end.unwrap_or(1),
+            incoming: 0,
         });
     }
     Ok(result)
@@ -375,6 +397,58 @@ mod tests {
         let hit = &payload["groups"][0]["hits"][0];
         assert_eq!(hit["line"].as_i64(), Some(1), "{hit}");
         assert_eq!(hit["column"].as_i64(), Some(9), "{hit}");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn form_feed_does_not_shift_line_numbers_or_symbol_spans() {
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-grep-ff-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("sample.py");
+        std::fs::write(&file, "header\x0cpage2\ndef target():\n    return needle\n")
+            .expect("fixture");
+
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE files (id TEXT PRIMARY KEY, repo_id TEXT, path TEXT);
+             CREATE TABLE symbols (id TEXT PRIMARY KEY, file_id TEXT, qualified_name TEXT,
+                 kind TEXT, line_start INTEGER, line_end INTEGER);
+             CREATE TABLE edges (target_id TEXT);",
+        )
+        .expect("schema");
+        conn.execute(
+            "INSERT INTO files VALUES ('f1', 'cairn', 'src/sample.py')",
+            [],
+        )
+        .expect("file");
+        conn.execute(
+            "INSERT INTO symbols VALUES ('s1', 'f1', 'target', 'function', 2, 3)",
+            [],
+        )
+        .expect("sym");
+        conn.execute("INSERT INTO edges VALUES ('s1'), ('s1')", [])
+            .expect("edges");
+
+        let payload = graph_grep(&conn, "needle", false, true, "src", 10, &|_, _| {
+            file.clone()
+        })
+        .expect("grep");
+        let group = &payload["groups"][0];
+        assert_eq!(
+            group["qualified_name"].as_str(),
+            Some("target"),
+            "{payload}"
+        );
+        assert_eq!(group["incoming"].as_i64(), Some(2), "{payload}");
+        assert_eq!(group["hits"][0]["line"].as_i64(), Some(3), "{payload}");
 
         let _ = std::fs::remove_dir_all(dir);
     }

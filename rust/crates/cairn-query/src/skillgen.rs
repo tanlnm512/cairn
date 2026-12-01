@@ -151,12 +151,13 @@ pub struct RankedSymbols {
     pub tier: &'static str,
 }
 
-/// Rank candidate qualified names by centrality; drop unresolvable ones.
+/// Rank candidate qualified names by centrality; drop unresolvable ones. The
+/// transitive counts come from a fresh closure, else from direct in-degree.
 pub fn rank_candidates(conn: &Connection, candidates: &[String]) -> RankedSymbols {
     let mut unique = candidates.to_vec();
     unique.sort();
     unique.dedup();
-    if crate::graph::impact::closure_available(conn) {
+    if crate::graph::closure_ready_for(conn, 0) {
         RankedSymbols {
             symbols: rank_from_closure(conn, &unique),
             tier: "closure",

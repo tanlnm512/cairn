@@ -3,9 +3,11 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use rusqlite::OptionalExtension;
+
 use crate::tools_search::{
-    EffectiveBackend, SemanticMatch, SymbolRow, cairn_home, rrf_fuse, search_symbols, semantic_env,
-    semantic_search,
+    EffectiveBackend, SemanticEnv, SemanticMatch, SymbolRow, cairn_home, embed_query, rrf_fuse,
+    search_symbols, semantic_env, semantic_search_with_vec,
 };
 
 /// One aggregated federated outcome.
@@ -14,6 +16,8 @@ pub struct FederatedResult {
     pub hits: Vec<(SemanticMatch, String)>,
     pub dropped: Vec<String>,
     pub states: Vec<(String, String)>,
+    /// Per-store error messages for dropped stores whose failure carried detail.
+    pub errors: Vec<(String, String)>,
 }
 
 /// `(workspace_path, store_key)` pairs, workspace-sorted; the shared loader
@@ -49,23 +53,50 @@ fn lexical_hit(row: &SymbolRow) -> SemanticMatch {
     }
 }
 
-/// One store's ranked hits: semantic search, or BM25-only when the store has
-/// no embedding rows for the current model.
-fn search_store(db: &Path, query: &str, limit: usize) -> Result<Vec<SemanticMatch>, String> {
+/// One store's ranked hits: semantic when it carries embeddings, else BM25-only.
+fn search_store(
+    db: &Path,
+    query: &str,
+    limit: usize,
+    env: &SemanticEnv,
+    cached_vec: &mut Option<Result<(Vec<u8>, usize), String>>,
+) -> Result<Vec<SemanticMatch>, String> {
     let conn = cairn_store::conn::open_read_only(db).map_err(|e| e.to_string())?;
-    let env = semantic_env(None);
-    if env.backend == EffectiveBackend::Unavailable {
-        return Err("embedding backend unavailable".to_string());
-    }
-    let has_embeddings: bool = conn
-        .query_row(
+    let has_embeddings = match if env.backend == EffectiveBackend::Unavailable {
+        conn.query_row("SELECT 1 FROM embeddings LIMIT 1", [], |_| Ok(()))
+            .optional()
+    } else {
+        conn.query_row(
             "SELECT 1 FROM embeddings WHERE model = ? LIMIT 1",
             [&env.model],
             |_| Ok(()),
         )
-        .is_ok();
+        .optional()
+    } {
+        Ok(row) => row.is_some(),
+        // Minimal graph stores without an embeddings table still answer BM25.
+        Err(e) if e.to_string().contains("no such table: embeddings") => false,
+        Err(e) => return Err(e.to_string()),
+    };
     if has_embeddings {
-        return Ok(semantic_search(&conn, query, limit, 0.3, &env));
+        if env.backend == EffectiveBackend::Unavailable {
+            return Err("embedding backend unavailable".to_string());
+        }
+        let embedded = cached_vec
+            .get_or_insert_with(|| embed_query(env, query))
+            .clone();
+        let q_vec = match embedded {
+            Ok(q_vec) => q_vec,
+            Err(reason) => return Err(format!("embedding query failed: {reason}")),
+        };
+        return Ok(semantic_search_with_vec(
+            &conn,
+            query,
+            limit,
+            0.3,
+            env,
+            Ok(q_vec),
+        ));
     }
     let rows = search_symbols(&conn, query, None, limit as i64).map_err(|e| e.to_string())?;
     Ok(rows.iter().map(lexical_hit).collect())
@@ -79,6 +110,7 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
             hits: vec![],
             dropped: vec![],
             states: vec![],
+            errors: vec![],
         });
     };
     let mut rankings: Vec<Vec<String>> = Vec::new();
@@ -87,7 +119,10 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
         hits: vec![],
         dropped: vec![],
         states: vec![],
+        errors: vec![],
     };
+    let mut resolved_env: Option<SemanticEnv> = None;
+    let mut cached_vec: Option<Result<(Vec<u8>, usize), String>> = None;
     for (ws_path, key) in iter_stores() {
         let store_home: PathBuf = home.join(&key);
         let db = store_home.join(".kg");
@@ -97,7 +132,8 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
             result.dropped.push(ws_path);
             continue;
         }
-        let store_hits = match search_store(&db, query, limit) {
+        let env = resolved_env.get_or_insert_with(|| semantic_env(None));
+        let store_hits = match search_store(&db, query, limit, env, &mut cached_vec) {
             Ok(hits) => hits,
             Err(message) => {
                 let state = if message.contains("no such table") || message.contains("schema") {
@@ -108,6 +144,7 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
                     "error"
                 };
                 result.states.push((ws_path.clone(), state.to_string()));
+                result.errors.push((ws_path.clone(), message));
                 result.dropped.push(ws_path);
                 continue;
             }
@@ -190,7 +227,15 @@ pub fn federated_search_text(query: &str, limit: i64) -> Result<String, String> 
                     .find(|(w, _)| w == ws)
                     .map(|(_, s)| s.as_str())
                     .unwrap_or("unknown");
-                out.push(format!("  {ws} ({state})"));
+                let detail = result
+                    .errors
+                    .iter()
+                    .find(|(w, _)| w == ws)
+                    .map(|(_, msg)| msg.as_str());
+                match detail {
+                    Some(msg) if !msg.is_empty() => out.push(format!("  {ws} ({state}): {msg}")),
+                    _ => out.push(format!("  {ws} ({state})")),
+                }
             }
         }
         if result.hits.is_empty() {
@@ -204,4 +249,107 @@ pub fn federated_search_text(query: &str, limit: i64) -> Result<String, String> 
         }
     }
     Ok(out.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::thread;
+
+    #[test]
+    fn unavailable_server_still_searches_embeddingless_stores_and_probes_once() {
+        let _guard = crate::EMBED_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-fed-probe-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("home");
+
+        for (key, sym) in [
+            ("1111111111111111", "needle_one"),
+            ("2222222222222222", "needle_two"),
+        ] {
+            let store_dir = dir.join(key);
+            std::fs::create_dir_all(&store_dir).expect("store dir");
+            let conn = cairn_store::schema::open_initialized(&store_dir.join(".kg")).expect("db");
+            conn.execute(
+                "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.')",
+                [],
+            )
+            .expect("repo");
+            conn.execute(
+                "INSERT INTO files (id, repo_id, path, language) VALUES ('f', 'r', 'a.py', 'python')",
+                [],
+            )
+            .expect("file");
+            conn.execute(
+                "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+                 VALUES ('s1', 'f', ?1, ?1, 'function', 1, 3)",
+                [sym],
+            )
+            .expect("sym");
+        }
+        std::fs::write(
+            dir.join("workspaces.json"),
+            r#"{"/ws/a":"1111111111111111","/ws/b":"2222222222222222"}"#,
+        )
+        .expect("registry");
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let probes = Arc::new(AtomicUsize::new(0));
+        let probes_ref = Arc::clone(&probes);
+        let server = thread::spawn(move || {
+            for _ in 0..2 {
+                let _ = listener.set_nonblocking(false);
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buf = [0u8; 512];
+                    let _ = stream.read(&mut buf);
+                    probes_ref.fetch_add(1, Ordering::SeqCst);
+                    let _ =
+                        stream.write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n");
+                }
+            }
+        });
+
+        let keys = ["CAIRN_HOME", "CAIRN_EMBED_BACKEND", "CAIRN_EMBED_BASE_URL"];
+        let saved: Vec<(&str, Option<String>)> =
+            keys.iter().map(|k| (*k, std::env::var(k).ok())).collect();
+        // SAFETY: serialized by EMBED_ENV_LOCK; restored below.
+        unsafe {
+            std::env::set_var("CAIRN_HOME", &dir);
+            std::env::set_var("CAIRN_EMBED_BACKEND", "server");
+            std::env::set_var("CAIRN_EMBED_BASE_URL", format!("http://{addr}/v1"));
+        }
+        let res = federated_search_data("needle", 10);
+        // SAFETY: restoring saved values under EMBED_ENV_LOCK.
+        unsafe {
+            for (k, v) in saved {
+                match v {
+                    Some(val) => std::env::set_var(k, val),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        let probe_count = probes.load(Ordering::SeqCst);
+        // Wake the server thread if it only received 1 probe.
+        let _ = std::net::TcpStream::connect(addr);
+        let _ = server.join();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let res = res.expect("federated result");
+        assert_eq!(res.hits.len(), 2, "states={:?}", res.states);
+        assert!(res.dropped.is_empty(), "dropped={:?}", res.dropped);
+        assert_eq!(probe_count, 1, "backend must be probed once per run");
+    }
 }

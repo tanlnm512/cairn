@@ -1,12 +1,18 @@
 //! Agent-integration installer: detection, JSON merges, and per-client installers.
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use crate::agent_templates as templates;
+use crate::targz::{AtomicOpts, Mode};
+
+/// An installed client file: synced, the replaced file's permission bits.
+const SYNCED_PRESERVING: AtomicOpts = AtomicOpts {
+    fsync: true,
+    mode: Mode::Preserve,
+};
 
 /// All supported clients, in display order.
 pub const CLIENTS: [&str; 9] = [
@@ -750,31 +756,13 @@ fn strip_hook_event(hooks: &mut Map<String, Value>, event: &str) -> bool {
 
 // --- file writers ------------------------------------------------------------------
 
-/// Write `content` to `path` through a synced temp file and rename; an existing
-/// file keeps its permission bits on the replacement.
-fn atomic_write_text(path: &Path, content: &str) -> std::io::Result<()> {
+/// Create `path`'s parent directories, then write `content` through a synced
+/// temp file and rename; an existing file keeps its permission bits on the replacement.
+fn write_agent_file(path: &Path, content: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_file_name(format!(
-        ".{}.{}.tmp",
-        path.file_name().unwrap_or_default().to_string_lossy(),
-        std::process::id()
-    ));
-    let existing = std::fs::metadata(path);
-    {
-        let mut file = std::fs::File::create(&tmp)?;
-        if let Ok(meta) = &existing {
-            file.set_permissions(meta.permissions())?;
-        }
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-    }
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(())
+    crate::targz::write_renamed_with(path, content.as_bytes(), &SYNCED_PRESERVING)
 }
 
 /// The JSON value of `path`: strict JSON, or JSONC (BOM, comments, trailing
@@ -857,7 +845,7 @@ fn write_file(path: &Path, content: &str, force: bool, res: &mut InstallResult, 
         res.written.push(format!("would write {}", path.display()));
         return;
     }
-    match atomic_write_text(path, content) {
+    match write_agent_file(path, content) {
         Ok(()) => res.add(path, false),
         Err(e) => res.fail("write", &path.display().to_string(), &e.to_string()),
     }
@@ -1089,7 +1077,7 @@ fn merge_json_file(
     }
 
     let body = crate::json_compat::dumps(&Value::Object(merged)) + "\n";
-    match atomic_write_text(path, &body) {
+    match write_agent_file(path, &body) {
         Ok(()) => res.add(path, false),
         Err(e) => {
             res.fail("write", &path.display().to_string(), &e.to_string());
@@ -1584,7 +1572,7 @@ fn rm_if_ours(path: &Path, expected: &str, res: &mut InstallResult) {
 
 fn write_json(path: &Path, data: &Value) -> std::io::Result<()> {
     let body = crate::json_compat::dumps(data) + "\n";
-    atomic_write_text(path, &body)
+    write_agent_file(path, &body)
 }
 
 /// Persist a stripped config and record `done`, or the write failure.
@@ -3546,7 +3534,7 @@ fn apply_git_hooks(
 
 /// Write a hook script atomically and give it the exec bits git requires.
 fn write_git_hook(hook_path: &Path, content: &str) -> std::io::Result<()> {
-    atomic_write_text(hook_path, content)?;
+    write_agent_file(hook_path, content)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -3890,6 +3878,24 @@ mod tests {
             std::env::temp_dir().join(format!("cairn-agents-{}-{nanos}-{tag}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
+    }
+
+    /// `body`'s value with `dir` read-only; None when the runner may write
+    /// there anyway (a privileged user), restoring the mode either way.
+    #[cfg(unix)]
+    fn read_only_result<T>(dir: &Path, body: impl FnOnce() -> T) -> Option<T> {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555))
+            .expect("read-only dir");
+        let value = body();
+        let refused = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(dir.join(".probe"))
+            .is_err();
+        let _ = std::fs::remove_file(dir.join(".probe"));
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).expect("restore");
+        refused.then_some(value)
     }
 
     fn write_config(path: &Path, value: &Value) {
@@ -4963,6 +4969,8 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    #[cfg(unix)]
     fn uninstall_reports_a_strip_that_could_not_be_written() {
         let _env = crate::test_env::EnvScope::new("strip-failure");
         let dir = tmp_dir("strip-failure");
@@ -4971,10 +4979,12 @@ mod tests {
             &config,
             &json!({"mcpServers": {"cairn": {"url": "http://x/mcp"}}}),
         );
-        // A directory on the temp-file slot makes the rewrite fail for any user.
-        std::fs::create_dir_all(tmp_slot(&config)).expect("blocked temp slot");
+        // A read-only directory refuses the temp file the rewrite stages.
         let mut res = InstallResult::new("claude");
-        strip_mcp(&config, &mut res);
+        let Some(()) = read_only_result(&dir, || strip_mcp(&config, &mut res)) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        };
         assert!(
             !res.written
                 .iter()
@@ -4985,15 +4995,6 @@ mod tests {
         assert_eq!(res.failed.len(), 1, "{:?}", res);
         assert!(json_has_cairn(&config));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The temp path `atomic_write_text` writes `path` through.
-    fn tmp_slot(path: &Path) -> PathBuf {
-        path.with_file_name(format!(
-            ".{}.{}.tmp",
-            path.file_name().unwrap_or_default().to_string_lossy(),
-            std::process::id()
-        ))
     }
 
     #[test]
@@ -5191,15 +5192,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A repo with a foreign `post-commit` hook: `(hooks dir, discovered repos)`.
+    fn hook_fixture(dir: &Path) -> (PathBuf, Vec<(String, PathBuf)>) {
+        let hooks = dir.join("repo").join(".git").join("hooks");
+        std::fs::create_dir_all(&hooks).expect("hooks dir");
+        std::fs::write(hooks.join("post-commit"), "#!/bin/sh\necho user\n").expect("user hook");
+        (hooks, discover_hook_repos(dir))
+    }
+
     #[test]
     fn git_hook_pass_reports_each_hook() {
         let _env = crate::test_env::EnvScope::new("hook-report");
         let dir = tmp_dir("hook-report");
-        let repo = dir.join("repo");
-        let hooks = repo.join(".git").join("hooks");
-        std::fs::create_dir_all(&hooks).expect("hooks dir");
-        std::fs::write(hooks.join("post-commit"), "#!/bin/sh\necho user\n").expect("user hook");
-        let repos = discover_hook_repos(&dir);
+        let (hooks, repos) = hook_fixture(&dir);
         let outcomes = apply_git_hooks(&repos, false).expect("install");
         assert_eq!(outcomes.len(), 1);
         assert_eq!(outcomes[0].written, ["post-checkout"], "{outcomes:?}");
@@ -5214,11 +5219,24 @@ mod tests {
             std::fs::read(hooks.join("post-commit")).expect("bytes"),
             b"#!/bin/sh\necho user\n"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
-        // A directory on the temp-file slot fails the write for any user.
-        std::fs::remove_file(hooks.join("post-checkout")).expect("clear");
-        std::fs::create_dir_all(tmp_slot(&hooks.join("post-checkout"))).expect("blocked slot");
-        let outcomes = apply_git_hooks(&repos, false).expect("install");
+    #[test]
+    #[cfg(unix)]
+    fn git_hook_pass_reports_a_hook_it_could_not_write() {
+        let _env = crate::test_env::EnvScope::new("hook-write-failure");
+        let dir = tmp_dir("hook-write-failure");
+        let (hooks, repos) = hook_fixture(&dir);
+        // A read-only hooks directory fails the write.
+        let Some((outcomes, install_failed)) = read_only_result(&hooks, || {
+            let outcomes = apply_git_hooks(&repos, false).expect("install");
+            let install_failed = install_git_hooks(&repos).is_err();
+            (outcomes, install_failed)
+        }) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        };
         assert!(outcomes[0].written.is_empty(), "{outcomes:?}");
         assert_eq!(outcomes[0].failed.len(), 1, "{outcomes:?}");
         let (kept, blocking) = git_hook_lines(&outcomes);
@@ -5234,7 +5252,7 @@ mod tests {
             "{blocking:?}"
         );
         assert!(
-            install_git_hooks(&repos).is_err(),
+            install_failed,
             "a hook that could not be written fails the install"
         );
         let _ = std::fs::remove_dir_all(&dir);

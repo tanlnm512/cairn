@@ -89,8 +89,8 @@ fn impact_reads_every_structural_caller_of_a_wide_hop() {
     fan(&conn, "u", 100, "busy", "calls", 1000, true);
 
     for (name, expected) in [("helper", 250), ("busy", 100)] {
-        let nav = tools_nav::impact_analysis(&conn, name, 10, false, 500, false, None)
-            .expect("nav impact");
+        let nav =
+            tools_nav::impact_analysis(&conn, name, 10, false, 500, None).expect("nav impact");
         assert_eq!(
             (nav.total, nav.truncated),
             (expected, false),
@@ -145,16 +145,9 @@ fn impact_flags_a_hop_over_the_caller_cap() {
         .expect("graph impact");
     assert_eq!((graph.total, graph.truncated), (CALLERS_LIMIT, true));
     // The nav layer clamps its result limit, so a wider hop is cut there as well.
-    let nav = tools_nav::impact_analysis(
-        &conn,
-        "wide",
-        10,
-        false,
-        (CALLERS_LIMIT + 1) as i64,
-        false,
-        None,
-    )
-    .expect("nav impact");
+    let nav =
+        tools_nav::impact_analysis(&conn, "wide", 10, false, (CALLERS_LIMIT + 1) as i64, None)
+            .expect("nav impact");
     assert_eq!((nav.total, nav.truncated), (CALLERS_LIMIT.min(1000), true));
 
     // The closure fast path unions the same root callers, under the same cap.
@@ -178,8 +171,7 @@ fn impact_flags_a_capped_seed_lookup() {
            VALUES ('e-dup', 's-user', 's-dup0001', 'dup', 'calls', 'exact');",
     )
     .expect("caller edge");
-    let capped =
-        tools_nav::impact_analysis(&conn, "dup", 5, false, 500, false, None).expect("impact");
+    let capped = tools_nav::impact_analysis(&conn, "dup", 5, false, 500, None).expect("impact");
     assert_eq!((capped.total, capped.truncated), (1, true));
     let text =
         tools_nav::impact_analysis_text(&conn, "dup", 5, false, 500, "", &[]).expect("impact text");
@@ -190,8 +182,7 @@ fn impact_flags_a_capped_seed_lookup() {
         SEED_CAP + 1
     ))
     .expect("drop one definition");
-    let complete =
-        tools_nav::impact_analysis(&conn, "dup", 5, false, 500, false, None).expect("impact");
+    let complete = tools_nav::impact_analysis(&conn, "dup", 5, false, 500, None).expect("impact");
     assert_eq!((complete.total, complete.truncated), (1, false));
 }
 

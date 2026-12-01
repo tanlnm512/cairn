@@ -806,24 +806,38 @@ fn federated_search_names_an_unreadable_registry() {
 #[test]
 fn federated_search_fails_when_no_store_was_searched() {
     let fx = Fixture::new("fed-zero");
-    register(&fx);
-    let built = cli(&fx.home, Some(&fx.ws), &[], &["build"]);
-    assert!(built.ok(), "{}{}", built.stdout, built.stderr);
-    // The embedding backend resolves unavailable, so the one store is dropped.
+    let db = build_central(&fx, CALLER);
+    // A store that carries embeddings needs the backend; under an unavailable
+    // one it is dropped, and a run that searched no store is a failure.
+    let embedded = cli(&fx.home, Some(&fx.ws), &[], &["embed", "--db", &db]);
+    assert!(embedded.ok(), "{}", embedded.report());
     let run = cli(
         &fx.home,
         Some(&fx.ws),
         &[("CAIRN_TELEMETRY", "on"), ("CAIRN_EMBED_BACKEND", "server")],
         &["federated-search", "one", "--json"],
     );
-    assert_eq!(run.code, Some(1), "{}{}", run.stdout, run.stderr);
+    assert_eq!(run.code, Some(1), "{}", run.report());
     assert_eq!(
         column(
-            &central_store(&fx.home, &fx.ws),
+            &db,
             "SELECT status FROM tool_metrics WHERE tool_name = 'federated-search'"
         ),
         ["error"],
         "a run that searched no store is recorded as a failure"
+    );
+    let ws = fx.ws.to_str().expect("utf8 ws");
+    let parsed: serde_json::Value = serde_json::from_str(run.stdout.trim()).expect("json");
+    assert_eq!(parsed["dropped"], serde_json::json!([ws]), "{parsed}");
+    assert_eq!(parsed["states"][ws], "error", "{parsed}");
+    assert_eq!(
+        parsed["errors"][ws], "embedding backend unavailable",
+        "{parsed}"
+    );
+    assert!(
+        run.stderr.contains("No store could be searched."),
+        "the JSON mode still names the failure on stderr: {}",
+        run.report()
     );
 }
 

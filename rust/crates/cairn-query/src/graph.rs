@@ -4,15 +4,15 @@ use rusqlite::Connection;
 
 pub use cross_repo::{RepoDep, cross_repo_deps, repo_namespaces_env_raw, resolve_namespaces};
 pub use impact::{
-    CALLERS_LIMIT, CLOSURE_MAX_DEPTH, ImpactEntry, ImpactResult, closure_ready, impact_analysis,
-    impact_analysis_seeded,
+    CALLERS_LIMIT, CLOSURE_MAX_DEPTH, ImpactEntry, ImpactResult, closure_ready_for,
+    impact_analysis, impact_analysis_seeded,
 };
 pub use lexical::{is_fts_prefix_pattern, lexical_search_symbols, pattern_to_fts};
 pub use taint::{
     PATTERN_CAP, PathHop, SymbolPath, TaintHop, TaintPath, TaintRegistryTables, find_paths,
-    find_paths_registry, find_symbol_paths, find_symbol_paths_limited, format_taint_warning,
-    intersect_seeds, intersect_seeds_registry, merged_registry, resolve_pattern_symbols,
-    resolve_pattern_symbols_capped,
+    find_paths_registry, find_paths_registry_limited, find_symbol_paths, find_symbol_paths_limited,
+    format_taint_warning, intersect_seeds, intersect_seeds_registry, merged_registry,
+    resolve_pattern_symbols, resolve_pattern_symbols_capped,
 };
 pub use trace::{CALLEES_LIMIT, FlowNode, trace_flow, trace_flow_opts};
 pub use viz::{
@@ -499,9 +499,24 @@ pub(crate) mod impact {
         pub truncated: bool,
     }
 
-    /// True when a fresh closure table can serve precise traversals.
-    pub fn closure_ready(conn: &Connection) -> bool {
-        closure_available(conn)
+    /// True when a fresh closure table can serve a precise traversal of `max_depth` hops: one
+    /// built shallower than the rows the query reads is not served, and one recording no depth
+    /// counts as built to `CLOSURE_MAX_DEPTH`.
+    pub fn closure_ready_for(conn: &Connection, max_depth: i64) -> bool {
+        closure_available(conn) && built_depth(conn) > max_depth
+    }
+
+    /// Depth the closure was built to; a closure that records none was built
+    /// to `CLOSURE_MAX_DEPTH`.
+    fn built_depth(conn: &Connection) -> i64 {
+        conn.query_row(
+            "SELECT value FROM closure_state WHERE key = 'depth'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(CLOSURE_MAX_DEPTH)
     }
 
     pub(crate) fn closure_available(conn: &Connection) -> bool {
@@ -694,7 +709,7 @@ pub(crate) mod impact {
                 Vec::new()
             };
             if !seeds.is_empty()
-                && closure_available(conn)
+                && closure_ready_for(conn, max_depth)
                 && !closure_has_seed_cycle(conn, &seeds)
                 && let Some(result) = impact_from_closure(conn, &seeds, max_depth, limit)
             {
@@ -716,7 +731,7 @@ pub(crate) mod impact {
     ) -> Result<ImpactResult, rusqlite::Error> {
         if !fuzzy
             && max_depth < CLOSURE_MAX_DEPTH
-            && closure_available(conn)
+            && closure_ready_for(conn, max_depth)
             && !closure_has_seed_cycle(conn, std::slice::from_ref(&seed_id.to_string()))
             && let Some((hits, truncated)) = closure_hits(
                 conn,
@@ -1299,10 +1314,12 @@ mod taint {
             .map(|n| vec![n])
     }
 
+    /// One symbol on a taint path: its definition file and line, name, and the edge resolution that reached it.
     #[derive(Clone, Debug)]
     pub struct TaintHop {
         pub file: String,
         pub symbol: String,
+        pub line: Option<i64>,
         pub resolution: String,
     }
 
@@ -1316,6 +1333,7 @@ mod taint {
         id: String,
         name: String,
         file: String,
+        line: Option<i64>,
     }
 
     fn symbols_calling(
@@ -1328,7 +1346,7 @@ mod taint {
         let name_ph = vec!["?"; names.len()].join(",");
         let kind_ph = vec!["?"; CALL_EDGE_KINDS.len()].join(",");
         let sql = format!(
-            "SELECT DISTINCT s.id, s.name, f.path AS file \
+            "SELECT DISTINCT s.id, s.name, f.path AS file, s.line_start AS line \
              FROM edges e \
              JOIN symbols s ON s.id = e.source_id \
              JOIN files f ON f.id = s.file_id \
@@ -1346,6 +1364,7 @@ mod taint {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 file: r.get(2)?,
+                line: r.get(3)?,
             })
         })?;
         rows.collect()
@@ -1455,12 +1474,14 @@ mod taint {
         Ok(())
     }
 
+    /// BFS-tree paths from one entry to the terminators, collecting at most `budget`.
     fn paths_from_entry(
         conn: &Connection,
         entry: &EntrySymbol,
         terminator_ids: &HashSet<String>,
         fuzzy: bool,
         max_depth: i64,
+        budget: usize,
     ) -> Result<Vec<Vec<TaintHop>>, rusqlite::Error> {
         let mut paths: Vec<Vec<TaintHop>> = Vec::new();
         let mut parent: HashMap<String, (Option<String>, TaintHop)> = HashMap::new();
@@ -1471,6 +1492,7 @@ mod taint {
                 TaintHop {
                     file: entry.file.clone(),
                     symbol: entry.name.clone(),
+                    line: entry.line,
                     resolution: "exact".to_string(),
                 },
             ),
@@ -1482,17 +1504,19 @@ mod taint {
         let mut visited: HashSet<String> = HashSet::from([entry.id.clone()]);
         let mut frontier: Vec<String> = vec![entry.id.clone()];
         let mut depth = 0i64;
-        while !frontier.is_empty() && depth < max_depth {
+        while !frontier.is_empty() && depth < max_depth && paths.len() < budget {
             let mut next: Vec<String> = Vec::new();
             expand_level(conn, &frontier, fuzzy, |row| {
-                visit_row(
-                    row,
-                    terminator_ids,
-                    &mut visited,
-                    &mut parent,
-                    &mut paths,
-                    &mut next,
-                );
+                if paths.len() < budget {
+                    visit_row(
+                        row,
+                        terminator_ids,
+                        &mut visited,
+                        &mut parent,
+                        &mut paths,
+                        &mut next,
+                    );
+                }
             })?;
             frontier = next;
             depth += 1;
@@ -1519,6 +1543,7 @@ mod taint {
                 TaintHop {
                     file: row.hop_file,
                     symbol: row.hop_name,
+                    line: row.hop_line,
                     resolution: row.resolution,
                 },
             ),
@@ -1530,6 +1555,7 @@ mod taint {
         }
     }
 
+    /// Every entry-to-terminator path within `max_depth` edges.
     fn discover_paths(
         conn: &Connection,
         from_names: &[String],
@@ -1537,6 +1563,21 @@ mod taint {
         fuzzy: bool,
         max_depth: i64,
     ) -> Result<Vec<TaintPath>, rusqlite::Error> {
+        discover_paths_until(conn, from_names, to_names, fuzzy, max_depth, usize::MAX)
+    }
+
+    /// `discover_paths` stopping once `budget` paths are found.
+    fn discover_paths_until(
+        conn: &Connection,
+        from_names: &[String],
+        to_names: &[String],
+        fuzzy: bool,
+        max_depth: i64,
+        budget: usize,
+    ) -> Result<Vec<TaintPath>, rusqlite::Error> {
+        if budget == 0 {
+            return Ok(vec![]);
+        }
         let entries = symbols_calling(conn, from_names)?;
         let terminator_ids: HashSet<String> = symbols_calling(conn, to_names)?
             .into_iter()
@@ -1547,8 +1588,18 @@ mod taint {
         }
         let mut paths = Vec::new();
         for entry in &entries {
-            for hops in paths_from_entry(conn, entry, &terminator_ids, fuzzy, max_depth)? {
+            for hops in paths_from_entry(
+                conn,
+                entry,
+                &terminator_ids,
+                fuzzy,
+                max_depth,
+                budget - paths.len(),
+            )? {
                 paths.push(TaintPath { hops });
+            }
+            if paths.len() >= budget {
+                break;
             }
         }
         Ok(paths)
@@ -1636,13 +1687,34 @@ mod taint {
         fuzzy: bool,
         max_depth: i64,
     ) -> Result<Vec<TaintPath>, rusqlite::Error> {
-        let Some(from_names) = string_pattern_names(from_pattern, sources) else {
+        find_paths_registry_limited(
+            conn,
+            &(sources.to_vec(), sinks.to_vec()),
+            from_pattern,
+            to_pattern,
+            fuzzy,
+            max_depth,
+            usize::MAX,
+        )
+    }
+
+    /// `find_paths_registry` over a borrowed registry, stopping once `budget` paths are found.
+    pub fn find_paths_registry_limited(
+        conn: &Connection,
+        registry: &TaintRegistryTables,
+        from_pattern: &str,
+        to_pattern: &str,
+        fuzzy: bool,
+        max_depth: i64,
+        budget: usize,
+    ) -> Result<Vec<TaintPath>, rusqlite::Error> {
+        let Some(from_names) = string_pattern_names(from_pattern, &registry.0) else {
             return Ok(vec![]);
         };
-        let Some(to_names) = string_pattern_names(to_pattern, sinks) else {
+        let Some(to_names) = string_pattern_names(to_pattern, &registry.1) else {
             return Ok(vec![]);
         };
-        discover_paths(conn, &from_names, &to_names, fuzzy, max_depth)
+        discover_paths_until(conn, &from_names, &to_names, fuzzy, max_depth, budget)
     }
 
     /// Taint paths whose entry or sink symbol name is in `seeds`.
@@ -2862,7 +2934,7 @@ mod viz {
             "metadata": {
                 "scope": "impact", "symbol": name, "depth": max_depth,
                 "node_count": nodes.len(), "edge_count": edges.len(),
-                "total": result.total,
+                "total": result.total, "truncated": result.truncated,
             }
         }))
     }
@@ -3154,16 +3226,17 @@ mod tests {
 
     use std::collections::HashSet;
 
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::cross_repo::cross_repo_deps;
     use super::impact::impact_analysis_seeded;
     use super::taint::{
-        PATTERN_CAP, find_paths_registry, find_symbol_paths, find_symbol_paths_limited,
-        intersect_seeds_registry, resolve_pattern_symbols, resolve_pattern_symbols_capped,
+        PATTERN_CAP, TaintPath, find_paths_registry, find_paths_registry_limited,
+        find_symbol_paths, find_symbol_paths_limited, intersect_seeds_registry,
+        resolve_pattern_symbols, resolve_pattern_symbols_capped,
     };
     use super::trace::trace_flow_opts;
-    use super::viz::to_mermaid;
+    use super::viz::{get_impact_graph, to_mermaid};
     use crate::graph::trace_flow;
 
     fn store() -> rusqlite::Connection {
@@ -3243,6 +3316,70 @@ mod tests {
         assert_eq!(impacted, vec![("caller".to_string(), 0)]);
     }
 
+    /// Store with a fresh closure whose only row names the seed's caller.
+    fn fresh_closure_store(depth: Option<&str>) -> rusqlite::Connection {
+        let conn = store();
+        conn.execute_batch("INSERT INTO closure_state (key, value) VALUES ('stale', '0')")
+            .expect("stale marker");
+        if let Some(depth) = depth {
+            conn.execute(
+                "INSERT INTO closure_state (key, value) VALUES ('depth', ?1)",
+                [depth],
+            )
+            .expect("depth marker");
+        }
+        conn.execute(
+            "INSERT INTO transitive_edges (source_id, target_name, target_id, distance) \
+             VALUES ('s-caller', 'invoke', 's-invoke-a', 1)",
+            [],
+        )
+        .expect("closure row");
+        conn
+    }
+
+    #[test]
+    fn a_closure_built_shallower_than_the_query_is_not_served() {
+        // A query of `d` hops reads rows through distance `d + 1`, so the
+        // closure must be built at least one level deeper than the query.
+        let shallow = fresh_closure_store(Some("1"));
+        assert!(
+            !super::impact::closure_ready_for(&shallow, 1),
+            "a depth-1 closure lacks the distance-2 rows a depth-1 query reads"
+        );
+        assert!(!super::impact::closure_ready_for(&shallow, 3));
+        let deep = fresh_closure_store(Some("4"));
+        assert!(super::impact::closure_ready_for(&deep, 3));
+        assert!(
+            super::impact::closure_ready_for(&deep, 1),
+            "a deeper closure serves a shallower query"
+        );
+        // A closure that records no depth was built to the default.
+        let undated = fresh_closure_store(None);
+        assert!(super::impact::closure_ready_for(&undated, 3));
+    }
+
+    #[test]
+    fn impact_graph_metadata_reports_a_truncated_traversal() {
+        let small = store();
+        let graph = get_impact_graph(&small, "invoke", 5).expect("impact graph");
+        assert_eq!(graph["metadata"]["truncated"], Value::Bool(false));
+
+        // 600 direct callers overflow the 500-entry impact budget.
+        let wide = store();
+        seed(
+            &wide,
+            "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 600)
+             INSERT INTO symbols (id, file_id, name, kind)
+               SELECT 's-c' || printf('%04d', i), 'f1', 'c' || printf('%04d', i), 'function' FROM seq;
+             WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 600)
+             INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution)
+               SELECT 'e-c' || printf('%04d', i), 's-c' || printf('%04d', i), 's-invoke-a',
+                      'invoke', 'call', 'exact' FROM seq;",
+        );
+        let graph = get_impact_graph(&wide, "invoke", 5).expect("impact graph");
+        assert_eq!(graph["metadata"]["truncated"], Value::Bool(true));
+    }
+
     #[test]
     fn closure_fast_path_matches_the_dfs_without_a_closure_table() {
         let conn = store();
@@ -3271,7 +3408,7 @@ mod tests {
             "closure path must surface the caller: {:?}",
             dfs.impacted
         );
-        let nav = crate::tools_nav::impact_analysis(&conn, "invoke", 3, false, 100, false, None)
+        let nav = crate::tools_nav::impact_analysis(&conn, "invoke", 3, false, 100, None)
             .expect("nav impact");
         assert!(
             nav.impacted.iter().any(|e| e.symbol == "caller"),
@@ -3301,6 +3438,55 @@ mod tests {
         assert_eq!(
             intersect_seeds_registry(&conn, &(no_sources, sinks), &seeds, false,)
                 .expect("registry with an empty side")
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_taint_budget_returns_a_prefix_of_the_paths_with_hop_lines() {
+        let conn = store();
+        seed(
+            &conn,
+            "INSERT INTO symbols (id, file_id, name, kind, line_start, line_end) VALUES
+                ('s-a', 'f1', 'a', 'function', 12, 13),
+                ('s-b', 'f1', 'b', 'function', 16, 17),
+                ('s-step', 'f1', 'step', 'function', 20, 21);
+             INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution, line) VALUES
+                ('e-ca', 's-caller', 's-a', 'a', 'calls', 'exact', 9),
+                ('e-cb', 's-caller', 's-b', 'b', 'calls', 'exact', 10),
+                ('e-as', 's-a', 's-step', 'step', 'calls', 'exact', 12),
+                ('e-bs', 's-b', 's-step', 'step', 'calls', 'exact', 16);",
+        );
+        let sources = vec![("src".to_string(), vec!["invoke".to_string()])];
+        let sinks = vec![("sink".to_string(), vec!["step".to_string()])];
+        let all = find_paths_registry(&conn, &sources, &sinks, "src", "sink", false, 4)
+            .expect("every path");
+        assert_eq!(all.len(), 2, "{all:?}");
+        let registry = (sources, sinks);
+
+        let one = find_paths_registry_limited(&conn, &registry, "src", "sink", false, 4, 1)
+            .expect("budgeted paths");
+        assert_eq!(one.len(), 1, "{one:?}");
+        let chain = |path: &TaintPath| {
+            path.hops
+                .iter()
+                .map(|hop| (hop.symbol.clone(), hop.line))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            chain(&one[0]),
+            chain(&all[0]),
+            "a budget keeps the first paths"
+        );
+        assert_eq!(
+            all[0].hops[0].line,
+            Some(8),
+            "the entry carries its definition line"
+        );
+        assert_eq!(
+            find_paths_registry_limited(&conn, &registry, "src", "sink", false, 4, 0)
+                .expect("zero budget")
                 .len(),
             0
         );

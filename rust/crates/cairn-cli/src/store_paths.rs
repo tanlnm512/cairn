@@ -62,6 +62,11 @@ pub fn load_registry() -> BTreeMap<String, String> {
     cairn_store::paths::load_registry()
 }
 
+/// The registry, sorted by path: an empty map for a missing file, Err naming the file when it is not a JSON object.
+pub fn try_load_registry() -> Result<BTreeMap<String, String>, String> {
+    cairn_store::paths::try_load_registry()
+}
+
 /// Persist the registry atomically (tmp file + rename), serialized on the
 /// registry lock; Err rather than replace a file that is not a JSON object.
 pub fn save_registry(reg: &BTreeMap<String, String>) -> std::io::Result<()> {
@@ -79,10 +84,9 @@ pub fn update_registry(edit: impl FnOnce(&mut BTreeMap<String, String>)) -> std:
     write_registry(&reg)
 }
 
-/// The registry through `try_load_registry`: an empty map for a missing file,
-/// Err naming the file when it is not a JSON object.
+/// The registry for a writer: an empty map for a missing file, Err naming the file when it is not a JSON object.
 fn readable_registry() -> std::io::Result<BTreeMap<String, String>> {
-    cairn_store::paths::try_load_registry().map_err(std::io::Error::other)
+    try_load_registry().map_err(std::io::Error::other)
 }
 
 /// The registry's exclusive flock; writers queue on it for REGISTRY_LOCK_WAIT.
@@ -105,17 +109,20 @@ fn registry_dir() -> std::io::Result<PathBuf> {
     Ok(dir)
 }
 
-/// Serialize `reg` to tmp + rename.
+/// Serialize `reg` and rename it over the registry file.
 fn write_registry(reg: &BTreeMap<String, String>) -> std::io::Result<()> {
+    registry_dir()?;
     let path = registry_path();
-    let tmp = registry_dir()?.join(".workspaces-rust.tmp");
     let mut value = serde_json::Map::new();
     for (ws, key) in reg {
         value.insert(ws.clone(), serde_json::Value::String(key.clone()));
     }
     let body = serde_json::to_string_pretty(&value).map_err(std::io::Error::other)?;
-    std::fs::write(&tmp, format!("{body}\n"))?;
-    std::fs::rename(&tmp, path)
+    crate::targz::write_renamed_with(
+        &path,
+        format!("{body}\n").as_bytes(),
+        &crate::targz::AtomicOpts::default(),
+    )
 }
 
 /// Which workspace cairn is operating on: explicit > env > registered ancestor > cwd.

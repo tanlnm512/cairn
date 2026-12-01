@@ -13,6 +13,8 @@ use crate::store_paths;
 
 const CHARS_PER_TOKEN: usize = 4;
 const HEURISTIC_MODE: &str = "heuristic (chars/4)";
+/// Upper bound on the token cost of the newline joining one item to the block.
+const JOIN_COST: usize = 1;
 
 const KIND_SOURCE: &str = "source";
 const KIND_BLAST_RADIUS: &str = "blast-radius";
@@ -123,12 +125,13 @@ fn embeddings_present(conn: &Connection, model: &str) -> bool {
     .is_ok()
 }
 
-/// Seed candidates: semantic head + lexical tail, or lexical-only.
+/// Seed candidates: semantic head + lexical tail, or an OR-of-terms lexical scan.
 fn seed_symbols(conn: &Connection, task: &str, model: &str, limit: usize) -> Vec<PackSymbol> {
     let mut hits: Vec<cli_rows::PyRow> = Vec::new();
+    let terms: Vec<&str> = task.split_whitespace().collect();
     if embeddings_present(conn, model) {
         let head_limit = SEMANTIC_SEED_LIMIT.min(limit);
-        let env = cairn_query::tools_search::semantic_env(Some(false));
+        let env = cairn_query::tools_search::offline_semantic_env(Some(false));
         for m in cairn_query::tools_search::semantic_search(conn, task, head_limit, 0.3, &env) {
             let mut row = Map::new();
             row.insert("id".into(), Value::from(m.id));
@@ -141,7 +144,6 @@ fn seed_symbols(conn: &Connection, task: &str, model: &str, limit: usize) -> Vec
             row.insert("file_path".into(), Value::from(m.file_path));
             hits.push(row);
         }
-        let terms: Vec<&str> = task.split_whitespace().collect();
         hits.extend(cli_rows::search_symbol_rows_terms(
             conn,
             &terms,
@@ -149,7 +151,7 @@ fn seed_symbols(conn: &Connection, task: &str, model: &str, limit: usize) -> Vec
             limit as i64,
         ));
     } else {
-        hits = cli_rows::search_symbol_rows(conn, task, None, limit as i64);
+        hits = cli_rows::search_symbol_rows_terms(conn, &terms, None, limit as i64);
     }
     let mut seeds: Vec<PackSymbol> = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -290,9 +292,9 @@ fn expand_symbols(conn: &Connection, seeds: Vec<PackSymbol>) -> Vec<PackSymbol> 
     pool
 }
 
+/// True when a fresh closure table can rank symbols (rows exist, stale marker unset).
 fn closure_available(conn: &Connection) -> bool {
-    conn.query_row("SELECT 1 FROM transitive_edges LIMIT 1", [], |_| Ok(()))
-        .is_ok()
+    cairn_query::graph::closure_ready_for(conn, 0)
 }
 
 fn centrality(conn: &Connection, symbol_id: &str) -> i64 {
@@ -337,7 +339,7 @@ fn rank_symbols(conn: &Connection, mut pool: Vec<PackSymbol>) -> Vec<PackSymbol>
     pool
 }
 
-/// Verbatim source for one symbol, trimmed to the cap with a cut marker.
+/// Verbatim source for one symbol, trimmed to the cap; empty if the file drifted from its indexed hash.
 fn render_source(conn: &Connection, symbol_id: &str, line_cap: usize) -> String {
     let Some(row) = cli_rows::find_definition_by_id_row(conn, symbol_id) else {
         return String::new();
@@ -360,6 +362,9 @@ fn render_source(conn: &Connection, symbol_id: &str, line_cap: usize) -> String 
             .map(|root| root.join(stored))
             .unwrap_or_else(|_| std::path::PathBuf::from(stored))
     };
+    if !file_matches_index(conn, symbol_id, &abs_path) {
+        return String::new();
+    }
     let Ok(content) = std::fs::read_to_string(&abs_path) else {
         return String::new();
     };
@@ -377,6 +382,22 @@ fn render_source(conn: &Connection, symbol_id: &str, line_cap: usize) -> String 
     let mut trimmed: Vec<String> = span[..cap].iter().map(|l| l.to_string()).collect();
     trimmed.push(format!("... (+{} more lines trimmed)", span.len() - cap));
     trimmed.join("\n")
+}
+
+/// True when the symbol's file is unhashed in the index or still matches its indexed hash.
+fn file_matches_index(conn: &Connection, symbol_id: &str, abs_path: &Path) -> bool {
+    let stored: Option<String> = match conn.query_row(
+        "SELECT f.hash FROM symbols s JOIN files f ON s.file_id = f.id WHERE s.id = ?",
+        [symbol_id],
+        |row| row.get::<_, Option<String>>(0),
+    ) {
+        Ok(hash) => hash,
+        Err(_) => return false,
+    };
+    match stored {
+        None => true,
+        Some(hash) => cairn_build::scanner::file_sha256(abs_path).is_ok_and(|h| h == hash),
+    }
 }
 
 /// One-line depth-2 precise blast-radius summary for one symbol.
@@ -423,9 +444,12 @@ fn blast_radius_line(
     line
 }
 
-/// Compass navigation guide covering `file_path`, or None.
+/// Compass navigation guide covering `file_path`, or None; promoted memories are skipped.
 fn compass_excerpt(bundle: &cairn_query::tools_km::Bundle, file_path: &str) -> Option<String> {
     for cid in bundle.list_concepts(Some("compass/")) {
+        if cairn_query::tools_km::is_promoted_memory(&cid) {
+            continue;
+        }
         let Ok(concept) = bundle.read_concept(&cid) else {
             continue;
         };
@@ -567,7 +591,7 @@ fn header_lines(
     ]
 }
 
-/// Fit rendered blocks into the budget past the header reserve.
+/// Fit rendered blocks into the budget past the header reserve, charging each item its join newline.
 fn fit_items(
     items: Vec<PackItem>,
     budget: i64,
@@ -579,19 +603,20 @@ fn fit_items(
     let item_refs: Vec<&PackItem> = items.iter().collect();
     let totals = class_counts(&item_refs);
     for item in &items {
-        if (item.kind == KIND_COMPASS || item.kind == KIND_MEMORY) && item.cost as i64 <= remaining
-        {
+        let joined = (item.cost + JOIN_COST) as i64;
+        if (item.kind == KIND_COMPASS || item.kind == KIND_MEMORY) && joined <= remaining {
             reserved.push(item.clone());
-            remaining -= item.cost as i64;
+            remaining -= joined;
         }
     }
     for item in &items {
         if item.kind == KIND_SOURCE || item.kind == KIND_BLAST_RADIUS {
-            if item.cost as i64 > remaining {
+            let joined = (item.cost + JOIN_COST) as i64;
+            if joined > remaining {
                 break;
             }
             ranked.push(item.clone());
-            remaining -= item.cost as i64;
+            remaining -= joined;
         }
     }
     let mut kept = ranked;
@@ -652,21 +677,25 @@ pub fn run(args: PackArgs) -> ExitCode {
         .clone()
         .unwrap_or_else(crate::cmds_core::default_db_path);
     let knowledge = args.knowledge.clone().unwrap_or_else(|| {
-        Path::new(&db)
-            .parent()
-            .map(|parent| parent.join(".knowledge").to_string_lossy().into_owned())
-            .unwrap_or_else(|| ".knowledge".to_string())
+        crate::cmds_knowledge::knowledge_default_for(args.db.as_deref())
+            .to_string_lossy()
+            .into_owned()
     });
     let Ok(conn) = cairn_store::conn::open_read_only(Path::new(&db)) else {
         return crate::cmds_core::command_error(&format!("cannot open {db}"));
     };
     let bundle = cairn_query::tools_km::Bundle::new(&knowledge);
 
-    let model = cairn_query::tools_search::semantic_env(None).model;
+    let model = cairn_query::tools_search::offline_semantic_env(None).model;
     let pool = rank_symbols(
         &conn,
         expand_symbols(&conn, seed_symbols(&conn, task.trim(), &model, SEED_LIMIT)),
     );
+    if pool.is_empty() {
+        eprintln!(
+            "No symbols match '{task}'. Try a narrower task with code identifiers, or run `cairn build` first."
+        );
+    }
     let mut items = symbol_items(&conn, &pool);
     items.extend(reserved_items(&conn, &bundle, &pool, task.trim()));
     let item_refs: Vec<&PackItem> = items.iter().collect();
@@ -745,4 +774,236 @@ pub fn run(args: PackArgs) -> ExitCode {
     crate::cmds_core::add_cli_resp_chars(rendered.chars().count());
     print!("{rendered}");
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_pack_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-pack-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn no_embeddings_multi_word_task_seeds_via_or_terms() {
+        let dir = temp_pack_dir("terms");
+        let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("db");
+        conn.execute(
+            "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', '.')",
+            [],
+        )
+        .expect("repo");
+        conn.execute(
+            "INSERT INTO files (id, repo_id, path, language) VALUES ('f1', 'r1', 'src/http.rs', 'rust')",
+            [],
+        )
+        .expect("file");
+        conn.execute(
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+             VALUES ('s1', 'f1', 'retry_request', 'http.retry_request', 'function', 1, 5), \
+                    ('s2', 'f1', 'http_client', 'http.http_client', 'function', 6, 10)",
+            [],
+        )
+        .expect("syms");
+
+        let seeds = seed_symbols(
+            &conn,
+            "add retry to the http client",
+            cairn_query::tools_search::HASH_MODEL,
+            SEED_LIMIT,
+        );
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+        let names: Vec<&str> = seeds.iter().map(|s| s.name.as_str()).collect();
+        assert!(
+            names.contains(&"retry_request") && names.contains(&"http_client"),
+            "expected multi-word task to seed both symbols, got {names:?}"
+        );
+    }
+
+    #[test]
+    fn rendered_pack_never_exceeds_budget() {
+        let task = "pack test";
+        // Mixed item lengths and reserved compass/memory blocks, so join
+        // newlines and rounding slack both vary across the sweep.
+        for lengths in [
+            [40usize; 8],
+            [41; 8],
+            [3; 8],
+            [39, 40, 41, 43, 7, 1, 100, 2],
+        ] {
+            let items: Vec<PackItem> = lengths
+                .iter()
+                .enumerate()
+                .map(|(i, n)| {
+                    let kind = match i {
+                        6 => KIND_COMPASS,
+                        7 => KIND_MEMORY,
+                        _ => KIND_SOURCE,
+                    };
+                    PackItem::create(kind, i, "a".repeat(*n))
+                })
+                .collect();
+            // Every budget, so the sweep crosses the exact item-sum boundary
+            // where the join newlines push the block over.
+            for budget in 1..400 {
+                let item_refs: Vec<&PackItem> = items.iter().collect();
+                let totals = class_counts(&item_refs);
+                let header_reserve = {
+                    let lines = header_lines(
+                        task,
+                        budget,
+                        HEURISTIC_MODE,
+                        budget as usize,
+                        &totals,
+                        &totals,
+                    );
+                    item_cost(&(lines.join("\n") + "\n"))
+                };
+                // Below the header's own size no pack can fit; that is the
+                // caller's budget being too small, not an accounting error.
+                if budget < header_reserve as i64 {
+                    continue;
+                }
+                let (kept, dropped) = fit_items(items.clone(), budget, header_reserve);
+                let result = PackResult {
+                    task: task.to_string(),
+                    budget,
+                    symbols: vec![],
+                    items: kept,
+                    dropped,
+                };
+                let rendered = render_pack(&result);
+                let reported: i64 = rendered
+                    .lines()
+                    .find(|l| l.starts_with("- tokens: "))
+                    .and_then(|l| l.trim_start_matches("- tokens: ").parse().ok())
+                    .expect("tokens header line");
+                assert!(
+                    reported <= budget,
+                    "rendered tokens {reported} exceeded budget {budget} (lengths {lengths:?})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn stale_closure_falls_back_to_structural_indegree() {
+        let dir = temp_pack_dir("closure");
+        let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("db");
+        conn.execute(
+            "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', '.')",
+            [],
+        )
+        .expect("repo");
+        conn.execute(
+            "INSERT INTO files (id, repo_id, path, language) VALUES ('f1', 'r1', 'a.py', 'python')",
+            [],
+        )
+        .expect("file");
+        conn.execute(
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+             VALUES ('stale_sym', 'f1', 'stale_sym', 'stale_sym', 'function', 1, 2), \
+                    ('live_sym', 'f1', 'live_sym', 'live_sym', 'function', 3, 4), \
+                    ('c1', 'f1', 'c1', 'c1', 'function', 5, 6), \
+                    ('c2', 'f1', 'c2', 'c2', 'function', 7, 8)",
+            [],
+        )
+        .expect("syms");
+        conn.execute(
+            "INSERT INTO edges (id, source_id, target_id, target_name, kind) \
+             VALUES ('e1', 'c1', 'live_sym', 'live_sym', 'calls'), \
+                    ('e2', 'c2', 'live_sym', 'live_sym', 'calls')",
+            [],
+        )
+        .expect("edges");
+        conn.execute(
+            "INSERT INTO transitive_edges (source_id, target_name, target_id, distance) \
+             VALUES ('c1', 'stale_sym', 'stale_sym', 1)",
+            [],
+        )
+        .expect("transitive");
+        conn.execute(
+            "INSERT INTO closure_state (key, value) VALUES ('stale', '1') \
+             ON CONFLICT(key) DO UPDATE SET value = '1'",
+            [],
+        )
+        .expect("stale flag");
+
+        let stale_score = centrality(&conn, "stale_sym");
+        let live_score = centrality(&conn, "live_sym");
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stale_score, 0, "stale closure must not be read");
+        assert_eq!(live_score, 2, "structural indegree must be used");
+    }
+
+    #[test]
+    fn compass_excerpt_skips_promoted_memories() {
+        let dir = temp_pack_dir("promoted");
+        let compass = dir.join("compass");
+        std::fs::create_dir_all(&compass).expect("compass dir");
+        std::fs::write(
+            compass.join("promoted-alpha.md"),
+            "---\ntitle: Promoted Memory\nresource: src/a.py\n---\n\nMemory body\n",
+        )
+        .expect("promoted");
+        std::fs::write(
+            compass.join("real-guide.md"),
+            "---\ntitle: Real Guide\nresource: src/a.py\n---\n\nGuide body\n",
+        )
+        .expect("guide");
+
+        let bundle = cairn_query::tools_km::Bundle::new(&dir);
+        let excerpt = compass_excerpt(&bundle, "src/a.py").expect("excerpt");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(excerpt.contains("Real Guide"), "got: {excerpt}");
+        assert!(!excerpt.contains("Promoted Memory"), "got: {excerpt}");
+    }
+
+    #[test]
+    fn drifted_file_source_is_omitted() {
+        let dir = temp_pack_dir("drift");
+        let file = dir.join("a.py");
+        std::fs::write(&file, "def foo():\n    return 1\n").expect("orig");
+        let orig_hash = cairn_build::scanner::file_sha256(&file).expect("hash");
+
+        let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("db");
+        conn.execute(
+            "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', ?1)",
+            [dir.to_string_lossy().as_ref()],
+        )
+        .expect("repo");
+        conn.execute(
+            "INSERT INTO files (id, repo_id, path, language, hash) \
+             VALUES ('f1', 'r1', ?1, 'python', ?2)",
+            rusqlite::params![file.to_string_lossy().as_ref(), orig_hash],
+        )
+        .expect("file");
+        conn.execute(
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+             VALUES ('s1', 'f1', 'foo', 'foo', 'function', 1, 2)",
+            [],
+        )
+        .expect("sym");
+
+        // Modify the file on disk without updating the index.
+        std::fs::write(&file, "# shifted\n# lines\ndef other():\n    return 2\n").expect("edit");
+        let rendered = render_source(&conn, "s1", 40);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            rendered.is_empty(),
+            "stale file must not slice shifted source lines, got: {rendered}"
+        );
+    }
 }

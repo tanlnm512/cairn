@@ -1,4 +1,4 @@
-//! Minimal `.tar.gz` writer (ustar + stored-block gzip).
+//! Minimal `.tar.gz` writer (ustar + stored-block gzip) plus the renamed-write file helper.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -261,7 +261,7 @@ fn crc32(data: &[u8]) -> u32 {
 /// Write `root` recursively as a ustar archive under `arcname`.
 pub fn write_tar(root: &Path, arcname: &str, out_path: &Path) -> std::io::Result<()> {
     let tar = tar_bytes(root, arcname)?;
-    write_renamed(out_path, |file| file.write_all(&tar))
+    write_renamed_with(out_path, &tar, &AtomicOpts::default())
 }
 
 /// Write `root` recursively as a gzip'd ustar archive under `arcname`.
@@ -284,25 +284,112 @@ pub fn write_tar_gz(root: &Path, arcname: &str, out_path: &Path) -> std::io::Res
     }
     gz.write_all(&crc32(&tar).to_le_bytes())?;
     gz.write_all(&(tar.len() as u32).to_le_bytes())?;
-    write_renamed(out_path, |file| file.write_all(&gz))
+    write_renamed_with(out_path, &gz, &AtomicOpts::default())
 }
 
-/// Write through a sibling temp file, renamed into place only on success.
-fn write_renamed(
-    out_path: &Path,
-    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+/// Durability and permission policy of one renamed write.
+#[derive(Clone, Copy)]
+pub(crate) struct AtomicOpts {
+    /// Sync the staged file before the rename.
+    pub fsync: bool,
+    /// Permission bits of the replacement.
+    pub mode: Mode,
+}
+
+impl Default for AtomicOpts {
+    fn default() -> Self {
+        Self {
+            fsync: false,
+            mode: Mode::Umask,
+        }
+    }
+}
+
+/// Permission bits of a file written through `write_renamed_with`.
+#[derive(Clone, Copy)]
+pub(crate) enum Mode {
+    /// The process umask.
+    Umask,
+    /// The permission bits of the file being replaced, else the umask.
+    Preserve,
+    /// Fixed bits, applied in full whatever the umask.
+    Fixed(u32),
+}
+
+/// The permission bits of a file written under `Mode::Fixed`: the bits themselves on Unix.
+fn fixed_permissions(bits: u32) -> Option<std::fs::Permissions> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        Some(std::fs::Permissions::from_mode(bits))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = bits;
+        None
+    }
+}
+
+/// Write `bytes` to `path` through a sibling `.{name}.{pid}.{nanos}.tmp` file
+/// renamed into place only on success; the temp file is removed on any error.
+pub(crate) fn write_renamed_with(
+    path: &Path,
+    bytes: &[u8],
+    opts: &AtomicOpts,
 ) -> std::io::Result<()> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("output path has no file name"))?;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    let mut tmp_name = out_path.file_name().unwrap_or_default().to_os_string();
-    tmp_name.push(format!(".{}.{}.tmp", std::process::id(), nanos));
-    let tmp = out_path.with_file_name(tmp_name);
+    let tmp = path.with_file_name(format!(
+        ".{}.{}.{nanos}.tmp",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
     let written = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp).map_err(|e| io_at(&e, &tmp))?;
-        write(&mut file)?;
-        file.flush()?;
-        std::fs::rename(&tmp, out_path).map_err(|e| io_at(&e, out_path))
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        let replaced = match opts.mode {
+            Mode::Umask => None,
+            Mode::Fixed(bits) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt as _;
+                    options.mode(bits);
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = bits;
+                }
+                None
+            }
+            Mode::Preserve => {
+                let replaced = std::fs::metadata(path).ok();
+                #[cfg(unix)]
+                if let Some(meta) = &replaced {
+                    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+                    options.mode(meta.permissions().mode() & 0o777);
+                }
+                replaced
+            }
+        };
+        let mut file = options.open(&tmp).map_err(|e| io_at(&e, &tmp))?;
+        let permissions = match opts.mode {
+            Mode::Umask => None,
+            Mode::Fixed(bits) => fixed_permissions(bits),
+            Mode::Preserve => replaced.map(|meta| meta.permissions()),
+        };
+        if let Some(permissions) = permissions {
+            file.set_permissions(permissions)?;
+        }
+        file.write_all(bytes)?;
+        if opts.fsync {
+            file.sync_all()?;
+        }
+        drop(file);
+        std::fs::rename(&tmp, path).map_err(|e| io_at(&e, path))
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -555,6 +642,99 @@ mod tests {
             .filter(|name| name.ends_with(".tmp"))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Names in `dir` other than `kept`: the temp files a write left behind.
+    #[cfg(unix)]
+    fn strays(dir: &Path, kept: &[&str]) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|name| !kept.contains(&name.as_str()))
+            .collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fixed_mode_write_is_private_and_removes_its_temp_file_on_failure() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = temp_dir("fixed-mode");
+        std::fs::create_dir_all(&dir).unwrap();
+        let secret = AtomicOpts {
+            fsync: true,
+            mode: Mode::Fixed(0o600),
+        };
+        let target = dir.join("key");
+        write_renamed_with(&target, b"token\n", &secret).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"token\n");
+        assert_eq!(
+            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        // A directory on the target path fails the rename after the temp file was written.
+        let blocked = dir.join("blocked");
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(write_renamed_with(&blocked, b"token\n", &secret).is_err());
+        assert!(blocked.is_dir());
+        assert!(write_renamed_with(Path::new("/"), b"token\n", &secret).is_err());
+        assert!(
+            strays(&dir, &["key", "blocked"]).is_empty(),
+            "a failed write left its temp file behind: {:?}",
+            strays(&dir, &["key", "blocked"])
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_umask_write_takes_the_process_default_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = temp_dir("umask-mode");
+        std::fs::create_dir_all(&dir).unwrap();
+        let reference = dir.join("reference");
+        std::fs::File::create(&reference).unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+
+        let target = dir.join("out");
+        write_renamed_with(&target, b"bytes", &AtomicOpts::default()).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"bytes");
+        assert_eq!(mode(&target), mode(&reference));
+        assert!(strays(&dir, &["reference", "out"]).is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_preserving_write_keeps_the_replaced_file_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = temp_dir("preserve-mode");
+        std::fs::create_dir_all(&dir).unwrap();
+        let preserving = AtomicOpts {
+            fsync: true,
+            mode: Mode::Preserve,
+        };
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let target = dir.join("config.json");
+        std::fs::write(&target, b"old").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let reference = dir.join("reference");
+        std::fs::File::create(&reference).unwrap();
+
+        write_renamed_with(&target, b"new", &preserving).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert_eq!(mode(&target), 0o600, "a rewrite must not widen the mode");
+
+        let fresh = dir.join("fresh.json");
+        write_renamed_with(&fresh, b"new", &preserving).unwrap();
+        assert_eq!(
+            mode(&fresh),
+            mode(&reference),
+            "a first write takes the umask"
+        );
+        assert!(strays(&dir, &["config.json", "reference", "fresh.json"]).is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 
