@@ -1,8 +1,103 @@
 //! Shared harness for cairn-cli integration tests: CLI runner and store fixture.
 #![allow(dead_code)]
 
+use std::ffi::OsStr;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+
+/// One CLI run: exit code, stdout, and stderr.
+pub struct Run {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Run {
+    /// True when the process exited with status 0.
+    pub fn ok(&self) -> bool {
+        self.code == Some(0)
+    }
+
+    /// Exit code and streams formatted for assertion failure messages.
+    pub fn report(&self) -> String {
+        format!(
+            "exit {:?} stdout={:?} stderr={:?}",
+            self.code, self.stdout, self.stderr
+        )
+    }
+
+    /// Combined stdout followed by stderr.
+    pub fn combined(&self) -> String {
+        let mut text = self.stdout.clone();
+        text.push_str(&self.stderr);
+        text
+    }
+}
+
+/// Build a `cairn` command pinned to `home`, cleared of ambient `CAIRN_*` store knobs, with `cwd` and `env`.
+pub fn cairn_command<K: AsRef<OsStr>, V: AsRef<OsStr>>(
+    home: &Path,
+    cwd: Option<&Path>,
+    env: &[(K, V)],
+    args: &[&str],
+) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cairn"));
+    cmd.args(args)
+        .env("HOME", home)
+        .env("CAIRN_HOME", home)
+        .env("CAIRN_TELEMETRY", "off")
+        .env("CAIRN_EMBED_BACKEND", "hash")
+        .env("CAIRN_RERANK", "0")
+        .env_remove("CAIRN_WORKSPACE")
+        .env_remove("CAIRN_DB")
+        .env_remove("CAIRN_KNOWLEDGE")
+        .env_remove("CAIRN_READ_ONLY")
+        .env_remove("CAIRN_NO_REFRESH")
+        .env_remove("CAIRN_MCP_API_KEY")
+        .env_remove("CAIRN_EMBED_BASE_URL")
+        .env_remove("CAIRN_LLM_BACKEND");
+    for (key, value) in env {
+        cmd.env(key, value);
+    }
+    if let Some(cwd) = cwd {
+        cmd.current_dir(cwd);
+    }
+    cmd
+}
+
+/// Run `cairn` with optional `stdin` and return `(code, stdout, stderr)`.
+pub fn run_cairn<K: AsRef<OsStr>, V: AsRef<OsStr>>(
+    home: &Path,
+    cwd: Option<&Path>,
+    env: &[(K, V)],
+    args: &[&str],
+    stdin: Option<&str>,
+) -> Run {
+    let mut cmd = cairn_command(home, cwd, env, args);
+    cmd.stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+    let mut child = cmd.spawn().expect("spawn cairn");
+    if let Some(input) = stdin {
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(input.as_bytes())
+            .expect("feed stdin");
+    }
+    let out = child.wait_with_output().expect("wait for cairn");
+    Run {
+        code: out.status.code(),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    }
+}
 
 /// Run the cairn binary with HOME/CAIRN_HOME at `home` and telemetry on; returns (exit ok, stdout+stderr).
 pub fn cairn(

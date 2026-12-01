@@ -22,7 +22,7 @@ pub fn exec_candidates(dir: &Path, name: &str) -> Vec<PathBuf> {
     }
 }
 
-/// First executable-looking `name` on `PATH`; None when absent.
+/// First executable `name` on `PATH` (exec bit required on Unix); None when absent.
 pub fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
@@ -30,12 +30,32 @@ pub fn which(name: &str) -> Option<PathBuf> {
             continue;
         }
         for cand in exec_candidates(&dir, name) {
-            if cand.is_file() {
+            if is_executable(&cand) {
                 return Some(cand);
             }
         }
     }
     None
+}
+
+/// True when `path` is a regular file (symlinks followed) that carries an exec
+/// bit on Unix; the check `which` applies to a candidate.
+pub fn is_executable(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }
 
 #[cfg(test)]
@@ -61,8 +81,69 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
-    fn which_finds_a_file_created_on_the_path() {
+    fn which_requires_the_exec_bit_and_skips_dead_files() {
+        let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let root = std::env::temp_dir().join(format!("cairn-which-{}", std::process::id()));
+        let dead_dir = root.join("dead");
+        let live_dir = root.join("live");
+        fs::create_dir_all(&dead_dir).expect("dir");
+        fs::create_dir_all(&live_dir).expect("dir");
+        let name = format!("cairn-which-probe-{}", std::process::id());
+        let dead = dead_dir.join(&name);
+        let live = live_dir.join(&name);
+        fs::write(&dead, b"probe").expect("probe");
+        fs::write(&live, b"probe").expect("probe");
+        set_exec(&live, true);
+        let old = std::env::var_os("PATH");
+        // SAFETY: ENV_LOCK held; restored before returning.
+        unsafe {
+            std::env::set_var(
+                "PATH",
+                std::env::join_paths([&dead_dir, &live_dir]).expect("path"),
+            );
+        }
+        let found = which(&name);
+        // SAFETY: restoring the saved value.
+        unsafe {
+            match &old {
+                Some(v) => std::env::set_var("PATH", v),
+                None => std::env::remove_var("PATH"),
+            }
+        }
+        assert_eq!(found, Some(live.clone()), "the dead file must be skipped");
+
+        set_exec(&live, false);
+        // SAFETY: ENV_LOCK held; restored before returning.
+        unsafe {
+            std::env::set_var("PATH", &live_dir);
+        }
+        let found = which(&name);
+        // SAFETY: restoring the saved value.
+        unsafe {
+            match old {
+                Some(v) => std::env::set_var("PATH", v),
+                None => std::env::remove_var("PATH"),
+            }
+        }
+        assert_eq!(
+            found, None,
+            "a file without the exec bit is not an executable"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    fn set_exec(path: &Path, on: bool) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = if on { 0o755 } else { 0o644 };
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn which_finds_a_plain_file_on_windows() {
         let _guard = crate::ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = std::env::temp_dir().join(format!("cairn-which-{}", std::process::id()));
         fs::create_dir_all(&dir).expect("dir");
@@ -75,10 +156,12 @@ mod tests {
             std::env::set_var("PATH", &dir);
         }
         let found = which(&name);
-        match old {
-            // SAFETY: restoring the saved value.
-            Some(v) => unsafe { std::env::set_var("PATH", v) },
-            None => unsafe { std::env::remove_var("PATH") },
+        // SAFETY: restoring the saved value.
+        unsafe {
+            match old {
+                Some(v) => std::env::set_var("PATH", v),
+                None => std::env::remove_var("PATH"),
+            }
         }
         assert_eq!(found, Some(plain));
         let _ = fs::remove_dir_all(&dir);

@@ -27,6 +27,11 @@ pub struct UninstallAgentsArgs {
     pub workspace: Option<String>,
 }
 
+/// Exit code of a hand-validated usage error, matching clap's convention.
+const USAGE_ERROR: u8 = 2;
+const INSTALL_SCOPES: [&str; 2] = ["workspace", "global"];
+const UNINSTALL_SCOPES: [&str; 3] = ["workspace", "global", "all"];
+
 fn client_choices() -> Vec<String> {
     agent_install::CLIENTS
         .iter()
@@ -47,14 +52,60 @@ fn validate_clients(clients: &[String]) -> bool {
     true
 }
 
+fn validate_scope(scope: &Option<String>, allowed: &[&str]) -> bool {
+    let Some(scope) = scope else {
+        return true;
+    };
+    if allowed.contains(&scope.as_str()) {
+        return true;
+    }
+    display::error(&format!(
+        "Invalid value \"{scope}\" for \"--scope <SCOPE>\": expected {}",
+        allowed.join(", ")
+    ));
+    false
+}
+
+/// True when any requested change failed, so the command reports it in its exit code.
+fn report_failed(report: &agent_install::InstallReport) -> bool {
+    report
+        .results
+        .iter()
+        .chain(report.cross_tool.iter())
+        .any(|res| !res.failed.is_empty())
+        || report.git_hooks_error.is_some()
+}
+
+/// The detected clients with no cairn install per `installed`.
+fn not_yet_installed(detected: &[&str], installed: &BTreeMap<String, bool>) -> Vec<String> {
+    detected
+        .iter()
+        .filter(|c| !installed.get(**c).copied().unwrap_or(false))
+        .map(|c| c.to_string())
+        .collect()
+}
+
+/// The installed map the client picker preselects from: `scoped` (the
+/// requested scope's files) when `--scope` was given, else `overall`.
+fn picker_installed_map<'a>(
+    scope: Option<&String>,
+    scoped: &'a BTreeMap<String, bool>,
+    overall: &'a BTreeMap<String, bool>,
+) -> &'a BTreeMap<String, bool> {
+    if scope.is_some() { scoped } else { overall }
+}
+
 /// Install-agents: wire cairn into AI coding clients; prompts unless --client/--yes.
 pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
-    if !validate_clients(&args.clients) {
-        return ExitCode::FAILURE;
+    if !validate_clients(&args.clients) || !validate_scope(&args.scope, &INSTALL_SCOPES) {
+        return ExitCode::from(USAGE_ERROR);
     }
     let ws = crate::store_paths::resolve_workspace(args.workspace.as_deref().map(Path::new));
     let detections = agent_install::detect_clients(&ws);
     let installed_map = agent_install::check_installed(&ws);
+    // "Already installed" is judged over the files the requested scope writes.
+    let scope_installed =
+        agent_install::check_installed_for_scope(&ws, args.scope.as_deref().unwrap_or("workspace"));
 
     println!("Client detection:");
     for d in &detections {
@@ -79,29 +130,37 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
     } else {
         let detected_rows: Vec<&Detection> = detections.iter().filter(|d| d.detected).collect();
         let detected: Vec<&str> = detected_rows.iter().map(|d| d.client).collect();
-        let not_yet: Vec<String> = detected
-            .iter()
-            .filter(|c| !installed_map.get(**c).copied().unwrap_or(false))
-            .map(|c| c.to_string())
-            .collect();
+        let not_yet = not_yet_installed(&detected, &scope_installed);
+        // Before the scope prompt the overall state is all the picker has;
+        // with an explicit --scope it preselects over that scope's files.
+        let picker_installed =
+            picker_installed_map(args.scope.as_ref(), &scope_installed, &installed_map);
+        let not_yet_for_picker = not_yet_installed(&detected, picker_installed);
 
         if detected.is_empty() {
             println!("No clients detected. Use --client <name> or --client all to force.");
             return ExitCode::SUCCESS;
         }
         if !interactive {
-            if not_yet.is_empty() {
-                println!("All detected clients already have cairn installed.");
+            if args.force {
+                println!(
+                    "Installing for: {} (detected; --force overwrites the existing install)",
+                    detected.join(", ")
+                );
+                Some(detected.iter().map(|c| c.to_string()).collect())
+            } else if not_yet.is_empty() {
+                println!("All detected clients already have cairn installed for this scope.");
                 println!("Use --force to overwrite, or --client <name> to target a specific one.");
                 return ExitCode::SUCCESS;
+            } else {
+                println!(
+                    "Installing for: {} (detected, not yet installed for this scope)",
+                    not_yet.join(", ")
+                );
+                Some(not_yet)
             }
-            println!(
-                "Installing for: {} (detected, not yet installed)",
-                not_yet.join(", ")
-            );
-            Some(not_yet)
         } else {
-            match prompt_clients(&detected_rows, &installed_map, &not_yet) {
+            match prompt_clients(&detected_rows, picker_installed, &not_yet_for_picker) {
                 PromptOutcome::Selected(list) => Some(list),
                 PromptOutcome::Empty => {
                     println!("Nothing selected. Use --client <name> to target a specific client.");
@@ -134,9 +193,10 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
         && !args.force
         && !args.git_hooks
     {
+        let chosen_installed = agent_install::check_installed_for_scope(&ws, &scope);
         let any_installed = targets
             .iter()
-            .any(|c| installed_map.get(c).copied().unwrap_or(false));
+            .any(|c| chosen_installed.get(c).copied().unwrap_or(false));
         if !prompt_install_options(&mut force, &mut include_git, any_installed) {
             println!("Aborted.");
             return ExitCode::SUCCESS;
@@ -159,10 +219,13 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
     let url = agent_install::daemon_mcp_url();
     let (port, host) = lc::daemon_bind();
     println!("MCP server: {url} (URL + key registrations)");
-    if !lc::healthz_responds(
-        port.unwrap_or(lc::DEFAULT_PORT),
-        host.as_deref().unwrap_or(lc::DEFAULT_HOST),
-    ) {
+    // A dry run registers nothing, so it has nothing to trace to a daemon.
+    if !args.dry_run
+        && !lc::healthz_responds(
+            port.unwrap_or(lc::DEFAULT_PORT),
+            host.as_deref().unwrap_or(lc::DEFAULT_HOST),
+        )
+    {
         println!("  note: daemon at {url} unreachable — run `cairn connect` to start it.");
     }
     println!();
@@ -225,21 +288,34 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
                 cross.skipped.len()
             );
         }
+        for note in &cross.notes {
+            println!("  note: {note}");
+        }
     }
     if !report.git_hooks_installed.is_empty() {
         println!();
-        println!(
-            "Git hooks installed in: {}",
-            report.git_hooks_installed.join(", ")
-        );
+        let verb = if args.dry_run {
+            "Would install git hooks in"
+        } else {
+            "Git hooks installed in"
+        };
+        println!("{}: {}", verb, report.git_hooks_installed.join(", "));
+    }
+    for note in &report.git_hooks_notes {
+        println!("  note: {note}");
     }
     println!();
     println!(
         "Done. Registrations point at the shared daemon; run `cairn connect` if it is not running."
     );
+    if report_failed(&report) {
+        println!("Some requested changes failed; see the FAILED notes above.");
+        return ExitCode::FAILURE;
+    }
     ExitCode::SUCCESS
 }
 
+#[derive(Debug, PartialEq)]
 enum PromptOutcome {
     Selected(Vec<String>),
     Empty,
@@ -314,9 +390,18 @@ fn prompt_clients_line(header: &str, detected: &[&str], preselected: &[String]) 
     let Some(line) = read_line() else {
         return PromptOutcome::Aborted;
     };
+    parse_clients_line(&line, detected, preselected)
+}
+
+/// The selection a line-mode answer expresses; an empty answer confirms `preselected`.
+fn parse_clients_line(line: &str, detected: &[&str], preselected: &[String]) -> PromptOutcome {
     let text = line.trim();
     if text.is_empty() {
-        return PromptOutcome::Empty;
+        return if preselected.is_empty() {
+            PromptOutcome::Empty
+        } else {
+            PromptOutcome::Selected(preselected.to_vec())
+        };
     }
     let mut picked: Vec<String> = Vec::new();
     for token in text.split(',') {
@@ -339,84 +424,182 @@ fn prompt_clients_line(header: &str, detected: &[&str], preselected: &[String]) 
     }
 }
 
+const INSTALL_SCOPE_ROWS: [(&str, &str); 2] = [
+    (
+        "workspace",
+        "write to ./.agents/, ./.claude/, ./.cursor/ etc. (per-project)",
+    ),
+    (
+        "global",
+        "write to ~/.agents/, ~/.claude/, ~/.cursor/ etc. (all projects inherit)",
+    ),
+];
+
+const UNINSTALL_SCOPE_ROWS: [(&str, &str); 3] = [
+    (
+        "workspace",
+        "remove from ./.agents/, ./.claude/, ./.cursor/ etc.",
+    ),
+    (
+        "global",
+        "remove from ~/.agents/, ~/.claude/, ~/.cursor/ etc.",
+    ),
+    ("all", "remove from both workspace and global configs"),
+];
+
 fn prompt_scope() -> Option<String> {
     let items = [
-        PickerItem::new(
-            "workspace",
-            "write to ./.agents/, ./.claude/, ./.cursor/ etc. (per-project)",
-            true,
-        ),
-        PickerItem::new(
-            "global",
-            "write to ~/.agents/, ~/.claude/, ~/.cursor/ etc. (all projects inherit)",
-            false,
-        ),
+        PickerItem::new("workspace", INSTALL_SCOPE_ROWS[0].1, true),
+        PickerItem::new("global", INSTALL_SCOPE_ROWS[1].1, false),
     ];
     let hint = "(↑/↓ move · 1-2 or enter confirm · esc abort)";
     match picker::pick_one("Select config scope:", &items, 0, hint) {
         Some(PickOneOutcome::Selected(idx)) => Some(items[idx].label.clone()),
         Some(PickOneOutcome::Aborted) => None,
-        None => prompt_scope_line(),
+        None => prompt_scope_line("Config scope:", &INSTALL_SCOPE_ROWS),
     }
 }
 
-fn prompt_scope_line() -> Option<String> {
+/// Line-based single-choice prompt over `rows` (value, description); the first
+/// row is the default an empty answer confirms.
+fn prompt_scope_line(header: &str, rows: &[(&str, &str)]) -> Option<String> {
     println!();
-    println!("Config scope:");
-    println!("  1. workspace  — write to ./.agents/, ./.claude/, ./.cursor/ etc. (per-project)");
-    println!(
-        "  2. global     — write to ~/.agents/, ~/.claude/, ~/.cursor/ etc. (all projects inherit)"
-    );
+    println!("{header}");
+    for (index, (value, detail)) in rows.iter().enumerate() {
+        println!("  {}. {value:<9} — {detail}", index + 1);
+    }
+    let values: Vec<&str> = rows.iter().map(|(value, _)| *value).collect();
     loop {
-        print!("Scope [workspace]: ");
+        print!("Scope [{}]: ", values[0]);
         let _ = std::io::stdout().flush();
         let line = read_line()?;
-        match line.trim() {
-            "" | "1" | "workspace" => return Some("workspace".to_string()),
-            "2" | "global" => return Some("global".to_string()),
-            other => println!("Error: '{other}' is not one of 'workspace', 'global'."),
+        match choice_from_line(&line, &values) {
+            Some(choice) => return Some(choice),
+            None => println!(
+                "Error: '{}' is not one of {}.",
+                line.trim(),
+                values
+                    .iter()
+                    .map(|v| format!("'{v}'"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         }
     }
 }
 
+/// The row a line-mode scope answer selects: empty picks the default, a row
+/// number or an exact value picks that row; None when it matches no row.
+fn choice_from_line(line: &str, values: &[&str]) -> Option<String> {
+    let text = line.trim();
+    if text.is_empty() {
+        return values.first().map(|v| v.to_string());
+    }
+    values
+        .iter()
+        .enumerate()
+        .find(|(index, value)| text == **value || text == (index + 1).to_string())
+        .map(|(_, value)| value.to_string())
+}
+
+const INSTALL_OPTION_ROWS: [(&str, &str); 2] = [
+    (
+        "Overwrite existing cairn files (--force)",
+        "refresh existing configs, skills, and hooks",
+    ),
+    (
+        "Install git hooks",
+        "post-commit + post-checkout incremental graph updates",
+    ),
+];
+
 fn prompt_install_options(force: &mut bool, git_hooks: &mut bool, any_installed: bool) -> bool {
     let items = [
         PickerItem::new(
-            "Overwrite existing cairn files (--force)",
-            "refresh existing configs, skills, and hooks",
+            INSTALL_OPTION_ROWS[0].0,
+            INSTALL_OPTION_ROWS[0].1,
             any_installed,
         ),
-        PickerItem::new(
-            "Install git hooks",
-            "post-commit + post-checkout incremental graph updates",
-            false,
-        ),
+        PickerItem::new(INSTALL_OPTION_ROWS[1].0, INSTALL_OPTION_ROWS[1].1, false),
     ];
     let hint = "(↑/↓ move · space/click toggle · a all · 1-2 toggle · enter confirm · esc abort)";
     match picker::pick("Install options:", &items, hint) {
         Some(PickOutcome::Confirmed(indexes)) => {
             *force = indexes.contains(&0);
             *git_hooks = indexes.contains(&1);
-            let mut chosen = Vec::new();
-            if *force {
-                chosen.push("force");
-            }
-            if *git_hooks {
-                chosen.push("git-hooks");
-            }
-            if !chosen.is_empty() {
-                println!("Options: {}", chosen.join(", "));
-            }
+            report_install_options(*force, *git_hooks);
             true
         }
         Some(PickOutcome::Aborted) => false,
-        None => {
-            if any_installed {
-                *force = true;
+        None => prompt_install_options_line(force, git_hooks, any_installed),
+    }
+}
+
+fn report_install_options(force: bool, git_hooks: bool) {
+    let mut chosen = Vec::new();
+    if force {
+        chosen.push("force");
+    }
+    if git_hooks {
+        chosen.push("git-hooks");
+    }
+    if !chosen.is_empty() {
+        println!("Options: {}", chosen.join(", "));
+    }
+}
+
+/// Line-based fallback for the install-options prompt.
+fn prompt_install_options_line(
+    force: &mut bool,
+    git_hooks: &mut bool,
+    any_installed: bool,
+) -> bool {
+    println!("Install options:");
+    for (index, (label, _)) in INSTALL_OPTION_ROWS.iter().enumerate() {
+        let mark = if index == 0 && any_installed {
+            "●"
+        } else {
+            "○"
+        };
+        println!("  {mark} {}. {label}", index + 1);
+    }
+    loop {
+        print!("(numbers, comma-separated · 'n' none · enter confirm): ");
+        let _ = std::io::stdout().flush();
+        let Some(line) = read_line() else {
+            return false;
+        };
+        match parse_options_line(&line, any_installed.then_some(0)) {
+            Some(indexes) => {
+                *force = indexes.contains(&0);
+                *git_hooks = indexes.contains(&1);
+                report_install_options(*force, *git_hooks);
+                return true;
             }
-            true
+            None => println!("Error: answer with 1, 2, or 'n'."),
         }
     }
+}
+
+/// The option indexes a line-mode answer toggles; an empty answer confirms
+/// `default` (None when no option is preselected).
+fn parse_options_line(line: &str, default: Option<usize>) -> Option<Vec<usize>> {
+    let text = line.trim();
+    if text.is_empty() {
+        return Some(default.into_iter().collect());
+    }
+    if text.eq_ignore_ascii_case("n") || text.eq_ignore_ascii_case("none") {
+        return Some(Vec::new());
+    }
+    let mut picked = Vec::new();
+    for token in text.split(',').map(str::trim) {
+        match token {
+            "1" | "force" | "overwrite" => picked.push(0),
+            "2" | "git-hooks" | "hooks" => picked.push(1),
+            _ => return None,
+        }
+    }
+    Some(picked)
 }
 
 fn prompt_uninstall_clients(
@@ -467,27 +650,15 @@ fn prompt_uninstall_clients(
 
 fn prompt_uninstall_scope() -> Option<String> {
     let items = [
-        PickerItem::new(
-            "workspace",
-            "remove from ./.agents/, ./.claude/, ./.cursor/ etc.",
-            true,
-        ),
-        PickerItem::new(
-            "global",
-            "remove from ~/.agents/, ~/.claude/, ~/.cursor/ etc.",
-            false,
-        ),
-        PickerItem::new(
-            "all",
-            "remove from both workspace and global configs",
-            false,
-        ),
+        PickerItem::new("workspace", UNINSTALL_SCOPE_ROWS[0].1, true),
+        PickerItem::new("global", UNINSTALL_SCOPE_ROWS[1].1, false),
+        PickerItem::new("all", UNINSTALL_SCOPE_ROWS[2].1, false),
     ];
     let hint = "(↑/↓ move · 1-3 or enter confirm · esc abort)";
     match picker::pick_one("Select uninstall scope:", &items, 0, hint) {
         Some(PickOneOutcome::Selected(idx)) => Some(items[idx].label.clone()),
         Some(PickOneOutcome::Aborted) => None,
-        None => Some("workspace".to_string()),
+        None => prompt_scope_line("Uninstall scope:", &UNINSTALL_SCOPE_ROWS),
     }
 }
 
@@ -501,32 +672,32 @@ fn read_line() -> Option<String> {
 
 /// Uninstall-agents: remove cairn entries from AI client configs, idempotently.
 pub fn run_uninstall(args: UninstallAgentsArgs) -> ExitCode {
-    if !validate_clients(&args.clients) {
-        return ExitCode::FAILURE;
-    }
-    if let Some(scope) = &args.scope
-        && !["workspace", "global", "all"].contains(&scope.as_str())
-    {
-        display::error(&format!(
-            "Invalid value \"{scope}\" for \"--scope <SCOPE>\": expected workspace, global, or all"
-        ));
-        return ExitCode::FAILURE;
+    if !validate_clients(&args.clients) || !validate_scope(&args.scope, &UNINSTALL_SCOPES) {
+        return ExitCode::from(USAGE_ERROR);
     }
     let ws = crate::store_paths::resolve_workspace(args.workspace.as_deref().map(Path::new));
     let interactive = args.clients.is_empty() && std::io::stdin().is_terminal();
+    // Without --client the candidates are the detected or installed clients,
+    // in the picker and in the non-interactive run alike.
+    let (detections, installed_map) = if args.clients.is_empty() {
+        (
+            agent_install::detect_clients(&ws),
+            agent_install::check_installed(&ws),
+        )
+    } else {
+        (Vec::new(), BTreeMap::new())
+    };
+    let candidates: Vec<&Detection> = detections
+        .iter()
+        .filter(|d| d.detected || installed_map.get(d.client).copied().unwrap_or(false))
+        .collect();
     let target_clients: Option<Vec<String>> = if !args.clients.is_empty() {
         Some(args.clients.clone())
     } else if interactive {
-        let detections = agent_install::detect_clients(&ws);
-        let installed_map = agent_install::check_installed(&ws);
-        let detected_rows: Vec<&Detection> = detections
-            .iter()
-            .filter(|d| d.detected || installed_map.get(d.client).copied().unwrap_or(false))
-            .collect();
-        if detected_rows.is_empty() {
+        if candidates.is_empty() {
             None
         } else {
-            match prompt_uninstall_clients(&detected_rows, &installed_map) {
+            match prompt_uninstall_clients(&candidates, &installed_map) {
                 PromptOutcome::Selected(list) => Some(list),
                 PromptOutcome::Empty => {
                     println!("Nothing selected.");
@@ -539,7 +710,7 @@ pub fn run_uninstall(args: UninstallAgentsArgs) -> ExitCode {
             }
         }
     } else {
-        None
+        Some(candidates.iter().map(|d| d.client.to_string()).collect())
     };
 
     let scope = if let Some(scope) = args.scope.clone() {
@@ -561,7 +732,9 @@ pub fn run_uninstall(args: UninstallAgentsArgs) -> ExitCode {
 
     let targeted: BTreeSet<&str> = report.results.iter().map(|r| r.client.as_str()).collect();
     if targeted.is_empty() {
-        println!("No clients detected to uninstall from. Use --client <name> or --client all.");
+        println!(
+            "No clients detected or installed to uninstall from. Use --client <name> or --client all."
+        );
         return ExitCode::SUCCESS;
     }
 
@@ -602,5 +775,86 @@ pub fn run_uninstall(args: UninstallAgentsArgs) -> ExitCode {
 
     println!();
     println!("Done. Git hooks: run `cairn hooks uninstall` separately if needed.");
+    if report_failed(&report) {
+        println!("Some requested changes failed; see the FAILED notes above.");
+        return ExitCode::FAILURE;
+    }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_mode_empty_answers_confirm_the_preselection() {
+        let detected = ["claude", "cursor", "zcode"];
+        let preselected = vec!["cursor".to_string(), "zcode".to_string()];
+        assert_eq!(
+            parse_clients_line("\n", &detected, &preselected),
+            PromptOutcome::Selected(preselected.clone()),
+            "enter confirm must confirm the marked rows"
+        );
+        assert_eq!(parse_clients_line("", &detected, &[]), PromptOutcome::Empty);
+        assert_eq!(
+            parse_clients_line("1, zcode\n", &detected, &preselected),
+            PromptOutcome::Selected(vec!["claude".to_string(), "zcode".to_string()])
+        );
+        let all = PromptOutcome::Selected(vec![
+            "claude".to_string(),
+            "cursor".to_string(),
+            "zcode".to_string(),
+        ]);
+        assert_eq!(parse_clients_line("all", &detected, &preselected), all);
+        assert_eq!(
+            parse_clients_line("nope", &detected, &preselected),
+            PromptOutcome::Empty
+        );
+    }
+
+    #[test]
+    fn line_mode_options_and_scope_prompts_confirm_their_defaults() {
+        assert_eq!(parse_options_line("", Some(0)), Some(vec![0]));
+        assert_eq!(parse_options_line("", None), Some(vec![]));
+        assert_eq!(parse_options_line("2, force", Some(0)), Some(vec![1, 0]));
+        assert_eq!(parse_options_line("n", Some(0)), Some(vec![]));
+        assert_eq!(parse_options_line("bogus", Some(0)), None);
+
+        let uninstall = ["workspace", "global", "all"];
+        assert_eq!(
+            choice_from_line("", &uninstall),
+            Some("workspace".to_string())
+        );
+        assert_eq!(choice_from_line("3", &uninstall), Some("all".to_string()));
+        assert_eq!(
+            choice_from_line(" global ", &uninstall),
+            Some("global".to_string())
+        );
+        assert_eq!(choice_from_line("bogus", &uninstall), None);
+    }
+
+    #[test]
+    fn picker_preselects_from_the_requested_scope_only_when_it_was_given() {
+        let map = |pairs: &[(&str, bool)]| {
+            pairs
+                .iter()
+                .map(|(client, installed)| (client.to_string(), *installed))
+                .collect::<BTreeMap<String, bool>>()
+        };
+        let scoped = map(&[("zcode", false), ("claude", true)]);
+        let overall = map(&[("zcode", true), ("claude", true)]);
+        let detected = ["zcode", "claude"];
+
+        let explicit = picker_installed_map(Some(&"workspace".to_string()), &scoped, &overall);
+        assert_eq!(
+            not_yet_installed(&detected, explicit),
+            vec!["zcode".to_string()],
+            "an explicit --scope preselects by that scope's files"
+        );
+        let prompted = picker_installed_map(None, &scoped, &overall);
+        assert!(
+            not_yet_installed(&detected, prompted).is_empty(),
+            "without --scope the overall state is all the picker has"
+        );
+    }
 }
