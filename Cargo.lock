@@ -294,6 +294,7 @@ dependencies = [
  "cairn-store",
  "clap",
  "crossterm",
+ "libc",
  "minijinja",
  "prost",
  "regex",

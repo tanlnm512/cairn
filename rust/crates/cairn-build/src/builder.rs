@@ -179,10 +179,42 @@ pub fn build_graph_with(
             db.display()
         ));
     }
+    // A single-repo workspace resolves any filter to its root repository.
+    if let Some(repo) = repo_filter
+        && !scanner::is_single_repo_workspace(workspace)
+    {
+        let records = scanner::discover_repo_records(workspace)?;
+        let wanted = crate::incremental::normalize_lexical(&Path::new(workspace).join(repo));
+        if !records.iter().any(|record| {
+            record.repo_id == repo || crate::incremental::normalize_lexical(&record.path) == wanted
+        }) {
+            let known: Vec<&str> = records.iter().map(|r| r.repo_id.as_str()).collect();
+            let known = if known.is_empty() {
+                "none".to_string()
+            } else {
+                known.join(", ")
+            };
+            return Err(format!(
+                "repository '{repo}' was not discovered under {workspace}; \
+                 known repositories: {known}"
+            ));
+        }
+    }
 
     let t = Instant::now();
     let (files, skips) = scanner::scan_workspace(workspace, repo_filter)?;
     timings.scan_ms = elapsed_ms(t);
+    // A full build with nothing to index never replaces a store that holds a
+    // graph; a storeless workspace builds nothing and reports zero files.
+    if repo_filter.is_none() && files.is_empty() && store_file_holds_graph(db) {
+        return Err(format!(
+            "scan found no indexable files ({} skipped) but {} already holds a \
+             graph — refusing to replace it; check the workspace path and skip \
+             configuration",
+            skips.len(),
+            db.display()
+        ));
+    }
 
     let summary = match repo_filter {
         Some(_) => {
@@ -215,7 +247,8 @@ pub fn build_graph_with(
     Ok((summary, timings))
 }
 
-/// Full build into a fresh `staged` store, swapped over `db` unless the scan found nothing.
+/// Full build into a fresh `staged` store, swapped over `db` unless the scan
+/// found nothing to record.
 fn build_staged(
     staged: &Path,
     db: &Path,
@@ -227,19 +260,8 @@ fn build_staged(
         let mut conn = open_store(staged)?;
         fill(&mut conn)?
     };
-    if scanned_nothing {
-        if summary.skipped == 0 {
-            return Ok(summary);
-        }
-        if store_file_holds_graph(db) {
-            return Err(format!(
-                "scan found no indexable files ({} skipped) but {} already holds a \
-                 graph — refusing to replace it; check the workspace path and skip \
-                 configuration",
-                summary.skipped,
-                db.display()
-            ));
-        }
+    if scanned_nothing && summary.skipped == 0 {
+        return Ok(summary);
     }
     before_swap(staged, &summary)?;
     swap::install_staged(staged, db)?;
@@ -715,7 +737,8 @@ fn configured_workers() -> usize {
         })
 }
 
-fn store_file_holds_graph(db: &Path) -> bool {
+/// Whether the store file at `db` already holds graph rows.
+pub fn store_file_holds_graph(db: &Path) -> bool {
     db.exists()
         && cairn_store::conn::open_read_only(db)
             .and_then(|conn| {
@@ -779,6 +802,10 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
     for (model, rowids) in by_model {
         cairn_store::vec0::delete_index_rows(conn, model, &rowids).map_err(rusqlite_err)?;
     }
+    if !doomed_vec_rows.is_empty() {
+        crate::incremental::record_embed_debt(conn, doomed_vec_rows.len());
+    }
+    crate::incremental::mark_derived_stale(conn);
     Ok(())
 }
 
@@ -1413,15 +1440,11 @@ pub(crate) fn materialize_import_edges(
                 .map_err(rusqlite_err)?
         }
     };
-    {
-        let placeholders = source_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    for chunk in source_ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
         let sql =
             format!("DELETE FROM edges WHERE kind = 'imports' AND source_id IN ({placeholders})");
-        let params: Vec<&dyn rusqlite::ToSql> = source_ids
-            .iter()
-            .map(|s| s as &dyn rusqlite::ToSql)
-            .collect();
-        conn.execute(&sql, params.as_slice())
+        conn.execute(&sql, rusqlite::params_from_iter(chunk))
             .map_err(rusqlite_err)?;
     }
 

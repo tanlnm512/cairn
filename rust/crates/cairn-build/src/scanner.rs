@@ -323,9 +323,11 @@ fn find_gitignore_files(root: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Whether any applicable `.gitignore` ignores the file; the deepest owning
+/// spec with a matching rule decides, so a nested `!pattern` re-includes.
 fn is_gitignored(abs_path: &Path, specs: &[(PathBuf, GitIgnoreSpec)]) -> bool {
     let abs_str = abs_path.to_string_lossy();
-    for (gi_dir, spec) in specs {
+    for (gi_dir, spec) in specs.iter().rev() {
         let gi_str = gi_dir.to_string_lossy();
         let prefix = format!("{gi_str}{}", std::path::MAIN_SEPARATOR);
         if abs_str == gi_str || !abs_str.starts_with(&prefix) {
@@ -334,11 +336,12 @@ fn is_gitignored(abs_path: &Path, specs: &[(PathBuf, GitIgnoreSpec)]) -> bool {
         let Ok(rel) = abs_path.strip_prefix(gi_dir) else {
             continue;
         };
-        if spec.is_ignored(
+        match spec.decision(
             &rel.to_string_lossy()
                 .replace(std::path::MAIN_SEPARATOR, "/"),
         ) {
-            return true;
+            Some(ignored) => return ignored,
+            None => continue,
         }
     }
     false
@@ -427,6 +430,74 @@ pub fn classify_file(
     (true, String::new())
 }
 
+/// A repository's compiled scan filters: gitignore specs, then the
+/// `cairn.json` exclude and include specs.
+type RepoFilters = (
+    Vec<(PathBuf, GitIgnoreSpec)>,
+    Option<GitIgnoreSpec>,
+    Option<GitIgnoreSpec>,
+);
+
+fn spec_of(lines: &[String]) -> Option<GitIgnoreSpec> {
+    (!lines.is_empty()).then(|| {
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        GitIgnoreSpec::from_lines(&lines)
+    })
+}
+
+fn repo_filters(repo_root: &Path) -> Result<RepoFilters, String> {
+    let config = load_config(repo_root)?;
+    Ok((
+        load_gitignores(repo_root),
+        spec_of(&config.exclude),
+        spec_of(&config.include),
+    ))
+}
+
+/// The scan's eligibility decision for files outside a scan, each
+/// repository's filters loaded once.
+#[derive(Default)]
+pub struct FileClassifier {
+    filters: HashMap<PathBuf, Result<RepoFilters, String>>,
+}
+
+impl FileClassifier {
+    /// `classify_file`'s decision for `abs_path` under `repo_root`; `None`
+    /// when the path does not lie under the root.
+    pub fn decide(
+        &mut self,
+        abs_path: &Path,
+        repo_root: &Path,
+    ) -> Result<Option<(bool, String)>, String> {
+        let filters = self
+            .filters
+            .entry(repo_root.to_path_buf())
+            .or_insert_with(|| repo_filters(repo_root));
+        match filters {
+            Ok((specs, exclude, include)) => Ok(classify_under(
+                abs_path,
+                repo_root,
+                specs,
+                exclude.as_ref(),
+                include.as_ref(),
+            )),
+            Err(e) => Err(e.clone()),
+        }
+    }
+}
+
+/// `classify_file` with no decision for a path outside `repo_root`.
+fn classify_under(
+    abs_path: &Path,
+    repo_root: &Path,
+    specs: &[(PathBuf, GitIgnoreSpec)],
+    exclude: Option<&GitIgnoreSpec>,
+    include: Option<&GitIgnoreSpec>,
+) -> Option<(bool, String)> {
+    abs_path.strip_prefix(repo_root).ok()?;
+    Some(classify_file(abs_path, repo_root, specs, exclude, include))
+}
+
 /// One repo's file walk: sorted names, pruned symlink/nested-repo dirs,
 /// symlink files skipped. Skip dirs stay pruned unless `include` patterns
 /// must reach files inside them.
@@ -509,30 +580,7 @@ fn iter_files_inner(
     repo_path: &Path,
     with_hash: bool,
 ) -> Result<(Vec<FileInfo>, Vec<SkipInfo>), String> {
-    let specs = load_gitignores(repo_path);
-    let config = load_config(repo_path)?;
-    let exclude_spec = if config.exclude.is_empty() {
-        None
-    } else {
-        Some(GitIgnoreSpec::from_lines(
-            &config
-                .exclude
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-        ))
-    };
-    let include_spec = if config.include.is_empty() {
-        None
-    } else {
-        Some(GitIgnoreSpec::from_lines(
-            &config
-                .include
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-        ))
-    };
+    let (specs, exclude_spec, include_spec) = repo_filters(repo_path)?;
 
     let mut files = Vec::new();
     let mut skips = Vec::new();
@@ -781,8 +829,7 @@ pub fn infer_repo_language(files: &[FileInfo]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::dir_repo_id;
-    use std::path::PathBuf;
+    use super::*;
 
     #[test]
     fn relative_and_absolute_spellings_name_a_repository_identically() {
@@ -811,5 +858,138 @@ mod tests {
         assert_eq!(dir_repo_id(&link), name);
 
         let _ = std::fs::remove_file(&link);
+    }
+
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "cairn-scanner-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).expect("scratch dir");
+        root
+    }
+
+    #[test]
+    fn a_nested_gitignore_re_includes_what_its_parent_ignores() {
+        let root = scratch_dir("gitignore");
+        std::fs::create_dir_all(root.join("src")).expect("fixture");
+        std::fs::write(root.join(".gitignore"), "*.gen.ts\n").expect("root spec");
+        std::fs::write(root.join("src").join(".gitignore"), "!api.gen.ts\n").expect("nested spec");
+        let specs = load_gitignores(&root);
+
+        assert!(
+            !is_gitignored(&root.join("src").join("api.gen.ts"), &specs),
+            "the nested spec re-includes the file"
+        );
+        assert!(is_gitignored(
+            &root.join("src").join("other.gen.ts"),
+            &specs
+        ));
+        assert!(is_gitignored(&root.join("top.gen.ts"), &specs));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The scan's eligibility rules, applied one file at a time.
+    #[test]
+    fn classifier_decides_like_the_scan() {
+        let root = scratch_dir("classify");
+        for dir in ["keep", "ex", "build", "lib/gen", "lib/src"] {
+            std::fs::create_dir_all(root.join(dir)).expect("fixture dir");
+        }
+        std::fs::write(
+            root.join("cairn.json"),
+            r#"{"exclude": ["ex/", "lib/src/"], "include": ["ex/keep.py", "build/kept.py"]}"#,
+        )
+        .expect("config");
+        std::fs::write(
+            root.join("lib").join("cairn.json"),
+            r#"{"exclude": ["gen/"]}"#,
+        )
+        .expect("nested config");
+        std::fs::write(root.join("lib").join(".gitignore"), "*.skip.py\n").expect("nested spec");
+        for rel in [
+            "keep/y.py",
+            "ex/x.py",
+            "ex/keep.py",
+            "build/z.py",
+            "build/kept.py",
+            "lib/gen/g.py",
+            "lib/src/s.py",
+            "lib/x.skip.py",
+        ] {
+            write_fixture(&root.join(rel), "def f():\n    return 1\n");
+        }
+        std::fs::write(root.join("big.py"), "#".repeat(MAX_FILE_SIZE as usize + 1))
+            .expect("oversized");
+        std::fs::write(root.join("app.min.js"), "x").expect("minified");
+
+        let mut classifier = FileClassifier::default();
+        let decide = |classifier: &mut FileClassifier, root: &Path, rel: &str| {
+            classifier
+                .decide(&root.join(rel), root)
+                .expect("config loads")
+        };
+        let kept = || Some((true, String::new()));
+        for (rel, expected) in [
+            ("keep/y.py", kept()),
+            // `include` overrides the exclude and the skip dir.
+            ("ex/keep.py", kept()),
+            ("build/kept.py", kept()),
+            ("ex/x.py", Some((false, REASON_CONFIG_EXCLUDE.to_string()))),
+            ("build/z.py", Some((false, REASON_DEFAULT_SKIP.to_string()))),
+            ("big.py", Some((false, REASON_SIZE_CAP.to_string()))),
+            ("app.min.js", Some((false, REASON_MINIFIED.to_string()))),
+        ] {
+            assert_eq!(decide(&mut classifier, &root, rel), expected, "{rel}");
+        }
+        // A nested repository is classified by its own config and gitignore.
+        let nested = root.join("lib");
+        assert_eq!(
+            decide(&mut classifier, &nested, "gen/g.py"),
+            Some((false, REASON_CONFIG_EXCLUDE.to_string()))
+        );
+        assert_eq!(
+            decide(&mut classifier, &nested, "x.skip.py"),
+            Some((false, REASON_GITIGNORED.to_string()))
+        );
+        assert_eq!(decide(&mut classifier, &nested, "src/s.py"), kept());
+        assert_eq!(
+            decide(&mut classifier, &root, "lib/src/s.py"),
+            Some((false, REASON_CONFIG_EXCLUDE.to_string())),
+            "the owning repository's config decides"
+        );
+        let outside = root
+            .parent()
+            .expect("parent")
+            .join(format!(
+                "{}-outside",
+                root.file_name().and_then(|n| n.to_str()).expect("name")
+            ))
+            .join("a.py");
+        assert_eq!(
+            classifier.decide(&outside, &root).expect("config loads"),
+            None,
+            "a path outside the repository carries no decision"
+        );
+
+        std::fs::write(root.join("cairn.json"), "{").expect("malformed config");
+        assert!(
+            FileClassifier::default()
+                .decide(&root.join("keep").join("y.py"), &root)
+                .is_err(),
+            "a malformed cairn.json is an error, never an index decision"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn write_fixture(path: &Path, contents: &str) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("fixture dir");
+        }
+        std::fs::write(path, contents).expect("fixture");
     }
 }

@@ -22,6 +22,8 @@ use crate::store_paths;
 const TRAVERSAL_MAX_DEPTH: i64 = 100;
 const CLOSURE_MAX_DEPTH: i64 = cairn_query::graph::CLOSURE_MAX_DEPTH;
 const DEFAULT_PATH_LIMIT: i64 = 50;
+/// Impacted-symbol budget of one `impact` traversal.
+const IMPACT_SYMBOL_CAP: i64 = 500;
 
 #[derive(Subcommand)]
 pub enum CoreCommand {
@@ -242,12 +244,7 @@ fn record_cli_metric(
     resp_chars: usize,
 ) {
     let telemetry_off = cairn_query::tools_search::telemetry_off();
-    let read_only = std::env::var("CAIRN_READ_ONLY").is_ok_and(|v| {
-        matches!(
-            v.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        )
-    });
+    let read_only = display::env_flag("CAIRN_READ_ONLY");
     let db_path = Path::new(db);
     if telemetry_off || read_only || !db_path.is_file() {
         return;
@@ -421,28 +418,45 @@ pub fn default_db_path() -> String {
     default_db()
 }
 
-/// Open the query store honoring CAIRN_READ_ONLY; refresh only when writable.
+/// Open the query store for a read without creating it, then run the pre-read refresh.
 fn fresh_conn(db: &str, refresh: Option<bool>) -> Result<Connection, String> {
-    let read_only = std::env::var("CAIRN_READ_ONLY")
-        .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
-        .unwrap_or(false);
-    let path = PathBuf::from(db);
-    let mut conn = if read_only {
-        cairn_store::conn::open_read_only(&path)
-    } else {
-        cairn_store::schema::open_initialized(&path)
-    }
-    .map_err(|e| e.to_string())?;
-    let repair = if read_only { Some(false) } else { refresh };
-    refresh_conn(&mut conn, db, repair)?;
+    let mut conn = open_read_aware(db)?;
+    refresh_conn(&mut conn, db, refresh)?;
     Ok(conn)
 }
 
-/// Drift still present after a probe: repair disabled or lock contention.
+/// `fresh_conn`, turning its error into the printed command error.
+fn fresh_or_exit(db: &str, refresh: Option<bool>) -> Result<Connection, ExitCode> {
+    fresh_conn(db, refresh).map_err(|message| command_error(&message))
+}
+
+/// Open honoring CAIRN_READ_ONLY without any refresh; a missing store is an error.
+fn open_read_aware(db: &str) -> Result<Connection, String> {
+    let path = Path::new(db);
+    let opened = if display::env_flag("CAIRN_READ_ONLY") {
+        cairn_store::conn::open_read_only(path)
+    } else {
+        cairn_store::schema::open_existing(path)
+    };
+    opened.map_err(|e| match e {
+        rusqlite::Error::SqliteFailure(err, _)
+            if err.code == rusqlite::ErrorCode::CannotOpen && !path.exists() =>
+        {
+            format!("no graph DB at {db} — run `cairn build` first")
+        }
+        e => format!("cannot open {db}: {e}"),
+    })
+}
+
+/// `open_read_aware`, turning its error into the printed command error.
+fn read_or_exit(db: &str) -> Result<Connection, ExitCode> {
+    open_read_aware(db).map_err(|message| command_error(&message))
+}
+
+/// Drift still present after a probe: repair disabled, gated, failed, or lock contention.
 struct StaleDrift(String);
 
-/// Probe indexed files and repair drift; a failed strict repair is an error,
-/// unrepaired drift carries its banner text.
+/// Probe indexed files and repair drift; unrepaired drift carries its banner, a broken store is an error.
 fn refresh_probe(
     conn: &mut Connection,
     db: &str,
@@ -451,44 +465,75 @@ fn refresh_probe(
     if cairn_build::incremental::probe_recent(Path::new(db)) {
         return Ok(None);
     }
-    let repair = repair.unwrap_or_else(|| {
-        !std::env::var("CAIRN_NO_REFRESH")
-            .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
-            .unwrap_or(false)
-    });
+    let read_only = display::env_flag("CAIRN_READ_ONLY");
+    let repair = !read_only
+        && repair.unwrap_or_else(|| !display::env_flag("CAIRN_NO_REFRESH"))
+        && repair_allowed(db);
     if !repair {
-        let workspace = conn_store_workspace(db);
-        let mut drifted = cairn_build::incremental::detect_changed(conn, &workspace);
-        cairn_build::incremental::mark_probe(Path::new(db));
-        drifted.sort();
-        drifted.dedup();
-        return Ok(stale_banner(&drifted));
+        let drifted = cairn_build::incremental::probe_changed(conn, &conn_store_workspace(db));
+        if drifted.as_ref().is_ok_and(Vec::is_empty) && !read_only {
+            cairn_build::incremental::mark_probe(Path::new(db));
+        }
+        return Ok(drift_banner(drifted));
     }
     let _lock = match cairn_store::swap::build_lock(Path::new(db)) {
         Ok(lock) => lock,
         // Contention: a concurrent build owns the store; defer the repair and
         // let the read proceed against the stale graph.
         Err(_) => {
-            let workspace = conn_store_workspace(db);
-            let mut drifted = cairn_build::incremental::detect_changed(conn, &workspace);
-            // Unrepaired drift must not debounce the next probe's retry.
-            drifted.sort();
-            drifted.dedup();
-            return Ok(stale_banner(&drifted));
+            return Ok(drift_banner(cairn_build::incremental::probe_changed(
+                conn,
+                &conn_store_workspace(db),
+            )));
         }
     };
     // Open under the lock as swap::open_locked requires; contention defers above.
-    let mut conn = cairn_store::schema::open_initialized(Path::new(db))
-        .map_err(|e| format!("open {db}: {e}"))?;
+    let mut conn =
+        cairn_store::schema::open_existing(Path::new(db)).map_err(|e| format!("open {db}: {e}"))?;
     let workspace = conn_store_workspace(db);
-    let mut drifted = cairn_build::incremental::detect_changed(&conn, &workspace);
-    cairn_build::incremental::mark_probe(Path::new(db));
-    drifted.sort();
-    drifted.dedup();
+    let drifted = match cairn_build::incremental::detect_changed_result(&conn, &workspace) {
+        Ok(drifted) => sorted_drift(drifted),
+        Err(e) => return Ok(Some(refresh_failed(&e))),
+    };
     if drifted.is_empty() {
+        cairn_build::incremental::mark_probe(Path::new(db));
         return Ok(None);
     }
-    cairn_build::incremental::repair_changed(&mut conn, &workspace, &drifted, true).map(|_| None)
+    let result = cairn_build::incremental::repair_drift(&mut conn, &workspace, &drifted);
+    if !result.fatal.is_empty() {
+        return Err(result.fatal.join("; "));
+    }
+    let repaired = result.reindexed + result.deleted;
+    if result.errors.is_empty() && repaired + result.skipped_excluded.len() == drifted.len() {
+        cairn_build::incremental::mark_probe(Path::new(db));
+        return Ok(None);
+    }
+    let reason = if result.errors.is_empty() {
+        format!("refresh incomplete: {repaired}/{} file(s)", drifted.len())
+    } else {
+        result.errors.join("; ")
+    };
+    Ok(Some(refresh_failed(&reason)))
+}
+
+/// The banner of a probe that found drift or could not run.
+fn drift_banner(drifted: Result<Vec<String>, String>) -> Option<StaleDrift> {
+    match drifted {
+        Ok(drifted) => stale_banner(&sorted_drift(drifted)),
+        Err(e) => Some(refresh_failed(&e)),
+    }
+}
+
+/// `Stale graph: refresh failed: <error>`.
+fn refresh_failed(error: &str) -> StaleDrift {
+    StaleDrift(format!("Stale graph: refresh failed: {error}"))
+}
+
+/// Sorted, de-duplicated drift.
+fn sorted_drift(mut drifted: Vec<String>) -> Vec<String> {
+    drifted.sort();
+    drifted.dedup();
+    drifted
 }
 
 fn stale_banner(drifted: &[String]) -> Option<StaleDrift> {
@@ -521,24 +566,51 @@ fn banner_if_unrepaired(banner: &str) {
     eprintln!("{banner}");
 }
 
+/// Registered workspace whose canonical store backs this db.
+fn registered_store_workspace(db: &str) -> Option<String> {
+    let resolved = std::fs::canonicalize(db).ok()?;
+    let home = store_paths::cairn_home()?;
+    store_paths::load_registry()
+        .into_iter()
+        .find(|(_, key)| {
+            std::fs::canonicalize(home.join(key).join(".kg")).is_ok_and(|p| p == resolved)
+        })
+        .map(|(workspace, _)| workspace)
+}
+
 /// Registered workspace whose canonical store backs this db, else resolve_workspace.
 fn conn_store_workspace(db: &str) -> String {
-    let Ok(resolved) = std::fs::canonicalize(db) else {
-        return store_paths::resolve_workspace(None)
+    registered_store_workspace(db).unwrap_or_else(|| {
+        store_paths::resolve_workspace(None)
             .to_string_lossy()
-            .into_owned();
+            .into_owned()
+    })
+}
+
+/// True when a pre-read repair may write this store: a registered workspace's store or the current workspace's home-default store.
+fn repair_allowed(db: &str) -> bool {
+    registered_store_workspace(db).is_some()
+        || same_store(
+            Path::new(db),
+            &home_default_store(&store_paths::resolve_workspace(None)),
+        )
+}
+
+/// The workspace's store under CAIRN_HOME, whatever CAIRN_DB says.
+fn home_default_store(workspace: &Path) -> PathBuf {
+    let resolved = store_paths::resolve_path(workspace);
+    store_paths::cairn_home()
+        .unwrap_or_default()
+        .join(store_paths::store_key(&resolved))
+        .join(".kg")
+}
+
+/// Whether two store paths name the same file.
+fn same_store(a: &Path, b: &Path) -> bool {
+    let canonical = |path: &Path| {
+        std::fs::canonicalize(path).unwrap_or_else(|_| store_paths::resolve_path(path))
     };
-    for (workspace, key) in store_paths::load_registry() {
-        if let Some(home) = store_paths::cairn_home() {
-            let store_db = home.join(&key).join(".kg");
-            if std::fs::canonicalize(&store_db).is_ok_and(|p| p == resolved) {
-                return workspace;
-            }
-        }
-    }
-    store_paths::resolve_workspace(None)
-        .to_string_lossy()
-        .into_owned()
+    canonical(a) == canonical(b)
 }
 
 fn default_db() -> String {
@@ -556,10 +628,16 @@ fn init(args: crate::cmds_core::InitArgs) -> ExitCode {
         Some(ws) => store_paths::resolve_path(Path::new(ws)),
         None => store_paths::resolve_workspace(None),
     };
-    let store = match store_paths::register_workspace(&ws) {
-        Ok(store) => store,
-        Err(e) => return command_error(&format!("could not register workspace: {e}")),
-    };
+    if !ws.is_dir() {
+        return command_error(&format!("workspace directory not found: {}", ws.display()));
+    }
+    if let Err(e) = store_paths::register_workspace(&ws) {
+        return command_error(&format!("could not register workspace: {e}"));
+    }
+    let store = store_paths::resolve_store(Some(&ws));
+    if let Err(e) = store.ensure() {
+        return command_error(&format!("could not create the store: {e}"));
+    }
 
     ensure_api_key();
 
@@ -569,13 +647,14 @@ fn init(args: crate::cmds_core::InitArgs) -> ExitCode {
     rail.detail(".kg", &store.db.to_string_lossy());
     rail.detail(".knowledge", &store.knowledge.to_string_lossy());
 
-    if !args.no_build && !store.db.exists() {
+    let holds_graph = cairn_build::builder::store_file_holds_graph(&store.db);
+    if !args.no_build && !holds_graph {
         rail.start("Scanning files");
         let started = Instant::now();
         let db = store.db.to_string_lossy().into_owned();
         let ws_str = ws.to_string_lossy().into_owned();
         match cairn_build::builder::build_graph(&ws_str, &db, None, None) {
-            Ok((summary, _timings)) => {
+            Ok((summary, timings)) => {
                 rail.finish(&format!("{} found", fmt_int(summary.files as i64)));
                 rail.start("Parsing code");
                 rail.finish("done");
@@ -597,13 +676,14 @@ fn init(args: crate::cmds_core::InitArgs) -> ExitCode {
                         started.elapsed().as_secs_f64()
                     ));
                 }
+                record_full_build(&db, started, &summary, &timings);
             }
             Err(message) => {
                 rail.fail_close();
                 return command_error(&message);
             }
         }
-    } else if store.db.exists() {
+    } else if holds_graph {
         rail.warn("Graph already present. Use `cairn build` to rebuild.");
     }
 
@@ -652,10 +732,10 @@ fn os_random_bytes(out: &mut [u8]) -> Option<()> {
     }
 }
 
-/// Create the persisted API key once (0600 on Unix, never overwrite).
+/// Create the persisted API key when the file holds no usable key (0600 on Unix); an existing key is never overwritten.
 fn ensure_api_key() {
     let key_file = store_paths::current_cairn_home().join("mcp-api-key");
-    if key_file.exists() {
+    if cairn_daemon::auth::persisted_api_key().is_some() {
         return;
     }
     if let Some(parent) = key_file.parent() {
@@ -693,8 +773,18 @@ fn ensure_api_key() {
     };
     #[cfg(not(unix))]
     let mut options = std::fs::OpenOptions::new();
-    if let Ok(mut file) = options.write(true).create_new(true).open(&key_file) {
-        let _ = writeln!(file, "{token}");
+    let tmp = key_file.with_file_name(format!("mcp-api-key.{}.tmp", std::process::id()));
+    let written = options
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&tmp)
+        .and_then(|mut file| {
+            writeln!(file, "{token}")?;
+            file.sync_all()
+        });
+    if written.is_ok() && std::fs::rename(&tmp, &key_file).is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 
@@ -747,15 +837,9 @@ fn config(args: crate::cmds_core::ConfigArgs) -> ExitCode {
         entry.insert("type".into(), Value::from("http"));
         entry.insert(
             "url".into(),
-            Value::from(format!(
-                "http://{}:{}/mcp",
-                cairn_daemon::lifecycle::DEFAULT_HOST,
-                cairn_daemon::lifecycle::DEFAULT_PORT
-            )),
+            Value::from(crate::agent_install::daemon_mcp_url()),
         );
-        let key = cairn_daemon::auth::resolve_api_key(None)
-            .or_else(cairn_daemon::auth::persisted_api_key);
-        if let Some(key) = key {
+        if let Some(key) = cairn_daemon::auth::client_key() {
             let mut headers = Map::new();
             headers.insert("Authorization".into(), Value::from(format!("Bearer {key}")));
             entry.insert("headers".into(), Value::Object(headers));
@@ -798,6 +882,11 @@ fn config(args: crate::cmds_core::ConfigArgs) -> ExitCode {
     }
 
     let store = store_paths::resolve_store(None);
+    // cairn.json is validated before the report's first line.
+    let scip_cfg = match cairn_build::config::load_config(&store.workspace) {
+        Ok(cfg) => cfg,
+        Err(message) => return command_error(&message),
+    };
     let ws = store.workspace.to_string_lossy().into_owned();
     let home = store.home.to_string_lossy().into_owned();
     let db = store.db.to_string_lossy().into_owned();
@@ -878,10 +967,6 @@ fn config(args: crate::cmds_core::ConfigArgs) -> ExitCode {
         }
     }
 
-    let scip_cfg = match cairn_build::config::load_config(&store.workspace) {
-        Ok(cfg) => cfg,
-        Err(message) => return command_error(&message),
-    };
     for line in scip_config_lines(&scip_cfg) {
         println!("{line}");
     }
@@ -1043,6 +1128,49 @@ pub fn load_config(workspace: PathBuf) -> WorkspaceConfig {
     }
 }
 
+/// The `--workspace` value, else the workspace the cwd resolves to.
+fn default_workspace(explicit: Option<&str>) -> String {
+    explicit.map_or_else(
+        || {
+            store_paths::resolve_workspace(None)
+                .to_string_lossy()
+                .into_owned()
+        },
+        str::to_string,
+    )
+}
+
+/// Record the `build` run of a finished full build.
+fn record_full_build(
+    db: &str,
+    started: Instant,
+    summary: &cairn_build::builder::BuildSummary,
+    timings: &cairn_build::builder::StageTimings,
+) {
+    let elapsed = started.elapsed();
+    let resolution = &summary.resolution;
+    crate::cmds_lifecycle::record_build_run(
+        db,
+        "build",
+        std::time::SystemTime::now() - elapsed,
+        elapsed.as_secs_f64(),
+        crate::cmds_lifecycle::BuildRun {
+            phase_timings: serde_json::to_value(timings).ok(),
+            repos: Some(summary.repos as i64),
+            files: Some(summary.files as i64),
+            symbols: Some(summary.symbols as i64),
+            edges: Some(summary.edges as i64),
+            resolution: Some((
+                resolution.exact as i64,
+                resolution.ambiguous as i64,
+                resolution.unresolved as i64,
+            )),
+            parse_errors: Some(summary.parse_errors as i64),
+            skipped: summary.skipped,
+        },
+    );
+}
+
 // --- cairn build -------------------------------------------------------------
 
 /// build handler: full rebuild into the store (staging swaps atomically).
@@ -1057,7 +1185,7 @@ fn build(args: crate::cmds_core::BuildArgs) -> ExitCode {
         );
     }
     let db = args.db.clone().unwrap_or_else(default_db);
-    let workspace = args.workspace.clone().unwrap_or_else(|| ".".to_string());
+    let workspace = default_workspace(args.workspace.as_deref());
     let started = Instant::now();
     let checkpoint = |path: &Path| {
         if let Ok(conn) = Connection::open(path) {
@@ -1074,7 +1202,7 @@ fn build(args: crate::cmds_core::BuildArgs) -> ExitCode {
             .map_err(|message| format!("closure build failed: {message}"))
     };
     let empty_refusal = format!(
-        "no source files found under {workspace} — refusing to swap an empty build over {db}"
+        "no source files found under {workspace} — refusing to build an empty graph at {db}"
     );
     let mut staged_closure_rows: Option<i64> = None;
 
@@ -1101,7 +1229,7 @@ fn build(args: crate::cmds_core::BuildArgs) -> ExitCode {
             command_error(&message)
         }
         Ok((summary, timings)) => {
-            if args.staging && summary.files == 0 {
+            if args.repo.is_none() && summary.files == 0 {
                 rail.fail_close();
                 return command_error(&empty_refusal);
             }
@@ -1180,27 +1308,13 @@ fn build(args: crate::cmds_core::BuildArgs) -> ExitCode {
                     .collect::<Vec<_>>(),
                 Some(&subtitle),
             );
-            let elapsed = started.elapsed();
-            crate::cmds_lifecycle::record_build_run(
-                &db,
-                "build",
-                std::time::SystemTime::now() - elapsed,
-                elapsed.as_secs_f64(),
-                crate::cmds_lifecycle::BuildRun {
-                    phase_timings: serde_json::to_value(timings).ok(),
-                    repos: Some(summary.repos as i64),
-                    files: Some(summary.files as i64),
-                    symbols: Some(summary.symbols as i64),
-                    edges: Some(summary.edges as i64),
-                    resolution: Some((
-                        resolution.exact as i64,
-                        resolution.ambiguous as i64,
-                        resolution.unresolved as i64,
-                    )),
-                    parse_errors: Some(summary.parse_errors as i64),
-                    skipped: summary.skipped,
-                },
-            );
+            if args.repo.is_none()
+                && same_store(Path::new(&db), &home_default_store(Path::new(&workspace)))
+                && let Err(e) = store_paths::register_workspace(Path::new(&workspace))
+            {
+                eprintln!("Warning: could not register workspace {workspace}: {e}");
+            }
+            record_full_build(&db, started, &summary, &timings);
             ExitCode::SUCCESS
         }
     }
@@ -1233,7 +1347,7 @@ fn import_scip(args: crate::cmds_core::ImportScipArgs) -> ExitCode {
             "graph DB at {db_path} holds no symbols — run `cairn build` first"
         ));
     }
-    let workspace = args.workspace.clone().unwrap_or_else(|| ".".to_string());
+    let workspace = default_workspace(args.workspace.as_deref());
     let record =
         match cairn_build::scip::importer::import_scip_file(&conn, &args.scip_file, &workspace) {
             Ok(record) => record,
@@ -1279,8 +1393,9 @@ fn import_scip(args: crate::cmds_core::ImportScipArgs) -> ExitCode {
 /// stats handler: aggregate graph statistics.
 fn stats(args: crate::cmds_core::StatsArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let s = cli_rows::get_stats(&conn);
     display::kv("repos", &s.repos.to_string());
@@ -1398,6 +1513,14 @@ fn checkpoint(args: crate::cmds_core::CheckpointArgs) -> ExitCode {
     if let Err(e) = conn.execute_batch("PRAGMA busy_timeout = 10000") {
         return command_error(&format!("checkpoint failed for {path}: {e}"));
     }
+    let mode: String = conn
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .unwrap_or_default();
+    if !mode.eq_ignore_ascii_case("wal") {
+        return command_error(&format!(
+            "checkpoint failed for {path}: database is not in WAL mode (journal_mode={mode})"
+        ));
+    }
     let wal = PathBuf::from(format!("{path}-wal"));
     let wal_size = |wal: &Path| std::fs::metadata(wal).map(|m| m.len()).unwrap_or(0);
     let before = wal_size(&wal);
@@ -1422,6 +1545,11 @@ fn checkpoint(args: crate::cmds_core::CheckpointArgs) -> ExitCode {
                     human_bytes(after as f64)
                 ),
             );
+            if busy != 0 {
+                return command_error(&format!(
+                    "checkpoint blocked for {path}: the database is busy (busy={busy}); the WAL was not truncated"
+                ));
+            }
             ExitCode::SUCCESS
         }
     }
@@ -1444,7 +1572,10 @@ pub(crate) fn human_bytes(mut n: f64) -> String {
 fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
     let started = Instant::now();
     let db = db_arg(&args.db);
-    let workspace = args.workspace.clone().unwrap_or_else(|| ".".to_string());
+    // Canonical, the same resolution `--file` paths get.
+    let workspace =
+        store_paths::resolve_path(Path::new(&default_workspace(args.workspace.as_deref())));
+    let workspace = workspace.to_string_lossy().into_owned();
     let knowledge = args.knowledge.clone().unwrap_or_else(|| {
         store_paths::resolve_store(None)
             .knowledge
@@ -1454,13 +1585,17 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
 
     if let Some(file_path) = &args.file_path {
         let abs = store_paths::resolve_path(Path::new(file_path));
+        if let Err(message) = cairn_build::scanner::discover_repo_records(&workspace) {
+            display::error(&message);
+            return ExitCode::FAILURE;
+        }
         let repo = args
             .repo
             .clone()
             .or_else(|| cairn_build::scanner::infer_repo_for_path(&workspace, &abs));
+        // Outside the workspace: no output, exit 0.
         let Some(repo) = repo else {
-            display::error(&format!("Could not infer repository for path: {file_path}"));
-            return ExitCode::FAILURE;
+            return ExitCode::SUCCESS;
         };
         let repo_path = match cairn_build::scanner::resolve_repo_path(&workspace, &repo) {
             Ok(path) => path,
@@ -1484,21 +1619,21 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
             Ok(opened) => opened,
             Err(e) => return command_error(&e),
         };
-        let result = cairn_build::incremental::reindex_paths(
+        let result = cairn_build::incremental::reindex_with_embeddings(
             &mut conn,
             &workspace,
             &[abs.to_string_lossy().into_owned()],
         );
-        let awaiting = cairn_build::embeddings::reembed_updated_symbols(
-            &conn,
-            &workspace,
-            &result.reindexed_symbol_ids,
-            &result.dropped_embedding_models,
-        );
-        if awaiting > 0 {
-            cairn_build::incremental::record_embed_debt(&conn, awaiting);
+        if !result.fatal.is_empty() {
+            for err in &result.fatal {
+                display::error(err);
+            }
+            return ExitCode::FAILURE;
         }
-        if result.reindexed + result.deleted == 0 {
+        let awaiting = result.symbols_awaiting_embed;
+        if !result.skipped_excluded.is_empty() {
+            display::warning(&format!("Skipped (excluded) {rel_path} in repo {repo}"));
+        } else if result.reindexed + result.deleted == 0 {
             display::warning(&format!(
                 "no reindexable change for {rel_path} in repo {repo}"
             ));
@@ -1662,20 +1797,35 @@ fn update(args: crate::cmds_core::UpdateArgs) -> ExitCode {
 
 // --- graph-read commands -----------------------------------------------------
 
+/// A no-match answer: `[]` on stdout under `--json`, `note` on stderr, exit 1.
+fn no_match(as_json: bool, note: String) -> ExitCode {
+    if as_json {
+        println!("{}", json_compat::dumps(&Value::Array(Vec::new())));
+    }
+    eprintln!("{note}");
+    negative_answer()
+}
+
 /// def handler.
 fn find_def(args: crate::cmds_core::DefArgs) -> ExitCode {
+    if args.symbol.trim().is_empty() {
+        return usage_error("symbol must be non-empty");
+    }
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let rows = match cairn_query::tools_nav::find_definition(&conn, &args.symbol, 50) {
         Ok(rows) => rows,
         Err(e) => return command_error(&e.to_string()),
     };
     if rows.is_empty() {
-        eprintln!("No definition found for '{}'.", args.symbol);
-        return negative_answer();
+        return no_match(
+            args.as_json,
+            format!("No definition found for '{}'.", args.symbol),
+        );
     }
     if args.as_json {
         let mapped: Vec<Value> = rows.iter().map(def_row_json).collect();
@@ -1775,21 +1925,27 @@ fn mods_list(raw: &str) -> Option<Vec<String>> {
 
 /// callers handler.
 fn callers(args: crate::cmds_core::CallersArgs) -> ExitCode {
+    if args.symbol.trim().is_empty() {
+        return usage_error("symbol must be non-empty");
+    }
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let data = match cairn_query::tools_nav::callers_data(&conn, &args.symbol, args.fuzzy, 200, "")
     {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
+    neighbor_notes(&data, true);
     if data.rows.is_empty() {
-        eprintln!("No callers found for '{}'.", args.symbol);
-        return negative_answer();
+        return no_match(
+            args.as_json,
+            format!("No callers found for '{}'.", args.symbol),
+        );
     }
-    neighbor_notes(&data);
     if args.as_json {
         let mapped: Vec<Value> = data
             .rows
@@ -1821,13 +1977,12 @@ fn callers(args: crate::cmds_core::CallersArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Stderr notices shared by the neighbor commands: staleness, the fuzzy
-/// fallback, and the result cap.
-fn neighbor_notes(data: &cairn_query::tools_nav::NeighborData<impl Sized>) {
+/// Stderr notices shared by the neighbor commands: staleness, the result cap, and with `fallback` the fuzzy fallback of a non-empty result.
+fn neighbor_notes(data: &cairn_query::tools_nav::NeighborData<impl Sized>, fallback: bool) {
     if !data.stale_banner.is_empty() {
         eprintln!("{}", data.stale_banner);
     }
-    if data.used_fallback {
+    if fallback && data.used_fallback && !data.rows.is_empty() {
         eprintln!(
             "0 precise callers; showing fuzzy name-match candidates (verify each against the code)."
         );
@@ -1839,15 +1994,25 @@ fn neighbor_notes(data: &cairn_query::tools_nav::NeighborData<impl Sized>) {
 
 /// search handler.
 fn search(args: crate::cmds_core::SearchArgs) -> ExitCode {
+    if args.pattern.trim().is_empty() {
+        return usage_error("pattern must be non-empty");
+    }
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
-    let rows = cli_rows::search_symbol_rows(&conn, &args.pattern, args.kind.as_deref(), 100);
+    let rows =
+        match cli_rows::try_search_symbol_rows(&conn, &args.pattern, args.kind.as_deref(), 100) {
+            Ok(rows) => rows,
+            Err(e) => return command_error(&e.to_string()),
+        };
     if rows.is_empty() {
-        eprintln!("No symbols matching '{}'.", args.pattern);
-        return negative_answer();
+        return no_match(
+            args.as_json,
+            format!("No symbols matching '{}'.", args.pattern),
+        );
     }
     if args.as_json {
         println!(
@@ -1871,25 +2036,26 @@ fn search(args: crate::cmds_core::SearchArgs) -> ExitCode {
 
 /// callees handler.
 fn callees(args: crate::cmds_core::CalleesArgs) -> ExitCode {
+    if args.symbol.trim().is_empty() {
+        return usage_error("symbol must be non-empty");
+    }
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let data = match cairn_query::tools_nav::callees_data(&conn, &args.symbol, args.fuzzy, 200, "")
     {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
+    neighbor_notes(&data, false);
     if data.rows.is_empty() {
-        eprintln!("No callees found for '{}'.", args.symbol);
-        return negative_answer();
-    }
-    if !data.stale_banner.is_empty() {
-        eprintln!("{}", data.stale_banner);
-    }
-    if data.hit_limit {
-        eprintln!("Results capped at the limit; narrow the query or raise it for more.");
+        return no_match(
+            args.as_json,
+            format!("No callees found for '{}'.", args.symbol),
+        );
     }
     if args.as_json {
         let mapped: Vec<Value> = data
@@ -1936,26 +2102,23 @@ fn impact(args: crate::cmds_core::ImpactArgs) -> ExitCode {
     }
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let result = match cairn_query::tools_nav::impact_analysis(
         &conn,
         &args.symbol,
         args.depth,
         args.fuzzy,
-        500,
+        IMPACT_SYMBOL_CAP,
         false,
         None,
     ) {
         Ok(result) => result,
         Err(e) => return command_error(&e.to_string()),
     };
-    let store = store_paths::resolve_store(None);
-    let namespaces = cairn_query::graph::resolve_namespaces(
-        &store.workspace,
-        cairn_query::graph::repo_namespaces_env_raw().as_deref(),
-    );
+    let namespaces = namespace_table(Path::new(&conn_store_workspace(&db)));
     let ns_refs: Vec<(&str, &str)> = namespaces
         .iter()
         .map(|(a, b)| (a.as_str(), b.as_str()))
@@ -2000,6 +2163,14 @@ fn impact(args: crate::cmds_core::ImpactArgs) -> ExitCode {
         object.insert("cycles".into(), Value::Array(cycles));
         object.insert("total".into(), Value::from(total as i64));
         object.insert("truncated".into(), Value::from(result.truncated));
+        if !result.substring_seeds.is_empty() {
+            let seeds: Vec<Value> = result
+                .substring_seeds
+                .iter()
+                .map(|seed| Value::from(seed.clone()))
+                .collect();
+            object.insert("seeds".into(), Value::Array(seeds));
+        }
         if !dependents.is_empty() {
             let cross: Vec<Value> = dependents
                 .iter()
@@ -2038,6 +2209,9 @@ fn impact(args: crate::cmds_core::ImpactArgs) -> ExitCode {
         );
         return ExitCode::SUCCESS;
     }
+    if let Some(note) = substring_seed_note(&args.symbol, &result.substring_seeds) {
+        eprintln!("{note}");
+    }
     if !result.cycles.is_empty() {
         let names: Vec<String> = result
             .cycles
@@ -2073,7 +2247,11 @@ fn impact(args: crate::cmds_core::ImpactArgs) -> ExitCode {
         );
     }
     if result.truncated {
-        eprintln!("Truncated: hit the symbol cap; narrow the query for full coverage.");
+        let caps = impact_caps(&conn, &args.symbol, total);
+        eprintln!(
+            "Truncated: hit the {}; narrow the query for full coverage.",
+            caps.join(" and the ")
+        );
     }
     let mut depths: Vec<i64> = result.impacted.iter().map(|e| e.depth).collect();
     depths.sort();
@@ -2095,6 +2273,49 @@ fn impact(args: crate::cmds_core::ImpactArgs) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// The note naming the substring matches a symbol was seeded from; None when it resolved exactly.
+fn substring_seed_note(symbol: &str, seeds: &[String]) -> Option<String> {
+    if seeds.is_empty() {
+        return None;
+    }
+    let shown: Vec<String> = seeds.iter().take(10).cloned().collect();
+    let more = seeds.len().saturating_sub(shown.len());
+    let more = if more > 0 {
+        format!(", +{more} more")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "No exact or qualified definition named '{symbol}'; seeded from {} substring matches: {}{more}",
+        seeds.len(),
+        shown.join(", ")
+    ))
+}
+
+/// The caps that stopped an impact traversal: seed cap, symbol cap, else the per-hop caller cap.
+fn impact_caps(conn: &Connection, symbol: &str, total: usize) -> Vec<String> {
+    let seed_capped = cairn_query::tools_nav::find_definition(
+        conn,
+        symbol,
+        cairn_query::tools_nav::SEED_CAP as i64 + 1,
+    )
+    .is_ok_and(|rows| rows.len() > cairn_query::tools_nav::SEED_CAP);
+    let mut caps = Vec::new();
+    if seed_capped {
+        caps.push(format!(
+            "seed cap ({} definitions)",
+            cairn_query::tools_nav::SEED_CAP
+        ));
+    }
+    if total >= IMPACT_SYMBOL_CAP as usize {
+        caps.push(format!("symbol cap ({IMPACT_SYMBOL_CAP})"));
+    }
+    if caps.is_empty() {
+        caps.push("per-hop caller cap".to_string());
+    }
+    caps
 }
 
 fn print_collision_warning(
@@ -2135,14 +2356,16 @@ fn print_collision_warning(
 fn deps(args: crate::cmds_core::DepsArgs) -> ExitCode {
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
-    let namespaces = namespace_table();
+    let namespaces = namespace_table(Path::new(&conn_store_workspace(&db)));
     let result = match cairn_query::graph::cross_repo_deps(&conn, &args.repo, &namespaces) {
         Ok(result) => result,
         Err(e) => return command_error(&e.to_string()),
     };
+    unknown_repo_notes(&args.repo, &result.unknown_repos);
     let dependencies_json: Vec<Value> = result
         .dependencies
         .iter()
@@ -2170,6 +2393,14 @@ fn deps(args: crate::cmds_core::DepsArgs) -> ExitCode {
         let mut object = Map::new();
         object.insert("dependencies".into(), Value::Array(dependencies_json));
         object.insert("dependents".into(), Value::Array(dependents_json));
+        if !result.unknown_repos.is_empty() {
+            let unknown: Vec<Value> = result
+                .unknown_repos
+                .iter()
+                .map(|repo| Value::from(repo.clone()))
+                .collect();
+            object.insert("unknown_repos".into(), Value::Array(unknown));
+        }
         println!("{}", json_compat::dumps(&Value::Object(object)));
         if result.dependencies.is_empty() && result.dependents.is_empty() {
             return negative_answer();
@@ -2202,12 +2433,19 @@ fn deps(args: crate::cmds_core::DepsArgs) -> ExitCode {
 }
 
 /// Resolved namespace table for cross-repo matching (env > cairn.json > default).
-fn namespace_table() -> Vec<(String, String)> {
-    let env_raw = std::env::var("CAIRN_REPO_NAMESPACES").ok();
-    cairn_query::graph::resolve_namespaces(
-        &store_paths::resolve_workspace(None),
-        env_raw.as_deref(),
-    )
+fn namespace_table(workspace: &Path) -> Vec<(String, String)> {
+    let env_raw = cairn_query::graph::repo_namespaces_env_raw();
+    cairn_query::graph::resolve_namespaces(workspace, env_raw.as_deref())
+}
+
+/// Stderr notes for the repos `deps` names that the store does not hold.
+fn unknown_repo_notes(repo: &str, unknown: &[String]) {
+    if unknown.iter().any(|id| id == repo) {
+        eprintln!("unknown repo '{repo}'");
+    }
+    for owner in unknown.iter().filter(|id| id.as_str() != repo) {
+        eprintln!("namespace owner not in the store: {owner}");
+    }
 }
 
 /// federated-search handler.
@@ -2219,10 +2457,18 @@ fn federated_search(args: crate::cmds_core::FederatedSearchArgs) -> ExitCode {
         return usage_error("query must not be empty");
     }
     let limit = args.limit.clamp(1, 1000) as usize;
+    if let Some(message) = unreadable_registry() {
+        return command_error(&message);
+    }
     let result = match cairn_query::tools_federation::federated_search_data(&args.query, limit) {
         Ok(result) => result,
-        Err(message) => return usage_error(&message),
+        Err(message) => return command_error(&message),
     };
+    let searched = result
+        .states
+        .iter()
+        .filter(|(_, state)| state == "ok")
+        .count();
     let hit_value = |hit: &cairn_query::tools_search::SemanticMatch, workspace: &str| -> Value {
         serde_json::json!({
             "id": hit.id,
@@ -2267,7 +2513,7 @@ fn federated_search(args: crate::cmds_core::FederatedSearchArgs) -> ExitCode {
         }
         object.insert("states".into(), Value::Object(states_map));
         println!("{}", json_compat::dumps(&Value::Object(object)));
-        if result.states.is_empty() {
+        if searched == 0 {
             return ExitCode::FAILURE;
         }
         if result.hits.is_empty() {
@@ -2304,11 +2550,20 @@ fn federated_search(args: crate::cmds_core::FederatedSearchArgs) -> ExitCode {
             println!("  {state:<10} {ws}");
         }
     }
+    if searched == 0 {
+        eprintln!("No store could be searched.");
+        return ExitCode::FAILURE;
+    }
     if result.hits.is_empty() {
         eprintln!("No hits for '{}'.", args.query);
         return negative_answer();
     }
     ExitCode::SUCCESS
+}
+
+/// The registry error when `workspaces.json` exists but is not a parseable registry.
+fn unreadable_registry() -> Option<String> {
+    cairn_store::paths::try_load_registry().err()
 }
 
 /// `format(value, "g")` for the score column (6 significant digits).
@@ -2330,8 +2585,10 @@ fn format_g(value: f64) -> String {
 /// tree handler.
 fn tree(args: crate::cmds_core::TreeArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    let refresh = refresh_flag(args.refresh, args.no_refresh);
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let buckets = match cli_rows::get_tree_rows(&conn, &args.repo) {
         Ok(buckets) => buckets,
@@ -2366,48 +2623,69 @@ fn path(args: crate::cmds_core::PathArgs) -> ExitCode {
     }
     let effective_depth = args.max_depth.unwrap_or(CLOSURE_MAX_DEPTH);
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    let refresh = refresh_flag(args.refresh, args.no_refresh);
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
-    let from_syms = match cairn_query::graph::resolve_pattern_symbols(&conn, &args.from_pattern) {
-        Ok(rows) => rows,
-        Err(e) => return command_error(&e.to_string()),
-    };
-    let to_syms = match cairn_query::graph::resolve_pattern_symbols(&conn, &args.to_pattern) {
-        Ok(rows) => rows,
-        Err(e) => return command_error(&e.to_string()),
-    };
+    let (from_syms, from_capped) =
+        match cairn_query::graph::resolve_pattern_symbols_capped(&conn, &args.from_pattern) {
+            Ok(resolved) => resolved,
+            Err(e) => return command_error(&e.to_string()),
+        };
+    let (to_syms, to_capped) =
+        match cairn_query::graph::resolve_pattern_symbols_capped(&conn, &args.to_pattern) {
+            Ok(resolved) => resolved,
+            Err(e) => return command_error(&e.to_string()),
+        };
+    for (side, pattern, capped) in [
+        ("from", &args.from_pattern, from_capped),
+        ("to", &args.to_pattern, to_capped),
+    ] {
+        if capped {
+            eprintln!(
+                "The --{side} pattern '{pattern}' matches more than {} symbols (PATTERN_CAP); \
+                 capped at {}. Narrow the pattern for full coverage.",
+                cairn_query::graph::PATTERN_CAP,
+                cairn_query::graph::PATTERN_CAP
+            );
+        }
+    }
     if from_syms.is_empty() || to_syms.is_empty() {
+        let mut notes = Vec::new();
         for (side, pattern, syms) in [
             ("from", &args.from_pattern, &from_syms),
             ("to", &args.to_pattern, &to_syms),
         ] {
             if syms.is_empty() {
-                println!("no symbols match {side} pattern '{pattern}'");
+                notes.push(format!("no symbols match {side} pattern '{pattern}'"));
             }
         }
-        return ExitCode::SUCCESS;
+        return no_match(false, notes.join("\n"));
     }
     let from_ids: std::collections::HashSet<String> = from_syms.into_iter().map(|s| s.id).collect();
     let to_ids: std::collections::HashSet<String> = to_syms.into_iter().map(|s| s.id).collect();
-    let paths = match cairn_query::graph::find_symbol_paths(
+    let paths = match cairn_query::graph::find_symbol_paths_limited(
         &conn,
         &from_ids,
         &to_ids,
         args.fuzzy,
         effective_depth,
+        args.limit as usize,
     ) {
         Ok(paths) => paths,
         Err(e) => return command_error(&e.to_string()),
     };
     if paths.is_empty() {
-        println!(
-            "no path within {effective_depth} hops from '{}' to '{}'",
-            args.from_pattern, args.to_pattern
+        return no_match(
+            false,
+            format!(
+                "no path within {effective_depth} hops from '{}' to '{}'",
+                args.from_pattern, args.to_pattern
+            ),
         );
-        return ExitCode::SUCCESS;
     }
-    for (index, symbol_path) in paths.iter().take(args.limit as usize).enumerate() {
+    for (index, symbol_path) in paths.iter().enumerate() {
         println!(
             "path {} ({} -> {}, {} hops):",
             index + 1,
@@ -2473,8 +2751,9 @@ fn taint(args: crate::cmds_core::TaintArgs) -> ExitCode {
         return command_error(&unknown.join("; "));
     }
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let effective_depth = args.max_depth.unwrap_or(CLOSURE_MAX_DEPTH);
     let paths = match cairn_query::graph::find_paths_registry(
@@ -2583,13 +2862,20 @@ fn embed_download_model() -> ExitCode {
 
 /// semantic handler.
 fn semantic(args: crate::cmds_core::SemanticArgs) -> ExitCode {
+    if args.query.trim().is_empty() {
+        return usage_error("query must not be empty");
+    }
+    if !(0.0..=1.0).contains(&args.threshold) {
+        return usage_error("--threshold must be a number between 0 and 1");
+    }
     let env = tools_search::semantic_env(None);
     if env.backend == EffectiveBackend::Unavailable {
         return exit_backend_unavailable();
     }
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     if embed_count(&conn, &env.model) == 0 {
         display::warning(&format!(
@@ -2734,7 +3020,7 @@ fn embed(args: crate::cmds_core::EmbedArgs) -> ExitCode {
         display::dim("Or set CAIRN_EMBED_BACKEND=hash explicitly to silence this warning.");
     }
     let db = db_arg(&args.db);
-    let workspace = store_paths::resolve_workspace(None);
+    let workspace = conn_store_workspace(&db);
     let (conn, pin) = match cairn_store::swap::StorePin::open(Path::new(&db)) {
         Ok(opened) => opened,
         Err(e) => return command_error(&e),
@@ -2753,19 +3039,16 @@ fn embed(args: crate::cmds_core::EmbedArgs) -> ExitCode {
     let build_ann = args.build_index || tools_search::ann_backend_enabled();
     let timer = Instant::now();
     crate::cmds_lifecycle::plain_progress_draw("Embedding", 0, 0, 0.0, "symbols");
-    let summary = match cairn_build::embeddings::embed_all(
+    let embedded = cairn_build::embeddings::embed_all(
         &conn,
-        &workspace.to_string_lossy(),
+        &workspace,
         args.batch_size,
         args.limit,
         !args.no_reap,
         multivector,
         &pin,
-    ) {
-        Ok(summary) => summary,
-        Err(message) => return command_error(&message),
-    };
-    let ann_outcome = if build_ann {
+    );
+    let ann = if build_ann {
         // The bar force-draws the description change, then stop() draws
         // again after the rebuild: two indeterminate `ANN index` segments.
         crate::cmds_lifecycle::plain_progress_draw(
@@ -2775,28 +3058,8 @@ fn embed(args: crate::cmds_core::EmbedArgs) -> ExitCode {
             timer.elapsed().as_secs_f64(),
             "symbols",
         );
-        let (base, mv) = match pin.write_lock() {
-            Ok(_guard) => {
-                let base = cairn_store::vec0::rebuild_index(
-                    &conn,
-                    &env.model,
-                    cairn_store::vec0::VecSource::Embeddings,
-                )
-                .ok();
-                let mv = if multivector {
-                    cairn_store::vec0::rebuild_index(
-                        &conn,
-                        &env.model,
-                        cairn_store::vec0::VecSource::EmbeddingsMv,
-                    )
-                    .ok()
-                } else {
-                    None
-                };
-                (base, mv)
-            }
-            Err(e) => return command_error(&e),
-        };
+        // A failed run rebuilds too: its committed batches already changed the base rows.
+        let rebuilt = rebuild_ann_indexes(&conn, &pin, &env.model, multivector);
         crate::cmds_lifecycle::plain_progress_draw(
             "ANN index",
             0,
@@ -2805,17 +3068,31 @@ fn embed(args: crate::cmds_core::EmbedArgs) -> ExitCode {
             "symbols",
         );
         println!();
-        Some((base, mv))
+        Some(rebuilt)
     } else {
-        crate::cmds_lifecycle::plain_progress_draw(
-            "Embedding",
-            summary.embedded,
-            summary.attempted,
-            timer.elapsed().as_secs_f64(),
-            "symbols",
-        );
-        println!();
         None
+    };
+    let summary = match (embedded, &ann) {
+        (Ok(summary), _) => summary,
+        (Err(message), Some(Err(ann))) => {
+            return command_error(&format!("{message}; {ann}"));
+        }
+        (Err(message), _) => return command_error(&message),
+    };
+    let ann_outcome = match ann {
+        Some(Err(message)) => return command_error(&message),
+        Some(Ok((base, mv))) => Some((Some(base), mv)),
+        None => {
+            crate::cmds_lifecycle::plain_progress_draw(
+                "Embedding",
+                summary.embedded,
+                summary.attempted,
+                timer.elapsed().as_secs_f64(),
+                "symbols",
+            );
+            println!();
+            None
+        }
     };
     let elapsed = timer.elapsed().as_secs_f64();
     let after = embed_count(&conn, &env.model);
@@ -2886,14 +3163,47 @@ fn embed(args: crate::cmds_core::EmbedArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Rebuild the base and the multivector ANN indexes under the store's write lock.
+fn rebuild_ann_indexes(
+    conn: &Connection,
+    pin: &cairn_store::swap::StorePin,
+    model: &str,
+    multivector: bool,
+) -> Result<
+    (
+        cairn_store::vec0::RebuildOutcome,
+        Option<cairn_store::vec0::RebuildOutcome>,
+    ),
+    String,
+> {
+    let _guard = pin.write_lock()?;
+    let base =
+        cairn_store::vec0::rebuild_index(conn, model, cairn_store::vec0::VecSource::Embeddings)
+            .map_err(|e| format!("ANN index rebuild failed: {e}"))?;
+    let mv = if multivector {
+        Some(
+            cairn_store::vec0::rebuild_index(
+                conn,
+                model,
+                cairn_store::vec0::VecSource::EmbeddingsMv,
+            )
+            .map_err(|e| format!("MV ANN index rebuild failed: {e}"))?,
+        )
+    } else {
+        None
+    };
+    Ok((base, mv))
+}
+
 // --- cairn grep -----------------------------------------------------------------
 
 /// grep handler.
 fn grep(args: crate::cmds_core::GrepArgs) -> ExitCode {
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let workspace = store_paths::resolve_workspace(None);
     let workspace_str = workspace.to_string_lossy().into_owned();
@@ -2967,12 +3277,10 @@ use cairn_query::tools_repo::{
 /// map handler.
 fn map(args: crate::cmds_core::MapArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    if !Path::new(&db).exists() {
-        return command_error(&format!("no graph DB at {db} — run `cairn build` first"));
-    }
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let Ok(conn) = fresh_conn(&db, refresh) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match fresh_or_exit(&db, refresh) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let payload = match cairn_query::tools_repo::repo_map_payload(
         &conn,
@@ -3046,9 +3354,9 @@ fn map_text(payload: &Value) -> String {
 /// rationale handler.
 fn rationale(args: crate::cmds_core::RationaleArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    let conn = open_read_aware(&db);
-    let Ok(conn) = conn else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let records =
         match rationale_collect(&conn, args.symbol.as_deref(), args.file_pattern.as_deref()) {
@@ -3078,18 +3386,6 @@ fn rationale(args: crate::cmds_core::RationaleArgs) -> ExitCode {
         .join("\n");
     println!("{text}");
     ExitCode::SUCCESS
-}
-
-/// Open honoring CAIRN_READ_ONLY without any refresh.
-fn open_read_aware(db: &str) -> Result<Connection, String> {
-    let read_only = std::env::var("CAIRN_READ_ONLY")
-        .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
-        .unwrap_or(false);
-    if read_only {
-        cairn_store::conn::open_read_only(Path::new(db)).map_err(|e| e.to_string())
-    } else {
-        cairn_store::schema::open_initialized(Path::new(db)).map_err(|e| e.to_string())
-    }
 }
 
 #[derive(Clone)]
@@ -3309,7 +3605,7 @@ fn file_paths(
 
 // --- cairn blast -------------------------------------------------------------------
 
-/// Refresh drift; returns the stale-graph banner ("" when current); errors on a failed strict repair.
+/// Refresh drift; returns the stale-graph banner ("" when the graph is current).
 fn refresh_with_banner(
     conn: &mut Connection,
     db: &str,
@@ -3328,8 +3624,9 @@ fn blast(args: crate::cmds_core::BlastArgs) -> ExitCode {
     let ws = store_paths::resolve_workspace(None);
     let config = load_config(ws.clone());
     let registry = cairn_query::graph::merged_registry(&config.taint_sources, &config.taint_sinks);
-    let Ok(mut conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot read store {db}"));
+    let mut conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let workspace_str = ws.to_string_lossy().into_owned();
     let mut refresh_fn = |conn: &mut Connection| refresh_with_banner(conn, &db, refresh);
@@ -3452,8 +3749,9 @@ fn ask(args: crate::cmds_core::AskArgs) -> ExitCode {
     }
     let db = db_arg(&args.db);
     let knowledge = args.knowledge.clone().unwrap_or_else(knowledge_default);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let bundle = cairn_query::tools_km::Bundle::new(knowledge);
     let outcome = cairn_query::tools_km::route_query(&conn, &bundle, &args.question);
@@ -3466,13 +3764,11 @@ fn ask(args: crate::cmds_core::AskArgs) -> ExitCode {
 }
 
 /// `--all-repos`: one attributed answer per reachable registered store; an
-/// unavailable store never aborts the query.
+/// unavailable store never aborts the query, and no answer at all is a failure.
 fn ask_all_repos(args: &crate::cmds_core::AskArgs) -> ExitCode {
     let mut answers: Vec<(String, cairn_query::tools_km::RouteOutcome)> = Vec::new();
     let mut states: Vec<(String, String)> = Vec::new();
-    // The routing core is infallible, so per-store errors stay empty; the
-    // payload keeps the key because the CLI contract renders it.
-    let errors: Vec<(String, String)> = Vec::new();
+    let mut errors: Vec<(String, String)> = Vec::new();
     let mut dropped: Vec<String> = Vec::new();
     if let Some(home) = store_paths::cairn_home() {
         for (ws_path, key) in store_paths::load_registry() {
@@ -3482,7 +3778,10 @@ fn ask_all_repos(args: &crate::cmds_core::AskArgs) -> ExitCode {
                 cairn_query::tools_federation::classify_store(&store_home, &db).to_string();
             if state == "ok" {
                 match cairn_store::conn::open_read_only(&db) {
-                    Err(_) => state = "locked".into(),
+                    Err(e) => {
+                        state = "error".into();
+                        errors.push((ws_path.clone(), e.to_string()));
+                    }
                     Ok(conn) => {
                         let bundle =
                             cairn_query::tools_km::Bundle::new(store_home.join(".knowledge"));
@@ -3521,11 +3820,15 @@ fn ask_all_repos(args: &crate::cmds_core::AskArgs) -> ExitCode {
             Value::Array(dropped.iter().cloned().map(Value::from).collect()),
         );
         println!("{}", json_compat::dumps(&Value::Object(payload)));
-        return ExitCode::SUCCESS;
+        return if answers.is_empty() {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        };
     }
     if states.is_empty() {
-        println!("No stores are registered.");
-        return ExitCode::SUCCESS;
+        eprintln!("No stores are registered.");
+        return ExitCode::FAILURE;
     }
     for (ws_path, outcome) in &answers {
         println!("=== {ws_path} ===");
@@ -3547,6 +3850,10 @@ fn ask_all_repos(args: &crate::cmds_core::AskArgs) -> ExitCode {
             println!("  {state}: {ws_path}{detail}");
         }
     }
+    if answers.is_empty() {
+        eprintln!("No store answered.");
+        return ExitCode::FAILURE;
+    }
     ExitCode::SUCCESS
 }
 
@@ -3563,8 +3870,8 @@ fn context(args: crate::cmds_core::ContextArgs) -> ExitCode {
     let store = store_paths::resolve_store(None);
     let db = store.db.to_string_lossy().into_owned();
     let refresh = refresh_flag(args.refresh, args.no_refresh);
-    if fresh_conn(&db, refresh).is_err() {
-        return command_error(&format!("cannot open {db}"));
+    if let Err(message) = fresh_conn(&db, refresh) {
+        return command_error(&message);
     }
     let knowledge = args
         .knowledge
@@ -3692,8 +3999,9 @@ fn review(args: crate::cmds_core::ReviewArgs) -> ExitCode {
     let ws = store_paths::resolve_workspace(None);
     let workspace_str = ws.to_string_lossy().into_owned();
     let db = db_arg(&args.db);
-    let Ok(mut conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot read store {db}"));
+    let mut conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let bundle = cairn_query::tools_km::Bundle::new(knowledge_default());
     let config = load_config(ws);
@@ -3827,8 +4135,9 @@ fn dataflow_build(args: crate::cmds_core::DataflowBuildArgs) -> ExitCode {
 /// dataflow lookup handler.
 fn dataflow_lookup(args: crate::cmds_core::DataflowLookupArgs) -> ExitCode {
     let db = db_arg(&args.db);
-    let Ok(conn) = cairn_store::schema::open_initialized(Path::new(&db)) else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
     let row = match cairn_build::dataflow::get_dataflow(&conn, &args.symbol) {
         Ok(row) => row,
@@ -3964,10 +4273,31 @@ fn viz(args: crate::cmds_core::VizArgs) -> ExitCode {
         return usage_error("--export and --output are mutually exclusive.");
     }
     let db = db_arg(&args.db);
-    let conn = open_read_aware(&db);
-    let Ok(conn) = conn else {
-        return command_error(&format!("cannot open {db}"));
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
+    let symbol_scopes = matches!(args.scope, VizScope::Symbol | VizScope::Impact);
+    if symbol_scopes {
+        let Some(symbol) = args
+            .symbol
+            .as_deref()
+            .map(str::trim)
+            .filter(|symbol| !symbol.is_empty())
+        else {
+            return usage_error("--symbol is required for --scope symbol and --scope impact.");
+        };
+        let known = if matches!(args.scope, VizScope::Symbol) {
+            cairn_build::dataflow::symbol_exists(&conn, symbol)
+        } else {
+            cairn_query::tools_nav::find_definition(&conn, symbol, 1)
+                .is_ok_and(|rows| !rows.is_empty())
+        };
+        if !known {
+            eprintln!("No symbol '{symbol}' in the graph.");
+            return negative_answer();
+        }
+    }
     let graph_result: Result<cairn_query::graph::Graph, rusqlite::Error> = match args.scope {
         VizScope::Symbol => {
             cairn_query::graph::get_symbol_graph(&conn, args.symbol.as_deref().unwrap_or(""))
@@ -3984,9 +4314,7 @@ fn viz(args: crate::cmds_core::VizArgs) -> ExitCode {
             cairn_query::graph::get_repo_graph(&conn, args.repo.as_deref().unwrap_or(""))
         }
         VizScope::Deps => {
-            let ws = store_paths::resolve_workspace(None);
-            let env_raw = std::env::var("CAIRN_REPO_NAMESPACES").ok();
-            let namespaces = cairn_query::graph::resolve_namespaces(&ws, env_raw.as_deref());
+            let namespaces = namespace_table(Path::new(&conn_store_workspace(&db)));
             cairn_query::graph::get_deps_graph(&conn, &namespaces)
         }
     };
@@ -4056,6 +4384,7 @@ pub struct InitArgs {
 }
 
 #[derive(clap::Args)]
+#[group(multiple = false)]
 pub struct ConfigArgs {
     /// List all registered workspaces.
     #[arg(long = "list")]
@@ -4082,9 +4411,6 @@ pub struct BuildArgs {
     /// SQLite DB path.
     #[arg(long = "db")]
     pub db: Option<String>,
-    /// Verbose per-file detail (parse errors, skip reasons).
-    #[arg(short = 'v', long = "verbose", default_value_t = false)]
-    pub verbose: bool,
     /// Stage the full build and swap it in; --staging adds the before-swap closure and checkpoint and refuses an empty build; cannot be combined with --repo.
     #[arg(long = "staging", default_value_t = false)]
     pub staging: bool,
@@ -4286,9 +4612,6 @@ pub struct FederatedSearchArgs {
     /// Emit JSON.
     #[arg(long = "json")]
     pub as_json: bool,
-    /// Opt into one shared embedding backend when every store's model stamp matches.
-    #[arg(long = "shared-embed", default_value_t = false)]
-    pub shared_embed: bool,
 }
 
 #[derive(clap::Args)]
@@ -4298,6 +4621,12 @@ pub struct TreeArgs {
     /// SQLite DB path.
     #[arg(long = "db")]
     pub db: Option<String>,
+    /// Reindex drifted files before answering.
+    #[arg(long = "refresh")]
+    pub refresh: bool,
+    /// Answer from the current graph without reindexing.
+    #[arg(long = "no-refresh")]
+    pub no_refresh: bool,
 }
 
 #[derive(clap::Args)]
@@ -4320,6 +4649,12 @@ pub struct PathArgs {
     /// Maximum printed paths.
     #[arg(long = "limit", default_value_t = DEFAULT_PATH_LIMIT)]
     pub limit: i64,
+    /// Reindex drifted files before answering.
+    #[arg(long = "refresh")]
+    pub refresh: bool,
+    /// Answer from the current graph without reindexing.
+    #[arg(long = "no-refresh")]
+    pub no_refresh: bool,
 }
 
 #[derive(clap::Args)]
@@ -4727,7 +5062,6 @@ mod tests {
             repo: None,
             workspace: Some(dir.to_string_lossy().to_string()),
             db: Some(db_str.clone()),
-            verbose: false,
             staging: true,
             with_closure: false,
         });
@@ -4770,7 +5104,8 @@ mod tests {
         let repo = ws.join("repo");
         std::fs::create_dir_all(repo.join(".git")).expect("repo marker");
         std::fs::write(repo.join("mod.py"), "def one():\n    return 1\n").expect("source");
-        let db = ws.join("store.kg");
+        let db = home_default_store(&ws);
+        std::fs::create_dir_all(db.parent().expect("store dir")).expect("store dir");
         let db_str = db.to_string_lossy().to_string();
         let ws_str = ws.to_string_lossy().to_string();
         cairn_build::builder::build_graph(&ws_str, &db_str, None, Some(1)).expect("full build");
@@ -4778,9 +5113,12 @@ mod tests {
         let drifted = "def one():\n    return 1\n\n\ndef two():\n    return 2\n";
         std::fs::write(repo.join("mod.py"), drifted).expect("drift fixture");
 
+        // The store repairs only as the workspace's home-default store.
         let saved = std::env::var_os("CAIRN_WORKSPACE");
         // SAFETY: EnvScope holds the env lock for the rest of this test.
-        unsafe { std::env::set_var("CAIRN_WORKSPACE", &ws) };
+        unsafe {
+            std::env::set_var("CAIRN_WORKSPACE", &ws);
+        }
         let mut conn = cairn_store::schema::open_initialized(&db).expect("open store");
         let stored_size = |conn: &Connection| -> i64 {
             conn.query_row("SELECT size FROM files", [], |r| r.get(0))
@@ -4827,15 +5165,20 @@ mod tests {
         let ws = env.dir().join("ws");
         std::fs::create_dir_all(ws.join(".git")).expect("repo marker");
         std::fs::write(ws.join("mod.py"), "def one():\n    return 1\n").expect("source");
-        let db = ws.join("store.kg");
+        let db = home_default_store(&ws);
+        std::fs::create_dir_all(db.parent().expect("store dir")).expect("store dir");
         let db_str = db.to_string_lossy().to_string();
         let ws_str = ws.to_string_lossy().to_string();
         cairn_build::builder::build_graph(&ws_str, &db_str, None, Some(1)).expect("full build");
         let _ = std::fs::remove_file(format!("{db_str}.build.lock"));
 
+        // The store probes through the locked repair path only as the
+        // workspace's home-default store.
         let saved = std::env::var_os("CAIRN_WORKSPACE");
         // SAFETY: EnvScope holds the env lock for the rest of this test.
-        unsafe { std::env::set_var("CAIRN_WORKSPACE", &ws) };
+        unsafe {
+            std::env::set_var("CAIRN_WORKSPACE", &ws);
+        }
         let mut conn = cairn_store::schema::open_initialized(&db).expect("open store");
         let files_before: i64 = conn
             .query_row("SELECT COUNT(*) FROM files", [], |r| r.get(0))

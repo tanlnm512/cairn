@@ -8,7 +8,7 @@ use rusqlite::Connection;
 pub const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
 
 /// Names bound per `IN (...)` list (SQLite parameter-limit chunking).
-const SQLITE_IN_CHUNK: usize = 400;
+pub(crate) const SQLITE_IN_CHUNK: usize = 400;
 
 /// Symbol kinds that are members of a type (never types themselves).
 const MEMBER_KINDS: &[&str] = &[
