@@ -12,6 +12,13 @@ pub const CLOSURE_MAX_DEPTH: usize = 4;
 /// Rows buffered per transaction; each commit lets SQLite checkpoint the WAL.
 const ROWS_PER_COMMIT: usize = 50_000;
 
+/// The `transitive_edges` query indexes, dropped for the bulk load and
+/// recreated after (same definitions as `cairn_store::schema::SCHEMA_SQL`).
+const TRANSITIVE_INDEX_DDL: &str =
+    "CREATE INDEX IF NOT EXISTS idx_transitive_source ON transitive_edges(source_id);
+CREATE INDEX IF NOT EXISTS idx_transitive_target ON transitive_edges(target_name);
+CREATE INDEX IF NOT EXISTS idx_transitive_distance ON transitive_edges(distance);";
+
 /// Closure build result counts.
 #[derive(Debug, Clone, Copy, Default, serde::Serialize)]
 pub struct ClosureOutcome {
@@ -27,14 +34,19 @@ pub fn build_transitive_closure(
     max_depth: usize,
 ) -> Result<ClosureOutcome, String> {
     // Bulk-load tuning for this connection only: the rebuild touches every
-    // index page of the table, so keep them hot between batch commits.
-    conn.execute_batch(
-        "PRAGMA cache_size = -262144;
-         CREATE INDEX IF NOT EXISTS idx_transitive_distance ON transitive_edges(distance);",
-    )
-    .map_err(str_err)?;
+    // page of the table, so keep them hot between batch commits.
+    conn.execute_batch("PRAGMA cache_size = -262144;")
+        .map_err(str_err)?;
+    // The query indexes exist from schema application on; drop them before the
+    // bulk insert and recreate them after so the load does not maintain them.
     {
         let tx = conn.transaction().map_err(str_err)?;
+        tx.execute("DROP INDEX IF EXISTS idx_transitive_source", [])
+            .map_err(str_err)?;
+        tx.execute("DROP INDEX IF EXISTS idx_transitive_target", [])
+            .map_err(str_err)?;
+        tx.execute("DROP INDEX IF EXISTS idx_transitive_distance", [])
+            .map_err(str_err)?;
         tx.execute("DELETE FROM transitive_edges", [])
             .map_err(str_err)?;
         crate::dataflow::set_closure_flag(&tx, "stale", "1")?;
@@ -45,6 +57,7 @@ pub fn build_transitive_closure(
     match built {
         Ok(outcome) => {
             let tx = conn.transaction().map_err(str_err)?;
+            tx.execute_batch(TRANSITIVE_INDEX_DDL).map_err(str_err)?;
             crate::dataflow::set_closure_flag(&tx, "depth", &max_depth.to_string())?;
             crate::dataflow::set_closure_flag(&tx, "stale", "0")?;
             tx.commit().map_err(str_err)?;
@@ -52,6 +65,9 @@ pub fn build_transitive_closure(
         }
         Err(message) => {
             mark_closure_stale(conn);
+            // A failed build leaves the store healthy apart from the stale
+            // closure; restore the query indexes either way.
+            let _ = conn.execute_batch(TRANSITIVE_INDEX_DDL);
             Err(message)
         }
     }

@@ -1828,26 +1828,6 @@ fn prune_stale_outbox(outbox_dir: &Path, keep: &HashSet<PathBuf>) {
     }
 }
 
-fn write_file_atomic(path: &Path, content: &str) -> Result<(), String> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let file_name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| MANIFEST_NAME.to_string());
-    let tmp = path.with_file_name(format!(".{file_name}.{}.{nanos}.tmp", std::process::id()));
-    std::fs::write(&tmp, content).map_err(|e| e.to_string())?;
-    match std::fs::rename(&tmp, path) {
-        Ok(()) => Ok(()),
-        Err(e) => {
-            let _ = std::fs::remove_file(&tmp);
-            Err(e.to_string())
-        }
-    }
-}
-
 fn discover_existing_bundle(workspace: &Path) -> Option<Bundle> {
     if let Some(env_path) = std::env::var_os("CAIRN_KNOWLEDGE").filter(|v| !v.is_empty()) {
         let path = PathBuf::from(env_path);
@@ -1863,13 +1843,6 @@ fn discover_existing_bundle(workspace: &Path) -> Option<Bundle> {
 }
 
 /// Stage a deterministic OKF outbox and return its manifest.
-pub fn stage_outbox(
-    entries: Vec<StagedEntry>,
-    outbox_dir: &Path,
-) -> Result<IngestManifest, String> {
-    stage_outbox_with_bundle(entries, outbox_dir, None)
-}
-
 fn stage_outbox_with_bundle(
     entries: Vec<StagedEntry>,
     outbox_dir: &Path,
@@ -1930,7 +1903,8 @@ fn stage_outbox_with_bundle(
         "{}\n",
         serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?
     );
-    write_file_atomic(&outbox_dir.join(MANIFEST_NAME), &serialized)?;
+    tools_km::write_file_atomic(&outbox_dir.join(MANIFEST_NAME), serialized.as_bytes())
+        .map_err(|e| e.to_string())?;
     Ok(IngestManifest {
         workspace: outbox_dir.to_path_buf(),
         accepted,

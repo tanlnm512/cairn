@@ -36,10 +36,20 @@ pub struct SelectorResolution {
 
 /// Resolve each whitespace-separated selector token against the graph.
 pub fn resolve_selector(conn: &Connection, selector: &str) -> SelectorResolution {
+    resolve_selector_in_repo(conn, selector, None)
+}
+
+/// Resolve each token against the graph, scoping exact-symbol and module
+/// matches to `repo` when one is given.
+pub fn resolve_selector_in_repo(
+    conn: &Connection,
+    selector: &str,
+    repo: Option<&str>,
+) -> SelectorResolution {
     let mut candidates: Vec<String> = Vec::new();
     let mut unmatched: Vec<String> = Vec::new();
     for token in selector.split_whitespace() {
-        match resolve_token(conn, token) {
+        match resolve_token(conn, token, repo) {
             Ok(Some(resolved)) => candidates.extend(resolved),
             Ok(None) => unmatched.push(token.to_string()),
             Err(reason) => unmatched.push(format!("{token}: {reason}")),
@@ -60,29 +70,40 @@ pub fn resolve_selector(conn: &Connection, selector: &str) -> SelectorResolution
     }
 }
 
-fn resolve_token(conn: &Connection, token: &str) -> Result<Option<Vec<String>>, String> {
-    let exact = exact_symbol_names(conn, token);
+fn resolve_token(
+    conn: &Connection,
+    token: &str,
+    repo: Option<&str>,
+) -> Result<Option<Vec<String>>, String> {
+    let exact = exact_symbol_names(conn, token, repo);
     if !exact.is_empty() {
         return Ok(Some(exact));
     }
-    let under = symbols_under_path(conn, token)?;
+    let under = symbols_under_path(conn, token, repo)?;
     Ok((!under.is_empty()).then_some(under))
 }
 
-fn exact_symbol_names(conn: &Connection, token: &str) -> Vec<String> {
+fn exact_symbol_names(conn: &Connection, token: &str, repo: Option<&str>) -> Vec<String> {
     // Module-kind rows are packaging artifacts; a module-named token falls
     // through to module-path resolution.
-    let Ok(mut stmt) = conn
-        .prepare(
-            "SELECT qualified_name, name FROM symbols \
-             WHERE (name = ?1 OR qualified_name = ?2) AND kind != 'module'",
-        )
-        .map_err(|_| ())
-    else {
+    let mut sql = String::from(
+        "SELECT s.qualified_name, s.name FROM symbols s \
+         WHERE (s.name = ?1 OR s.qualified_name = ?2) AND s.kind != 'module'",
+    );
+    let mut bind: Vec<String> = vec![token.to_string(), token.to_string()];
+    if let Some(repo) = repo {
+        sql.push_str(
+            " AND EXISTS (SELECT 1 FROM files f WHERE f.id = s.file_id \
+                      AND f.repo_id = ?3)",
+        );
+        bind.push(repo.to_string());
+    }
+    let Ok(mut stmt) = conn.prepare(&sql).map_err(|_| ()) else {
         return Vec::new();
     };
+    let refs: Vec<&dyn rusqlite::ToSql> = bind.iter().map(|p| p as &dyn rusqlite::ToSql).collect();
     let Ok(mapped) = stmt
-        .query_map(rusqlite::params![token, token], |r| {
+        .query_map(refs.as_slice(), |r| {
             Ok((
                 r.get::<_, Option<String>>(0)?,
                 r.get::<_, Option<String>>(1)?,
@@ -102,9 +123,13 @@ fn exact_symbol_names(conn: &Connection, token: &str) -> Vec<String> {
     names
 }
 
-fn symbols_under_path(conn: &Connection, token: &str) -> Result<Vec<String>, String> {
+fn symbols_under_path(
+    conn: &Connection,
+    token: &str,
+    repo: Option<&str>,
+) -> Result<Vec<String>, String> {
     let (repo, module_path) =
-        crate::tools_km::resolve_module(conn, token, None).map_err(|e| e.0)?;
+        crate::tools_km::resolve_module(conn, token, repo).map_err(|e| e.0)?;
     let mut sql = String::from(
         "SELECT s.qualified_name, s.name FROM symbols s \
          JOIN files f ON s.file_id = f.id \
@@ -947,6 +972,28 @@ mod tests {
             "expected multi-repo ambiguity message in unmatched: {:?}",
             res.unmatched
         );
+    }
+
+    #[test]
+    fn resolve_selector_in_repo_scopes_exact_symbols() {
+        let conn = seeded_skill_conn();
+        conn.execute_batch(
+            "INSERT INTO symbols (id, file_id, name, kind, qualified_name, line_start, line_end)
+             VALUES (3, 1, 'shared', 'function', 'repo_a.shared', 1, 5),
+                    (4, 2, 'shared', 'function', 'repo_b.shared', 1, 5);",
+        )
+        .expect("seed shared symbols");
+        let unscoped = resolve_selector(&conn, "shared");
+        assert_eq!(
+            unscoped.candidates,
+            vec!["repo_a.shared".to_string(), "repo_b.shared".to_string()]
+        );
+        let scoped = resolve_selector_in_repo(&conn, "shared", Some("repo-b"));
+        assert_eq!(scoped.candidates, vec!["repo_b.shared".to_string()]);
+        assert!(scoped.unmatched.is_empty(), "{:?}", scoped.unmatched);
+        // A repo without the symbol leaves the token unmatched.
+        let other = resolve_selector_in_repo(&conn, "alpha", Some("repo-b"));
+        assert!(other.candidates.is_empty());
     }
 
     #[test]

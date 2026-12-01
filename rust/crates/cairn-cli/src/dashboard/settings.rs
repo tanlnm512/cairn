@@ -35,50 +35,19 @@ pub const SETTINGS_NUMERIC: [(&str, &str); 2] = [
     ("CAIRN_EMBED_SERVER_BATCH", "a whole batch size (>= 1)"),
 ];
 
-/// Validate a configured `CAIRN_EMBED_BASE_URL` by the embedding transport's
-/// rules: plain `http://host[:port][/path]`, no userinfo, query, or fragment,
-/// and a loopback host unless `CAIRN_EMBED_ALLOW_REMOTE_HTTP=1`.
+/// Validate a configured `CAIRN_EMBED_BASE_URL`: the transport parse and
+/// loopback policy come from `tools_search::parse_http_url`; the settings
+/// page adds only the no-whitespace and missing-host form rules.
 pub(crate) fn validate_base_url(url: &str) -> Result<(), String> {
     if url.chars().any(char::is_whitespace) {
         return Err(format!(
             "CAIRN_EMBED_BASE_URL must not contain whitespace: {url}"
         ));
     }
-    let (scheme, rest) = url
-        .split_once("://")
-        .ok_or_else(|| format!("CAIRN_EMBED_BASE_URL is not an absolute http URL: {url}"))?;
-    if !scheme.eq_ignore_ascii_case("http") {
-        return Err(format!(
-            "CAIRN_EMBED_BASE_URL uses unsupported scheme '{scheme}': only http is supported"
-        ));
-    }
-    if rest.contains(['?', '#', '@']) {
-        return Err(format!(
-            "CAIRN_EMBED_BASE_URL must carry only a host, port, and path (no userinfo, query, \
-             or fragment): {url}"
-        ));
-    }
-    let authority = rest.split('/').next().unwrap_or("");
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (host, port),
-        None => (authority, "80"),
-    };
+    let (host, _, _) =
+        tools_search::parse_http_url(url).map_err(|e| format!("CAIRN_EMBED_BASE_URL: {e}"))?;
     if host.is_empty() {
         return Err(format!("CAIRN_EMBED_BASE_URL is missing a host: {url}"));
-    }
-    if port.parse::<u16>().is_err() {
-        return Err(format!("CAIRN_EMBED_BASE_URL has a bad port: {url}"));
-    }
-    if !host_is_loopbind(host)
-        && std::env::var("CAIRN_EMBED_ALLOW_REMOTE_HTTP")
-            .ok()
-            .as_deref()
-            != Some("1")
-    {
-        return Err(format!(
-            "CAIRN_EMBED_BASE_URL refuses cleartext http to non-loopback host '{host}'; \
-             set CAIRN_EMBED_ALLOW_REMOTE_HTTP=1 to allow it"
-        ));
     }
     Ok(())
 }

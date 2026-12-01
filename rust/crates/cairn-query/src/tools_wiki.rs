@@ -575,22 +575,7 @@ fn save_manifest(bundle: &Bundle, manifest: &Value) -> Result<bool, ToolError> {
         Ok(body) => format!("{body}\n"),
         Err(e) => return Err(ToolError(e.to_string())),
     };
-    let tmp = directory.join(format!(
-        ".manifest-{}.{}.tmp",
-        std::process::id(),
-        iso_utc_now().replace([':', '-'], "")
-    ));
-    if std::fs::write(&tmp, body).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        return Ok(false);
-    }
-    match std::fs::rename(&tmp, &path) {
-        Ok(()) => Ok(true),
-        Err(_) => {
-            let _ = std::fs::remove_file(&tmp);
-            Ok(false)
-        }
-    }
+    Ok(crate::tools_km::write_file_atomic(&path, body.as_bytes()).is_ok())
 }
 
 // --- task queue ----------------------
@@ -893,8 +878,9 @@ fn page_outline_value(entry: &PageEntry) -> Value {
     })
 }
 
-/// One refine-catalog step: queue the catalog task, or consume its completed
-/// result and queue the page tasks it validates to.
+/// One refine-catalog step: queue the catalog task (fresh, or re-queued when
+/// the latest result is unusable), or consume its completed result and queue
+/// the page tasks it validates to.
 fn refine_catalog_step(
     conn: &Connection,
     bundle: &Bundle,
@@ -903,6 +889,9 @@ fn refine_catalog_step(
     force: bool,
     diagrams: bool,
 ) -> Result<WikiOutcome, ToolError> {
+    // Decide and create under the bundle lock so concurrent runs cannot both
+    // queue a catalog task (nested lock takes inside are reentrant no-ops).
+    let _lock = bundle.lock()?;
     let tasks: Vec<TaskRec> = list_tasks(bundle)
         .into_iter()
         .filter(|t| t.task_kind.starts_with(CATALOG_KIND) && t.resource == repo)
@@ -925,45 +914,34 @@ fn refine_catalog_step(
         .filter(|t| t.status == "done")
         .cloned()
         .collect();
-    let mut refined: Option<Vec<Value>> = None;
-    if let Some(latest) = latest_task(&done)
-        && result_critic_status(bundle, &latest.id) != "failed"
-    {
-        refined = parse_outline(read_result(bundle, &latest.id));
-    }
-    if refined.is_none() {
-        if tasks.is_empty() {
-            let outline =
-                serde_json::to_string(&plan.iter().map(page_outline_value).collect::<Vec<_>>())
-                    .unwrap_or_else(|_| "[]".to_string());
-            let task_id = create_task(
-                bundle,
-                CATALOG_KIND,
-                repo,
-                &json!({"repo": repo, "outline": outline}),
-            )?;
-            return Ok(WikiOutcome {
-                plan,
-                queued_task_ids: vec![],
-                catalog_task_id: Some(task_id),
-                catalog_pending: false,
-            });
-        }
-        let queued = queue_pages(bundle, repo, &plan, force, diagrams)?;
+    let refined: Option<Vec<Value>> = latest_task(&done)
+        .filter(|latest| result_critic_status(bundle, &latest.id) != "failed")
+        .and_then(|latest| parse_outline(read_result(bundle, &latest.id)));
+    if let Some(outline) = refined {
+        let effective = validate_refined_outline(&outline, plan, conn, repo)
+            .map_err(|e| ToolError(e.to_string()))?;
+        let queued = queue_pages(bundle, repo, &effective, force, diagrams)?;
         return Ok(WikiOutcome {
-            plan,
+            plan: effective,
             queued_task_ids: queued,
             catalog_task_id: None,
             catalog_pending: false,
         });
     }
-    let effective = validate_refined_outline(&refined.unwrap_or_default(), plan, conn, repo)
-        .map_err(|e| ToolError(e.to_string()))?;
-    let queued = queue_pages(bundle, repo, &effective, force, diagrams)?;
+    // No usable catalog result: queue a fresh catalog task, re-queueing after
+    // a failed or unparseable one.
+    let outline = serde_json::to_string(&plan.iter().map(page_outline_value).collect::<Vec<_>>())
+        .unwrap_or_else(|_| "[]".to_string());
+    let task_id = create_task(
+        bundle,
+        CATALOG_KIND,
+        repo,
+        &json!({"repo": repo, "outline": outline}),
+    )?;
     Ok(WikiOutcome {
-        plan: effective,
-        queued_task_ids: queued,
-        catalog_task_id: None,
+        plan,
+        queued_task_ids: vec![],
+        catalog_task_id: Some(task_id),
         catalog_pending: false,
     })
 }
@@ -1630,6 +1608,64 @@ mod tests {
             "failed",
             "exhausted chains report failed, not dropped"
         );
+    }
+
+    /// A done catalog task whose result never parses to an outline is
+    /// re-queued as a fresh pending catalog task, not bypassed.
+    #[test]
+    fn refine_catalog_requeues_an_unusable_catalog_result() {
+        let bundle = scratch_bundle("catalog-requeue");
+        let mut concept = Concept {
+            type_: "Task".into(),
+            title: Some("wiki-catalog: cairn".into()),
+            resource: Some("cairn".into()),
+            status: Some("done".into()),
+            concept_id: "_tasks/cat1".into(),
+            body: "# Task".into(),
+            ..Default::default()
+        };
+        concept.extensions = vec![
+            ("task_kind".into(), Yaml::String(CATALOG_KIND.into())),
+            ("status".into(), Yaml::String("done".into())),
+            ("attempt".into(), Yaml::Integer(1)),
+            ("facts".into(), json_to_yaml(&json!({"repo": "cairn"}))),
+        ];
+        bundle.write_concept(&mut concept).expect("catalog task");
+        let mut result = Concept {
+            type_: "Task-Result".into(),
+            title: Some("Result for cat1".into()),
+            concept_id: "_tasks/cat1.result".into(),
+            body: "not a json outline".into(),
+            ..Default::default()
+        };
+        result
+            .extensions
+            .push(("critic_status".into(), Yaml::String("passed".into())));
+        bundle.write_concept(&mut result).expect("result");
+
+        let conn = Connection::open_in_memory().expect("mem db");
+        let plan = vec![make_page(
+            "p",
+            "P",
+            "d",
+            "src/cairn/llm",
+            Vec::new(),
+            Vec::new(),
+        )];
+        let outcome =
+            refine_catalog_step(&conn, &bundle, "cairn", plan, false, false).expect("step");
+        let new_id = outcome.catalog_task_id.expect("a fresh catalog task");
+        assert_ne!(new_id, "cat1");
+        assert!(
+            outcome.queued_task_ids.is_empty(),
+            "no page tasks may bypass an unusable catalog: {:?}",
+            outcome.queued_task_ids
+        );
+        let requeued = crate::tasks::get_task(&bundle, &new_id)
+            .expect("read")
+            .expect("task");
+        assert_eq!(requeued.status, "pending");
+        assert_eq!(requeued.task_kind, CATALOG_KIND);
     }
 
     #[test]

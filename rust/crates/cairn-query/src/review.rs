@@ -59,6 +59,8 @@ pub struct ReviewPack {
 
 pub struct PreSubmitResult {
     pub memories: Section<MemoryEntry>,
+    /// Files the diff carried (0 when the diff is empty).
+    pub changed_files: usize,
 }
 
 // --- pack build ----------------------------------------------------------------
@@ -106,20 +108,37 @@ pub fn build_pre_submit(
     registry: &TaintRegistryTables,
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<PreSubmitResult, String> {
-    let blast = blast::compute_blast(
+    build_pre_submit_with_base(
         conn,
         workspace,
+        bundle,
         Some(PRE_SUBMIT_BASE),
         fuzzy,
-        500,
         registry,
         refresh,
-    )?;
+    )
+}
+
+/// `build_pre_submit` against an explicit base; `None` diffs the worktree.
+pub fn build_pre_submit_with_base(
+    conn: &mut Connection,
+    workspace: &str,
+    bundle: &Bundle,
+    base: Option<&str>,
+    fuzzy: bool,
+    registry: &TaintRegistryTables,
+    refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
+) -> Result<PreSubmitResult, String> {
+    let blast = blast::compute_blast(conn, workspace, base, fuzzy, 500, registry, refresh)?;
+    let changed_files = blast.changed_files.len();
     let mut section = memory_section(bundle, &blast.seeds, Some(&PRE_SUBMIT_MEMORY_TYPES), true);
     if section.error.is_none() {
         section.entries.retain(|e| !e.matches.is_empty());
     }
-    Ok(PreSubmitResult { memories: section })
+    Ok(PreSubmitResult {
+        memories: section,
+        changed_files,
+    })
 }
 
 /// True when a pre-submit result carries at least one mistake/pattern match;
@@ -508,10 +527,15 @@ enum PackFormat {
     Markdown,
 }
 
-/// Render the pack: the blast radius layer plus the enrichment sections.
+/// Render the pack: the blast radius layer (with its taint warning) plus the
+/// enrichment sections.
 pub fn render_pack(pack: &ReviewPack, output_format: &str) -> Result<String, String> {
     let format = pack_format(output_format)?;
-    let body = blast::render_blast(&pack.blast, output_format)?;
+    let mut body = blast::render_blast(&pack.blast, output_format)?;
+    let warning = blast::taint_warning(&pack.blast.taint_paths);
+    if !warning.is_empty() {
+        body = format!("{body}\n{warning}\n");
+    }
     let sections = render_sections(
         format,
         Some(&pack.memories),
@@ -1075,7 +1099,10 @@ mod tests {
             )],
             error: None,
         };
-        let result = PreSubmitResult { memories: section };
+        let result = PreSubmitResult {
+            memories: section,
+            changed_files: 1,
+        };
         assert!(has_blocking_matches(&result));
         let text = render_pre_submit(&result, "text").unwrap();
         assert_eq!(
@@ -1096,7 +1123,8 @@ mod tests {
                     }],
                 )],
                 error: None,
-            }
+            },
+            changed_files: 1,
         }));
     }
 
@@ -1107,6 +1135,7 @@ mod tests {
                 entries: vec![],
                 error: None,
             },
+            changed_files: 0,
         };
         assert!(!has_blocking_matches(&result));
         assert_eq!(render_pre_submit(&result, "text").unwrap(), "");
@@ -1122,6 +1151,7 @@ mod tests {
                 )],
                 error: Some("reader down".into()),
             },
+            changed_files: 2,
         };
         assert!(!has_blocking_matches(&errored));
         assert!(

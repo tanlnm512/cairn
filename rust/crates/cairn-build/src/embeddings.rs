@@ -286,8 +286,12 @@ fn chunk_hash(chunk: &str) -> String {
     scanner::hex(&Sha256::digest(chunk.as_bytes()))
 }
 
-/// Declaration lines keyed by symbol id, omitting unreadable symbols.
-fn signature_lines_for_rows(workspace: &str, rows: &[EmbedRow]) -> HashMap<String, String> {
+/// Declaration lines keyed by symbol id, omitting unreadable symbols; the
+/// count reports rows whose located source line could not be read.
+fn signature_lines_for_rows(
+    workspace: &str,
+    rows: &[EmbedRow],
+) -> (HashMap<String, String>, usize) {
     let mut by_file: BTreeMap<(String, String), Vec<(String, i64)>> = BTreeMap::new();
     for r in rows {
         let (Some(path), Some(repo)) = (truthy(&r.file_path), truthy(&r.repo)) else {
@@ -304,12 +308,16 @@ fn signature_lines_for_rows(workspace: &str, rows: &[EmbedRow]) -> HashMap<Strin
     }
 
     let mut out = HashMap::new();
+    let mut unreadable = 0usize;
     for ((repo, path), entries) in by_file {
         let abs = scanner::resolve_file_path(workspace, &repo, &path);
         // errors="replace" parity: undecodable bytes become U+FFFD, not a skip.
         let bytes = match std::fs::read(&abs) {
             Ok(bytes) => bytes,
-            Err(_) => continue,
+            Err(_) => {
+                unreadable += entries.len();
+                continue;
+            }
         };
         let content = String::from_utf8_lossy(&bytes);
         let lines: Vec<&str> = content.lines().collect();
@@ -317,10 +325,12 @@ fn signature_lines_for_rows(workspace: &str, rows: &[EmbedRow]) -> HashMap<Strin
             let idx = (ls - 1) as usize;
             if idx < lines.len() {
                 out.insert(sid, lines[idx].trim().to_string());
+            } else {
+                unreadable += 1;
             }
         }
     }
-    out
+    (out, unreadable)
 }
 
 // --- stale selection ------------------------------------------------------------
@@ -331,8 +341,8 @@ struct StaleRow {
     hash: String,
 }
 
-/// Rows, stale chunks, and declaration lines for the selection.
-type Selection = (Vec<EmbedRow>, Vec<StaleRow>, HashMap<String, String>);
+/// Rows, stale chunks, declaration lines, and unreadable-signature count.
+type Selection = (Vec<EmbedRow>, Vec<StaleRow>, HashMap<String, String>, usize);
 
 const SELECT_EMBED_ROWS: &str = "SELECT s.id, s.name, s.qualified_name, s.kind, s.docstring,
                 s.line_start, s.parameters, s.return_type,
@@ -405,11 +415,11 @@ fn select_stale_symbols(
         Some(ids) => ids.iter().filter(|s| !s.is_empty()).cloned().collect(),
     };
     if symbol_ids.is_some() && owned_ids.is_empty() {
-        return Ok((Vec::new(), Vec::new(), HashMap::new()));
+        return Ok((Vec::new(), Vec::new(), HashMap::new(), 0));
     }
     let all = select_embed_rows(conn, model, symbol_ids.map(|_| &owned_ids[..]))?;
 
-    let signatures = signature_lines_for_rows(workspace, &all);
+    let (signatures, failed_signature_reads) = signature_lines_for_rows(workspace, &all);
     let mut stale: Vec<StaleRow> = Vec::new();
     for r in &all {
         let chunk = chunk_for_symbol(
@@ -430,7 +440,7 @@ fn select_stale_symbols(
             });
         }
     }
-    Ok((all, stale, signatures))
+    Ok((all, stale, signatures, failed_signature_reads))
 }
 
 // --- corpus embedding ------------------------------------------------------------
@@ -467,6 +477,8 @@ pub struct EmbedSummary {
     pub mv_embedded: Option<usize>,
     /// Rows whose vec0 entry was synced in place (`embed_symbols` only).
     pub ann_synced: usize,
+    /// Located source lines that could not be read during the pass.
+    pub failed_signature_reads: usize,
 }
 
 /// Embed stale symbols and refresh orphan, multivector, and term-df state;
@@ -493,7 +505,7 @@ pub fn embed_all(
         0
     };
 
-    let (all_rows, stale_rows, signatures) =
+    let (all_rows, stale_rows, signatures, failed_signature_reads) =
         select_stale_symbols(conn, &env.model, None, workspace).map_err(|e| e.to_string())?;
 
     let stale_total = stale_rows.len();
@@ -557,6 +569,7 @@ pub fn embed_all(
         reaped,
         mv_embedded: multivector.then_some(mv_embedded),
         ann_synced: 0,
+        failed_signature_reads,
     })
 }
 
@@ -689,10 +702,11 @@ pub fn embed_symbols(
             reaped: 0,
             mv_embedded: None,
             ann_synced: 0,
+            failed_signature_reads: 0,
         });
     }
 
-    let (rows, stale_rows, _signatures) =
+    let (rows, stale_rows, _signatures, failed_signature_reads) =
         select_stale_symbols(conn, &env.model, Some(&ids), workspace).map_err(|e| e.to_string())?;
     if stale_rows.is_empty() {
         return Ok(EmbedSummary {
@@ -706,6 +720,7 @@ pub fn embed_symbols(
             reaped: 0,
             mv_embedded: None,
             ann_synced: 0,
+            failed_signature_reads,
         });
     }
 
@@ -756,6 +771,7 @@ pub fn embed_symbols(
         reaped: 0,
         mv_embedded: None,
         ann_synced,
+        failed_signature_reads,
     })
 }
 

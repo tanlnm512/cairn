@@ -493,13 +493,18 @@ fn changed_files(
             }
         }
     }
-    if base.is_some() && validated == 0 {
-        return Err(format!(
-            "Base ref '{}' could not be validated: no registered \
-             repository with a .git directory exists under the workspace; run from the \
-             workspace root or re-index with 'cairn update'.",
-            base.unwrap_or_default()
-        ));
+    if validated == 0 {
+        return Err(match base {
+            Some(base) => format!(
+                "Base ref '{base}' could not be validated: no registered \
+                 repository with a .git directory exists under the workspace; run from the \
+                 workspace root or re-index with 'cairn update'."
+            ),
+            None => "No registered repository with a .git directory exists under \
+                     the workspace; run from the workspace root or re-index with \
+                     'cairn update'."
+                .to_string(),
+        });
     }
     Ok(DiffBasis {
         basis_kind,
@@ -1777,6 +1782,27 @@ fn changed_file_json(c: &ChangedFile) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worktree_diff_without_a_git_repo_is_an_error() {
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE repos (id TEXT PRIMARY KEY, path TEXT);
+             INSERT INTO repos VALUES ('r', 'no-such-repo');",
+        )
+        .expect("seed");
+        let ws = std::env::temp_dir().join(format!("cairn-blast-nogit-{}", std::process::id()));
+        let err = match changed_files(&conn, &ws, None) {
+            Err(err) => err,
+            Ok(_) => panic!("worktree mode without a .git repo must error"),
+        };
+        assert!(err.contains("No registered repository"), "{err}");
+        let err = match changed_files(&conn, &ws, Some("main")) {
+            Err(err) => err,
+            Ok(_) => panic!("base mode without a .git repo must error"),
+        };
+        assert!(err.contains("Base ref 'main'"), "{err}");
+    }
 
     #[test]
     fn parse_diff_extracts_paths_renames_and_hunks() {

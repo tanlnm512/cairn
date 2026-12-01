@@ -1056,24 +1056,7 @@ fn complete_with_critic(
         write_result_concept(bundle, task_id, &current, result, Some("failed"))?;
         if current.attempt <= MAX_REVISE_CYCLES {
             write_terminal_locked(bundle, &current, "done")?;
-            let revise_kind = if let Some(base) = current.task_kind.strip_suffix("-synthesize") {
-                format!("{base}-revise")
-            } else {
-                format!("{}-revise", current.task_kind)
-            };
-            let mut revise_facts = current.facts.clone();
-            revise_facts.insert(
-                ys("errors"),
-                Yaml::Array(critic_result.errors.iter().map(ys).collect()),
-            );
-            revise_facts.insert(ys("parent_task_id"), ys(task_id));
-            create_task(
-                bundle,
-                &revise_kind,
-                &current.resource,
-                revise_facts,
-                current.attempt,
-            )?;
+            create_revise_child(bundle, &current, task_id, &critic_result.errors)?;
             return Ok(CompleteOutcome {
                 task_id: task_id.to_string(),
                 promoted: false,
@@ -1231,6 +1214,39 @@ fn complete_with_critic(
         errors: critic_result.errors,
         quality: critic_result.quality_score,
     })
+}
+
+/// Queue the revise child for a critic-failed task. Called after the done
+/// transition committed, so a failure leaves the task done with no child:
+/// the error is labeled to say a retry cannot repair it.
+fn create_revise_child(
+    bundle: &Bundle,
+    current: &Task,
+    task_id: &str,
+    errors: &[String],
+) -> Result<(), ToolError> {
+    let revise_kind = if let Some(base) = current.task_kind.strip_suffix("-synthesize") {
+        format!("{base}-revise")
+    } else {
+        format!("{}-revise", current.task_kind)
+    };
+    let mut revise_facts = current.facts.clone();
+    revise_facts.insert(ys("errors"), Yaml::Array(errors.iter().map(ys).collect()));
+    revise_facts.insert(ys("parent_task_id"), ys(task_id));
+    create_task(
+        bundle,
+        &revise_kind,
+        &current.resource,
+        revise_facts,
+        current.attempt,
+    )
+    .map_err(|e| {
+        ToolError(format!(
+            "task updated, but result could not be stored: {}",
+            e.0
+        ))
+    })?;
+    Ok(())
 }
 
 fn run_critic(conn: &Connection, task: &Task, result: &str) -> Result<CriticResult, ToolError> {
@@ -2305,6 +2321,47 @@ mod tests {
             .expect("reclaim")
             .expect("reclaimed after staleness");
         assert_eq!(reclaimed.assigned_to, "other");
+    }
+
+    /// A revise-child creation failure after the done transition carries the
+    /// post-transition label; a pre-transition lock failure does not.
+    #[test]
+    fn revise_child_failures_are_labeled_post_transition() {
+        let bundle = scratch_bundle("post-transition");
+        let task = create_task(&bundle, "memory-decision", "m", facts(&[]), 0).expect("create");
+        claim_task(&bundle, &task.id, "agent")
+            .expect("claim")
+            .expect("claimed");
+        // A dead bundle lock file makes any further create_task fail.
+        let lock = bundle.root.join(".okf.lock");
+        std::fs::remove_file(&lock).expect("lock file exists after the first lock");
+        std::fs::create_dir(&lock).expect("lock path becomes a directory");
+        let err = create_revise_child(&bundle, &task, &task.id, &["e".to_string()])
+            .expect_err("create must fail against a dead lock");
+        assert!(
+            err.0
+                .starts_with("task updated, but result could not be stored: "),
+            "post-transition failures must be labeled: {}",
+            err.0
+        );
+        // A pre-transition lock failure (task unchanged) stays unlabeled.
+        let pre = complete_task(
+            &bundle,
+            &task.id,
+            "",
+            Some(&seeded_conn()),
+            Some("agent"),
+            None,
+        )
+        .expect("complete returns a held outcome");
+        let message = pre.errors.join(" ");
+        assert!(
+            message.contains("critic execution failed: ")
+                && !message.contains("task updated, but result could not be stored: "),
+            "pre-transition failures must stay unlabeled: {message}"
+        );
+        let reread = get_task(&bundle, &task.id).expect("read").expect("found");
+        assert_eq!(reread.status, "in-progress", "the task must be unchanged");
     }
 
     #[test]

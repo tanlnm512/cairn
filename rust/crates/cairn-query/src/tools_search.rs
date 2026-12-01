@@ -628,7 +628,10 @@ fn ensure_loopback_http(scheme: &str, host: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
+/// Parse an absolute http URL into (host, port, path), rejecting other schemes,
+/// bad ports, userinfo/query/fragment, and cleartext to non-loopback hosts
+/// unless `CAIRN_EMBED_ALLOW_REMOTE_HTTP=1`.
+pub fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
     let (scheme, rest) = url
         .split_once("://")
         .ok_or_else(|| format!("not an absolute http URL: {url}"))?;
@@ -636,6 +639,12 @@ fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
         return Err(format!(
             "unsupported URL scheme '{scheme}': the embedding-server transport \
              speaks plain http (loopback servers)"
+        ));
+    }
+    if rest.contains(['?', '#', '@']) {
+        return Err(format!(
+            "URL carries userinfo, query, or fragment; only a host, port, and \
+             path are supported: {url}"
         ));
     }
     let (authority, path) = match rest.split_once('/') {

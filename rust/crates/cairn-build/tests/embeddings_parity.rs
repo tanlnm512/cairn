@@ -165,6 +165,8 @@ fn embed_reproduces_the_embed_golden() {
                 .as_u64()
                 .map(|v| v as usize)
         );
+        // The committed corpus is fully readable: nothing skipped a signature.
+        assert_eq!(summary.failed_signature_reads, 0);
 
         // vec0 rebuild + per-model row counts.
         let base = vec0::rebuild_index(&conn, &model, VecSource::Embeddings).expect("rebuild");
@@ -296,6 +298,33 @@ fn embed_limit_bounds_base_and_mv_passes() {
     assert_eq!(summary.total, total);
     assert_eq!(summary.reaped, 0, "reap skipped with reap_orphans=false");
     assert_eq!(summary.mv_embedded, Some(2));
+    drop(conn);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A source file deleted since the build counts the symbols whose declaration
+/// line could not be read instead of dropping them silently.
+#[test]
+fn embed_pass_counts_unreadable_signature_lines() {
+    let _backend = EmbedEnv::hash();
+    let (dir, db, corpus) = stage("unreadable");
+    // alpha.py carries indexed symbols; removing it makes every read fail.
+    fs::remove_file(corpus.join("alpha.py")).expect("remove alpha.py");
+    let (conn, pin) = StorePin::open(&db).expect("open pinned store");
+    let summary = embed_all(
+        &conn,
+        corpus.to_str().expect("ws"),
+        64,
+        None,
+        false,
+        false,
+        &pin,
+    )
+    .expect("embed");
+    assert!(
+        summary.failed_signature_reads > 0,
+        "the pass must count symbols whose signature could not be read: {summary:?}"
+    );
     drop(conn);
     let _ = fs::remove_dir_all(&dir);
 }

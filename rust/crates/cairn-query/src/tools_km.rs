@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fmt;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -867,14 +868,32 @@ impl Concept {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let tmp = path.with_extension(format!("md.{}.{}.tmp", std::process::id(), unique_suffix()));
-        std::fs::write(&tmp, self.to_markdown())?;
-        match std::fs::rename(&tmp, path) {
-            Ok(()) => Ok(()),
-            Err(e) => {
-                let _ = std::fs::remove_file(&tmp);
-                Err(e)
-            }
+        write_file_atomic(path, self.to_markdown().as_bytes())
+    }
+}
+
+/// Write `bytes` to `path` atomically: create a temp sibling, write, rename
+/// over the target, and remove the temp file on any error.
+pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "out".to_string());
+    let tmp = path.with_file_name(format!(".{file_name}.{}.{}.tmp", std::process::id(), nanos));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    file.write_all(bytes)?;
+    match std::fs::rename(&tmp, path) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
         }
     }
 }
@@ -4892,6 +4911,8 @@ pub struct FlowFacts {
     pub modules: Vec<String>,
     pub cycles: Vec<(String, i64)>,
     pub ambiguous_entry: Vec<(String, String, String)>,
+    /// The collision-safe coverage key (`name#suffix`), empty when unresolvable.
+    pub coverage_key: String,
     branch_by_id: HashMap<String, Vec<String>>,
     leaf_ids: HashSet<String>,
     has_id_annotations: bool,
@@ -5003,7 +5024,7 @@ pub fn gather_flow_facts(
             node.symbol, node.kind, fname, node.repo
         ));
     }
-    Ok(FlowFacts {
+    let facts = FlowFacts {
         entry: entry.to_string(),
         total_steps: flow.total,
         truncated: flow.truncated,
@@ -5022,9 +5043,15 @@ pub fn gather_flow_facts(
         modules: flow.modules,
         cycles: flow.cycles,
         ambiguous_entry: flow.ambiguous_entry,
+        coverage_key: String::new(),
         branch_by_id,
         leaf_ids,
         has_id_annotations: true,
+    };
+    let coverage_key = flow_coverage_key(conn, entry, entry_id, &facts)?;
+    Ok(FlowFacts {
+        coverage_key,
+        ..facts
     })
 }
 
@@ -5525,6 +5552,12 @@ pub fn generate_flow_workflow(
     let steps = flow_to_workflow(facts, max_steps);
     let title = format!("Flow: {entry}");
     let last_segment = entry.rsplit('.').next().unwrap_or(entry).to_string();
+    // Key by the collision-safe coverage key when the trace resolved one.
+    let resource = if facts.coverage_key.is_empty() {
+        entry
+    } else {
+        facts.coverage_key.as_str()
+    };
     add_workflow(
         bundle,
         &title,
@@ -5532,7 +5565,7 @@ pub fn generate_flow_workflow(
         vec!["flow".to_string(), last_segment],
         Vec::new(),
         Vec::new(),
-        Some(entry),
+        Some(resource),
     )
 }
 
@@ -11616,6 +11649,36 @@ Input: {"file_path":"docs/cli-reference.md","old_string":"a","new_string":"b"}"#
             !body.contains("(side effects)"),
             "terminal wording should reflect structural edges, not side effects:\n{body}"
         );
+    }
+
+    /// The workflow's resource is the collision-safe coverage key when the
+    /// trace resolved one, not the bare entry name.
+    #[test]
+    fn generate_flow_workflow_keys_by_the_coverage_key() {
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE repos (id TEXT, path TEXT);
+             CREATE TABLE files (id INTEGER PRIMARY KEY, repo_id TEXT, path TEXT);
+             CREATE TABLE symbols (id TEXT PRIMARY KEY, file_id INTEGER, name TEXT, \
+              kind TEXT, qualified_name TEXT, line_start INTEGER, line_end INTEGER);
+             CREATE TABLE edges (id INTEGER PRIMARY KEY, source_id TEXT, target_id TEXT, \
+              target_name TEXT, kind TEXT, line INTEGER, resolution TEXT);
+             INSERT INTO repos VALUES ('ra', '.');
+             INSERT INTO files VALUES (1, 'ra', 'src/a.rs'), (2, 'ra', 'src/b.rs');
+             INSERT INTO symbols VALUES
+                 ('entry-a', 1, 'entry', 'function', 'a.entry', 1, 10),
+                 ('entry-b', 2, 'entry', 'function', 'b.entry', 1, 10),
+                 ('x', 1, 'x', 'function', 'a.x', 12, 15);
+             INSERT INTO edges VALUES
+                 (1, 'entry-a', 'x', 'x', 'calls', 2, 'exact');",
+        )
+        .expect("seed");
+        let facts = gather_flow_facts(&conn, "entry", Some("entry-a")).expect("facts");
+        assert_eq!(facts.coverage_key, "entry#a.rs");
+        let bundle = scratch_bundle("flow-workflow-key");
+        let cid = generate_flow_workflow(&bundle, "entry", &facts, 5).expect("workflow");
+        let concept = bundle.read_concept(&cid).expect("concept");
+        assert_eq!(concept.resource.as_deref(), Some("entry#a.rs"));
     }
 
     #[test]
