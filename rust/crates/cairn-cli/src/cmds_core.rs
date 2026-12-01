@@ -3353,6 +3353,12 @@ fn embed(args: crate::cmds_core::EmbedArgs) -> ExitCode {
             fmt_int(summary.mv_embedded.unwrap_or(0) as i64),
         ));
     }
+    if summary.failed_signature_reads > 0 {
+        kv_pairs.push((
+            "unreadable sources",
+            fmt_int(summary.failed_signature_reads as i64),
+        ));
+    }
     rail::summary_panel(
         &format!(
             "Embedded {} symbols in {elapsed:.1}s",

@@ -154,18 +154,6 @@ fn visible(sc: &Command) -> bool {
     !sc.is_hide_set() && sc.get_name() != "help"
 }
 
-/// Columns clap wraps help text at: a positive `COLUMNS`, else a positive terminal width, else 100.
-fn help_width() -> usize {
-    let positive = |width: Option<usize>| width.filter(|columns| *columns > 0);
-    let columns = std::env::var("COLUMNS")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok());
-    let terminal = crossterm::terminal::size()
-        .ok()
-        .map(|(columns, _)| columns as usize);
-    positive(columns).or(positive(terminal)).unwrap_or(100)
-}
-
 /// `about` wrapped to `width` columns, every continuation line indented by `indent`.
 fn wrap_about(about: &str, width: usize, indent: usize) -> String {
     let width = width.max(1);
@@ -205,7 +193,7 @@ pub fn root_after_help(cmd: &Command, color: bool) -> String {
         .max()
         .unwrap_or(0);
     let indent = 2 + width + 2;
-    let about_width = help_width().saturating_sub(indent);
+    let about_width = crate::display::console_width().saturating_sub(indent);
 
     let mut out = String::new();
     let mut render = |title: &str, names: &[&str]| {
@@ -347,22 +335,6 @@ mod tests {
                 "a wrapped about must align with its column, not read as a command: {line:?}"
             );
         }
-    }
-
-    #[test]
-    fn help_width_reads_a_positive_columns_before_the_terminal() {
-        let _env = crate::test_env::EnvScope::new("help-columns");
-        // SAFETY: EnvScope holds the env lock for the rest of this test.
-        unsafe { std::env::set_var("COLUMNS", "40") };
-        assert_eq!(help_width(), 40);
-        for blank in ["0", "-3", "wide", ""] {
-            // SAFETY: still holding the env lock.
-            unsafe { std::env::set_var("COLUMNS", blank) };
-            assert!(help_width() >= 1, "{blank:?}: {}", help_width());
-        }
-        // SAFETY: still holding the env lock.
-        unsafe { std::env::remove_var("COLUMNS") };
-        assert!(help_width() >= 1);
     }
 
     #[test]
