@@ -8,11 +8,27 @@ use std::time::{Duration, Instant};
 use regex::Regex;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::graph::{self, TaintPath, TaintRegistryTables, intersect_seeds_registry};
 
 // Fails hung git, not large diffs.
 const GIT_TIMEOUT_S: u64 = 120;
+
+/// Flowchart statement keywords: an id that spells one gets the `n_` prefix.
+const MERMAID_KEYWORDS: &[&str] = &[
+    "end",
+    "style",
+    "class",
+    "classDef",
+    "click",
+    "subgraph",
+    "graph",
+    "flowchart",
+    "direction",
+    "default",
+    "linkStyle",
+];
 
 #[derive(Clone, Debug)]
 pub struct ParsedHunk {
@@ -20,6 +36,15 @@ pub struct ParsedHunk {
     pub end: i64,
     pub count: i64,
     pub header: String,
+    old_start: i64,
+    old_end: i64,
+    old_count: i64,
+}
+
+impl ParsedHunk {
+    fn is_pure_deletion(&self) -> bool {
+        self.count == 0 && self.old_count > 0
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -168,17 +193,17 @@ fn run_git(repo: &Path, args: &[&str]) -> Result<std::process::Output, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("git {args:?}: {e}"))?;
-    // Drain both pipes from reader threads: a child writing past the pipe
-    // buffer blocks on write, which waits like a timeout if nobody reads.
+    // Drain both pipes from reader threads as raw bytes so non-UTF-8 content
+    // neither truncates the stream nor blocks the child on a full pipe.
     fn drain<R: std::io::Read + Send + 'static>(
         pipe: Option<R>,
-    ) -> std::thread::JoinHandle<String> {
+    ) -> std::thread::JoinHandle<Result<Vec<u8>, String>> {
         std::thread::spawn(move || {
-            let mut buf = String::new();
+            let mut buf = Vec::new();
             if let Some(mut src) = pipe {
-                let _ = src.read_to_string(&mut buf);
+                src.read_to_end(&mut buf).map_err(|e| e.to_string())?;
             }
-            buf
+            Ok(buf)
         })
     }
     let out_handle = drain(child.stdout.take());
@@ -187,21 +212,22 @@ fn run_git(repo: &Path, args: &[&str]) -> Result<std::process::Output, String> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let stdout =
-                    String::from_utf8_lossy(out_handle.join().unwrap_or_default().as_bytes())
-                        .into_owned();
-                let stderr =
-                    String::from_utf8_lossy(err_handle.join().unwrap_or_default().as_bytes())
-                        .into_owned();
+                let stdout = out_handle
+                    .join()
+                    .map_err(|_| "git stdout reader thread panicked".to_string())??;
+                let stderr = err_handle
+                    .join()
+                    .map_err(|_| "git stderr reader thread panicked".to_string())??;
                 return Ok(std::process::Output {
                     status,
-                    stdout: stdout.into_bytes(),
-                    stderr: stderr.into_bytes(),
+                    stdout,
+                    stderr,
                 });
             }
             Ok(None) => {
                 if Instant::now() >= deadline {
                     let _ = child.kill();
+                    let _ = child.wait();
                     return Err(format!("git {} timed out", args.first().unwrap_or(&"")));
                 }
                 std::thread::sleep(Duration::from_millis(25));
@@ -222,6 +248,23 @@ fn git_stdout(repo: &Path, args: &[&str], check: bool) -> Result<String, String>
         });
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn git_bytes(repo: &Path, args: &[&str]) -> Result<Option<Vec<u8>>, String> {
+    let output = run_git(repo, args)?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    Ok(Some(output.stdout))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
 }
 
 /// Decode git's C-style quoted path; octal escapes decode as UTF-8 bytes.
@@ -270,7 +313,8 @@ fn diff_path(value: &str) -> Option<String> {
 }
 
 fn parse_diff(text: &str) -> Vec<(Option<String>, Option<String>, Vec<ParsedHunk>)> {
-    let hunk_re = Regex::new(r"^@@ -\d+(?:,\d+)? \+(?P<g1>\d+)(?:,(?P<g2>\d+))? @@").unwrap();
+    let hunk_re =
+        Regex::new(r"^@@ -(?P<o1>\d+)(?:,(?P<o2>\d+))? \+(?P<g1>\d+)(?:,(?P<g2>\d+))? @@").unwrap();
     let mut files: Vec<(Option<String>, Option<String>, Vec<ParsedHunk>)> = Vec::new();
     let mut current: Option<usize> = None;
     let mut in_hunk = false;
@@ -307,6 +351,11 @@ fn parse_diff(text: &str) -> Vec<(Option<String>, Option<String>, Vec<ParsedHunk
             && line.starts_with("@@ ")
             && let Some(captures) = hunk_re.captures(line)
         {
+            let old_start: i64 = captures["o1"].parse().unwrap_or(1);
+            let old_count: i64 = captures
+                .name("o2")
+                .and_then(|m| m.as_str().parse().ok())
+                .unwrap_or(1);
             let start: i64 = captures["g1"].parse().unwrap_or(1);
             let count: i64 = captures
                 .name("g2")
@@ -317,6 +366,9 @@ fn parse_diff(text: &str) -> Vec<(Option<String>, Option<String>, Vec<ParsedHunk
                 end: start + (count - 1).max(0),
                 count,
                 header: line.to_string(),
+                old_start,
+                old_end: old_start + (old_count - 1).max(0),
+                old_count,
             });
             in_hunk = true;
         }
@@ -379,11 +431,20 @@ fn changed_entry(
     })
 }
 
+struct DiffBasis {
+    basis_kind: String,
+    basis_base: String,
+    basis_merge_base: Option<String>,
+    changed: Vec<ChangedFile>,
+    repo_dirs: HashMap<String, PathBuf>,
+    repo_merge_bases: HashMap<String, String>,
+}
+
 fn changed_files(
     conn: &Connection,
     workspace: &Path,
     base: Option<&str>,
-) -> Result<(String, String, Option<String>, Vec<ChangedFile>), String> {
+) -> Result<DiffBasis, String> {
     let mut repos: Vec<(String, String)> = Vec::new();
     {
         let mut stmt = conn
@@ -405,6 +466,8 @@ fn changed_files(
     let basis_base = base.unwrap_or("HEAD").to_string();
     let mut merge_base: Option<String> = None;
     let mut changed: Vec<ChangedFile> = Vec::new();
+    let mut repo_dirs: HashMap<String, PathBuf> = HashMap::new();
+    let mut repo_merge_bases: HashMap<String, String> = HashMap::new();
     let mut validated = 0usize;
     for (repo_id, stored) in &repos {
         let repo_dir = repo_path(workspace, stored);
@@ -412,11 +475,13 @@ fn changed_files(
             continue;
         }
         validated += 1;
+        repo_dirs.insert(repo_id.clone(), repo_dir.clone());
         let args: Vec<String> = match base {
             None => vec!["diff".into(), "--unified=0".into(), "HEAD".into()],
             Some(base) => {
                 let left = resolve_base(&repo_dir, base)?;
                 merge_base = Some(left.clone());
+                repo_merge_bases.insert(repo_id.clone(), left.clone());
                 vec!["diff".into(), "--unified=0".into(), format!("{left}..HEAD")]
             }
         };
@@ -436,38 +501,211 @@ fn changed_files(
             base.unwrap_or_default()
         ));
     }
-    Ok((basis_kind, basis_base, merge_base, changed))
+    Ok(DiffBasis {
+        basis_kind,
+        basis_base,
+        basis_merge_base: merge_base,
+        changed,
+        repo_dirs,
+        repo_merge_bases,
+    })
+}
+
+fn worktree_diffs_for_repos(
+    repo_dirs: &HashMap<String, PathBuf>,
+    repo_ids: &BTreeSet<String>,
+) -> Result<HashMap<(String, String), ChangedFile>, String> {
+    let mut out: HashMap<(String, String), ChangedFile> = HashMap::new();
+    for repo_id in repo_ids {
+        let Some(repo_dir) = repo_dirs.get(repo_id) else {
+            continue;
+        };
+        let diff = git_stdout(repo_dir, &["diff", "--unified=0", "HEAD"], true)?;
+        for parsed in parse_diff(&diff) {
+            if let Some(entry) = changed_entry(repo_id, &parsed) {
+                let head_path = entry
+                    .old_path
+                    .clone()
+                    .unwrap_or_else(|| entry.effective_path.clone());
+                out.insert((repo_id.clone(), head_path), entry);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn file_hash_in_db(conn: &Connection, repo: &str, path: &str) -> Result<Option<String>, String> {
+    conn.query_row(
+        "SELECT hash FROM files WHERE repo_id = ?1 AND path = ?2",
+        rusqlite::params![repo, path],
+        |r| r.get::<_, Option<String>>(0),
+    )
+    .or_else(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => Ok(None),
+        other => Err(other),
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Return true when SQLite's stored `files.hash` matches `rev:path` in git.
+fn db_matches_git_blob(
+    conn: &Connection,
+    repo_dir: &Path,
+    repo: &str,
+    rev: &str,
+    path: &str,
+) -> Result<bool, String> {
+    let Some(blob_bytes) = git_bytes(repo_dir, &["show", &format!("{rev}:{path}")])? else {
+        return Ok(false);
+    };
+    let blob_hash = sha256_hex(&blob_bytes);
+    Ok(file_hash_in_db(conn, repo, path)?.as_deref() == Some(blob_hash.as_str()))
+}
+
+/// Project a 1-based inclusive HEAD line range through `git diff -U0 HEAD` hunks.
+/// Returns `None` when every line in `[start, end]` was deleted in the working tree.
+fn project_head_range(start: i64, end: i64, wt_hunks: &[ParsedHunk]) -> Option<(i64, i64)> {
+    if start > end {
+        return None;
+    }
+    let mut mapped_min: Option<i64> = None;
+    let mut mapped_max: Option<i64> = None;
+    let mut record = |lo: i64, hi: i64| {
+        mapped_min = Some(mapped_min.map_or(lo, |m| m.min(lo)));
+        mapped_max = Some(mapped_max.map_or(hi, |m| m.max(hi)));
+    };
+
+    for h in wt_hunks {
+        if h.old_count > 0 && h.count > 0 && h.old_end >= start && h.old_start <= end {
+            record(h.start, h.end);
+        }
+    }
+
+    let mut first_cand = start;
+    for h in wt_hunks {
+        if h.old_count == 0 || h.old_end < first_cand {
+            continue;
+        }
+        if h.old_start > first_cand {
+            break;
+        }
+        first_cand = h.old_end + 1;
+    }
+    if first_cand <= end {
+        let mut last_cand = end;
+        for h in wt_hunks.iter().rev() {
+            if h.old_count == 0 || h.old_start > last_cand {
+                continue;
+            }
+            if h.old_end < last_cand {
+                break;
+            }
+            last_cand = h.old_start - 1;
+        }
+        if last_cand >= first_cand {
+            let map_line = |line: i64| -> i64 {
+                let mut delta: i64 = 0;
+                for h in wt_hunks {
+                    if h.old_count == 0 {
+                        if h.old_start < line {
+                            delta += h.count;
+                        }
+                    } else if h.old_end < line {
+                        delta += h.count - h.old_count;
+                    } else if h.old_start > line {
+                        break;
+                    }
+                }
+                line + delta
+            };
+            record(map_line(first_cand), map_line(last_cand));
+        }
+    }
+
+    match (mapped_min, mapped_max) {
+        (Some(lo), Some(hi)) if lo <= hi => Some((lo, hi)),
+        _ => None,
+    }
+}
+
+struct HunkQuery {
+    query_start: i64,
+    query_end: i64,
+    report_start: i64,
+    report_end: i64,
+}
+
+struct SeedFileSpec {
+    repo: String,
+    lookup_path: String,
+    report_path: String,
+    whole_file: bool,
+    hunks: Vec<HunkQuery>,
 }
 
 struct SeedSelection {
     seeds: Vec<BlastSeed>,
     unindexed: Vec<String>,
+    indexed: HashSet<String>,
 }
 
-fn seed_record(row: &rusqlite::Row<'_>, file_change: &ChangedFile) -> BlastSeed {
+fn seed_record(row: &rusqlite::Row<'_>, repo: &str, report_path: &str) -> BlastSeed {
     BlastSeed {
         id: row.get("id").unwrap_or_default(),
         name: row.get("name").unwrap_or_default(),
         qualified_name: row.get("qualified_name").unwrap_or(None),
         kind: row.get("kind").unwrap_or_default(),
-        file_path: file_change.effective_path.clone(),
-        repo: file_change.repo.clone(),
+        file_path: report_path.to_string(),
+        repo: repo.to_string(),
         line_start: row.get("line_start").unwrap_or_default(),
         line_end: row.get("line_end").unwrap_or_default(),
         hunks: Vec::new(),
     }
 }
 
-fn seed_symbols(conn: &Connection, changed: &[ChangedFile]) -> Result<SeedSelection, String> {
+/// Keep every overlapping candidate that does not strictly enclose another.
+fn innermost_candidates(candidates: Vec<BlastSeed>) -> Vec<BlastSeed> {
+    let mut keep: Vec<BlastSeed> = candidates
+        .iter()
+        .filter(|outer| {
+            let outer_span = outer.line_end - outer.line_start;
+            !candidates.iter().any(|inner| {
+                inner.id != outer.id
+                    && outer.line_start <= inner.line_start
+                    && outer.line_end >= inner.line_end
+                    && outer_span > (inner.line_end - inner.line_start)
+            })
+        })
+        .cloned()
+        .collect();
+    keep.sort_by(|a, b| {
+        a.line_start
+            .cmp(&b.line_start)
+            .then_with(|| (a.line_end - a.line_start).cmp(&(b.line_end - b.line_start)))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    keep
+}
+
+fn seed_symbols(conn: &Connection, specs: &[SeedFileSpec]) -> Result<SeedSelection, String> {
     let mut order: Vec<String> = Vec::new();
     let mut seeds: BTreeMap<String, BlastSeed> = BTreeMap::new();
     let mut unindexed: BTreeSet<String> = BTreeSet::new();
-    for file_change in changed {
-        let rel = format!("{}:{}", file_change.repo, file_change.effective_path);
+    let mut indexed: HashSet<String> = HashSet::new();
+    let mut hunk_stmt = conn
+        .prepare(
+            "SELECT id, name, qualified_name, kind, line_start, line_end \
+             FROM symbols WHERE file_id = ?1 AND kind != 'module' \
+             AND line_start IS NOT NULL AND line_end IS NOT NULL \
+             AND line_start <= ?2 AND line_end >= ?3",
+        )
+        .map_err(|e| e.to_string())?;
+    for spec in specs {
+        let rel = format!("{}:{}", spec.repo, spec.report_path);
         let file_row: Option<String> = conn
             .query_row(
                 "SELECT id FROM files WHERE repo_id = ?1 AND path = ?2",
-                rusqlite::params![file_change.repo, file_change.effective_path],
+                rusqlite::params![spec.repo, spec.lookup_path],
                 |r| r.get(0),
             )
             .map(Some)
@@ -480,7 +718,8 @@ fn seed_symbols(conn: &Connection, changed: &[ChangedFile]) -> Result<SeedSelect
             unindexed.insert(rel);
             continue;
         };
-        if file_change.deleted {
+        indexed.insert(rel);
+        if spec.whole_file {
             let mut stmt = conn
                 .prepare(
                     "SELECT id, name, qualified_name, kind, line_start, line_end \
@@ -492,7 +731,7 @@ fn seed_symbols(conn: &Connection, changed: &[ChangedFile]) -> Result<SeedSelect
             let mapped = stmt
                 .query_map(rusqlite::params![file_id], |r| {
                     Ok((
-                        seed_record(r, file_change),
+                        seed_record(r, &spec.repo, &spec.report_path),
                         r.get::<_, i64>("line_start")?,
                         r.get::<_, i64>("line_end")?,
                     ))
@@ -516,44 +755,32 @@ fn seed_symbols(conn: &Connection, changed: &[ChangedFile]) -> Result<SeedSelect
             }
             continue;
         }
-        for hunk in &file_change.hunks {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT id, name, qualified_name, kind, line_start, line_end \
-                     FROM symbols WHERE file_id = ?1 AND kind != 'module' \
-                     AND line_start IS NOT NULL AND line_end IS NOT NULL \
-                     AND line_start <= ?2 AND line_end >= ?3",
+        for hunk in &spec.hunks {
+            let mapped = hunk_stmt
+                .query_map(
+                    rusqlite::params![file_id, hunk.query_end, hunk.query_start],
+                    |r| Ok(seed_record(r, &spec.repo, &spec.report_path)),
                 )
                 .map_err(|e| e.to_string())?;
-            let mapped = stmt
-                .query_map(rusqlite::params![file_id, hunk.end, hunk.start], |r| {
-                    Ok(seed_record(r, file_change))
-                })
-                .map_err(|e| e.to_string())?;
-            let mut candidates: Vec<BlastSeed> = mapped
+            let candidates: Vec<BlastSeed> = mapped
                 .collect::<Result<_, _>>()
                 .map_err(|e| e.to_string())?;
             if candidates.is_empty() {
                 continue;
             }
-            candidates.sort_by(|a, b| {
-                (a.line_end - a.line_start)
-                    .cmp(&(b.line_end - b.line_start))
-                    .then_with(|| b.line_start.cmp(&a.line_start))
-                    .then_with(|| a.name.cmp(&b.name))
-            });
-            let selected = candidates.swap_remove(0);
-            let hunk = SeedHunk {
-                start: hunk.start,
-                end: hunk.end,
-            };
-            match seeds.get_mut(&selected.id) {
-                Some(seed) => seed.hunks.push(hunk),
-                None => {
-                    order.push(selected.id.clone());
-                    let mut seed = selected;
-                    seed.hunks.push(hunk);
-                    seeds.insert(seed.id.clone(), seed);
+            for selected in innermost_candidates(candidates) {
+                let seed_hunk = SeedHunk {
+                    start: hunk.report_start,
+                    end: hunk.report_end,
+                };
+                match seeds.get_mut(&selected.id) {
+                    Some(seed) => seed.hunks.push(seed_hunk),
+                    None => {
+                        order.push(selected.id.clone());
+                        let mut seed = selected;
+                        seed.hunks.push(seed_hunk);
+                        seeds.insert(seed.id.clone(), seed);
+                    }
                 }
             }
         }
@@ -572,13 +799,18 @@ fn seed_symbols(conn: &Connection, changed: &[ChangedFile]) -> Result<SeedSelect
     Ok(SeedSelection {
         seeds: ordered,
         unindexed: unindexed.into_iter().collect(),
+        indexed,
     })
 }
+
+type RadiusKey = (String, String, String);
+type ReachingSeeds = HashMap<RadiusKey, Vec<(String, String)>>;
 
 struct RadiusOutcome {
     radius: Vec<RadiusRow>,
     cycles: Vec<BlastCycle>,
     truncated: bool,
+    reaching_seeds: ReachingSeeds,
 }
 
 fn radius(
@@ -587,7 +819,8 @@ fn radius(
     fuzzy: bool,
     limit: usize,
 ) -> Result<RadiusOutcome, String> {
-    let mut by_key: BTreeMap<(String, String, String), RadiusRow> = BTreeMap::new();
+    let mut by_key: BTreeMap<RadiusKey, RadiusRow> = BTreeMap::new();
+    let mut reaching_seeds: ReachingSeeds = HashMap::new();
     let mut cycles: BTreeMap<String, BlastCycle> = BTreeMap::new();
     let mut truncated = false;
     for seed in seeds {
@@ -602,10 +835,11 @@ fn radius(
         }
         for row in &result.impacted {
             let key = (row.symbol.clone(), row.file.clone(), row.repo.clone());
+            let pair = (seed.id.clone(), seed.name.clone());
             match by_key.get(&key) {
                 None => {
                     by_key.insert(
-                        key,
+                        key.clone(),
                         RadiusRow {
                             symbol: row.symbol.clone(),
                             file: row.file.clone(),
@@ -614,10 +848,11 @@ fn radius(
                             ..Default::default()
                         },
                     );
+                    reaching_seeds.insert(key, vec![pair]);
                 }
                 Some(previous) if row.depth < previous.depth => {
                     by_key.insert(
-                        key,
+                        key.clone(),
                         RadiusRow {
                             symbol: row.symbol.clone(),
                             file: row.file.clone(),
@@ -626,6 +861,13 @@ fn radius(
                             ..Default::default()
                         },
                     );
+                    reaching_seeds.insert(key, vec![pair]);
+                }
+                Some(previous) if row.depth == previous.depth => {
+                    let entry = reaching_seeds.entry(key).or_default();
+                    if !entry.contains(&pair) {
+                        entry.push(pair);
+                    }
                 }
                 _ => {}
             }
@@ -643,6 +885,7 @@ fn radius(
         radius: rows,
         cycles: cycles.into_values().collect(),
         truncated,
+        reaching_seeds,
     })
 }
 
@@ -659,107 +902,173 @@ fn annotate_radius(
     conn: &Connection,
     seeds: &[BlastSeed],
     radius: &mut [RadiusRow],
+    reaching_seeds: &ReachingSeeds,
+    fuzzy: bool,
 ) -> Result<(), String> {
+    if radius.is_empty() {
+        return Ok(());
+    }
     let seed_ids: HashSet<String> = seeds.iter().map(|s| s.id.clone()).collect();
     let seed_names: HashSet<String> = seeds.iter().map(|s| s.name.clone()).collect();
-    let mut by_depth: Vec<(i64, String, String, String)> = radius
-        .iter()
-        .map(|r| (r.depth, r.symbol.clone(), r.file.clone(), r.repo.clone()))
-        .collect();
-    by_depth.sort_by_key(|entry| entry.0);
-    for row in radius.iter_mut() {
-        let earlier_names: HashSet<String> = by_depth
-            .iter()
-            .filter(|other| other.0 < row.depth)
-            .map(|other| other.1.clone())
-            .collect();
-        let earlier_keys: HashSet<(String, String, String)> = by_depth
-            .iter()
-            .filter(|other| other.0 < row.depth)
-            .map(|other| (other.1.clone(), other.2.clone(), other.3.clone()))
-            .collect();
-        let mut stmt = conn
-            .prepare(
-                "SELECT source.id AS source_id, e.target_id, \
-                 COALESCE(t.name, e.target_name) AS target, \
-                 target_file.path AS target_file, \
-                 target_file.repo_id AS target_repo, e.resolution \
-                 FROM edges e \
-                 JOIN symbols source ON e.source_id = source.id \
-                 JOIN files source_file ON source.file_id = source_file.id \
-                 LEFT JOIN symbols t ON e.target_id = t.id \
-                 LEFT JOIN files target_file ON t.file_id = target_file.id \
-                 WHERE source.name = ?1 AND source_file.path = ?2 \
-                 AND source_file.repo_id = ?3",
-            )
-            .map_err(|e| e.to_string())?;
-        let mapped = stmt
-            .query_map(rusqlite::params![row.symbol, row.file, row.repo], |r| {
-                Ok(AnnotateMatch {
-                    source_id: r.get(0)?,
-                    target_id: r.get(1)?,
-                    target: r.get(2)?,
-                    target_file: r.get(3)?,
-                    target_repo: r.get(4)?,
-                    resolution: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
-                })
-            })
-            .map_err(|e| e.to_string())?;
-        let matches: Vec<AnnotateMatch> = mapped
-            .collect::<Result<_, _>>()
-            .map_err(|e| e.to_string())?;
+    let mut depth_buckets: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
+    for (idx, row) in radius.iter().enumerate() {
+        depth_buckets.entry(row.depth).or_default().push(idx);
+    }
+    let mut earlier_names: HashSet<String> = HashSet::new();
+    let mut earlier_keys: HashSet<(String, String, String)> = HashSet::new();
+    let mut stmt = conn
+        .prepare(
+            "SELECT source.id AS source_id, e.target_id, \
+             COALESCE(t.name, e.target_name) AS target, \
+             target_file.path AS target_file, \
+             target_file.repo_id AS target_repo, e.resolution \
+             FROM edges e \
+             JOIN symbols source ON e.source_id = source.id \
+             JOIN files source_file ON source.file_id = source_file.id \
+             LEFT JOIN symbols t ON e.target_id = t.id \
+             LEFT JOIN files target_file ON t.file_id = target_file.id \
+             WHERE source.name = ?1 AND source_file.path = ?2 \
+             AND source_file.repo_id = ?3",
+        )
+        .map_err(|e| e.to_string())?;
 
-        let identity_in = |m: &AnnotateMatch, set: &HashSet<(String, String, String)>| match (
-            &m.target_file,
-            &m.target_repo,
-        ) {
-            (Some(file), Some(repo)) => {
-                set.contains(&(m.target.clone(), file.clone(), repo.clone()))
-            }
-            _ => false,
-        };
-        let is_applicable = |m: &AnnotateMatch| match &m.target_id {
-            None => seed_names.contains(&m.target) || earlier_names.contains(&m.target),
-            Some(target_id) => seed_ids.contains(target_id) || identity_in(m, &earlier_keys),
-        };
-        let mut applicable: Vec<&AnnotateMatch> =
-            matches.iter().filter(|m| is_applicable(m)).collect();
-        row.symbol_id = matches.first().map(|m| m.source_id.clone());
-        if !applicable.is_empty() {
-            applicable.sort_by_key(|m| m.resolution != "exact");
-            let mut depends_on: BTreeSet<String> = BTreeSet::new();
-            for m in &applicable {
-                depends_on.insert(m.target.clone());
-            }
-            row.depends_on = depends_on.into_iter().collect();
-            let mut depends_on_ids: BTreeSet<String> = BTreeSet::new();
-            for m in &applicable {
-                if let Some(target_id) = &m.target_id
-                    && (seed_ids.contains(target_id) || identity_in(m, &earlier_keys))
-                {
-                    depends_on_ids.insert(target_id.clone());
+    for (_depth, indices) in depth_buckets {
+        for &idx in &indices {
+            let row = &mut radius[idx];
+            let mapped = stmt
+                .query_map(rusqlite::params![row.symbol, row.file, row.repo], |r| {
+                    Ok(AnnotateMatch {
+                        source_id: r.get(0)?,
+                        target_id: r.get(1)?,
+                        target: r.get(2)?,
+                        target_file: r.get(3)?,
+                        target_repo: r.get(4)?,
+                        resolution: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                    })
+                })
+                .map_err(|e| e.to_string())?;
+            let matches: Vec<AnnotateMatch> = mapped
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?;
+
+            let identity_in = |m: &AnnotateMatch, set: &HashSet<(String, String, String)>| match (
+                &m.target_file,
+                &m.target_repo,
+            ) {
+                (Some(file), Some(repo)) => {
+                    set.contains(&(m.target.clone(), file.clone(), repo.clone()))
                 }
-            }
-            row.depends_on_ids = depends_on_ids.into_iter().collect();
-            row.resolution = if applicable[0].resolution.is_empty() {
-                "unresolved".to_string()
-            } else {
-                applicable[0].resolution.clone()
+                _ => false,
             };
-        } else {
-            row.depends_on = seed_names
-                .iter()
-                .cloned()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect();
-            row.depends_on_ids = seed_ids
-                .iter()
-                .cloned()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect();
-            row.resolution = "exact".to_string();
+            let is_applicable = |m: &AnnotateMatch| match &m.target_id {
+                None => seed_names.contains(&m.target) || earlier_names.contains(&m.target),
+                Some(target_id) => seed_ids.contains(target_id) || identity_in(m, &earlier_keys),
+            };
+            let mut applicable: Vec<&AnnotateMatch> =
+                matches.iter().filter(|m| is_applicable(m)).collect();
+            row.symbol_id = matches.first().map(|m| m.source_id.clone());
+            if !applicable.is_empty() {
+                applicable.sort_by_key(|m| m.resolution != "exact");
+                let mut depends_on: BTreeSet<String> = BTreeSet::new();
+                for m in &applicable {
+                    depends_on.insert(m.target.clone());
+                }
+                row.depends_on = depends_on.into_iter().collect();
+                let mut depends_on_ids: BTreeSet<String> = BTreeSet::new();
+                for m in &applicable {
+                    if let Some(target_id) = &m.target_id
+                        && (seed_ids.contains(target_id) || identity_in(m, &earlier_keys))
+                    {
+                        depends_on_ids.insert(target_id.clone());
+                    }
+                }
+                row.depends_on_ids = depends_on_ids.into_iter().collect();
+                row.resolution = if applicable[0].resolution.is_empty() {
+                    "unresolved".to_string()
+                } else {
+                    applicable[0].resolution.clone()
+                };
+            } else if fuzzy {
+                let name_collisions: BTreeSet<String> = matches
+                    .iter()
+                    .filter(|m| {
+                        m.target_id.is_some()
+                            && (seed_names.contains(&m.target) || earlier_names.contains(&m.target))
+                    })
+                    .map(|m| m.target.clone())
+                    .collect();
+                if !name_collisions.is_empty() {
+                    row.depends_on = name_collisions.into_iter().collect();
+                } else {
+                    let key = (row.symbol.clone(), row.file.clone(), row.repo.clone());
+                    let reached = reaching_seeds.get(&key);
+                    row.depends_on = reached
+                        .map(|pairs| {
+                            pairs
+                                .iter()
+                                .map(|(_, name)| name.clone())
+                                .collect::<BTreeSet<_>>()
+                                .into_iter()
+                                .collect()
+                        })
+                        .filter(|v: &Vec<String>| !v.is_empty())
+                        .unwrap_or_else(|| {
+                            seed_names
+                                .iter()
+                                .cloned()
+                                .collect::<BTreeSet<_>>()
+                                .into_iter()
+                                .collect()
+                        });
+                }
+                row.depends_on_ids = Vec::new();
+                row.resolution = "ambiguous".to_string();
+            } else {
+                let key = (row.symbol.clone(), row.file.clone(), row.repo.clone());
+                let reached = reaching_seeds.get(&key);
+                row.depends_on = reached
+                    .map(|pairs| {
+                        pairs
+                            .iter()
+                            .map(|(_, name)| name.clone())
+                            .collect::<BTreeSet<_>>()
+                            .into_iter()
+                            .collect()
+                    })
+                    .filter(|v: &Vec<String>| !v.is_empty())
+                    .unwrap_or_else(|| {
+                        seed_names
+                            .iter()
+                            .cloned()
+                            .collect::<BTreeSet<_>>()
+                            .into_iter()
+                            .collect()
+                    });
+                row.depends_on_ids = reached
+                    .map(|pairs| {
+                        pairs
+                            .iter()
+                            .map(|(id, _)| id.clone())
+                            .collect::<BTreeSet<_>>()
+                            .into_iter()
+                            .collect()
+                    })
+                    .filter(|v: &Vec<String>| !v.is_empty())
+                    .unwrap_or_else(|| {
+                        seed_ids
+                            .iter()
+                            .cloned()
+                            .collect::<BTreeSet<_>>()
+                            .into_iter()
+                            .collect()
+                    });
+                row.resolution = "exact".to_string();
+            }
+        }
+        for &idx in &indices {
+            let row = &radius[idx];
+            earlier_names.insert(row.symbol.clone());
+            earlier_keys.insert((row.symbol.clone(), row.file.clone(), row.repo.clone()));
         }
     }
     Ok(())
@@ -800,16 +1109,19 @@ fn mermaid_esc(text: &str) -> String {
 }
 
 fn mermaid_id(name: &str, used: &mut HashSet<String>) -> String {
-    let base: String = name
+    let raw: String = name
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .take(80)
         .collect();
-    let mut candidate = if base.is_empty() {
+    let base = if raw.is_empty() {
         "node".to_string()
+    } else if MERMAID_KEYWORDS.contains(&raw.as_str()) {
+        format!("n_{raw}")
     } else {
-        base.clone()
+        raw
     };
+    let mut candidate = base.clone();
     let mut suffix = 2;
     while used.contains(&candidate) {
         candidate = format!("{base}_{suffix}");
@@ -1010,8 +1322,147 @@ pub fn render_blast(result: &BlastResult, output_format: &str) -> Result<String,
     }
 }
 
+/// True when at least one seed symbol has an outgoing call edge to a taint source or sink.
+fn any_seed_touches_taint_endpoint(
+    conn: &Connection,
+    registry: &TaintRegistryTables,
+    seed_names: &HashSet<String>,
+) -> Result<bool, String> {
+    if seed_names.is_empty() {
+        return Ok(false);
+    }
+    let endpoints: HashSet<&str> = registry
+        .0
+        .iter()
+        .chain(registry.1.iter())
+        .flat_map(|(_, names)| names.iter().map(String::as_str))
+        .collect();
+    if endpoints.is_empty() {
+        return Ok(false);
+    }
+    let names: Vec<&str> = seed_names.iter().map(String::as_str).collect();
+    for chunk in names.chunks(400) {
+        let ph = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT DISTINCT COALESCE(t.name, e.target_name) \
+             FROM edges e \
+             JOIN symbols s ON s.id = e.source_id \
+             LEFT JOIN symbols t ON t.id = e.target_id \
+             WHERE s.name IN ({ph}) AND e.kind IN ('call', 'calls')"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let refs: Vec<&dyn rusqlite::ToSql> =
+            chunk.iter().map(|n| n as &dyn rusqlite::ToSql).collect();
+        let rows = stmt
+            .query_map(refs.as_slice(), |r| r.get::<_, Option<String>>(0))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            if let Some(target) = row.map_err(|e| e.to_string())?
+                && endpoints.contains(target.as_str())
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Merge pre-refresh and live seeds; returns merged seeds and any remapped pre-refresh ids.
+fn merge_seeds(
+    pre_seeds: Vec<BlastSeed>,
+    live_seeds: Vec<BlastSeed>,
+) -> (Vec<BlastSeed>, HashMap<String, String>) {
+    let mut merged: Vec<BlastSeed> = live_seeds;
+    let mut by_id: HashMap<String, usize> = merged
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id.clone(), i))
+        .collect();
+    let mut by_identity: HashMap<(String, String, String, Option<String>, String), usize> = merged
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            (
+                (
+                    s.repo.clone(),
+                    s.file_path.clone(),
+                    s.name.clone(),
+                    s.qualified_name.clone(),
+                    s.kind.clone(),
+                ),
+                i,
+            )
+        })
+        .collect();
+    let mut id_remap: HashMap<String, String> = HashMap::new();
+    for seed in pre_seeds {
+        if let Some(&idx) = by_id.get(&seed.id) {
+            merged[idx].hunks.extend(seed.hunks);
+            continue;
+        }
+        let identity = (
+            seed.repo.clone(),
+            seed.file_path.clone(),
+            seed.name.clone(),
+            seed.qualified_name.clone(),
+            seed.kind.clone(),
+        );
+        if let Some(&idx) = by_identity.get(&identity) {
+            id_remap.insert(seed.id, merged[idx].id.clone());
+            merged[idx].hunks.extend(seed.hunks);
+            continue;
+        }
+        let idx = merged.len();
+        by_id.insert(seed.id.clone(), idx);
+        by_identity.insert(identity, idx);
+        merged.push(seed);
+    }
+    merged.sort_by(|a, b| {
+        a.repo
+            .cmp(&b.repo)
+            .then_with(|| a.file_path.cmp(&b.file_path))
+            .then_with(|| a.line_start.cmp(&b.line_start))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    (merged, id_remap)
+}
+
+fn merge_radius_row(
+    by_key: &mut HashMap<(String, String, String), RadiusRow>,
+    incoming: RadiusRow,
+) {
+    let key = (
+        incoming.symbol.clone(),
+        incoming.file.clone(),
+        incoming.repo.clone(),
+    );
+    match by_key.get_mut(&key) {
+        None => {
+            by_key.insert(key, incoming);
+        }
+        Some(existing) if incoming.depth < existing.depth => {
+            *existing = incoming;
+        }
+        Some(existing) if incoming.depth == existing.depth => {
+            let mut deps: BTreeSet<String> = existing.depends_on.iter().cloned().collect();
+            deps.extend(incoming.depends_on);
+            existing.depends_on = deps.into_iter().collect();
+            let mut dep_ids: BTreeSet<String> = existing.depends_on_ids.iter().cloned().collect();
+            dep_ids.extend(incoming.depends_on_ids);
+            existing.depends_on_ids = dep_ids.into_iter().collect();
+            if incoming.resolution == "exact" && existing.resolution != "exact" {
+                existing.resolution = incoming.resolution;
+            }
+            if incoming.symbol_id.is_some() {
+                existing.symbol_id = incoming.symbol_id;
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Refresh stored spans and return the reverse radius of a git diff.
-/// `refresh` runs between the deleted and live seed legs and returns the
+/// `refresh` runs between the pre-refresh and live seed legs and returns the
 /// stale-graph banner ("" when the graph is current).
 pub fn compute_blast(
     conn: &mut Connection,
@@ -1025,50 +1476,239 @@ pub fn compute_blast(
     let workspace_path = Path::new(workspace)
         .canonicalize()
         .unwrap_or_else(|_| PathBuf::from(workspace));
-    let (basis_kind, basis_base, basis_merge_base, changed) =
-        changed_files(conn, &workspace_path, base)?;
+    let DiffBasis {
+        basis_kind,
+        basis_base,
+        basis_merge_base,
+        changed,
+        repo_dirs,
+        repo_merge_bases,
+    } = changed_files(conn, &workspace_path, base)?;
 
-    let deleted_changed: Vec<ChangedFile> = changed.iter().filter(|c| c.deleted).cloned().collect();
-    let deleted_selection = seed_symbols(conn, &deleted_changed)?;
-    let deleted_outcome = radius(conn, &deleted_selection.seeds, fuzzy, limit)?;
+    // In commit-range mode, detect working-tree edits on changed files so HEAD
+    // hunks are never misaligned against working-tree-refreshed line spans.
+    let wt_diffs: HashMap<(String, String), ChangedFile> = if base.is_some() {
+        let live_repos: BTreeSet<String> = changed
+            .iter()
+            .filter(|c| !c.deleted)
+            .map(|c| c.repo.clone())
+            .collect();
+        if live_repos.is_empty() {
+            HashMap::new()
+        } else {
+            worktree_diffs_for_repos(&repo_dirs, &live_repos)?
+        }
+    } else {
+        HashMap::new()
+    };
+
+    let mut pre_specs: Vec<SeedFileSpec> = Vec::new();
+    let mut head_seeded_pre: HashSet<(String, String)> = HashSet::new();
+    let mut pure_del_seeded_pre: HashSet<(String, String)> = HashSet::new();
+    for item in &changed {
+        if item.deleted {
+            pre_specs.push(SeedFileSpec {
+                repo: item.repo.clone(),
+                lookup_path: item.effective_path.clone(),
+                report_path: item.effective_path.clone(),
+                whole_file: true,
+                hunks: Vec::new(),
+            });
+            continue;
+        }
+        let pure_del_hunks: Vec<HunkQuery> = item
+            .hunks
+            .iter()
+            .filter(|h| h.is_pure_deletion())
+            .map(|h| HunkQuery {
+                query_start: h.old_start,
+                query_end: h.old_end,
+                report_start: h.old_start,
+                report_end: h.old_end,
+            })
+            .collect();
+        let key = (item.repo.clone(), item.effective_path.clone());
+        if !pure_del_hunks.is_empty() {
+            let lookup_path = item
+                .old_path
+                .clone()
+                .unwrap_or_else(|| item.effective_path.clone());
+            let old_rev = if base.is_none() {
+                Some("HEAD")
+            } else {
+                repo_merge_bases.get(&item.repo).map(String::as_str)
+            };
+            if let (Some(repo_dir), Some(rev)) = (repo_dirs.get(&item.repo), old_rev)
+                && db_matches_git_blob(conn, repo_dir, &item.repo, rev, &lookup_path)?
+            {
+                pre_specs.push(SeedFileSpec {
+                    repo: item.repo.clone(),
+                    lookup_path,
+                    report_path: item.effective_path.clone(),
+                    whole_file: false,
+                    hunks: pure_del_hunks,
+                });
+                pure_del_seeded_pre.insert(key.clone());
+            }
+        }
+        if wt_diffs.contains_key(&key)
+            && let Some(repo_dir) = repo_dirs.get(&item.repo)
+            && db_matches_git_blob(conn, repo_dir, &item.repo, "HEAD", &item.effective_path)?
+        {
+            let live_hunks: Vec<HunkQuery> = item
+                .hunks
+                .iter()
+                .filter(|h| !h.is_pure_deletion())
+                .map(|h| HunkQuery {
+                    query_start: h.start,
+                    query_end: h.end,
+                    report_start: h.start,
+                    report_end: h.end,
+                })
+                .collect();
+            pre_specs.push(SeedFileSpec {
+                repo: item.repo.clone(),
+                lookup_path: item.effective_path.clone(),
+                report_path: item.effective_path.clone(),
+                whole_file: false,
+                hunks: live_hunks,
+            });
+            head_seeded_pre.insert(key);
+        }
+    }
+
+    let pre_selection = seed_symbols(conn, &pre_specs)?;
+    let mut pre_outcome = radius(conn, &pre_selection.seeds, fuzzy, limit)?;
+    annotate_radius(
+        conn,
+        &pre_selection.seeds,
+        &mut pre_outcome.radius,
+        &pre_outcome.reaching_seeds,
+        fuzzy,
+    )?;
 
     let stale_graph = refresh(conn)?;
 
-    let live_changed: Vec<ChangedFile> = changed.iter().filter(|c| !c.deleted).cloned().collect();
-    let live_selection = seed_symbols(conn, &live_changed)?;
-    let live_outcome = radius(conn, &live_selection.seeds, fuzzy, limit)?;
+    let mut live_specs: Vec<SeedFileSpec> = Vec::new();
+    for item in changed.iter().filter(|c| !c.deleted) {
+        let key = (item.repo.clone(), item.effective_path.clone());
+        if head_seeded_pre.contains(&key) {
+            continue;
+        }
+        let raw_live: Vec<&ParsedHunk> = item
+            .hunks
+            .iter()
+            .filter(|h| !h.is_pure_deletion())
+            .collect();
+        if raw_live.is_empty() && !item.hunks.is_empty() {
+            if !pure_del_seeded_pre.contains(&key) {
+                live_specs.push(SeedFileSpec {
+                    repo: item.repo.clone(),
+                    lookup_path: item.effective_path.clone(),
+                    report_path: item.effective_path.clone(),
+                    whole_file: false,
+                    hunks: Vec::new(),
+                });
+            }
+            continue;
+        }
+        if let Some(wt_entry) = wt_diffs.get(&key) {
+            let lookup_path = wt_entry.effective_path.clone();
+            let wt_disk_hash = repo_dirs
+                .get(&item.repo)
+                .and_then(|d| std::fs::read(d.join(&lookup_path)).ok())
+                .map(|b| sha256_hex(&b));
+            let db_hash = file_hash_in_db(conn, &item.repo, &lookup_path)?;
+            let db_is_wt = match (&db_hash, &wt_disk_hash) {
+                (Some(db), Some(wt)) => db == wt,
+                (None, _) => stale_graph.is_empty(),
+                _ => false,
+            };
+            if db_is_wt {
+                if wt_entry.deleted {
+                    continue;
+                }
+                let projected: Vec<HunkQuery> = raw_live
+                    .into_iter()
+                    .filter_map(|h| {
+                        project_head_range(h.start, h.end, &wt_entry.hunks).map(|(qs, qe)| {
+                            HunkQuery {
+                                query_start: qs,
+                                query_end: qe,
+                                report_start: h.start,
+                                report_end: h.end,
+                            }
+                        })
+                    })
+                    .collect();
+                live_specs.push(SeedFileSpec {
+                    repo: item.repo.clone(),
+                    lookup_path,
+                    report_path: item.effective_path.clone(),
+                    whole_file: false,
+                    hunks: projected,
+                });
+                continue;
+            }
+        }
+        let live_hunks: Vec<HunkQuery> = raw_live
+            .into_iter()
+            .map(|h| HunkQuery {
+                query_start: h.start,
+                query_end: h.end,
+                report_start: h.start,
+                report_end: h.end,
+            })
+            .collect();
+        live_specs.push(SeedFileSpec {
+            repo: item.repo.clone(),
+            lookup_path: item.effective_path.clone(),
+            report_path: item.effective_path.clone(),
+            whole_file: false,
+            hunks: live_hunks,
+        });
+    }
 
-    let mut seeds: Vec<BlastSeed> = deleted_selection
-        .seeds
-        .iter()
-        .chain(live_selection.seeds.iter())
-        .cloned()
+    let live_selection = seed_symbols(conn, &live_specs)?;
+    let mut live_outcome = radius(conn, &live_selection.seeds, fuzzy, limit)?;
+    annotate_radius(
+        conn,
+        &live_selection.seeds,
+        &mut live_outcome.radius,
+        &live_outcome.reaching_seeds,
+        fuzzy,
+    )?;
+
+    let (seeds, id_remap) = merge_seeds(pre_selection.seeds, live_selection.seeds);
+    let indexed_all: HashSet<String> = pre_selection
+        .indexed
+        .into_iter()
+        .chain(live_selection.indexed)
         .collect();
-    seeds.sort_by(|a, b| {
-        a.repo
-            .cmp(&b.repo)
-            .then_with(|| a.file_path.cmp(&b.file_path))
-            .then_with(|| a.line_start.cmp(&b.line_start))
-            .then_with(|| a.name.cmp(&b.name))
-    });
     let mut unindexed: BTreeSet<String> = BTreeSet::new();
-    unindexed.extend(deleted_selection.unindexed);
-    unindexed.extend(live_selection.unindexed);
+    for u in pre_selection
+        .unindexed
+        .into_iter()
+        .chain(live_selection.unindexed)
+    {
+        if !indexed_all.contains(&u) {
+            unindexed.insert(u);
+        }
+    }
 
     let mut radius_by_key: HashMap<(String, String, String), RadiusRow> = HashMap::new();
-    for row in deleted_outcome
-        .radius
-        .iter()
-        .chain(live_outcome.radius.iter())
-    {
-        let key = (row.symbol.clone(), row.file.clone(), row.repo.clone());
-        let replace = match radius_by_key.get(&key) {
-            None => true,
-            Some(previous) => row.depth < previous.depth,
-        };
-        if replace {
-            radius_by_key.insert(key, row.clone());
+    for mut row in pre_outcome.radius {
+        if !id_remap.is_empty() {
+            let mut remapped: BTreeSet<String> = BTreeSet::new();
+            for dep_id in row.depends_on_ids {
+                remapped.insert(id_remap.get(&dep_id).cloned().unwrap_or(dep_id));
+            }
+            row.depends_on_ids = remapped.into_iter().collect();
         }
+        merge_radius_row(&mut radius_by_key, row);
+    }
+    for row in live_outcome.radius {
+        merge_radius_row(&mut radius_by_key, row);
     }
     let mut radius_rows: Vec<RadiusRow> = radius_by_key.into_values().collect();
     radius_rows.sort_by(|a, b| {
@@ -1079,24 +1719,18 @@ pub fn compute_blast(
             .then_with(|| a.symbol.cmp(&b.symbol))
     });
     let mut cycles: BTreeMap<String, BlastCycle> = BTreeMap::new();
-    for cycle in deleted_outcome
-        .cycles
-        .iter()
-        .chain(live_outcome.cycles.iter())
-    {
+    for cycle in pre_outcome.cycles.iter().chain(live_outcome.cycles.iter()) {
         cycles
             .entry(cycle.symbol.clone())
             .or_insert_with(|| cycle.clone());
     }
-    let truncated = deleted_outcome.truncated || live_outcome.truncated;
-    annotate_radius(conn, &seeds, &mut radius_rows)?;
-    let taint_paths = intersect_seeds_registry(
-        conn,
-        registry,
-        &seeds.iter().map(|s| s.name.clone()).collect::<HashSet<_>>(),
-        fuzzy,
-    )
-    .map_err(|e| e.to_string())?;
+    let truncated = pre_outcome.truncated || live_outcome.truncated;
+    let seed_names: HashSet<String> = seeds.iter().map(|s| s.name.clone()).collect();
+    let taint_paths = if any_seed_touches_taint_endpoint(conn, registry, &seed_names)? {
+        intersect_seeds_registry(conn, registry, &seed_names, fuzzy).map_err(|e| e.to_string())?
+    } else {
+        Vec::new()
+    };
     let mut deleted: BTreeSet<String> = BTreeSet::new();
     for item in &changed {
         if item.deleted {
@@ -1211,6 +1845,40 @@ mod tests {
         assert_eq!(first, "src_cairn_run_1_");
         let second = mermaid_id("src/cairn:run(1)", &mut used);
         assert_eq!(second, "src_cairn_run_1__2");
+        assert_eq!(mermaid_id("end", &mut used), "n_end");
+        assert_eq!(mermaid_id("end", &mut used), "n_end_2");
+        assert_eq!(mermaid_id("class", &mut used), "n_class");
+        assert_eq!(mermaid_id("subgraph", &mut used), "n_subgraph");
+    }
+
+    #[test]
+    fn project_head_range_handles_shifts_and_deletions() {
+        let ins_before = parse_diff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1,10 @@\n+a\n");
+        assert_eq!(project_head_range(5, 6, &ins_before[0].2), Some((15, 16)));
+        let del_before = parse_diff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -2,2 +1,0 @@\n-a\n");
+        assert_eq!(project_head_range(5, 6, &del_before[0].2), Some((3, 4)));
+        let del_all = parse_diff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -5,2 +4,0 @@\n-a\n");
+        assert_eq!(project_head_range(5, 6, &del_all[0].2), None);
+        let del_half = parse_diff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -5,1 +4,0 @@\n-a\n");
+        assert_eq!(project_head_range(5, 6, &del_half[0].2), Some((5, 5)));
+    }
+
+    #[test]
+    fn project_head_range_preserves_interior_lines_when_both_endpoints_deleted() {
+        let both_ends = parse_diff(
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -5,1 +4,0 @@\n-a\n@@ -10,1 +8,0 @@\n-b\n",
+        );
+        assert_eq!(project_head_range(5, 10, &both_ends[0].2), Some((5, 8)));
+
+        let ends_and_mid = parse_diff(
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -5,1 +4,0 @@\n-a\n@@ -7,1 +5,0 @@\n-m\n@@ -10,1 +7,0 @@\n-b\n",
+        );
+        assert_eq!(project_head_range(5, 10, &ends_and_mid[0].2), Some((5, 7)));
+
+        let all_deleted_split = parse_diff(
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -5,2 +4,0 @@\n-a\n@@ -7,4 +4,0 @@\n-b\n",
+        );
+        assert_eq!(project_head_range(5, 10, &all_deleted_split[0].2), None);
     }
 
     #[test]
