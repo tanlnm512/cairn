@@ -196,7 +196,7 @@ fn unique_ref_id() -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("{nanos:032x}{:04x}", unique_suffix().len())
+    format!("{nanos:032x}{}", unique_suffix())
 }
 
 // --- tokenization ----------------------------------
@@ -337,22 +337,44 @@ pub fn file_exists(conn: &Connection, ref_: &str) -> Result<bool, rusqlite::Erro
     if ref_.is_empty() {
         return Ok(false);
     }
-    let (a, b, c, d) = path_match_params(ref_);
-    let hit = conn.query_row(
-        "SELECT 1 FROM files WHERE (path = ? OR path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\') LIMIT 1",
-        rusqlite::params![a, b, c, d],
-        |_| Ok(()),
-    );
-    if hit.is_ok() {
+    if conn
+        .query_row(
+            "SELECT 1 FROM files WHERE path = ? LIMIT 1",
+            rusqlite::params![ref_],
+            |_| Ok(()),
+        )
+        .is_ok()
+    {
+        return Ok(true);
+    }
+    let (_, b, c, d) = path_match_params(ref_);
+    if conn
+        .query_row(
+            "SELECT 1 FROM files WHERE (path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\') LIMIT 1",
+            rusqlite::params![b, c, d],
+            |_| Ok(()),
+        )
+        .is_ok()
+    {
         return Ok(true);
     }
     let Some((rid, rest)) = ref_.split_once('/') else {
         return Ok(false);
     };
-    let (a, b, c, d) = path_match_params(rest);
+    if conn
+        .query_row(
+            "SELECT 1 FROM files WHERE repo_id = ? AND path = ? LIMIT 1",
+            rusqlite::params![rid, rest],
+            |_| Ok(()),
+        )
+        .is_ok()
+    {
+        return Ok(true);
+    }
+    let (_, b, c, d) = path_match_params(rest);
     let hit = conn.query_row(
-        "SELECT 1 FROM files WHERE repo_id = ? AND (path = ? OR path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\') LIMIT 1",
-        rusqlite::params![rid, a, b, c, d],
+        "SELECT 1 FROM files WHERE repo_id = ? AND (path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\') LIMIT 1",
+        rusqlite::params![rid, b, c, d],
         |_| Ok(()),
     );
     Ok(hit.is_ok())
@@ -372,12 +394,34 @@ pub fn path_match_params(ref_: &str) -> (String, String, String, String) {
 /// True when `name` matches a symbol name or qualified-name reference.
 pub fn symbol_exists(conn: &Connection, name: &str) -> Result<bool, rusqlite::Error> {
     let bare = name.strip_suffix("()").unwrap_or(name);
-    let hit = conn.query_row(
-        "SELECT 1 FROM symbols WHERE name = ? OR qualified_name = ? OR qualified_name LIKE ? ESCAPE '\\' LIMIT 1",
-        rusqlite::params![bare, bare, format!("%.{}", escape_like(bare))],
-        |_| Ok(()),
-    );
-    if hit.is_ok() {
+    if conn
+        .query_row(
+            "SELECT 1 FROM symbols WHERE name = ? LIMIT 1",
+            rusqlite::params![bare],
+            |_| Ok(()),
+        )
+        .is_ok()
+    {
+        return Ok(true);
+    }
+    if conn
+        .query_row(
+            "SELECT 1 FROM symbols WHERE qualified_name = ? LIMIT 1",
+            rusqlite::params![bare],
+            |_| Ok(()),
+        )
+        .is_ok()
+    {
+        return Ok(true);
+    }
+    if conn
+        .query_row(
+            "SELECT 1 FROM symbols WHERE qualified_name LIKE ? ESCAPE '\\' LIMIT 1",
+            rusqlite::params![format!("%.{}", escape_like(bare))],
+            |_| Ok(()),
+        )
+        .is_ok()
+    {
         return Ok(true);
     }
     if bare.contains('.') {
@@ -392,6 +436,116 @@ pub fn symbol_exists(conn: &Connection, name: &str) -> Result<bool, rusqlite::Er
     Ok(false)
 }
 
+const SYMBOL_IN_FILE_SELECT: &str =
+    "SELECT 1 FROM symbols s JOIN files f ON s.file_id = f.id WHERE ";
+/// Symbol predicate answered by the name and qualified-name indexes.
+const SYMBOL_IN_FILE_EXACT: &str = "(s.name = ?1 OR s.qualified_name = ?1 OR s.name = ?2)";
+/// Suffix fallback predicate when exact symbol indexes miss.
+const SYMBOL_IN_FILE_SUFFIX: &str = "s.qualified_name LIKE ?1 ESCAPE '\\'";
+
+/// True when one symbol row satisfies `sym_pred` inside a file satisfying `file_pred`.
+fn symbol_in_file(
+    conn: &Connection,
+    sym_pred: &str,
+    file_pred: &str,
+    params: impl rusqlite::Params,
+) -> bool {
+    conn.query_row(
+        &format!("{SYMBOL_IN_FILE_SELECT}{sym_pred} AND {file_pred} LIMIT 1"),
+        params,
+        |_| Ok(()),
+    )
+    .is_ok()
+}
+
+/// True when `name` exists in a file matching `file_ref`.
+fn symbol_exists_in_file(
+    conn: &Connection,
+    name: &str,
+    file_ref: &str,
+) -> Result<bool, rusqlite::Error> {
+    let bare = name.strip_suffix("()").unwrap_or(name);
+    let file_ref = file_ref.trim_matches('/');
+    if bare.is_empty() || file_ref.is_empty() {
+        return Ok(false);
+    }
+    let last = bare.rsplit('.').next().unwrap_or(bare);
+    let repo_split = file_ref.split_once('/');
+
+    // Exact indexed symbol and path lookups first (no LIKE scans).
+    if symbol_in_file(
+        conn,
+        SYMBOL_IN_FILE_EXACT,
+        "f.path = ?3",
+        rusqlite::params![bare, last, file_ref],
+    ) {
+        return Ok(true);
+    }
+    if let Some((rid, rest)) = repo_split
+        && symbol_in_file(
+            conn,
+            SYMBOL_IN_FILE_EXACT,
+            "f.repo_id = ?3 AND f.path = ?4",
+            rusqlite::params![bare, last, rid, rest],
+        )
+    {
+        return Ok(true);
+    }
+
+    // Exact symbol lookup with suffix/prefix path fallback.
+    let (a, b, c, d) = path_match_params(file_ref);
+    let bare_path_like = "(f.path = ?3 OR f.path LIKE ?4 ESCAPE '\\' OR f.path LIKE ?5 ESCAPE '\\' \
+                          OR f.path LIKE ?6 ESCAPE '\\')";
+    if symbol_in_file(
+        conn,
+        SYMBOL_IN_FILE_EXACT,
+        bare_path_like,
+        rusqlite::params![bare, last, a, b, c, d],
+    ) {
+        return Ok(true);
+    }
+    if let Some((rid, rest)) = repo_split {
+        let (ra, rb, rc, rd) = path_match_params(rest);
+        let repo_path_like = "f.repo_id = ?3 AND (f.path = ?4 OR f.path LIKE ?5 ESCAPE '\\' \
+                              OR f.path LIKE ?6 ESCAPE '\\' OR f.path LIKE ?7 ESCAPE '\\')";
+        if symbol_in_file(
+            conn,
+            SYMBOL_IN_FILE_EXACT,
+            repo_path_like,
+            rusqlite::params![bare, last, rid, ra, rb, rc, rd],
+        ) {
+            return Ok(true);
+        }
+    }
+
+    // Qualified-name suffix LIKE fallback.
+    let qsuffix = format!("%.{}", escape_like(bare));
+    let suffix_bare_path = "(f.path = ?2 OR f.path LIKE ?3 ESCAPE '\\' OR f.path LIKE ?4 ESCAPE '\\' \
+                            OR f.path LIKE ?5 ESCAPE '\\')";
+    if symbol_in_file(
+        conn,
+        SYMBOL_IN_FILE_SUFFIX,
+        suffix_bare_path,
+        rusqlite::params![qsuffix, a, b, c, d],
+    ) {
+        return Ok(true);
+    }
+    if let Some((rid, rest)) = repo_split {
+        let (ra, rb, rc, rd) = path_match_params(rest);
+        let suffix_repo_path = "f.repo_id = ?2 AND (f.path = ?3 OR f.path LIKE ?4 ESCAPE '\\' \
+                                OR f.path LIKE ?5 ESCAPE '\\' OR f.path LIKE ?6 ESCAPE '\\')";
+        if symbol_in_file(
+            conn,
+            SYMBOL_IN_FILE_SUFFIX,
+            suffix_repo_path,
+            rusqlite::params![qsuffix, rid, ra, rb, rc, rd],
+        ) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 // --- privacy filter ---------------------------------
 
 /// Strip `<private>` tags, URI credentials, and secret-looking tokens.
@@ -399,7 +553,7 @@ pub fn strip_private_data(text: &str) -> String {
     static PRIVACY: OnceLock<Privacy> = OnceLock::new();
     let p = PRIVACY.get_or_init(Privacy::new);
     let out = p.private_tag.replace_all(text, "[REDACTED]");
-    let out = p.uri_cred.replace(&out, "${1}://[REDACTED_SECRET]@");
+    let out = p.uri_cred.replace_all(&out, "${1}://[REDACTED_SECRET]@");
     let mut out = out.to_string();
     for re in &p.secrets {
         out = re.replace_all(&out, "[REDACTED_SECRET]").to_string();
@@ -416,10 +570,10 @@ struct Privacy {
 impl Privacy {
     fn new() -> Self {
         let secret_sources = [
-            r#"(?:api[_-]?key|secret|token|password|credential|auth)[\s]*[=:]\s*\\?["']?[A-Za-z0-9_\-/.+]{20,}\\?["']?"#,
-            r#"(?:\b[A-Za-z0-9_-]*[_-][A-Za-z0-9_-]*(?:key|secret|token|password|passwd|pwd)\b|(?-i:\b[A-Z0-9]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)\b))[\s]*=\s*\\?["']?[A-Za-z0-9_\-/.+=]{20,}\\?["']?"#,
-            r#"\b(?:password|passwd|pwd)[\s]*(?:=\s*(?:\\?"[^"\r\n]{3,}\\?"|\\?'[^'\r\n]{3,}\\?'|[^\s"'\\,;]{3,})|:\s*(?:\\?"[^"\r\n]{1,}\\?"|\\?'[^'\r\n]{1,}\\?'))"#,
-            r#"(?:\b(?:proxy-)?authorization[\s]*[=:]\s*\\?["']?(?:basic|bearer|digest)\s+[A-Za-z0-9._\-+/=]{4,})"#,
+            r#"(?:api[_-]?key|secret|token|password|credential|auth)\\?["']?[\s]*[=:]\s*\\?["']?[A-Za-z0-9_\-/.+]{20,}\\?["']?"#,
+            r#"(?:\b[A-Za-z0-9_-]*[_-][A-Za-z0-9_-]*(?:key|secret|token|password|passwd|pwd)\b|(?-i:\b[A-Z0-9]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)\b))(?:\\?["'][\s]*[=:]|[\s]*=)\s*\\?["']?[A-Za-z0-9_\-/.+=]{20,}\\?["']?"#,
+            r#"\b(?:password|passwd|pwd)\\?["']?[\s]*(?:=\s*(?:\\?"[^"\r\n]{3,}\\?"|\\?'[^'\r\n]{3,}\\?'|[^\s"'\\,;]{3,})|:\s*(?:\\?"[^"\r\n]{1,}\\?"|\\?'[^'\r\n]{1,}\\?'))"#,
+            r#"(?:\b(?:proxy-)?authorization\\?["']?[\s]*[=:]\s*\\?["']?(?:basic|bearer|digest)\s+[A-Za-z0-9._\-+/=]{4,}\\?["']?)"#,
             r"-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END[A-Z ]*PRIVATE KEY-----|\z)",
             r"Bearer\s+[A-Za-z0-9._\-+/=]{20,}",
             r"sk-proj-[A-Za-z0-9\-_]{20,}",
@@ -608,7 +762,11 @@ impl Concept {
         if timestamp.is_none() {
             timestamp = str_of(take(&mut ext_map, "timestamp").as_ref());
         }
-        let _ = take(&mut ext_map, "okf_version");
+        if let Some(v) = take(&mut ext_map, "okf_version")
+            && str_of(Some(&v)).as_deref() != Some("0.2")
+        {
+            ext_map.push(("okf_version".to_string(), v));
+        }
         let status = str_of(take(&mut ext_map, "status").as_ref());
         let stale_after = str_of(take(&mut ext_map, "stale_after").as_ref());
         Concept {
@@ -690,8 +848,15 @@ impl Concept {
         if let Some(s) = &self.stale_after {
             fm.insert(ys("stale_after"), ys(s));
         }
-        fm.insert(ys("okf_version"), ys("0.2"));
+        let okf_ver = self
+            .ext("okf_version")
+            .and_then(|v| str_of(Some(v)))
+            .unwrap_or_else(|| "0.2".to_string());
+        fm.insert(ys("okf_version"), ys(&okf_ver));
         for (k, v) in &self.extensions {
+            if k == "okf_version" {
+                continue;
+            }
             fm.insert(ys(k), v.clone());
         }
         format!("---\n{}\n---\n\n{}", emit_yaml(&Yaml::Hash(fm)), self.body)
@@ -802,7 +967,38 @@ fn frontmatter_close(text: &str) -> Option<usize> {
 pub fn emit_yaml(value: &Yaml) -> String {
     let mut out = String::new();
     emit_node(value, 0, &mut out);
-    out.trim_end_matches('\n').to_string()
+    out.strip_suffix('\n').unwrap_or(&out).to_string()
+}
+
+fn emit_block_scalar(s: &str, indent: usize, out: &mut String) {
+    let chomp = if !s.ends_with('\n') {
+        "-"
+    } else if s.ends_with("\n\n") || s == "\n" {
+        "+"
+    } else {
+        ""
+    };
+    let body = s.strip_suffix('\n').unwrap_or(s);
+    let needs_indent = body
+        .split('\n')
+        .find(|l| !l.is_empty())
+        .is_some_and(|l| l.starts_with(' '));
+    let ind_str = if needs_indent { "2" } else { "" };
+    out.push_str(&format!("|{ind_str}{chomp}\n"));
+    let pad = " ".repeat(indent + 2);
+    for line in body.split('\n') {
+        if line.is_empty() {
+            out.push('\n');
+        } else {
+            out.push_str(&pad);
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+}
+
+fn use_block_scalar(s: &str) -> bool {
+    s.contains('\n') && !s.contains('\r')
 }
 
 fn emit_node(value: &Yaml, indent: usize, out: &mut String) {
@@ -830,13 +1026,25 @@ fn emit_node(value: &Yaml, indent: usize, out: &mut String) {
                         out.push_str(&format!("{key}:\n"));
                         for item in items {
                             out.push_str(&" ".repeat(indent));
-                            out.push_str(&format!("- {}\n", emit_inline_scalar(item)));
+                            if let Yaml::String(s) = item
+                                && use_block_scalar(s)
+                            {
+                                out.push_str("- ");
+                                emit_block_scalar(s, indent, out);
+                            } else {
+                                out.push_str(&format!("- {}\n", emit_inline_scalar(item)));
+                            }
                         }
                     }
-                    Yaml::Array(_) => {
+                    Yaml::Array(items) if !items.is_empty() => {
                         out.push_str(&" ".repeat(indent));
                         out.push_str(&format!("{key}:\n"));
                         emit_node(v, indent, out);
+                    }
+                    Yaml::String(s) if use_block_scalar(s) => {
+                        out.push_str(&" ".repeat(indent));
+                        out.push_str(&format!("{key}: "));
+                        emit_block_scalar(s, indent, out);
                     }
                     other => {
                         out.push_str(&" ".repeat(indent));
@@ -846,6 +1054,10 @@ fn emit_node(value: &Yaml, indent: usize, out: &mut String) {
             }
         }
         Yaml::Array(items) => {
+            if items.is_empty() {
+                out.push_str("[]\n");
+                return;
+            }
             for item in items {
                 match item {
                     Yaml::Hash(h) if !h.is_empty() => {
@@ -858,6 +1070,11 @@ fn emit_node(value: &Yaml, indent: usize, out: &mut String) {
                     Yaml::Hash(_) => {
                         out.push_str(&" ".repeat(indent));
                         out.push_str("- {}\n");
+                    }
+                    Yaml::String(s) if use_block_scalar(s) => {
+                        out.push_str(&" ".repeat(indent));
+                        out.push_str("- ");
+                        emit_block_scalar(s, indent, out);
                     }
                     other => {
                         out.push_str(&" ".repeat(indent));
@@ -896,6 +1113,14 @@ fn emit_inline_scalar(v: &Yaml) -> String {
 fn quote_yaml(s: &str) -> String {
     if plain_safe(s) {
         s.to_string()
+    } else if s.contains('\r') || s.contains('\n') {
+        let escaped = s
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+            .replace('\r', "\\r")
+            .replace('\t', "\\t");
+        format!("\"{escaped}\"")
     } else {
         format!("'{}'", s.replace('\'', "''"))
     }
@@ -910,20 +1135,35 @@ fn plain_safe(s: &str) -> bool {
         || s.contains(": ")
         || s.contains(" #")
         || s.contains('\n')
+        || s.contains('\r')
         || s.contains('\t')
         || s.ends_with(':')
     {
         return false;
     }
     if NUMERIC
-        .get_or_init(|| Regex::new(r"^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$").expect("num regex"))
+        .get_or_init(|| {
+            Regex::new(r"^[-+]?((\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|0[xXoObB][0-9a-fA-F_]+)$")
+                .expect("num regex")
+        })
         .is_match(s)
     {
         return false;
     }
     if matches!(
         s.to_ascii_lowercase().as_str(),
-        "null" | "~" | "true" | "false" | "yes" | "no" | "on" | "off"
+        "null"
+            | "~"
+            | "true"
+            | "false"
+            | "yes"
+            | "no"
+            | "on"
+            | "off"
+            | ".inf"
+            | "+.inf"
+            | "-.inf"
+            | ".nan"
     ) {
         return false;
     }
@@ -1066,9 +1306,22 @@ impl Bundle {
 
     /// Scored substring search over title/description/tags/body (lowercased counts).
     pub fn search(&self, query: &str, limit: Option<usize>) -> Result<Vec<Concept>, ToolError> {
+        Ok(self
+            .search_scored(query, None, limit)?
+            .into_iter()
+            .map(|(_, c)| c)
+            .collect())
+    }
+
+    fn search_scored(
+        &self,
+        query: &str,
+        prefix: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<Vec<(usize, Concept)>, ToolError> {
         let query_lower = query.to_lowercase();
         let mut results: Vec<(usize, Concept)> = Vec::new();
-        for cid in self.list_concepts(None) {
+        for cid in self.list_concepts(prefix) {
             let concept = match self.read_concept(&cid) {
                 Ok(c) => c,
                 Err(_) => continue,
@@ -1091,11 +1344,8 @@ impl Bundle {
             }
         }
         results.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-        Ok(results
-            .into_iter()
-            .take(limit.unwrap_or(usize::MAX))
-            .map(|(_, c)| c)
-            .collect())
+        results.truncate(limit.unwrap_or(usize::MAX));
+        Ok(results)
     }
 
     fn update_log(&self, action: &str, concept_id: &str) {
@@ -1995,6 +2245,10 @@ pub fn reflect_store(bundle: &Bundle, conn: &Connection) -> Result<ReflectSummar
         let Ok(mut concept) = bundle.read_concept(&cid) else {
             continue;
         };
+        if concept.type_.is_empty() {
+            summary.unchanged += 1;
+            continue;
+        }
         let (changed, final_stance) = reflect_one(bundle, conn, &mut concept, &mut memo)?;
         if changed {
             concept.concept_id = cid;
@@ -2213,6 +2467,10 @@ pub fn batch_critic(conn: &Connection, bundle: &Bundle) -> Result<BatchCriticRes
         remaining_drafts: 0,
     };
     for mut concept in drafts {
+        if concept.type_.is_empty() {
+            out.remaining_drafts += 1;
+            continue;
+        }
         let mut signals = score_memory(&concept, conn)?;
         signals.insert("critic_score".to_string(), round3(DEFAULT_CRITIC_SCORE));
         let score = round3(compute_score(&signals));
@@ -2616,19 +2874,26 @@ fn visible(
 }
 
 /// Record sanitized memory references in one best-effort transaction.
-/// Credit refs for memories surfaced in a rendered response (analytics only).
 pub fn record_references_batch(conn: &Connection, refs: &[(String, String)], session_id: &str) {
     if refs.is_empty() {
         return;
     }
     let now = iso_utc_now();
-    for (memory_path, context) in refs {
-        let context = strip_private_data(context);
-        let context: String = context.chars().take(200).collect();
-        let _ = conn.execute(
-            "INSERT INTO memory_refs (id, memory_path, session_id, referenced_at, context) VALUES (?, ?, ?, ?, ?)",
-            rusqlite::params![unique_ref_id(), memory_path, session_id, now, context],
-        );
+    let insert_all = |c: &Connection| {
+        for (memory_path, context) in refs {
+            let context = strip_private_data(context);
+            let context: String = context.chars().take(200).collect();
+            let _ = c.execute(
+                "INSERT INTO memory_refs (id, memory_path, session_id, referenced_at, context) VALUES (?, ?, ?, ?, ?)",
+                rusqlite::params![unique_ref_id(), memory_path, session_id, now, context],
+            );
+        }
+    };
+    if let Ok(tx) = conn.unchecked_transaction() {
+        insert_all(&tx);
+        let _ = tx.commit();
+    } else {
+        insert_all(conn);
     }
 }
 
@@ -3413,7 +3678,7 @@ pub fn update_status(bundle: &Bundle, doc_id: &str, new_status: &str) -> Result<
     Ok(true)
 }
 
-/// Delete a document file and/or embeddings without committing.
+/// Delete a document's DB rows, file, and orphaned doc-link tasks without committing.
 pub fn delete_document(
     bundle: &Bundle,
     doc_id: &str,
@@ -3433,18 +3698,84 @@ pub fn delete_document(
     if !file_path.exists() {
         return Ok(false);
     }
-    if unlink {
-        std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
-    }
+    let rel_id = normalize_doc_id(bundle, &effective);
     if let Some(conn) = conn {
-        let rel_id = normalize_doc_id(bundle, &effective);
         conn.execute(
             "DELETE FROM knowledge_embeddings WHERE doc_id = ?",
             rusqlite::params![rel_id],
         )
         .map_err(|e| ToolError(e.to_string()))?;
+        for (sql, params) in [
+            (
+                "DELETE FROM knowledge_edges WHERE doc_id = ? OR related_id = ?",
+                vec![rel_id.as_str(), rel_id.as_str()],
+            ),
+            (
+                "DELETE FROM knowledge_doc_refs WHERE doc_id = ?",
+                vec![rel_id.as_str()],
+            ),
+        ] {
+            if let Err(e) = conn.execute(sql, rusqlite::params_from_iter(params))
+                && !e.to_string().contains("no such table")
+            {
+                return Err(ToolError(e.to_string()));
+            }
+        }
+    }
+    if unlink {
+        std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
+        drop_doc_link_tasks_for_member(bundle, &rel_id)?;
     }
     Ok(true)
+}
+
+/// Mark pending doc-link tasks naming `member_id` dropped and remove their claim markers, under the bundle lock.
+fn drop_doc_link_tasks_for_member(bundle: &Bundle, member_id: &str) -> Result<(), ToolError> {
+    let _guard = bundle.lock()?;
+    for cid in bundle.list_concepts(Some("_tasks/")) {
+        if cid.ends_with(".result") {
+            continue;
+        }
+        let Ok(mut concept) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        if concept.type_ != "Task"
+            || !concept
+                .ext_str("task_kind")
+                .unwrap_or("")
+                .starts_with("doc-link")
+        {
+            continue;
+        }
+        let status = concept
+            .status
+            .clone()
+            .unwrap_or_else(|| concept.ext_str("status").unwrap_or("pending").to_string());
+        if status != "pending" && status != "in-progress" {
+            continue;
+        }
+        let has_member = match concept.ext("facts") {
+            Some(Yaml::Hash(facts)) => match facts.get(&ys("members")) {
+                Some(Yaml::Array(items)) => items.iter().any(|item| {
+                    str_of(Some(item)).is_some_and(|m| normalize_doc_id(bundle, &m) == member_id)
+                }),
+                _ => false,
+            },
+            _ => false,
+        };
+        if !has_member {
+            continue;
+        }
+        concept.status = Some("dropped".to_string());
+        concept.extensions.retain(|(k, _)| k != "status");
+        concept.concept_id = cid.clone();
+        let _ = bundle.write_concept(&mut concept);
+        if let Some(task_id) = cid.rsplit('/').next() {
+            let marker = bundle.root.join(format!("_tasks/{task_id}.claim"));
+            let _ = std::fs::remove_file(marker);
+        }
+    }
+    Ok(())
 }
 
 // --- knowledge search ---------------------------------
@@ -3475,6 +3806,8 @@ pub struct KnowledgeHit {
     pub graph_deps: Vec<(String, Yaml)>,
 }
 
+const DEFAULT_KNOWLEDGE_SEMANTIC_THRESHOLD: f64 = 0.1;
+
 /// Scored knowledge search (lexical, semantic hits appended) with graph bridging.
 pub fn search_knowledge_docs(
     conn: &Connection,
@@ -3482,19 +3815,46 @@ pub fn search_knowledge_docs(
     query: &str,
     limit: usize,
 ) -> Result<Vec<KnowledgeHit>, ToolError> {
+    search_knowledge_docs_with_threshold(
+        conn,
+        bundle,
+        query,
+        limit,
+        DEFAULT_KNOWLEDGE_SEMANTIC_THRESHOLD,
+    )
+}
+
+/// Scored knowledge search with an explicit cosine similarity threshold for semantic hits.
+pub fn search_knowledge_docs_with_threshold(
+    conn: &Connection,
+    bundle: &Bundle,
+    query: &str,
+    limit: usize,
+    threshold: f64,
+) -> Result<Vec<KnowledgeHit>, ToolError> {
     let mut results = lexical_search(conn, bundle, query, limit, false)?;
     if results.len() < limit {
         let seen: HashSet<String> = results.iter().map(|r| r.concept_id.clone()).collect();
-        for hit in semantic_knowledge_search(conn, bundle, query, limit - results.len())? {
+        for hit in semantic_knowledge_search(conn, bundle, query, limit - results.len(), threshold)?
+        {
             if seen.contains(&hit.concept_id) {
                 continue;
             }
             results.push(hit);
         }
     }
-    for r in &mut results {
-        if !r.affects_repos.is_empty() {
-            r.graph_deps = graph_bridge(conn, &r.affects_repos);
+    let mut repo_cache: HashMap<String, Yaml> = HashMap::new();
+    let namespaces = if results.iter().any(|r| !r.affects_repos.is_empty()) {
+        Some(load_namespaces())
+    } else {
+        None
+    };
+    if let Some(namespaces) = namespaces.as_deref() {
+        for r in &mut results {
+            if !r.affects_repos.is_empty() {
+                r.graph_deps =
+                    graph_bridge_cached(conn, &r.affects_repos, namespaces, &mut repo_cache);
+            }
         }
     }
     Ok(results)
@@ -3609,6 +3969,17 @@ fn lexical_search(
             }
         }
     }
+    out.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                let a_exp = a.provenance == "lexical_knowledge_expanded";
+                let b_exp = b.provenance == "lexical_knowledge_expanded";
+                a_exp.cmp(&b_exp)
+            })
+            .then_with(|| a.concept_id.cmp(&b.concept_id))
+    });
     out.truncate(limit);
     Ok(out)
 }
@@ -3619,35 +3990,28 @@ fn lexical_search_substring(
     limit: usize,
     include_archived: bool,
 ) -> Result<Vec<KnowledgeHit>, ToolError> {
-    let knowledge_cids = bundle.list_concepts(Some("knowledge/"));
-    let hits = bundle.search(query, Some(limit * 2))?;
+    let hits = bundle.search_scored(query, Some("knowledge/"), None)?;
     let mut out = Vec::new();
-    for c in hits {
-        let mut rel_id = c.concept_id.clone();
-        let mut matched = false;
-        for kcid in &knowledge_cids {
-            if rel_id.ends_with(kcid) || rel_id == *kcid {
-                rel_id = kcid.clone();
-                matched = true;
-                break;
-            }
-        }
-        if !matched || !doc_visible(&c, include_archived) {
+    for (score, c) in hits {
+        if !doc_visible(&c, include_archived) {
             continue;
         }
+        let rel_id = bundle.relativize_id(&c.concept_id);
         out.push(KnowledgeHit {
             doc_type: rel_id.split('/').nth(1).unwrap_or("unknown").to_string(),
             concept_id: rel_id,
             title: c.title.clone().unwrap_or_default(),
-            score: 1.0,
+            score: score as f64,
             provenance: "lexical_knowledge".into(),
             affects_modules: ext_str_list(&c, "affects_modules"),
             affects_repos: ext_str_list(&c, "affects_repos"),
             chunk: chunk_of(&c),
             graph_deps: Vec::new(),
         });
+        if out.len() >= limit {
+            break;
+        }
     }
-    out.truncate(limit);
     Ok(out)
 }
 
@@ -3721,66 +4085,93 @@ fn neighbors_or_empty(
     out
 }
 
-/// Each embedded knowledge doc once at its best-matching chunk, cosine-ranked
-/// above the threshold; best-effort — any failure yields an empty list, never
-/// an error.
+/// Cosine-ranked knowledge docs above `threshold`; any failure yields an empty list.
 fn semantic_knowledge_search(
     conn: &Connection,
     bundle: &Bundle,
     query: &str,
     limit: usize,
+    threshold: f64,
 ) -> Result<Vec<KnowledgeHit>, ToolError> {
-    const THRESHOLD: f64 = 0.1;
     const POOL: usize = 8;
+    const SCAN_LIMIT: i64 = 50_000;
+    const CHUNK_BATCH: usize = 256;
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
     let env = semantic_env(None);
-    let rows: Vec<(String, Vec<u8>, i64)> = (|| {
-        let mut stmt = conn
-            .prepare("SELECT doc_id, vec, dim FROM knowledge_embeddings WHERE model = ?")
-            .ok()?;
-        stmt.query_map([&env.model], |r| {
+    let has_rows = conn
+        .query_row(
+            "SELECT 1 FROM knowledge_embeddings WHERE model = ? LIMIT 1",
+            [&env.model],
+            |_| Ok(()),
+        )
+        .is_ok();
+    if !has_rows {
+        return Ok(Vec::new());
+    }
+    let Ok((q_blob, q_dim)) = embed_query(&env, query) else {
+        return Ok(Vec::new());
+    };
+    let mut best_by_doc: HashMap<String, f64> = HashMap::new();
+    let mut score_chunk = |ids: &mut Vec<String>, vecs: &mut Vec<(Vec<u8>, i64)>| {
+        if vecs.is_empty() {
+            return;
+        }
+        for (score, index) in cosine_scan(&q_blob, q_dim, vecs, threshold) {
+            let doc_id = &ids[index];
+            best_by_doc
+                .entry(doc_id.clone())
+                .and_modify(|s| {
+                    if score > *s {
+                        *s = score;
+                    }
+                })
+                .or_insert(score);
+        }
+        ids.clear();
+        vecs.clear();
+    };
+    if let Ok(mut stmt) =
+        conn.prepare("SELECT doc_id, vec, dim FROM knowledge_embeddings WHERE model = ? LIMIT ?")
+        && let Ok(rows) = stmt.query_map(rusqlite::params![&env.model, SCAN_LIMIT], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, Vec<u8>>(1)?,
                 r.get::<_, i64>(2)?,
             ))
         })
-        .ok()?
-        .collect::<Result<Vec<_>, _>>()
-        .ok()
-    })()
-    .unwrap_or_default();
-    if rows.is_empty() {
-        return Ok(Vec::new());
+    {
+        let mut ids: Vec<String> = Vec::with_capacity(CHUNK_BATCH);
+        let mut vecs: Vec<(Vec<u8>, i64)> = Vec::with_capacity(CHUNK_BATCH);
+        for row in rows.flatten() {
+            ids.push(row.0);
+            vecs.push((row.1, row.2));
+            if vecs.len() >= CHUNK_BATCH {
+                score_chunk(&mut ids, &mut vecs);
+            }
+        }
+        score_chunk(&mut ids, &mut vecs);
     }
-    let Ok((q_blob, q_dim)) = embed_query(&env, query) else {
-        return Ok(Vec::new());
-    };
-    let vectors: Vec<(Vec<u8>, i64)> = rows
-        .iter()
-        .map(|(_, vec, dim)| (vec.clone(), *dim))
-        .collect();
+    let mut ranked: Vec<(String, f64)> = best_by_doc.into_iter().collect();
+    ranked.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.0.cmp(&b.0))
+    });
     let prov = semantic_provenance(&env);
     let mut out: Vec<KnowledgeHit> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    for (score, index) in cosine_scan(&q_blob, q_dim, &vectors, THRESHOLD) {
-        if !seen.insert(rows[index].0.clone()) {
-            continue; // keep only the best-scoring chunk per doc
-        }
-        let Ok(concept) = bundle.read_concept(&rows[index].0) else {
-            continue; // row orphaned by a since-deleted document
+    for (doc_id, score) in ranked {
+        let Ok(concept) = bundle.read_concept(&doc_id) else {
+            continue;
         };
         if !doc_visible(&concept, false) {
             continue;
         }
         out.push(KnowledgeHit {
-            concept_id: rows[index].0.clone(),
+            doc_type: doc_id.split('/').nth(1).unwrap_or("unknown").to_string(),
+            concept_id: doc_id,
             title: concept.title.clone().unwrap_or_default(),
-            doc_type: rows[index]
-                .0
-                .split('/')
-                .nth(1)
-                .unwrap_or("unknown")
-                .to_string(),
             score,
             provenance: prov.clone(),
             affects_modules: ext_str_list(&concept, "affects_modules"),
@@ -3795,26 +4186,34 @@ fn semantic_knowledge_search(
     Ok(out)
 }
 
-fn graph_bridge(conn: &Connection, repos: &[String]) -> Vec<(String, Yaml)> {
+fn graph_bridge_cached(
+    conn: &Connection,
+    repos: &[String],
+    namespaces: &[(String, String)],
+    cache: &mut HashMap<String, Yaml>,
+) -> Vec<(String, Yaml)> {
     let mut out = Vec::new();
     for repo in repos {
-        match cross_repo_deps(conn, repo) {
-            Ok(deps) => out.push((repo.clone(), deps)),
-            Err(_) => out.push((
-                repo.clone(),
-                Yaml::Hash({
+        let deps = cache.entry(repo.clone()).or_insert_with(|| {
+            match cross_repo_deps(conn, repo, namespaces) {
+                Ok(deps) => deps,
+                Err(_) => Yaml::Hash({
                     let mut h = Hash::new();
                     h.insert(ys("error"), ys("repo not found in graph"));
                     h
                 }),
-            )),
-        }
+            }
+        });
+        out.push((repo.clone(), deps.clone()));
     }
     out
 }
 
-fn cross_repo_deps(conn: &Connection, repo: &str) -> Result<Yaml, ToolError> {
-    let namespaces = load_namespaces();
+fn cross_repo_deps(
+    conn: &Connection,
+    repo: &str,
+    namespaces: &[(String, String)],
+) -> Result<Yaml, ToolError> {
     // Dependencies: imports in `repo` resolving into another repo's namespace.
     let mut deps: HashMap<String, (String, i64)> = HashMap::new();
     let rows: Vec<String> = {
@@ -3830,7 +4229,7 @@ fn cross_repo_deps(conn: &Connection, repo: &str) -> Result<Yaml, ToolError> {
             .map_err(|e| ToolError(e.to_string()))?
     };
     for path in rows {
-        for (ns, owner) in &namespaces {
+        for (ns, owner) in namespaces {
             if (path == *ns || path.starts_with(&format!("{ns}."))) && owner != repo {
                 let entry = deps.entry(owner.clone()).or_insert_with(|| (ns.clone(), 0));
                 entry.1 += 1;
@@ -4092,19 +4491,21 @@ pub fn check_workflow_staleness(
     for step in &steps {
         let sym = step.symbol.clone().unwrap_or_default();
         let file = step.file.clone().unwrap_or_default();
-        // Skip the truncation-notice pseudo-step.
-        if sym.is_empty() || sym.starts_with('(') {
+        // Skip anchorless steps and truncation-notice pseudo-steps.
+        if (sym.is_empty() && file.is_empty()) || sym.starts_with('(') {
             continue;
         }
-        let symbol_ok = if sym.is_empty() {
-            true
-        } else {
-            symbol_exists(conn, &sym).map_err(|e| ToolError(e.to_string()))?
-        };
         let file_ok = if file.is_empty() {
             true
         } else {
             file_exists(conn, &file).map_err(|e| ToolError(e.to_string()))?
+        };
+        let symbol_ok = if sym.is_empty() {
+            true
+        } else if !file.is_empty() && file_ok {
+            symbol_exists_in_file(conn, &sym, &file).map_err(|e| ToolError(e.to_string()))?
+        } else {
+            symbol_exists(conn, &sym).map_err(|e| ToolError(e.to_string()))?
         };
         if !symbol_ok || !file_ok {
             stale_details.push(StaleStep {
@@ -4157,12 +4558,88 @@ pub struct WorkflowSyncResult {
     pub error: Option<String>,
 }
 
+enum SyncEntryResolution {
+    Unique(String, String),
+    Ambiguous(Vec<(String, String, String)>),
+    NotFound,
+}
+
+fn resolve_sync_entry(
+    conn: &Connection,
+    resource: &str,
+) -> Result<SyncEntryResolution, rusqlite::Error> {
+    if let Some((name_part, _)) = resource.split_once('#') {
+        let mut stmt = conn.prepare(
+            "SELECT s.id, s.name, f.repo_id, f.path, s.kind \
+             FROM symbols s JOIN files f ON s.file_id = f.id \
+             WHERE s.name = ?1 ORDER BY f.repo_id, f.path, s.id",
+        )?;
+        let rows: Vec<(String, String, String, String, String)> = stmt
+            .query_map([name_part], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        if rows.is_empty() {
+            return Ok(SyncEntryResolution::NotFound);
+        }
+        let files = flow_name_files(conn, name_part)?;
+        let mut matched = Vec::new();
+        for row in rows {
+            let local_ids = flow_same_file_ids(conn, name_part, &row.3)?;
+            if coverage_resource(name_part, &row.3, &files, &local_ids, &row.0) == resource {
+                matched.push(row);
+            }
+        }
+        return Ok(match matched.len() {
+            0 => SyncEntryResolution::NotFound,
+            1 => SyncEntryResolution::Unique(matched[0].0.clone(), matched[0].1.clone()),
+            _ => SyncEntryResolution::Ambiguous(
+                matched
+                    .into_iter()
+                    .map(|(_, _, repo, path, kind)| (repo, path, kind))
+                    .collect(),
+            ),
+        });
+    }
+    let mut stmt = conn.prepare(
+        "SELECT s.id, s.name, f.repo_id, f.path, s.kind \
+         FROM symbols s JOIN files f ON s.file_id = f.id \
+         WHERE s.name = ?1 OR s.qualified_name = ?1 \
+         ORDER BY f.repo_id, f.path, s.id",
+    )?;
+    let rows: Vec<(String, String, String, String, String)> = stmt
+        .query_map([resource], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(match rows.len() {
+        0 => SyncEntryResolution::NotFound,
+        1 => SyncEntryResolution::Unique(rows[0].0.clone(), rows[0].1.clone()),
+        _ => SyncEntryResolution::Ambiguous(
+            rows.into_iter()
+                .map(|(_, _, repo, path, kind)| (repo, path, kind))
+                .collect(),
+        ),
+    })
+}
+
 /// Re-trace a workflow and replace only its steps and rendered body.
 pub fn sync_workflow(
     conn: &Connection,
     bundle: &Bundle,
     ref_: &str,
     max_steps: usize,
+) -> Result<Option<WorkflowSyncResult>, ToolError> {
+    sync_workflow_opts(conn, bundle, ref_, max_steps, true)
+}
+
+/// Compute a workflow sync delta, persisting the rewritten concept only when `write` is true.
+pub fn sync_workflow_opts(
+    conn: &Connection,
+    bundle: &Bundle,
+    ref_: &str,
+    max_steps: usize,
+    write: bool,
 ) -> Result<Option<WorkflowSyncResult>, ToolError> {
     let Some(concept) = resolve_workflow(bundle, ref_)? else {
         return Ok(None);
@@ -4193,7 +4670,47 @@ pub fn sync_workflow(
             Vec::new(),
         )));
     }
-    let facts = gather_flow_facts(conn, &resource, None).map_err(|e| ToolError(e.to_string()))?;
+    let (entry_id, entry_name) = match resolve_sync_entry(conn, &resource)
+        .map_err(|e| ToolError(e.to_string()))?
+    {
+        SyncEntryResolution::Unique(id, name) => (id, name),
+        SyncEntryResolution::Ambiguous(defs) => {
+            let sample: Vec<String> = defs
+                .iter()
+                .take(5)
+                .map(|(repo, path, kind)| format!("{repo}:{path} ({kind})"))
+                .collect();
+            return Ok(Some(error_result(
+                format!(
+                    "Entry symbol '{resource}' is ambiguous ({} definitions: {}). \
+                     Record a qualified name or coverage key in `resource`. Workflow left unchanged.",
+                    defs.len(),
+                    sample.join(", ")
+                ),
+                sorted_set(&old_names),
+            )));
+        }
+        SyncEntryResolution::NotFound => {
+            return Ok(Some(error_result(
+                format!(
+                    "Entry symbol '{resource}' no longer traces — it may have been \
+                     renamed or removed. Workflow left unchanged."
+                ),
+                sorted_set(&old_names),
+            )));
+        }
+    };
+    let facts = gather_flow_facts(conn, &entry_name, Some(&entry_id))
+        .map_err(|e| ToolError(e.to_string()))?;
+    if !facts.ambiguous_entry.is_empty() {
+        return Ok(Some(error_result(
+            format!(
+                "Entry symbol '{resource}' is ambiguous ({} definitions). Workflow left unchanged.",
+                facts.ambiguous_entry.len()
+            ),
+            sorted_set(&old_names),
+        )));
+    }
     if facts.total_steps <= 1 {
         return Ok(Some(error_result(
             format!(
@@ -4223,30 +4740,39 @@ pub fn sync_workflow(
             s
         })
         .collect();
-    let mut ext = concept.extensions.clone();
-    set_ext(&mut ext, "steps", flow_steps_yaml(&redacted));
-    let title = concept
-        .title
-        .as_deref()
-        .filter(|t| !t.is_empty())
-        .unwrap_or(&resource);
-    let new_body = strip_private_data(&render_steps_body(title, &redacted));
-    // Sync builds a fresh concept: the generated stamp is renewed
-    // and first-class status/stale_after are dropped.
-    let mut updated = Concept {
-        type_: concept.type_.clone(),
-        title: concept.title.clone(),
-        description: concept.description.clone(),
-        resource: concept.resource.clone(),
-        tags: concept.tags.clone(),
-        concept_id: concept.concept_id.clone(),
-        body: new_body,
-        extensions: ext,
-        ..Default::default()
-    };
-    bundle.write_concept(&mut updated)?;
+    let norm_cid = normalize_doc_id(bundle, &concept.concept_id);
+    if write {
+        let _lock = bundle.lock()?;
+        let mut ext = concept.extensions.clone();
+        set_ext(&mut ext, "steps", flow_steps_yaml(&redacted));
+        let title = concept
+            .title
+            .as_deref()
+            .filter(|t| !t.is_empty())
+            .unwrap_or(&resource);
+        let new_body = strip_private_data(&render_steps_body(title, &redacted));
+        let mut updated = Concept {
+            type_: concept.type_.clone(),
+            title: concept.title.clone(),
+            description: concept.description.clone(),
+            resource: concept.resource.clone(),
+            tags: concept.tags.clone(),
+            concept_id: concept.concept_id.clone(),
+            body: new_body,
+            extensions: ext,
+            ..Default::default()
+        };
+        bundle.write_concept(&mut updated)?;
+        if let Err(e) = conn.execute(
+            "DELETE FROM knowledge_embeddings WHERE doc_id = ?",
+            rusqlite::params![norm_cid],
+        ) && !e.to_string().contains("no such table")
+        {
+            return Err(ToolError(e.to_string()));
+        }
+    }
     Ok(Some(WorkflowSyncResult {
-        concept_id: normalize_doc_id(bundle, &concept.concept_id),
+        concept_id: norm_cid,
         title: concept.title.clone().unwrap_or_default(),
         resource,
         old_step_count: old_steps.len(),
@@ -4351,7 +4877,10 @@ fn search_knowledge_data(
 /// Default step cap for flow-to-workflow conversion (the MCP tool default).
 pub const DEFAULT_FLOW_STEP_LIMIT: usize = 20;
 
+const MAX_FLOW_CHAIN_LINES: usize = 20;
+
 /// Graph-grounded facts for one flow trace.
+#[derive(Default)]
 pub struct FlowFacts {
     pub entry: String,
     pub total_steps: usize,
@@ -4362,6 +4891,76 @@ pub struct FlowFacts {
     pub leaves: Vec<String>,
     pub modules: Vec<String>,
     pub cycles: Vec<(String, i64)>,
+    pub ambiguous_entry: Vec<(String, String, String)>,
+    branch_by_id: HashMap<String, Vec<String>>,
+    leaf_ids: HashSet<String>,
+    has_id_annotations: bool,
+}
+
+fn flow_node_annotations(
+    conn: &Connection,
+    chain: &[crate::graph::FlowNode],
+) -> (HashMap<String, Vec<String>>, HashSet<String>) {
+    let real_ids: Vec<&str> = chain
+        .iter()
+        .map(|n| n.id.as_str())
+        .filter(|id| !id.is_empty() && !id.starts_with("name:"))
+        .collect();
+    let mut outgoing_by_id: HashMap<String, (HashSet<String>, Vec<String>)> = HashMap::new();
+    for chunk in real_ids.chunks(900) {
+        let ph = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT e.source_id, e.target_id, COALESCE(t.name, e.target_name) AS callee_name \
+             FROM edges e \
+             JOIN symbols s ON e.source_id = s.id \
+             JOIN files f ON s.file_id = f.id \
+             LEFT JOIN symbols t ON e.target_id = t.id \
+             WHERE e.source_id IN ({ph}) \
+               AND e.target_id IS NOT NULL \
+               AND e.kind IN ('calls', 'call', 'extends', 'implements') \
+             ORDER BY f.repo_id, f.path, e.line, COALESCE(t.name, e.target_name)"
+        );
+        let Ok(mut stmt) = conn.prepare(&sql) else {
+            break;
+        };
+        let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        }) else {
+            break;
+        };
+        for (src_id, tgt_id, callee_name) in rows.flatten() {
+            let Some(name) = callee_name.filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let entry = outgoing_by_id.entry(src_id).or_default();
+            if entry.1.len() < crate::graph::CALLEES_LIMIT && entry.0.insert(tgt_id) {
+                entry.1.push(name);
+            }
+        }
+    }
+    let mut branch_by_id: HashMap<String, Vec<String>> = HashMap::new();
+    let mut leaf_ids: HashSet<String> = HashSet::new();
+    for node in chain {
+        if node.id.is_empty() || node.id.starts_with("name:") {
+            continue;
+        }
+        match outgoing_by_id.get(&node.id) {
+            Some((_, callees)) if callees.len() > 1 => {
+                branch_by_id.insert(node.id.clone(), callees.clone());
+            }
+            Some((_, callees)) if !callees.is_empty() => {}
+            _ => {
+                if node.depth > 0 {
+                    leaf_ids.insert(node.id.clone());
+                }
+            }
+        }
+    }
+    (branch_by_id, leaf_ids)
 }
 
 fn repo_roots(conn: &Connection) -> Result<HashMap<String, String>, rusqlite::Error> {
@@ -4386,6 +4985,7 @@ pub fn gather_flow_facts(
 ) -> Result<FlowFacts, rusqlite::Error> {
     let flow = crate::graph::trace_flow_opts(conn, entry, 8, entry_id);
     let roots = repo_roots(conn)?;
+    let (branch_by_id, leaf_ids) = flow_node_annotations(conn, &flow.chain);
     let mut chain_lines = Vec::new();
     for node in &flow.chain {
         let indent = "  ".repeat(node.depth.max(0) as usize);
@@ -4421,6 +5021,10 @@ pub fn gather_flow_facts(
         leaves: flow.leaves,
         modules: flow.modules,
         cycles: flow.cycles,
+        ambiguous_entry: flow.ambiguous_entry,
+        branch_by_id,
+        leaf_ids,
+        has_id_annotations: true,
     })
 }
 
@@ -4436,7 +5040,10 @@ fn flow_template_body(facts: &FlowFacts) -> String {
         ),
     ];
     if facts.truncated {
-        lines.push("- (trace truncated at the node limit; some branches omitted)".to_string());
+        lines.push(
+            "- (trace truncated at the node or per-node callee limit; some branches omitted)"
+                .to_string(),
+        );
     }
     lines.push(String::new());
 
@@ -4444,7 +5051,11 @@ fn flow_template_body(facts: &FlowFacts) -> String {
     if facts.chain_lines.is_empty() {
         lines.push("- (no outgoing calls traced from the entry point)".to_string());
     } else {
-        lines.extend(facts.chain_lines.iter().cloned());
+        lines.extend(facts.chain_lines.iter().take(MAX_FLOW_CHAIN_LINES).cloned());
+        if facts.chain_lines.len() > MAX_FLOW_CHAIN_LINES {
+            let omitted = facts.chain_lines.len() - MAX_FLOW_CHAIN_LINES;
+            lines.push(format!("- ... (+{omitted} more steps omitted)"));
+        }
     }
     lines.push(String::new());
 
@@ -4467,7 +5078,7 @@ fn flow_template_body(facts: &FlowFacts) -> String {
             .map(|l| format!("`{l}`"))
             .collect();
         lines.push(format!(
-            "- Terminal calls (side effects): {}.",
+            "- Terminal calls (no outgoing structural edges): {}.",
             sample.join(", ")
         ));
     }
@@ -4638,6 +5249,9 @@ pub fn generate_flow_compass(
 
 /// Convert flow facts into bounded annotated workflow steps.
 pub fn flow_to_workflow(facts: &FlowFacts, max_steps: usize) -> Vec<WorkflowStep> {
+    if max_steps == 0 {
+        return Vec::new();
+    }
     let branches: HashMap<&str, &Vec<String>> = facts
         .branches
         .iter()
@@ -4650,6 +5264,8 @@ pub fn flow_to_workflow(facts: &FlowFacts, max_steps: usize) -> Vec<WorkflowStep
             break;
         }
         let sym = &node.symbol;
+        let use_id =
+            facts.has_id_annotations && !node.id.is_empty() && !node.id.starts_with("name:");
         let mut desc_parts: Vec<String> = Vec::new();
         if *sym == *entry && node.depth == 0 {
             desc_parts.push("Entry point".to_string());
@@ -4660,7 +5276,12 @@ pub fn flow_to_workflow(facts: &FlowFacts, max_steps: usize) -> Vec<WorkflowStep
         if let Some(parent) = &node.parent {
             desc_parts.push(format!("called by `{parent}`"));
         }
-        if let Some(callees) = branches.get(sym.as_str()) {
+        let node_callees = if use_id {
+            facts.branch_by_id.get(&node.id)
+        } else {
+            branches.get(sym.as_str()).copied()
+        };
+        if let Some(callees) = node_callees {
             let mut callee_str = callees
                 .iter()
                 .take(4)
@@ -4672,7 +5293,12 @@ pub fn flow_to_workflow(facts: &FlowFacts, max_steps: usize) -> Vec<WorkflowStep
             }
             desc_parts.push(format!("branches to {callee_str}"));
         }
-        if facts.leaves.iter().any(|l| l == sym) {
+        let is_leaf = if use_id {
+            facts.leaf_ids.contains(&node.id)
+        } else {
+            facts.leaves.iter().any(|l| l == sym)
+        };
+        if is_leaf {
             desc_parts.push("terminal — side effect".to_string());
         }
         steps.push(WorkflowStep {
@@ -5199,38 +5825,65 @@ fn cross_module_deps(
     Ok(mods)
 }
 
-/// Top communities by (-size, label) with each hub's qualified name.
-fn subsystems_fact(conn: &Connection) -> Vec<(String, i64, Option<String>)> {
-    let Ok(mut stmt) = conn
-        .prepare("SELECT id, label, size FROM communities ORDER BY size DESC, label ASC LIMIT 5")
-    else {
+/// Top communities intersecting `symbols` by (-size, label) with each community's in-module hub.
+fn subsystems_fact(
+    conn: &Connection,
+    symbols: &[crate::graph::SymbolRow],
+) -> Vec<(String, i64, Option<String>)> {
+    if symbols.is_empty() {
         return Vec::new();
-    };
-    let rows: Vec<(i64, String, i64)> = match stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .and_then(|rows| rows.collect::<Result<_, _>>())
-    {
-        Ok(rows) => rows,
-        Err(_) => return Vec::new(),
-    };
-    rows.into_iter()
-        .map(|(id, label, size)| {
-            let hub = conn
-                .prepare(
-                    "SELECT s.qualified_name \
-                     FROM symbol_communities sc \
-                     JOIN symbols s ON s.id = sc.symbol_id \
-                     JOIN files f ON f.id = s.file_id \
-                     WHERE sc.community_id = ? \
-                     ORDER BY sc.structural_degree DESC, f.path ASC, s.qualified_name ASC \
-                     LIMIT 1",
-                )
-                .and_then(|mut stmt| stmt.query_row([&id], |r| r.get::<_, Option<String>>(0)))
-                .ok()
-                .flatten();
-            (label, size, hub)
-        })
-        .collect()
+    }
+    type HubRank = (i64, String, String);
+    let ids: Vec<&str> = symbols.iter().map(|s| s.id.as_str()).collect();
+    let mut by_comm: HashMap<i64, (String, i64, Option<HubRank>)> = HashMap::new();
+    for chunk in ids.chunks(900) {
+        let ph = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT c.id, c.label, c.size, sc.structural_degree, f.path, s.qualified_name \
+             FROM symbol_communities sc \
+             JOIN communities c ON c.id = sc.community_id \
+             JOIN symbols s ON s.id = sc.symbol_id \
+             JOIN files f ON f.id = s.file_id \
+             WHERE sc.symbol_id IN ({ph})"
+        );
+        let Ok(mut stmt) = conn.prepare(&sql) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, Option<String>>(5)?,
+            ))
+        }) else {
+            return Vec::new();
+        };
+        for (cid, label, size, deg, path, qname) in rows.flatten() {
+            let entry = by_comm.entry(cid).or_insert_with(|| (label, size, None));
+            if let Some(qn) = qname {
+                let replace = match &entry.2 {
+                    None => true,
+                    Some((best_deg, best_path, best_qn)) => {
+                        (std::cmp::Reverse(deg), &path, &qn)
+                            < (std::cmp::Reverse(*best_deg), best_path, best_qn)
+                    }
+                };
+                if replace {
+                    entry.2 = Some((deg, path, qn));
+                }
+            }
+        }
+    }
+    let mut out: Vec<(String, i64, Option<String>)> = by_comm
+        .into_values()
+        .map(|(label, size, hub)| (label, size, hub.map(|(_, _, qn)| qn)))
+        .collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    out.truncate(5);
+    out
 }
 
 fn is_gradle_repo(conn: &Connection, repo: &str) -> bool {
@@ -5442,7 +6095,12 @@ pub fn generate_compass(
         rank_key_files(conn, &symbols, 5).map_err(|e| ModuleResolutionError(e.to_string()))?;
     let cross_deps = cross_module_deps(conn, &module_path, repo.as_deref())
         .map_err(|e| ModuleResolutionError(e.to_string()))?;
-    let body = template_body(&symbols, &key_files, &cross_deps, &subsystems_fact(conn));
+    let body = template_body(
+        &symbols,
+        &key_files,
+        &cross_deps,
+        &subsystems_fact(conn, &symbols),
+    );
     let mut concept = compass_concept(&module_path, repo.as_deref(), body.clone());
     concept.body = preserved_concept_notes(bundle, &concept.concept_id, &body);
     Ok(concept)
@@ -5557,7 +6215,7 @@ pub fn gather_module_facts(
         symbol_count: symbols.len(),
         cross_deps,
         quick_commands: commands,
-        subsystems: subsystems_fact(conn),
+        subsystems: subsystems_fact(conn, &symbols),
         symbol_names: symbols.iter().take(40).map(|s| s.name.clone()).collect(),
     })
 }
@@ -6304,29 +6962,115 @@ fn query_graph_hybrid(conn: &Connection, tokens: &[String]) -> Yaml {
     })
 }
 
-fn search_wiki(bundle: &Bundle, query: &str) -> Vec<String> {
-    bundle
-        .search(query, Some(3))
+fn score_concept_tokens(
+    concept: &Concept,
+    cid: &str,
+    tokens: &[String],
+    query_lower: &str,
+) -> usize {
+    let title = concept.title.as_deref().unwrap_or_default().to_lowercase();
+    let desc = concept
+        .description
+        .as_deref()
         .unwrap_or_default()
-        .into_iter()
-        .filter(|c| c.type_ == "Wiki-Article" || c.type_ == "Wiki-Feature")
-        .map(|c| c.title.unwrap_or_default())
-        .collect()
+        .to_lowercase();
+    let tags = concept.tags.join(" ").to_lowercase();
+    let resource = concept
+        .resource
+        .as_deref()
+        .unwrap_or_default()
+        .to_lowercase();
+    let cid_lower = cid.to_lowercase();
+    let body = concept.body.to_lowercase();
+    if tokens.is_empty() {
+        if query_lower.is_empty() {
+            return 0;
+        }
+        return count_sub(&title, query_lower)
+            + count_sub(&desc, query_lower)
+            + count_sub(&tags, query_lower)
+            + count_sub(&body, query_lower);
+    }
+    let mut score = 0;
+    for tok in tokens {
+        let t = tok.as_str();
+        if title.contains(t) {
+            score += 3;
+        }
+        if desc.contains(t) || tags.contains(t) || resource.contains(t) || cid_lower.contains(t) {
+            score += 2;
+        }
+        if body.contains(t) {
+            score += 1;
+        }
+    }
+    score
 }
 
-fn get_compass_titles(token: &str, bundle: &Bundle) -> Vec<String> {
-    let mut out = Vec::new();
-    for cid in bundle.list_concepts(Some("compass/")) {
+fn search_wiki(bundle: &Bundle, query: &str) -> Vec<String> {
+    let tokens = simple_tokenize(query, None);
+    let query_lower = query.to_lowercase();
+    let mut scored: Vec<(usize, String)> = Vec::new();
+    for cid in bundle.list_concepts(Some("wiki/")) {
+        if is_promoted_memory(&cid) {
+            continue;
+        }
         let Ok(c) = bundle.read_concept(&cid) else {
             continue;
         };
-        if !token.is_empty()
-            && (c.resource.as_deref().is_some_and(|r| r.contains(token)) || cid.contains(token))
-        {
-            out.push(c.title.unwrap_or_default());
+        if c.type_ != "Wiki-Article" && c.type_ != "Wiki-Feature" {
+            continue;
+        }
+        let score = score_concept_tokens(&c, &cid, &tokens, &query_lower);
+        if score > 0 {
+            scored.push((score, c.title.unwrap_or_default()));
         }
     }
-    out
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    scored.into_iter().take(3).map(|(_, title)| title).collect()
+}
+
+fn get_compass_titles(token: &str, query: &str, bundle: &Bundle) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    if !token.is_empty() {
+        terms.push(token.to_ascii_lowercase());
+    }
+    for tok in simple_tokenize(query, None) {
+        if !terms.contains(&tok) {
+            terms.push(tok);
+        }
+    }
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let mut scored: Vec<(usize, String)> = Vec::new();
+    for cid in bundle.list_concepts(Some("compass/")) {
+        if is_promoted_memory(&cid) {
+            continue;
+        }
+        let Ok(c) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        let cid_lower = cid.to_lowercase();
+        let res_lower = c.resource.as_deref().unwrap_or_default().to_lowercase();
+        let title_lower = c.title.as_deref().unwrap_or_default().to_lowercase();
+        let tags_lower = c.tags.join(" ").to_lowercase();
+        let score = terms
+            .iter()
+            .filter(|t| {
+                let t = t.as_str();
+                res_lower.contains(t)
+                    || cid_lower.contains(t)
+                    || title_lower.contains(t)
+                    || tags_lower.contains(t)
+            })
+            .count();
+        if score > 0 {
+            scored.push((score, c.title.unwrap_or_default()));
+        }
+    }
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    scored.into_iter().map(|(_, title)| title).collect()
 }
 
 fn route_memory_titles(conn: &Connection, bundle: &Bundle, query: &str) -> Vec<String> {
@@ -6340,17 +7084,23 @@ fn route_memory_titles(conn: &Connection, bundle: &Bundle, query: &str) -> Vec<S
 }
 
 fn route_knowledge_titles(bundle: &Bundle, query: &str) -> Vec<String> {
-    bundle
-        .search(query, Some(5))
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|c| {
-            bundle
-                .relativize_id(&c.concept_id)
-                .starts_with("knowledge/")
-        })
-        .map(|c| c.title.unwrap_or_default())
-        .collect()
+    let tokens = simple_tokenize(query, None);
+    let query_lower = query.to_lowercase();
+    let mut scored: Vec<(usize, String)> = Vec::new();
+    for cid in bundle.list_concepts(Some("knowledge/")) {
+        let Ok(c) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        if !doc_visible(&c, false) {
+            continue;
+        }
+        let score = score_concept_tokens(&c, &cid, &tokens, &query_lower);
+        if score > 0 {
+            scored.push((score, c.title.unwrap_or_default()));
+        }
+    }
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    scored.into_iter().take(5).map(|(_, title)| title).collect()
 }
 
 fn layer_nonempty(v: &Yaml) -> bool {
@@ -7184,7 +7934,7 @@ pub fn route_query(conn: &Connection, bundle: &Bundle, query: &str) -> RouteOutc
         results.push((
             "compass".into(),
             Yaml::Array(
-                get_compass_titles(&token, bundle)
+                get_compass_titles(&token, query, bundle)
                     .into_iter()
                     .map(ys)
                     .collect(),
@@ -7388,7 +8138,9 @@ fn ask_compass_file_context(
         .unwrap_or_default();
     if !seg.is_empty() {
         for c in bundle.search(&seg, Some(3))? {
-            if c.type_ == "Wiki-Article" || c.type_ == "Wiki-Feature" {
+            if !is_promoted_memory(&c.concept_id)
+                && (c.type_ == "Wiki-Article" || c.type_ == "Wiki-Feature")
+            {
                 out.push(String::new());
                 out.push(format!("# Wiki: {}", c.title.as_deref().unwrap_or("")));
                 out.push(format!(
@@ -7642,7 +8394,7 @@ pub(crate) fn knowledge_doc_ids(bundle: &Bundle) -> Vec<String> {
         .collect()
 }
 
-/// Deterministic disconnected doc pairs worth linking (`doc_islands`).
+/// Sorted two-doc units pairing consecutive disconnected components by their first doc id; empty when every doc is connected.
 pub fn doc_islands(conn: &Connection, bundle: &Bundle) -> Vec<Vec<String>> {
     let ids = knowledge_doc_ids(bundle);
     let node: HashSet<&str> = ids.iter().map(String::as_str).collect();
@@ -7680,19 +8432,20 @@ pub fn doc_islands(conn: &Connection, bundle: &Bundle) -> Vec<Vec<String>> {
         components.push(sorted);
     }
 
-    let mut units: Vec<Vec<String>> = Vec::new();
-    let mut singletons: Vec<Vec<String>> = Vec::new();
-    for component in components {
-        match component.len() {
-            2 => units.push(component),
-            1 => singletons.push(component),
-            _ => {}
-        }
+    if components.len() <= 1 {
+        return Vec::new();
     }
-    for pair in singletons.chunks(2) {
-        if pair.len() == 2 {
-            units.push(vec![pair[0][0].clone(), pair[1][0].clone()]);
-        }
+
+    let mut reps: Vec<&str> = components.iter().map(|c| c[0].as_str()).collect();
+    reps.sort_unstable();
+    let mut units: Vec<Vec<String>> = reps
+        .chunks(2)
+        .filter(|chunk| chunk.len() == 2)
+        .map(|chunk| chunk.iter().map(|rep| rep.to_string()).collect())
+        .collect();
+    if reps.len() % 2 == 1 {
+        let last = reps[reps.len() - 1];
+        units.push(vec![reps[0].to_string(), last.to_string()]);
     }
     units
 }
@@ -7800,6 +8553,8 @@ pub struct StaleConcept {
 /// when it cites at least one ref and some ref is unresolved.
 pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConcept> {
     let mut stale = Vec::new();
+    let mut file_memo: HashMap<String, bool> = HashMap::new();
+    let mut sym_memo: HashMap<String, bool> = HashMap::new();
     for cid in bundle.list_concepts(None) {
         if cid.starts_with("_tasks/") {
             continue;
@@ -7815,13 +8570,57 @@ pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConc
                 continue;
             }
         };
-        // A body without refs is unverifiable, never stale.
-        if extract_file_refs(&concept.body).is_empty()
-            && extract_symbol_refs(&concept.body).is_empty()
-        {
+        let file_refs = extract_file_refs(&concept.body);
+        let symbol_refs = extract_symbol_refs(&concept.body);
+        let total = file_refs.len() + symbol_refs.len();
+        if total == 0 {
             continue;
         }
-        let score = graph_verification(&concept, conn).unwrap_or(0.0);
+        let mut verified = 0usize;
+        let mut failed = false;
+        for r in &file_refs {
+            let ok = match file_memo.get(r) {
+                Some(&v) => v,
+                None => match file_exists(conn, r) {
+                    Ok(v) => {
+                        file_memo.insert(r.clone(), v);
+                        v
+                    }
+                    Err(_) => {
+                        failed = true;
+                        break;
+                    }
+                },
+            };
+            if ok {
+                verified += 1;
+            }
+        }
+        if !failed {
+            for r in &symbol_refs {
+                let ok = match sym_memo.get(r) {
+                    Some(&v) => v,
+                    None => match symbol_exists(conn, r) {
+                        Ok(v) => {
+                            sym_memo.insert(r.clone(), v);
+                            v
+                        }
+                        Err(_) => {
+                            failed = true;
+                            break;
+                        }
+                    },
+                };
+                if ok {
+                    verified += 1;
+                }
+            }
+        }
+        let score = if failed {
+            0.0
+        } else {
+            verified as f64 / total as f64
+        };
         if score < 1.0 {
             stale.push(StaleConcept {
                 concept_id: cid,
@@ -9351,13 +10150,11 @@ mod tests {
         )
         .expect("seed");
 
-        let facts = subsystems_fact(&conn);
+        let symbols = symbols_in_module(&conn, "app/mod", Some("ra")).expect("module symbols");
+        let facts = subsystems_fact(&conn, &symbols);
         assert_eq!(
             facts,
-            vec![
-                ("io".to_string(), 30, None),
-                ("core".to_string(), 12, Some("mod.hub_fn".to_string())),
-            ]
+            vec![("core".to_string(), 12, Some("mod.hub_fn".to_string()))]
         );
     }
 
@@ -9625,6 +10422,12 @@ mod tests {
             format!("{pem_begin} PRIVATE KEY-----\nMIIEow\ntruncated"),
             "token: \"short\"\n<private>\nnever closed".to_string(),
             r#"TOKEN=\"abcdefghijklmnopqrst\""#.to_string(),
+            r#"{"api_key": "abcdefghijklmnopqrst"}"#.to_string(),
+            r#"{\"api_key\": \"abcdefghijklmnopqrst\"}"#.to_string(),
+            r#"{"SECRET_KEY": "abcdefghijklmnopqrst"}"#.to_string(),
+            r#"{"password": "hunter2"}"#.to_string(),
+            r#"{\"password\": \"hunter2\"}"#.to_string(),
+            r#"{"authorization": "Bearer dXNlcjpwYXNz"}"#.to_string(),
         ];
         for text in &cases {
             let out = strip_private_data(text);
@@ -9633,6 +10436,15 @@ mod tests {
             }
             assert!(out.contains("[REDACTED"), "{text:?} -> {out}");
         }
+        // Every credentialed URI in one string loses its credentials.
+        assert_eq!(
+            strip_private_data(
+                "primary postgres://app:hunter2@db.internal:5432/app \
+                 replica https://app:hunter2@wiki.internal/x"
+            ),
+            "primary postgres://[REDACTED_SECRET]@db.internal:5432/app \
+             replica https://[REDACTED_SECRET]@wiki.internal/x"
+        );
         // Ordinary prose survives the scrub byte for byte.
         let prose = [
             "To reset a password: run `passwd user`",
@@ -9640,6 +10452,8 @@ mod tests {
             "Cache key=orders_by_customer_id_v2",
             "ssh key: /home/alice/.ssh/id_ed25519.pub",
             "Set key: value pairs in the config; the token refresh flow lives in `auth.rs`.",
+            r#""token": refresh flow lives in auth.rs"#,
+            "'secret': kept in the vault",
         ];
         for text in prose {
             assert_eq!(
@@ -9993,17 +10807,7 @@ Input: {"file_path":"docs/cli-reference.md","old_string":"a","new_string":"b"}"#
              ALTER TABLE symbols ADD COLUMN line_end INTEGER;",
         )
         .expect("seed");
-        let facts = FlowFacts {
-            entry: String::new(),
-            total_steps: 0,
-            truncated: false,
-            chain_lines: Vec::new(),
-            chain_raw: Vec::new(),
-            branches: Vec::new(),
-            leaves: Vec::new(),
-            modules: Vec::new(),
-            cycles: Vec::new(),
-        };
+        let facts = FlowFacts::default();
         let key = |entry: &str, entry_id: Option<&str>| {
             flow_coverage_key(&conn, entry, entry_id, &facts).expect("coverage key")
         };
@@ -10402,5 +11206,905 @@ Input: {"file_path":"docs/cli-reference.md","old_string":"a","new_string":"b"}"#
         let id_b = resolve_doc_concept_id(&bundle, title_b, "guide", None).expect("id b");
         assert_ne!(id_a, id_b);
         assert!(!id_b.contains("--"), "unexpected double dash in {id_b}");
+    }
+
+    fn add_test_doc(bundle: &Bundle, title: &str, body: &str, doc_type: &str) -> String {
+        add_document(
+            bundle,
+            title,
+            body,
+            doc_type,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            "manual",
+        )
+        .expect("add test doc")
+    }
+
+    #[test]
+    fn single_token_knowledge_search_ranks_knowledge_namespace_and_reports_count() {
+        let bundle = scratch_bundle("single-tok-kn");
+        for i in 0..15 {
+            write_memory(
+                &bundle,
+                &format!("memory/tribal/noise-{i:02}"),
+                "rollback rollback rollback",
+                "rollback rollback rollback rollback\n",
+                &[("memory_tier", ys("tribal"))],
+            );
+        }
+        add_test_doc(
+            &bundle,
+            "Rollback guide",
+            "Always verify rollback steps before rollback execution.",
+            "spec",
+        );
+        let conn = Connection::open_in_memory().expect("mem db");
+        let hits = search_knowledge_docs(&conn, &bundle, "rollback", 5).expect("search");
+        assert_eq!(
+            hits.len(),
+            1,
+            "memory concepts must not crowd out knowledge/"
+        );
+        assert_eq!(hits[0].concept_id, "knowledge/spec/rollback-guide");
+        assert!(
+            hits[0].score >= 3.0,
+            "single-token hit score should reflect occurrence count, got {}",
+            hits[0].score
+        );
+    }
+
+    #[test]
+    fn lexical_knowledge_search_sorts_direct_and_expanded_hits_by_score() {
+        let bundle = scratch_bundle("lex-exp-sort");
+        add_test_doc(&bundle, "Alpha Beta Primary", "alpha beta details", "spec");
+        add_test_doc(&bundle, "Alpha Secondary", "beta details", "spec");
+        add_test_doc(
+            &bundle,
+            "Unrelated Neighbor",
+            "linked companion doc",
+            "spec",
+        );
+
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE knowledge_edges (doc_id TEXT, related_id TEXT, relation TEXT, \
+                 kind TEXT, provenance TEXT, created_at REAL);
+             INSERT INTO knowledge_edges VALUES \
+                 ('knowledge/spec/alpha-beta-primary', 'knowledge/spec/unrelated-neighbor', \
+                  'relates-to', 'extracted', 'test', 1.0);",
+        )
+        .expect("edges");
+
+        let hits = search_knowledge_docs(&conn, &bundle, "alpha beta", 5).expect("search");
+        assert_eq!(hits.len(), 3, "{hits:?}");
+        assert!(
+            hits[0].score >= hits[1].score && hits[1].score >= hits[2].score,
+            "hits must be strictly score-descending: {:?}",
+            hits.iter()
+                .map(|h| (&h.concept_id, h.score))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(hits[1].concept_id, "knowledge/spec/alpha-secondary");
+        assert_eq!(hits[2].concept_id, "knowledge/spec/unrelated-neighbor");
+    }
+
+    #[test]
+    fn delete_document_removes_rows_before_unlink_and_drops_doc_link_tasks() {
+        let bundle = scratch_bundle("del-doc-order");
+        let cid_a = add_test_doc(&bundle, "Doc Alpha", "Alpha body.", "spec");
+        let cid_b = add_test_doc(&bundle, "Doc Beta", "Beta body.", "spec");
+
+        // Missing knowledge_embeddings table forces a DB delete failure: file must stay intact.
+        let broken_conn = Connection::open_in_memory().expect("broken db");
+        assert!(delete_document(&bundle, &cid_a, Some(&broken_conn), true).is_err());
+        assert!(
+            bundle.root.join(format!("{cid_a}.md")).exists(),
+            "failed DB delete must not unlink the document file"
+        );
+
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE knowledge_embeddings (doc_id TEXT, chunk_index INTEGER, model TEXT, \
+                 dim INTEGER, vec BLOB, chunk TEXT, embedded_at TEXT);
+             CREATE TABLE knowledge_edges (doc_id TEXT, related_id TEXT, relation TEXT, \
+                 kind TEXT, provenance TEXT, created_at REAL);
+             CREATE TABLE knowledge_doc_refs (doc_id TEXT, ref_type TEXT, ref_value TEXT, \
+                 verified INTEGER, sources TEXT);",
+        )
+        .expect("schema");
+        conn.execute(
+            "INSERT INTO knowledge_embeddings VALUES (?1, 0, 'hash-256-v1', 1, X'00', '', NULL)",
+            rusqlite::params![cid_a],
+        )
+        .expect("emb");
+        conn.execute(
+            "INSERT INTO knowledge_edges VALUES (?1, ?2, 'relates-to', 'derived', 't', 1.0)",
+            rusqlite::params![cid_a, cid_b],
+        )
+        .expect("edge");
+        conn.execute(
+            "INSERT INTO knowledge_doc_refs VALUES (?1, 'file', 'a.rs', 1, '[]')",
+            rusqlite::params![cid_a],
+        )
+        .expect("ref");
+
+        let mut facts = Hash::new();
+        facts.insert(ys("members"), Yaml::Array(vec![ys(&cid_a), ys(&cid_b)]));
+        let mut task = Concept {
+            type_: "Task".into(),
+            title: Some("doc-link".into()),
+            status: Some("in-progress".into()),
+            concept_id: "_tasks/dl-1".into(),
+            extensions: vec![
+                ("task_kind".into(), ys("doc-link")),
+                ("facts".into(), Yaml::Hash(facts)),
+            ],
+            ..Default::default()
+        };
+        bundle.write_concept(&mut task).expect("task");
+        let marker = bundle.root.join("_tasks/dl-1.claim");
+        std::fs::write(&marker, "agent-1").expect("claim marker");
+
+        assert!(delete_document(&bundle, &cid_a, Some(&conn), true).expect("delete"));
+        assert!(!bundle.root.join(format!("{cid_a}.md")).exists());
+        let emb_left: i64 = scalar(
+            &conn,
+            "SELECT COUNT(*) FROM knowledge_embeddings",
+            rusqlite::params![],
+        );
+        let edge_left: i64 = scalar(
+            &conn,
+            "SELECT COUNT(*) FROM knowledge_edges",
+            rusqlite::params![],
+        );
+        let ref_left: i64 = scalar(
+            &conn,
+            "SELECT COUNT(*) FROM knowledge_doc_refs",
+            rusqlite::params![],
+        );
+        assert_eq!((emb_left, edge_left, ref_left), (0, 0, 0));
+        let task_after = bundle.read_concept("_tasks/dl-1").expect("task after");
+        assert_eq!(task_after.status.as_deref(), Some("dropped"));
+        assert!(!marker.exists(), "claim marker should be removed on drop");
+    }
+
+    #[test]
+    fn dropping_doc_link_tasks_waits_for_the_bundle_lock() {
+        let bundle = scratch_bundle("doclink-drop-lock");
+        let mut facts = Hash::new();
+        facts.insert(ys("members"), Yaml::Array(vec![ys("knowledge/spec/a")]));
+        let mut task = Concept {
+            type_: "Task".into(),
+            title: Some("doc-link".into()),
+            concept_id: "_tasks/dl-lock".into(),
+            extensions: vec![
+                ("task_kind".into(), ys("doc-link")),
+                ("facts".into(), Yaml::Hash(facts)),
+            ],
+            ..Default::default()
+        };
+        bundle.write_concept(&mut task).expect("task");
+        let status = || bundle.read_concept("_tasks/dl-lock").expect("task").status;
+
+        let guard = bundle.lock().expect("hold the lock");
+        let bundle_dir = bundle.root.clone();
+        let worker = std::thread::spawn(move || {
+            let b = Bundle::new(bundle_dir);
+            drop_doc_link_tasks_for_member(&b, "knowledge/spec/a")
+        });
+        // the worker must wait at the lock boundary while the lock is held
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert_eq!(
+            status().as_deref(),
+            None,
+            "task dropped while another writer held the bundle lock"
+        );
+        drop(guard);
+        worker.join().expect("worker").expect("drop under lock");
+        assert_eq!(status().as_deref(), Some("dropped"));
+        std::fs::remove_dir_all(&bundle.root).ok();
+    }
+
+    #[test]
+    fn frontmatter_roundtrip_preserves_multiline_empty_arrays_special_scalars_and_okf_version() {
+        let mut facts = Hash::new();
+        facts.insert(
+            ys("previous_draft"),
+            ys("# Heading\n\n  indented line\nsecond line\n"),
+        );
+        facts.insert(ys("empty_list"), Yaml::Array(Vec::new()));
+        let original = Concept {
+            type_: "Task".into(),
+            title: Some("Roundtrip".into()),
+            description: Some("line one\nline two".into()),
+            tags: vec![
+                "0x10".into(),
+                "0o17".into(),
+                "+5".into(),
+                ".inf".into(),
+                ".nan".into(),
+            ],
+            concept_id: "_tasks/rt-1".into(),
+            body: "Body text.\n".into(),
+            extensions: vec![
+                ("okf_version".into(), ys("0.3")),
+                ("affects_modules".into(), Yaml::Array(Vec::new())),
+                ("facts".into(), Yaml::Hash(facts)),
+            ],
+            ..Default::default()
+        };
+        let md = original.to_markdown();
+        assert!(md.contains("okf_version: '0.3'"), "md:\n{md}");
+        let parsed = Concept::from_text(&md, original.concept_id.clone());
+        assert_eq!(
+            parsed.type_, "Task",
+            "frontmatter must stay parsable:\n{md}"
+        );
+        assert_eq!(parsed.description.as_deref(), Some("line one\nline two"));
+        assert_eq!(parsed.tags, original.tags);
+        assert_eq!(parsed.ext_str("okf_version"), Some("0.3"));
+        assert_eq!(
+            parsed.ext("affects_modules"),
+            Some(&Yaml::Array(Vec::new()))
+        );
+        let Some(Yaml::Hash(parsed_facts)) = parsed.ext("facts") else {
+            panic!("facts hash lost:\n{md}");
+        };
+        assert_eq!(
+            parsed_facts.get(&ys("previous_draft")),
+            Some(&ys("# Heading\n\n  indented line\nsecond line\n"))
+        );
+        assert_eq!(
+            parsed_facts.get(&ys("empty_list")),
+            Some(&Yaml::Array(Vec::new()))
+        );
+        // Re-serializing preserves okf_version 0.3 as well.
+        assert!(parsed.to_markdown().contains("okf_version: '0.3'"));
+    }
+
+    #[test]
+    fn frontmatter_roundtrip_keeps_trailing_blank_lines_of_a_final_keep_block_scalar() {
+        for text in ["a\n\n", "a\n\n\n", "\n", "\n\n"] {
+            let original = Concept {
+                type_: "Knowledge-Spec".into(),
+                title: Some("Trailing blank lines".into()),
+                concept_id: "knowledge/spec/trailing".into(),
+                body: "Body text.\n".into(),
+                extensions: vec![("trailing".into(), ys(text))],
+                ..Default::default()
+            };
+            let md = original.to_markdown();
+            assert!(md.contains("trailing: |+\n"), "md:\n{md}");
+            let parsed = Concept::from_text(&md, original.concept_id.clone());
+            assert_eq!(
+                parsed.type_, "Knowledge-Spec",
+                "frontmatter must stay parsable:\n{md}"
+            );
+            assert_eq!(parsed.ext("trailing"), Some(&ys(text)), "md:\n{md}");
+            assert_eq!(parsed.body, original.body, "md:\n{md}");
+        }
+    }
+
+    #[test]
+    fn doc_islands_pairs_consecutive_disconnected_components() {
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE knowledge_edges (doc_id TEXT, related_id TEXT, relation TEXT, \
+                 kind TEXT, provenance TEXT, created_at REAL);",
+        )
+        .expect("schema");
+        let id = |name: &str| format!("knowledge/spec/{name}");
+        type IslandCase<'a> = (
+            &'a str,
+            &'a [&'a str],
+            &'a [(&'a str, &'a str)],
+            Vec<Vec<String>>,
+        );
+        // (tag, docs, edges inside a cluster, expected units)
+        let cases: Vec<IslandCase<'_>> = vec![
+            (
+                "two-singletons",
+                &["a", "b"],
+                &[],
+                vec![vec![id("a"), id("b")]],
+            ),
+            (
+                "three-singletons",
+                &["a", "b", "c"],
+                &[],
+                vec![vec![id("a"), id("b")], vec![id("a"), id("c")]],
+            ),
+            (
+                "pair-and-singleton",
+                &["a", "b", "c"],
+                &[("a", "b")],
+                vec![vec![id("a"), id("c")]],
+            ),
+            (
+                "two-clusters",
+                &["a1", "a2", "a3", "b1", "b2", "b3"],
+                &[("a1", "a2"), ("a2", "a3"), ("b1", "b2"), ("b2", "b3")],
+                vec![vec![id("a1"), id("b1")]],
+            ),
+            (
+                "one-component",
+                &["a", "b", "c"],
+                &[("a", "b"), ("b", "c")],
+                vec![],
+            ),
+        ];
+        for (tag, docs, edges, expected) in cases {
+            let bundle = scratch_bundle(&format!("islands-{tag}"));
+            for name in docs {
+                add_test_doc(&bundle, name, "body", "spec");
+            }
+            for (from, to) in edges {
+                conn.execute(
+                    "INSERT INTO knowledge_edges VALUES (?1, ?2, 'relates-to', 'derived', 't', 1.0)",
+                    rusqlite::params![id(from), id(to)],
+                )
+                .expect("edge");
+            }
+            let islands = doc_islands(&conn, &bundle);
+            assert_eq!(islands, expected, "{tag}");
+            assert_eq!(doc_islands(&conn, &bundle), islands, "{tag}: deterministic");
+            conn.execute_batch("DELETE FROM knowledge_edges")
+                .expect("clear edges");
+            std::fs::remove_dir_all(&bundle.root).ok();
+        }
+    }
+
+    #[test]
+    fn subsystems_fact_scopes_communities_to_module_symbols() {
+        let conn = compass_conn();
+        conn.execute_batch(
+            "CREATE TABLE communities (id INTEGER PRIMARY KEY, label TEXT NOT NULL,
+                 size INTEGER NOT NULL);
+             CREATE TABLE symbol_communities (community_id INTEGER NOT NULL,
+                 symbol_id TEXT NOT NULL, structural_degree INTEGER NOT NULL);
+             INSERT INTO repos VALUES ('ra', '/x/ra');
+             INSERT INTO files VALUES (1, 'ra', 'app/mod_a/a.py'), (2, 'ra', 'app/mod_b/b.py');
+             INSERT INTO symbols VALUES
+                 ('s1', 1, 'hub_a', 'function', 'mod_a.hub_a', 1),
+                 ('s2', 2, 'hub_b', 'function', 'mod_b.hub_b', 1);
+             INSERT INTO communities VALUES (7, 'core_a', 5), (2, 'global_b', 40);
+             INSERT INTO symbol_communities VALUES (7, 's1', 9), (2, 's2', 20);",
+        )
+        .expect("seed");
+        let bundle = scratch_bundle("subsys-scope");
+        let concept = generate_compass(&conn, &bundle, "app/mod_a", None).expect("generate");
+        assert!(concept.body.contains("core_a"), "{}", concept.body);
+        assert!(
+            !concept.body.contains("global_b"),
+            "other module's community must not leak into Subsystems:\n{}",
+            concept.body
+        );
+    }
+
+    #[test]
+    fn flow_template_body_bounds_call_sequence_and_uses_structural_wording() {
+        let chain_lines: Vec<String> = (0..45)
+            .map(|i| format!("- `step_{i}` (function, app.rs:ra)"))
+            .collect();
+        let facts = FlowFacts {
+            entry: "entry_fn".into(),
+            total_steps: 45,
+            truncated: true,
+            chain_lines,
+            leaves: vec!["leaf_fn".into()],
+            modules: vec!["ra/app".into()],
+            ..Default::default()
+        };
+        let body = flow_template_body(&facts);
+        assert!(body.contains("(+25 more steps omitted)"), "{body}");
+        assert!(
+            !body.contains("`step_25`"),
+            "excess steps must be capped:\n{body}"
+        );
+        assert!(
+            body.contains("node or per-node callee limit"),
+            "truncation note should cover per-node callee limit:\n{body}"
+        );
+        assert!(
+            !body.contains("(side effects)"),
+            "terminal wording should reflect structural edges, not side effects:\n{body}"
+        );
+    }
+
+    #[test]
+    fn flow_to_workflow_keys_annotations_by_node_id() {
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE repos (id TEXT, path TEXT);
+             CREATE TABLE files (id INTEGER PRIMARY KEY, repo_id TEXT, path TEXT);
+             CREATE TABLE symbols (id TEXT PRIMARY KEY, file_id INTEGER, name TEXT, \
+              kind TEXT, qualified_name TEXT, line_start INTEGER, line_end INTEGER);
+             CREATE TABLE edges (id INTEGER PRIMARY KEY, source_id TEXT, target_id TEXT, \
+              target_name TEXT, kind TEXT, line INTEGER, resolution TEXT);
+             INSERT INTO repos VALUES ('ra', '.');
+             INSERT INTO files VALUES (1, 'ra', 'src/a.rs'), (2, 'ra', 'src/b.rs');
+             INSERT INTO symbols VALUES
+                 ('entry', 1, 'entry', 'function', 'a.entry', 1, 10),
+                 ('get_leaf', 1, 'get', 'function', 'a.get', 12, 15),
+                 ('get_branch', 2, 'get', 'function', 'b.get', 1, 10),
+                 ('x', 2, 'x', 'function', 'b.x', 12, 15),
+                 ('y', 2, 'y', 'function', 'b.y', 16, 20);
+             INSERT INTO edges VALUES
+                 (1, 'entry', 'get_leaf', 'get', 'calls', 2, 'exact'),
+                 (2, 'entry', 'get_branch', 'get', 'calls', 3, 'exact'),
+                 (3, 'get_branch', 'x', 'x', 'calls', 4, 'exact'),
+                 (4, 'get_branch', 'y', 'y', 'calls', 5, 'exact');",
+        )
+        .expect("seed");
+        let facts = gather_flow_facts(&conn, "entry", Some("entry")).expect("facts");
+        assert!(
+            flow_to_workflow(&facts, 0).is_empty(),
+            "max_steps=0 must not emit a truncation pseudo-step"
+        );
+        let steps = flow_to_workflow(&facts, 20);
+        let leaf_step = steps
+            .iter()
+            .find(|s| s.symbol.as_deref() == Some("get") && s.file.as_deref() == Some("src/a.rs"))
+            .expect("leaf get step");
+        let branch_step = steps
+            .iter()
+            .find(|s| s.symbol.as_deref() == Some("get") && s.file.as_deref() == Some("src/b.rs"))
+            .expect("branch get step");
+        let leaf_desc = leaf_step.description.as_deref().unwrap_or("");
+        let branch_desc = branch_step.description.as_deref().unwrap_or("");
+        assert!(leaf_desc.contains("terminal"), "leaf: {leaf_desc}");
+        assert!(
+            !leaf_desc.contains("branches to"),
+            "leaf conflated: {leaf_desc}"
+        );
+        assert!(branch_desc.contains("branches to"), "branch: {branch_desc}");
+        assert!(
+            !branch_desc.contains("terminal"),
+            "branch conflated: {branch_desc}"
+        );
+    }
+
+    #[test]
+    fn workflow_staleness_checks_file_only_steps_and_symbol_file_pairs() {
+        let conn = compass_conn();
+        conn.execute_batch(
+            "INSERT INTO repos VALUES ('ra', '.');
+             INSERT INTO files VALUES (1, 'ra', 'src/a.rs'), (2, 'ra', 'src/b.rs');
+             INSERT INTO symbols VALUES ('s1', 2, 'moved_fn', 'function', 'b.moved_fn', 1);",
+        )
+        .expect("seed");
+        let bundle = scratch_bundle("wf-stale");
+        let cid = add_workflow(
+            &bundle,
+            "Deploy Check",
+            vec![
+                WorkflowStep {
+                    name: Some("Config".into()),
+                    description: Some("File only".into()),
+                    symbol: None,
+                    file: Some("config/missing.yaml".into()),
+                },
+                WorkflowStep {
+                    name: Some("Moved".into()),
+                    description: Some("Symbol moved to b.rs".into()),
+                    symbol: Some("moved_fn".into()),
+                    file: Some("src/a.rs".into()),
+                },
+                WorkflowStep {
+                    name: Some("Fresh".into()),
+                    description: Some("Symbol in b.rs".into()),
+                    symbol: Some("moved_fn".into()),
+                    file: Some("src/b.rs".into()),
+                },
+            ],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            None,
+        )
+        .expect("add workflow");
+        let report = check_workflow_staleness(&conn, &bundle, &cid)
+            .expect("check")
+            .expect("report");
+        assert_eq!(
+            report.stale_count(),
+            2,
+            "stale steps: {:?}",
+            report
+                .stale_details
+                .iter()
+                .map(|d| (&d.step, d.symbol_ok, d.file_ok))
+                .collect::<Vec<_>>()
+        );
+        let cfg = report
+            .stale_details
+            .iter()
+            .find(|d| d.step == "Config")
+            .expect("file-only step reported stale");
+        assert!(cfg.symbol_ok && !cfg.file_ok);
+        let moved = report
+            .stale_details
+            .iter()
+            .find(|d| d.step == "Moved")
+            .expect("moved symbol in old file reported stale");
+        assert!(!moved.symbol_ok && moved.file_ok);
+    }
+
+    #[test]
+    fn symbol_in_file_exact_lookup_is_index_driven() {
+        let conn = cairn_store::schema::open_initialized(Path::new(":memory:")).expect("store");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES
+                 ('f1', 'r1', 'pkg/src/a.rs', 'rust'),
+                 ('f2', 'r1', 'pkg/src/b.rs', 'rust');
+             INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start) VALUES
+                 ('s1', 'f1', 'parse', 'app.mod.Parser.parse', 'method', 1);",
+        )
+        .expect("seed");
+        let plan = |pred: &str, params: &[&dyn rusqlite::ToSql]| -> Vec<String> {
+            let mut stmt = conn
+                .prepare(&format!(
+                    "EXPLAIN QUERY PLAN {SYMBOL_IN_FILE_SELECT}{pred} LIMIT 1"
+                ))
+                .expect("explain");
+            let rows = stmt
+                .query_map(params, |r| r.get::<_, String>(3))
+                .expect("plan");
+            rows.map(|row| row.expect("step")).collect()
+        };
+        let bare = rusqlite::params!["parse", "parse", "pkg/src/a.rs"];
+        let repo = rusqlite::params!["parse", "parse", "r1", "pkg/src/a.rs"];
+        for (shape, steps) in [
+            (
+                "bare",
+                plan(&format!("{SYMBOL_IN_FILE_EXACT} AND f.path = ?3"), bare),
+            ),
+            (
+                "repo",
+                plan(
+                    &format!("{SYMBOL_IN_FILE_EXACT} AND f.repo_id = ?3 AND f.path = ?4"),
+                    repo,
+                ),
+            ),
+        ] {
+            assert!(
+                steps.iter().all(|step| !step.starts_with("SCAN")),
+                "{shape}: exact lookup must not scan: {steps:?}"
+            );
+        }
+        // Combining LIKE into the symbol predicate forces a table scan.
+        let combined = plan(
+            "(s.name = ?1 OR s.qualified_name = ?1 OR s.qualified_name LIKE ?2 ESCAPE '\\' OR s.name = ?3) AND f.path = ?4",
+            rusqlite::params!["parse", "%.parse", "parse", "pkg/src/a.rs"],
+        );
+        assert!(
+            combined.iter().any(|step| step.starts_with("SCAN")),
+            "combined LIKE plan must scan: {combined:?}"
+        );
+        // Functional coverage across exact, suffix, and repo-qualified paths.
+        assert!(symbol_exists_in_file(&conn, "parse", "pkg/src/a.rs").expect("exact"));
+        assert!(symbol_exists_in_file(&conn, "parse()", "r1/pkg/src/a.rs").expect("repo exact"));
+        assert!(symbol_exists_in_file(&conn, "Parser.parse", "src/a.rs").expect("suffix"));
+        assert!(symbol_exists_in_file(&conn, "mod.Parser.parse", "r1/src/a.rs").expect("repo suf"));
+        assert!(!symbol_exists_in_file(&conn, "parse", "pkg/src/b.rs").expect("wrong file"));
+        assert!(!symbol_exists_in_file(&conn, "missing", "pkg/src/a.rs").expect("missing sym"));
+    }
+
+    #[test]
+    fn sync_workflow_rejects_ambiguous_or_substring_entry() {
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE repos (id TEXT, path TEXT);
+             CREATE TABLE files (id INTEGER PRIMARY KEY, repo_id TEXT, path TEXT);
+             CREATE TABLE symbols (id TEXT PRIMARY KEY, file_id INTEGER, name TEXT, \
+              kind TEXT, qualified_name TEXT, line_start INTEGER, line_end INTEGER);
+             CREATE TABLE edges (id INTEGER PRIMARY KEY, source_id TEXT, target_id TEXT, \
+              target_name TEXT, kind TEXT, line INTEGER, resolution TEXT);
+             INSERT INTO repos VALUES ('ra', '.');
+             INSERT INTO files VALUES (1, 'ra', 'src/a.rs'), (2, 'ra', 'src/b.rs');
+             INSERT INTO symbols VALUES
+                 ('r1', 1, 'run', 'function', 'a.run', 1, 10),
+                 ('r2', 2, 'run', 'function', 'b.run', 1, 10),
+                 ('rp', 1, 'run_parser', 'function', 'a.run_parser', 12, 20),
+                 ('h1', 1, 'helper', 'function', 'a.helper', 22, 30);
+             INSERT INTO edges VALUES
+                 (1, 'r1', 'h1', 'helper', 'calls', 2, 'exact'),
+                 (2, 'r2', 'h1', 'helper', 'calls', 2, 'exact'),
+                 (3, 'rp', 'h1', 'helper', 'calls', 14, 'exact');",
+        )
+        .expect("seed");
+        let bundle = scratch_bundle("wf-sync-strict");
+        let ambig_cid = add_workflow(
+            &bundle,
+            "Ambiguous Flow",
+            vec![WorkflowStep {
+                name: Some("Old".into()),
+                description: Some("keep".into()),
+                symbol: Some("run".into()),
+                file: Some("src/a.rs".into()),
+            }],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Some("run"),
+        )
+        .expect("ambig wf");
+        let ambig_res = sync_workflow(&conn, &bundle, &ambig_cid, 10)
+            .expect("sync")
+            .expect("result");
+        assert!(
+            ambig_res
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("ambiguous")),
+            "ambiguous entry must be refused: {:?}",
+            ambig_res.error
+        );
+
+        let sub_cid = add_workflow(
+            &bundle,
+            "Substring Flow",
+            vec![WorkflowStep {
+                name: Some("Old".into()),
+                description: Some("keep".into()),
+                symbol: Some("run_par".into()),
+                file: Some("src/a.rs".into()),
+            }],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Some("run_par"),
+        )
+        .expect("sub wf");
+        let sub_res = sync_workflow(&conn, &bundle, &sub_cid, 10)
+            .expect("sync")
+            .expect("result");
+        assert!(
+            sub_res.error.is_some(),
+            "substring resource must not match run_parser"
+        );
+
+        let raw_facts = gather_flow_facts(&conn, "run", None).expect("ambig facts");
+        assert_eq!(
+            raw_facts.ambiguous_entry.len(),
+            2,
+            "FlowFacts must surface ambiguous_entry"
+        );
+
+        // Preview mode computes the step delta without mutating the file on disk.
+        let ok_cid = add_workflow(
+            &bundle,
+            "Exact Flow",
+            vec![WorkflowStep {
+                name: Some("Manual".into()),
+                description: Some("keep".into()),
+                symbol: Some("run_parser".into()),
+                file: Some("src/a.rs".into()),
+            }],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Some("run_parser"),
+        )
+        .expect("exact wf");
+        let wf_path = bundle.root.join(format!("{ok_cid}.md"));
+        let before = std::fs::read_to_string(&wf_path).expect("before");
+        let preview = sync_workflow_opts(&conn, &bundle, &ok_cid, 10, false)
+            .expect("preview")
+            .expect("result");
+        assert!(preview.error.is_none(), "{:?}", preview.error);
+        assert_eq!(preview.old_step_count, 1);
+        assert_eq!(preview.new_step_count, 2);
+        assert_eq!(preview.removed, vec!["Manual".to_string()]);
+        assert_eq!(
+            std::fs::read_to_string(&wf_path).expect("after preview"),
+            before,
+            "preview must not write to disk"
+        );
+    }
+
+    #[test]
+    fn semantic_knowledge_search_honors_custom_threshold() {
+        let bundle = scratch_bundle("kn-thresh");
+        let _pin = EmbedEnvPin::new(Some("hash"), &bundle.root);
+        let cid = add_test_doc(&bundle, "Refund policy", "How does the refund work", "spec");
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE knowledge_embeddings (doc_id TEXT NOT NULL, chunk_index INTEGER NOT NULL,
+                 model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, chunk TEXT NOT NULL,
+                 embedded_at TEXT, PRIMARY KEY (doc_id, chunk_index, model));",
+        )
+        .expect("schema");
+        let env = semantic_env(None);
+        let chunk = "Refund policy How does the refund work";
+        let floats: Vec<f32> = crate::tools_search::hash_vec(chunk)
+            .iter()
+            .map(|v| *v as f32)
+            .collect();
+        conn.execute(
+            "INSERT INTO knowledge_embeddings VALUES (?1, 0, ?2, ?3, ?4, ?5, NULL)",
+            rusqlite::params![
+                cid,
+                env.model,
+                floats.len() as i64,
+                crate::tools_search::floats_to_blob(&floats),
+                chunk
+            ],
+        )
+        .expect("embedding row");
+
+        let query = "how does it work";
+        let low = search_knowledge_docs_with_threshold(&conn, &bundle, query, 10, 0.1)
+            .expect("low threshold");
+        assert_eq!(low.len(), 1);
+        let high = search_knowledge_docs_with_threshold(&conn, &bundle, query, 10, 0.99)
+            .expect("high threshold");
+        assert!(
+            high.is_empty(),
+            "threshold 0.99 must filter out lower-similarity hit: {high:?}"
+        );
+    }
+
+    #[test]
+    fn unique_ref_id_varies_and_reflect_skips_unparsable_frontmatter() {
+        let id1 = unique_ref_id();
+        let id2 = unique_ref_id();
+        assert_ne!(id1, id2);
+        assert!(
+            !id1.ends_with("0006") || !id2.ends_with("0006"),
+            "ref id must carry unique suffix, not suffix length: {id1}, {id2}"
+        );
+
+        let bundle = scratch_bundle("broken-fm");
+        let conn = memory_conn();
+        conn.execute("INSERT INTO symbols VALUES ('ok_sym', 'mod.ok_sym')", [])
+            .expect("sym");
+        let broken_path = bundle.root.join("memory/drafts/broken.md");
+        std::fs::create_dir_all(broken_path.parent().expect("parent")).expect("dir");
+        let raw = "---\ntitle: [unterminated\n---\n\nSee `ok_sym`.\n";
+        std::fs::write(&broken_path, raw).expect("write");
+
+        let summary = reflect_store(&bundle, &conn).expect("reflect");
+        assert_eq!(summary.changed, 0);
+        assert_eq!(
+            std::fs::read_to_string(&broken_path).expect("read"),
+            raw,
+            "reflect_store must not rewrite unparsable frontmatter"
+        );
+
+        let bc = batch_critic(&conn, &bundle).expect("batch critic");
+        assert_eq!(bc.tribal, 0);
+        assert_eq!(bc.dropped, 0);
+        assert_eq!(
+            std::fs::read_to_string(&broken_path).expect("read"),
+            raw,
+            "batch_critic must not rewrite unparsable frontmatter"
+        );
+
+        record_references_batch(
+            &conn,
+            &[
+                ("memory/tribal/a".into(), "ctx a".into()),
+                ("memory/tribal/b".into(), "ctx b".into()),
+            ],
+            "sess-1",
+        );
+        let ref_count: i64 = scalar(
+            &conn,
+            "SELECT COUNT(DISTINCT id) FROM memory_refs WHERE session_id = 'sess-1'",
+            rusqlite::params![],
+        );
+        assert_eq!(ref_count, 2);
+    }
+
+    #[test]
+    fn route_query_matches_wiki_compass_knowledge_by_tokens_and_skips_promoted() {
+        let bundle = scratch_bundle("route-tok");
+        let conn = compass_conn();
+        conn.execute_batch(
+            "CREATE TABLE memory_refs (id TEXT PRIMARY KEY, memory_path TEXT, session_id TEXT, \
+                 referenced_at TEXT, context TEXT);
+             CREATE TABLE memory_embeddings (doc_id TEXT, chunk_index INTEGER, model TEXT, \
+                 dim INTEGER, vec BLOB, chunk TEXT, embedded_at TEXT);",
+        )
+        .expect("schema");
+
+        let mut wiki = Concept {
+            type_: "Wiki-Article".into(),
+            title: Some("Retry Policy Architecture".into()),
+            concept_id: "wiki/pages/retry".into(),
+            body: "Backoff and retry policy details.\n".into(),
+            ..Default::default()
+        };
+        bundle.write_concept(&mut wiki).expect("wiki");
+        let mut promoted_wiki = Concept {
+            type_: "Wiki-Feature".into(),
+            title: Some("Promoted Retry Note".into()),
+            concept_id: "wiki/features/promoted-retry-1a2b3c".into(),
+            body: "retry policy promoted memory\n".into(),
+            ..Default::default()
+        };
+        bundle
+            .write_concept(&mut promoted_wiki)
+            .expect("promoted wiki");
+
+        let mut comp = Concept {
+            type_: "Compass".into(),
+            title: Some("Build System Guide".into()),
+            resource: Some("rust/crates/build".into()),
+            tags: vec!["build".into()],
+            concept_id: "compass/rust-crates-build".into(),
+            body: "# What Does This Module Do?\nBuild pipeline.\n".into(),
+            ..Default::default()
+        };
+        bundle.write_concept(&mut comp).expect("compass");
+        let mut promoted_comp = Concept {
+            type_: "Compass".into(),
+            title: Some("Promoted Build Memory".into()),
+            resource: Some("rust/crates/build".into()),
+            concept_id: "compass/promoted-build-1a2b3c".into(),
+            body: "Promoted memory note.\n".into(),
+            ..Default::default()
+        };
+        bundle
+            .write_concept(&mut promoted_comp)
+            .expect("promoted comp");
+
+        add_test_doc(
+            &bundle,
+            "Refund Policy Rule",
+            "Customers may request a refund within 30 days.",
+            "business-rule",
+        );
+
+        let l2 = route_query(&conn, &bundle, "how does the retry backoff work");
+        assert!(
+            !l2.degraded,
+            "L2 wiki route must match by tokens: {:?}",
+            l2.results
+        );
+        assert_eq!(
+            l2.results,
+            vec![(
+                "wiki".into(),
+                Yaml::Array(vec![ys("Retry Policy Architecture")])
+            )]
+        );
+
+        let l3 = route_query(&conn, &bundle, "where do i start with the build system");
+        assert!(
+            !l3.degraded,
+            "L3 compass route must match lowercase tokens: {:?}",
+            l3.results
+        );
+        assert_eq!(
+            l3.results,
+            vec![(
+                "compass".into(),
+                Yaml::Array(vec![ys("Build System Guide")])
+            )]
+        );
+
+        let l5 = route_query(&conn, &bundle, "what is our refund policy rule");
+        assert!(
+            !l5.degraded,
+            "L5 knowledge route must match by tokens: {:?}",
+            l5.results
+        );
+        assert_eq!(
+            l5.results,
+            vec![(
+                "knowledge".into(),
+                Yaml::Array(vec![ys("Refund Policy Rule")])
+            )]
+        );
     }
 }
