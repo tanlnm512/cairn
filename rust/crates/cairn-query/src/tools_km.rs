@@ -229,8 +229,48 @@ pub fn simple_tokenize(text: &str, extra_stop: Option<&HashSet<String>>) -> Vec<
 
 // --- reference extraction + graph existence ------------------
 
+/// Source-file suffixes that make a bare `name.<ext>` token a file ref.
 pub const FILE_EXTENSIONS: &[&str] = &[
-    ".kt", ".java", ".swift", ".py", ".ts", ".tsx", ".js", ".jsx", ".dart", ".m", ".mm",
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cs",
+    ".csx",
+    ".cts",
+    ".cxx",
+    ".dart",
+    ".go",
+    ".gradle",
+    ".h",
+    ".hpp",
+    ".java",
+    ".js",
+    ".json",
+    ".jsx",
+    ".kt",
+    ".kts",
+    ".m",
+    ".md",
+    ".mm",
+    ".mjs",
+    ".mts",
+    ".php",
+    ".phtml",
+    ".properties",
+    ".py",
+    ".rb",
+    ".rbw",
+    ".rs",
+    ".scala",
+    ".sh",
+    ".sql",
+    ".swift",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".xml",
+    ".yaml",
+    ".yml",
 ];
 
 fn is_file_like(token: &str) -> bool {
@@ -376,7 +416,11 @@ struct Privacy {
 impl Privacy {
     fn new() -> Self {
         let secret_sources = [
-            r#"(?:api[_-]?key|secret|token|password|credential|auth)[\s]*[=:]\s*["']?[A-Za-z0-9_\-/.+]{20,}["']?"#,
+            r#"(?:api[_-]?key|secret|token|password|credential|auth)[\s]*[=:]\s*\\?["']?[A-Za-z0-9_\-/.+]{20,}\\?["']?"#,
+            r#"(?:\b[A-Za-z0-9_-]*[_-][A-Za-z0-9_-]*(?:key|secret|token|password|passwd|pwd)\b|(?-i:\b[A-Z0-9]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)\b))[\s]*=\s*\\?["']?[A-Za-z0-9_\-/.+=]{20,}\\?["']?"#,
+            r#"\b(?:password|passwd|pwd)[\s]*(?:=\s*(?:\\?"[^"\r\n]{3,}\\?"|\\?'[^'\r\n]{3,}\\?'|[^\s"'\\,;]{3,})|:\s*(?:\\?"[^"\r\n]{1,}\\?"|\\?'[^'\r\n]{1,}\\?'))"#,
+            r#"(?:\b(?:proxy-)?authorization[\s]*[=:]\s*\\?["']?(?:basic|bearer|digest)\s+[A-Za-z0-9._\-+/=]{4,})"#,
+            r"-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END[A-Z ]*PRIVATE KEY-----|\z)",
             r"Bearer\s+[A-Za-z0-9._\-+/=]{20,}",
             r"sk-proj-[A-Za-z0-9\-_]{20,}",
             r"(?:sk|pk|rk|ak)-[A-Za-z0-9][A-Za-z0-9\-_]{19,}",
@@ -392,7 +436,7 @@ impl Privacy {
             r"dop_v1_[A-Za-z0-9]{64}",
         ];
         Self {
-            private_tag: Regex::new(r"(?is)<private>[\s\S]*?</private>").expect("private tag regex"),
+            private_tag: Regex::new(r"(?is)<private>[\s\S]*?(?:</private>|\z)").expect("private tag regex"),
             uri_cred: Regex::new(
                 r"(?i)\b(postgres(?:ql)?|mysql|mariadb|rediss?|mongodb(?:\+srv)?|amqps?|https?|ftps?)://[^/@\s:]*:[^/@\s]+@",
             )
@@ -458,6 +502,32 @@ pub fn slugify(text: &str) -> String {
     }
     let trimmed = out.trim_matches('-');
     trimmed.chars().take(60).collect()
+}
+
+/// Bundle file names `list_concepts` never returns.
+const RESERVED_FILE_NAMES: &[&str] = &["index", "log"];
+
+/// First 8 hex chars of the SHA-256 of `text`.
+fn short_hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .take(4)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The id segment for `text`: its slug, or a stable hash of `text` when the
+/// slug is empty or a reserved bundle file name.
+fn slug_segment(text: &str) -> String {
+    let slug = slugify(text);
+    if slug.is_empty() {
+        format!("doc-{}", short_hash(text))
+    } else if RESERVED_FILE_NAMES.contains(&slug.as_str()) {
+        format!("{slug}-{}", short_hash(text))
+    } else {
+        slug
+    }
 }
 
 /// `str.title()`: uppercase each alphabetic run's first char, lowercase the rest.
@@ -1167,6 +1237,7 @@ fn tier_type_prefix(tier: &str) -> &'static str {
     match tier {
         "raw" => "Raw",
         "drafts" => "Draft",
+        "archived" => "Archived",
         _ => "Tribal",
     }
 }
@@ -1212,9 +1283,23 @@ pub fn rel_cid(bundle: &Bundle, concept_id: &str) -> String {
     bundle.relativize_id(concept_id)
 }
 
+fn in_memory_dir(rel: &str) -> bool {
+    rel == "memory/" || rel.starts_with("memory/")
+}
+
 fn in_memory_namespace(bundle: &Bundle, concept: &Concept) -> bool {
-    let resolved = rel_cid(bundle, &concept.concept_id);
-    resolved == "memory/" || resolved.starts_with("memory/")
+    in_memory_dir(&rel_cid(bundle, &concept.concept_id))
+}
+
+/// The bundle-relative candidate id for a memory reference: a `memory/…` id or
+/// path passes through, anything else is looked up under `memory/`.
+fn memory_ref_cid(path: &str) -> String {
+    let bare = path.strip_suffix(".md").unwrap_or(path);
+    if bare.starts_with("memory/") || bare.contains("/memory/") {
+        bare.to_string()
+    } else {
+        format!("memory/{bare}")
+    }
 }
 
 /// Parse a memory timestamp; naive or malformed input is rejected.
@@ -1240,6 +1325,9 @@ pub fn create_memory(
         return err(format!(
             "stance must be one of preferred|tentative|contested, got {s:?}"
         ));
+    }
+    if !confidence.is_finite() {
+        return err("confidence must be a finite number between 0 and 1");
     }
     let confidence = confidence.clamp(0.0, 1.0);
     let tier = tier_for_score(score.unwrap_or(confidence));
@@ -1399,7 +1487,7 @@ pub fn store_memory(
             format!("{}/{slug}-{}", tier_dir(tier), unique_suffix())
         };
     }
-    set_ext(&mut concept.extensions, "memory_tier", ys(tier));
+    apply_tier(concept, tier, old_id.is_none());
     let valid_from = concept
         .ext_str("valid_from")
         .filter(|s| !s.is_empty())
@@ -1423,8 +1511,8 @@ pub fn store_memory(
         Some(bundle),
         conn,
     ) {
-        // A failed move must not leave the new-tier file beside the old one.
-        if moved {
+        // A failed store must not leave a newly written file behind.
+        if !keep_id {
             let new_file = bundle.root.join(format!("{}.md", concept.concept_id));
             if new_file.exists() {
                 let _ = std::fs::remove_file(&new_file);
@@ -1439,38 +1527,149 @@ pub fn store_memory(
             let _ = std::fs::remove_file(&old_file);
         }
         if let Some(conn) = conn {
-            conn.execute(
-                "DELETE FROM memory_validity WHERE concept_id = ?",
-                rusqlite::params![old_id],
-            )
-            .map_err(|e| ToolError(e.to_string()))?;
-            // Refs and embeddings follow the memory to its new id.
-            for (sql, new) in [
-                (
-                    "UPDATE memory_refs SET memory_path = ? WHERE memory_path = ?",
-                    concept.concept_id.as_str(),
-                ),
-                (
-                    "UPDATE memory_embeddings SET doc_id = ? WHERE doc_id = ?",
-                    concept.concept_id.as_str(),
-                ),
-            ] {
-                conn.execute(sql, rusqlite::params![new, old_id])
-                    .map_err(|e| ToolError(e.to_string()))?;
-            }
+            rekey_moved_memory(conn, &old_id, concept.concept_id.as_str(), false)?;
         }
+        relink_supersession(bundle, &old_id, Some(concept.concept_id.as_str()))?;
     }
     Ok(concept.concept_id.clone())
+}
+
+/// Move SQLite rows (`memory_validity`, `memory_refs`, `memory_embeddings`) from `old_id` to `new_id`.
+fn rekey_moved_memory(
+    conn: &Connection,
+    old_id: &str,
+    new_id: &str,
+    rekey_validity: bool,
+) -> Result<(), ToolError> {
+    if rekey_validity {
+        conn.execute(
+            "UPDATE memory_validity SET concept_id = ? WHERE concept_id = ?",
+            rusqlite::params![new_id, old_id],
+        )
+        .map_err(|e| ToolError(e.to_string()))?;
+    } else {
+        conn.execute(
+            "DELETE FROM memory_validity WHERE concept_id = ?",
+            rusqlite::params![old_id],
+        )
+        .map_err(|e| ToolError(e.to_string()))?;
+    }
+    // Refs and embeddings follow the memory to its new id.
+    conn.execute(
+        "UPDATE memory_refs SET memory_path = ?3 \
+         WHERE (memory_path = ?1 OR memory_path LIKE ?2 ESCAPE '\\')",
+        rusqlite::params![old_id, format!("%/{}", escape_like(old_id)), new_id],
+    )
+    .map_err(|e| ToolError(e.to_string()))?;
+    conn.execute(
+        "UPDATE memory_embeddings SET doc_id = ? WHERE doc_id = ?",
+        rusqlite::params![new_id, old_id],
+    )
+    .map_err(|e| ToolError(e.to_string()))?;
+    Ok(())
+}
+
+/// Stamp the tier-derived metadata (`memory_tier`, `memory_status`, `type`),
+/// set the capture entry's tier on a first store, and record an archive move.
+fn apply_tier(concept: &mut Concept, tier: &str, capture: bool) {
+    set_ext(&mut concept.extensions, "memory_tier", ys(tier));
+    set_ext(
+        &mut concept.extensions,
+        "memory_status",
+        ys(if tier == "drafts" { "draft" } else { tier }),
+    );
+    let memory_type = concept
+        .ext_str("memory_type")
+        .unwrap_or("decision")
+        .to_string();
+    concept.type_ = format!("{}-{memory_type}", tier_type_prefix(tier));
+    if capture
+        && let Some((_, Yaml::Array(items))) = concept
+            .extensions
+            .iter_mut()
+            .find(|(k, _)| k == "promotion_history")
+        && let Some(Yaml::Hash(first)) = items.first_mut()
+        && first.get(&ys("action")) == Some(&ys("captured"))
+    {
+        first.insert(ys("tier"), ys(tier));
+    }
+    if tier == "archived" {
+        let score = concept
+            .ext_f64("memory_score")
+            .filter(|s| s.is_finite())
+            .unwrap_or(0.0);
+        append_promotion(concept, "archived", score);
+    }
+}
+
+/// Point every memory's supersession links at `old_id` to `new_id`, or clear
+/// them (`None`) when the successor is gone.
+fn relink_supersession(
+    bundle: &Bundle,
+    old_id: &str,
+    new_id: Option<&str>,
+) -> Result<(), ToolError> {
+    for cid in bundle.list_concepts(Some("memory/")) {
+        let Ok(mut concept) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        let mut changed = false;
+        if concept
+            .ext_str("memory_superseded_by")
+            .is_some_and(|s| rel_cid(bundle, s) == old_id)
+        {
+            match new_id {
+                Some(new_id) => {
+                    set_ext(&mut concept.extensions, "memory_superseded_by", ys(new_id))
+                }
+                None => {
+                    concept
+                        .extensions
+                        .retain(|(k, _)| k != "memory_superseded_by");
+                    set_ext(
+                        &mut concept.extensions,
+                        "memory_is_latest",
+                        Yaml::Boolean(true),
+                    );
+                }
+            }
+            changed = true;
+        }
+        let before: Vec<String> = match concept.ext("memory_supersedes") {
+            Some(Yaml::Array(items)) => items
+                .iter()
+                .map(|i| str_of(Some(i)).unwrap_or_default())
+                .collect(),
+            _ => Vec::new(),
+        };
+        let after: Vec<String> = before
+            .iter()
+            .filter_map(|s| match new_id {
+                Some(new_id) if rel_cid(bundle, s) == old_id => Some(new_id.to_string()),
+                None if rel_cid(bundle, s) == old_id => None,
+                _ => Some(s.clone()),
+            })
+            .collect();
+        if after != before {
+            set_ext(
+                &mut concept.extensions,
+                "memory_supersedes",
+                Yaml::Array(after.into_iter().map(ys).collect()),
+            );
+            changed = true;
+        }
+        if changed {
+            concept.concept_id = cid;
+            bundle.write_concept(&mut concept)?;
+        }
+    }
+    Ok(())
 }
 
 /// Read a memory-namespaced concept by full concept id or path.
 pub fn get_memory(bundle: &Bundle, path: &str) -> Result<Option<Concept>, ToolError> {
     let bare = path.strip_suffix(".md").unwrap_or(path);
-    let mut cid = bare.to_string();
-    if !cid.starts_with("memory/") && !cid.contains("/memory/") {
-        cid = format!("memory/{cid}");
-    }
-    let concept = match bundle.read_concept(&cid) {
+    let concept = match bundle.read_concept(&memory_ref_cid(path)) {
         Ok(c) => Some(c),
         Err(_) => bundle.read_concept(bare).ok(),
     };
@@ -1499,31 +1698,41 @@ pub fn delete_memory(
     memory_path: &str,
     conn: Option<&Connection>,
 ) -> Result<bool, ToolError> {
-    let bare = memory_path.strip_suffix(".md").unwrap_or(memory_path);
-    let mut cid = bare.to_string();
-    if !cid.starts_with("memory/") {
-        cid = format!("memory/{cid}");
+    if memory_path.contains("..") {
+        return Ok(false);
     }
-    let concept = get_memory(bundle, memory_path)?;
-    let (abs_cid, rel) = match concept {
-        Some(c) => {
-            if !in_memory_namespace(bundle, &c) {
+    let _lock = bundle.lock()?;
+    let (concept_id, rel) = match get_memory(bundle, memory_path)? {
+        Some(c) => (c.concept_id.clone(), rel_cid(bundle, &c.concept_id)),
+        // An unread concept is deletable only when its path resolves under memory/.
+        None => {
+            let bare = memory_path.strip_suffix(".md").unwrap_or(memory_path);
+            let cid = if is_promoted_memory(bare) {
+                bare.to_string()
+            } else {
+                memory_ref_cid(memory_path)
+            };
+            let Ok(file) = bundle.validate_concept_path(&cid) else {
                 return Ok(false);
-            }
-            (c.concept_id.clone(), rel_cid(bundle, &c.concept_id))
+            };
+            let concept_id = file.with_extension("").to_string_lossy().to_string();
+            let rel = rel_cid(bundle, &concept_id);
+            (concept_id, rel)
         }
-        None => (cid.clone(), cid.clone()),
     };
-    let file_path = match bundle.validate_concept_path(&rel) {
-        Ok(p) => p,
-        Err(_) => return Ok(false),
+    if !in_memory_dir(&rel) && !is_promoted_memory(&rel) {
+        return Ok(false);
+    }
+    let Ok(file_path) = bundle.validate_concept_path(&rel) else {
+        return Ok(false);
     };
     if !file_path.exists() {
         return Ok(false);
     }
+    relink_supersession(bundle, &rel, None)?;
     std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
     if let Some(conn) = conn {
-        delete_memory_rows(bundle, &abs_cid, conn)?;
+        delete_memory_rows(bundle, &concept_id, conn)?;
     }
     Ok(true)
 }
@@ -1534,19 +1743,22 @@ fn delete_memory_rows(
     conn: &Connection,
 ) -> Result<(), ToolError> {
     let rel = rel_cid(bundle, concept_id);
+    // Refs also drop rows keyed by any absolute-path form of the id.
+    conn.execute(
+        "DELETE FROM memory_refs WHERE memory_path IN (?1, ?2) OR memory_path LIKE ?3 ESCAPE '\\'",
+        rusqlite::params![rel, concept_id, format!("%/{}", escape_like(&rel))],
+    )
+    .map_err(|e| ToolError(e.to_string()))?;
     let mut ids = vec![rel];
     if ids[0] != concept_id {
         ids.push(concept_id.to_string());
     }
     let placeholders = vec!["?"; ids.len()].join(", ");
     let params: Vec<&str> = ids.iter().map(String::as_str).collect();
-    for table in [
-        "memory_refs(memory_path)",
-        "memory_validity(concept_id)",
-        "memory_embeddings(doc_id)",
+    for (table, column) in [
+        ("memory_validity", "concept_id"),
+        ("memory_embeddings", "doc_id"),
     ] {
-        let (table, column) = table.split_once('(').expect("table spec");
-        let column = column.trim_end_matches(')');
         conn.execute(
             &format!("DELETE FROM {table} WHERE {column} IN ({placeholders})"),
             rusqlite::params_from_iter(params.iter()),
@@ -1625,22 +1837,14 @@ pub fn promote_memory(
     append_promotion(&mut concept, "force_promote", score);
     bundle.write_concept(&mut concept)?;
     if let Some(conn) = conn {
-        rename_memory_embedding(conn, &old_id, &new_id)?;
+        rekey_moved_memory(conn, &old_id, &new_id, true)?;
     }
+    relink_supersession(bundle, &old_id, Some(&new_id))?;
     let old_file = bundle.root.join(format!("{old_id}.md"));
     if old_file.exists() {
         let _ = std::fs::remove_file(&old_file);
     }
     Ok(Some(new_id))
-}
-
-fn rename_memory_embedding(conn: &Connection, old_id: &str, new_id: &str) -> Result<(), ToolError> {
-    conn.execute(
-        "UPDATE memory_embeddings SET doc_id = ? WHERE doc_id = ?",
-        rusqlite::params![new_id, old_id],
-    )
-    .map_err(|e| ToolError(e.to_string()))?;
-    Ok(())
 }
 
 /// The deterministic critic's fixed score when no LLM critic is wired.
@@ -1667,11 +1871,50 @@ fn append_promotion(concept: &mut Concept, action: &str, score: f64) {
     }
 }
 
+/// `memory_refs` rows are keyed by the bundle-relative memory id; a row written
+/// under an absolute path still matches through its relative suffix.
+const MEMORY_PATH_MATCH: &str = "(memory_path = ?1 OR memory_path LIKE ?2 ESCAPE '\\')";
+
+/// The predicate + params selecting one concept's `memory_refs` rows in either
+/// stored form (bundle-relative or absolute path).
+fn memory_refs_match(concept_id: &str) -> Option<(String, Vec<String>)> {
+    if concept_id.is_empty() {
+        return None;
+    }
+    let rel = if Path::new(concept_id).is_absolute() {
+        concept_id.find("memory/").map(|pos| &concept_id[pos..])
+    } else {
+        Some(concept_id)
+    };
+    Some(match rel {
+        None => ("memory_path = ?1".to_string(), vec![concept_id.to_string()]),
+        Some(rel) if rel == concept_id => (
+            MEMORY_PATH_MATCH.to_string(),
+            vec![rel.to_string(), format!("%/{}", escape_like(rel))],
+        ),
+        Some(rel) => (
+            "(memory_path = ?1 OR memory_path = ?2 OR memory_path LIKE ?3 ESCAPE '\\')".to_string(),
+            vec![
+                concept_id.to_string(),
+                rel.to_string(),
+                format!("%/{}", escape_like(rel)),
+            ],
+        ),
+    })
+}
+
+/// Borrowed SQL values for a slice of owned strings.
+fn sql_values(params: &[String]) -> Vec<&dyn rusqlite::ToSql> {
+    params.iter().map(|p| p as &dyn rusqlite::ToSql).collect()
+}
+
 /// The most recent memory_refs row's referenced_at for one memory path.
 fn last_recalled(conn: &Connection, memory_path: &str) -> Option<String> {
+    let (predicate, params) = memory_refs_match(memory_path)?;
+    let params = sql_values(&params);
     conn.query_row(
-        "SELECT MAX(referenced_at) FROM memory_refs WHERE memory_path = ?",
-        rusqlite::params![memory_path],
+        &format!("SELECT MAX(referenced_at) FROM memory_refs WHERE {predicate}"),
+        params.as_slice(),
         |r| r.get::<_, Option<String>>(0),
     )
     .ok()
@@ -1913,17 +2156,7 @@ pub fn evolve_memory(
     };
     let mut chain = vec![norm_old];
     chain.extend(old_chain);
-    let confidence = old
-        .ext("memory_signals")
-        .and_then(|v| match v {
-            Yaml::Hash(h) => h.get(&ys("agent_confidence")).and_then(|x| match x {
-                Yaml::Real(s) => s.parse().ok(),
-                Yaml::Integer(i) => Some(*i as f64),
-                _ => None,
-            }),
-            _ => None,
-        })
-        .unwrap_or(0.7);
+    let confidence = signal_of(&old, "agent_confidence").unwrap_or(0.7);
     let title = new_title
         .filter(|t| !t.is_empty())
         .or_else(|| old.title.clone())
@@ -1950,9 +2183,9 @@ pub fn evolve_memory(
     apply_score(&mut concept, &signals);
     seed_refs_baseline(&mut concept, &signals);
     let tier = tier_for_score(signals["score"]).to_string();
+    append_promotion(&mut concept, "evolve", signals["score"]);
     let new_path = store_memory(&mut concept, bundle, &tier, None, Some(conn))?;
     mark_superseded(bundle, &old.concept_id, &new_path)?;
-    append_promotion(&mut concept, "evolve", signals["score"]);
     Ok(Some(EvolveResult {
         path: new_path,
         tier,
@@ -1987,7 +2220,6 @@ pub fn batch_critic(conn: &Connection, bundle: &Bundle) -> Result<BatchCriticRes
         apply_score(&mut concept, &signals);
         let new_tier = tier_for_score(score);
         let old_id = concept.concept_id.clone();
-        let old_rel = rel_cid(bundle, &old_id);
         let decision = if score < 0.3 {
             "archive"
         } else if new_tier == "tribal" {
@@ -2010,10 +2242,7 @@ pub fn batch_critic(conn: &Connection, bundle: &Bundle) -> Result<BatchCriticRes
                 "drafts"
             }
         };
-        let new_id = store_memory(&mut concept, bundle, tier, Some(&old_id), Some(conn))?;
-        if new_id != old_rel {
-            rename_memory_embedding(conn, &old_rel, &new_id)?;
-        }
+        let _ = store_memory(&mut concept, bundle, tier, Some(&old_id), Some(conn))?;
     }
     Ok(out)
 }
@@ -2074,79 +2303,63 @@ pub fn consolidate_memories(
                 }
             }
         }
-        let mut unified = Concept {
-            type_: "TribalMemory".to_string(),
-            title: Some(new_title.clone()),
-            description: Some(
-                primary
-                    .description
-                    .clone()
-                    .filter(|d| !d.is_empty())
-                    .unwrap_or_else(|| format!("Consolidated memory for {new_title}")),
-            ),
-            body: merged_body_lines.join("\n\n---\n\n"),
-            tags,
-            concept_id: format!("memory/tribal/{}-{}", slugify(&new_title), unique_suffix()),
-            extensions: vec![
-                ("memory_tier".to_string(), ys("tribal")),
-                (
-                    "consolidated_from".to_string(),
-                    Yaml::Array(
-                        group
-                            .iter()
-                            .map(|c| ys(rel_cid(bundle, &c.concept_id)))
-                            .collect(),
-                    ),
-                ),
-            ],
-            ..Default::default()
-        };
+        let mtype = primary
+            .ext_str("memory_type")
+            .unwrap_or("decision")
+            .to_string();
+        let best_score = group
+            .iter()
+            .filter_map(|c| c.ext_f64("memory_score"))
+            .fold(0.0f64, f64::max);
+        let mut unified = create_memory(
+            &mtype,
+            &new_title,
+            &merged_body_lines.join("\n\n---\n\n"),
+            primary.resource.as_deref(),
+            signal_of(primary, "agent_confidence").unwrap_or(0.5),
+            None,
+            Some(tags),
+            Some(best_score),
+            None,
+            None,
+        )?;
+        unified.description = Some(
+            primary
+                .description
+                .clone()
+                .filter(|d| !d.is_empty())
+                .unwrap_or_else(|| format!("Consolidated memory for {new_title}")),
+        );
+        let unified_id = store_memory(&mut unified, bundle, "tribal", None, conn)?;
+        let mut archived_ids = Vec::new();
+        for source in &group {
+            let old_id = rel_cid(bundle, &source.concept_id);
+            let mut source = source.clone();
+            set_ext(
+                &mut source.extensions,
+                "memory_is_latest",
+                Yaml::Boolean(false),
+            );
+            set_ext(
+                &mut source.extensions,
+                "memory_superseded_by",
+                ys(&unified_id),
+            );
+            archived_ids.push(store_memory(
+                &mut source,
+                bundle,
+                "archived",
+                Some(&old_id),
+                conn,
+            )?);
+        }
+        set_ext(
+            &mut unified.extensions,
+            "consolidated_from",
+            Yaml::Array(archived_ids.into_iter().map(ys).collect()),
+        );
         bundle.write_concept(&mut unified)?;
-        if let Some(conn) = conn {
-            let valid_from = unified
-                .ext_str("valid_from")
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .or_else(|| unified.timestamp.clone())
-                .unwrap_or_else(iso_utc_now);
-            write_validity(&mut unified, &valid_from, None, None, None, Some(conn))?;
-        }
-        for c in group {
-            if c.concept_id.is_empty() || c.concept_id == unified.concept_id {
-                continue;
-            }
-            let source_id = rel_cid(bundle, &c.concept_id);
-            let mut c = c;
-            let old_file = bundle.root.join(format!("{}.md", c.concept_id));
-            set_ext(&mut c.extensions, "memory_tier", ys("archived"));
-            let slug = slugify(c.title.as_deref().unwrap_or(""));
-            let slug = if slug.is_empty() {
-                "memory".to_string()
-            } else {
-                slug
-            };
-            c.concept_id = format!("memory/archived/{slug}-{}", unique_suffix());
-            if bundle.write_concept(&mut c).is_err() {
-                continue;
-            }
-            if old_file.exists() {
-                let _ = std::fs::remove_file(&old_file);
-            }
-            if let Some(conn) = conn {
-                // A failed move keeps the already-archived file but skips the count.
-                let moved = conn
-                    .execute(
-                        "UPDATE memory_validity SET concept_id = ?1 WHERE concept_id = ?2",
-                        rusqlite::params![c.concept_id, source_id],
-                    )
-                    .is_ok();
-                let renamed = rename_memory_embedding(conn, &source_id, &c.concept_id).is_ok();
-                if !moved || !renamed {
-                    continue;
-                }
-            }
-            consolidated += 1;
-        }
+        consolidated += group.len();
     }
     Ok(consolidated)
 }
@@ -2178,12 +2391,13 @@ pub fn graph_verification(concept: &Concept, conn: &Connection) -> Result<f64, r
 }
 
 fn cross_session_refs(concept: &Concept, conn: &Connection) -> Result<i64, rusqlite::Error> {
-    if concept.concept_id.is_empty() {
+    let Some((predicate, params)) = memory_refs_match(&concept.concept_id) else {
         return Ok(0);
-    }
+    };
+    let params = sql_values(&params);
     conn.query_row(
-        "SELECT COUNT(DISTINCT session_id) FROM memory_refs WHERE memory_path = ?",
-        rusqlite::params![concept.concept_id],
+        &format!("SELECT COUNT(DISTINCT session_id) FROM memory_refs WHERE {predicate}"),
+        params.as_slice(),
         |r| r.get(0),
     )
 }
@@ -2218,26 +2432,15 @@ fn freshness(concept: &Concept) -> f64 {
 }
 
 fn reinforcement(concept: &Concept, conn: &Connection) -> Result<f64, rusqlite::Error> {
-    if concept.concept_id.is_empty() {
+    let Some((predicate, params)) = memory_refs_match(&concept.concept_id) else {
         return Ok(0.0);
-    }
-    let mut cids = vec![concept.concept_id.clone()];
-    let cid = &concept.concept_id;
-    if Path::new(cid).is_absolute() && cid.contains("memory/") {
-        let pos = cid.find("memory/").expect("checked");
-        if &cid[pos..] != cid {
-            cids.push(format!("memory/{}", &cid[pos + "memory/".len()..]));
-        }
-    }
-    let placeholders = vec!["?"; cids.len()].join(", ");
-    let params: Vec<&str> = cids.iter().map(String::as_str).collect();
+    };
+    let params = sql_values(&params);
     let rows: Vec<String> = {
         let mut stmt = conn.prepare(&format!(
-            "SELECT referenced_at FROM memory_refs WHERE memory_path IN ({placeholders})"
+            "SELECT referenced_at FROM memory_refs WHERE {predicate}"
         ))?;
-        let mapped = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
-            r.get::<_, String>(0)
-        })?;
+        let mapped = stmt.query_map(params.as_slice(), |r| r.get::<_, String>(0))?;
         mapped.collect::<Result<Vec<_>, _>>()?
     };
     if rows.is_empty() {
@@ -2268,27 +2471,30 @@ fn authority(concept: &Concept) -> f64 {
     }
 }
 
+/// One `memory_signals` value as a finite float.
+fn signal_of(concept: &Concept, key: &str) -> Option<f64> {
+    match concept.ext("memory_signals") {
+        Some(Yaml::Hash(h)) => h.get(&ys(key)).and_then(|x| match x {
+            Yaml::Real(s) => s.parse().ok(),
+            Yaml::Integer(i) => Some(*i as f64),
+            _ => None,
+        }),
+        _ => None,
+    }
+    .filter(|v| v.is_finite())
+}
+
 /// Scoring signals + weighted score (`score_memory`).
 pub fn score_memory(
     concept: &Concept,
     conn: &Connection,
 ) -> Result<HashMap<String, f64>, ToolError> {
-    let signal_of = |key: &str| -> Option<f64> {
-        match concept.ext("memory_signals") {
-            Some(Yaml::Hash(h)) => h.get(&ys(key)).and_then(|x| match x {
-                Yaml::Real(s) => s.parse().ok(),
-                Yaml::Integer(i) => Some(*i as f64),
-                _ => None,
-            }),
-            _ => None,
-        }
-    };
-    let agent_confidence = signal_of("agent_confidence")
+    let agent_confidence = signal_of(concept, "agent_confidence")
         .unwrap_or_else(|| concept.ext_f64("memory_score").unwrap_or(0.5));
     let graph_v = graph_verification(concept, conn).map_err(|e| ToolError(e.to_string()))?;
     let refs = cross_session_refs(concept, conn).map_err(|e| ToolError(e.to_string()))?;
     let refs_signal = (refs as f64 / 5.0).min(1.0);
-    let critic = signal_of("critic_score").unwrap_or(0.5);
+    let critic = signal_of(concept, "critic_score").unwrap_or(0.5);
     let fresh = freshness(concept);
     let reinforce = reinforcement(concept, conn).map_err(|e| ToolError(e.to_string()))?;
     let mut signals = HashMap::new();
@@ -2387,6 +2593,11 @@ fn valid_at(concept: &Concept, query_key: &str) -> bool {
         return false;
     }
     true
+}
+
+/// True when `concept` is both the latest version and valid at `query_key`.
+pub fn memory_is_current(concept: &Concept, query_key: &str) -> bool {
+    concept.ext_bool("memory_is_latest").unwrap_or(true) && valid_at(concept, query_key)
 }
 
 fn visible(
@@ -2549,7 +2760,7 @@ pub fn search_memory(
         let refs: Vec<(String, String)> = results
             .iter()
             .filter(|c| c.ext_str("memory_tier") == Some("tribal"))
-            .map(|c| (c.concept_id.clone(), query.to_string()))
+            .map(|c| (rel_cid(bundle, &c.concept_id), query.to_string()))
             .collect();
         record_references_batch(conn, &refs, sid);
     }
@@ -2605,6 +2816,9 @@ fn semantic_memory_search(
         let Ok(mut concept) = bundle.read_concept(&rows[index].0) else {
             continue; // row orphaned by a since-moved/deleted memory
         };
+        if !in_memory_namespace(bundle, &concept) && concept.ext("memory_tier").is_none() {
+            continue; // an embedding row left under a non-memory concept
+        }
         if !visible(&concept, tier, include_superseded, query_key) {
             continue;
         }
@@ -2617,31 +2831,36 @@ fn semantic_memory_search(
     out
 }
 
-fn embed_memory_count(conn: &Connection) -> Result<i64, rusqlite::Error> {
-    let model = current_model("memory");
+/// Count of memories (chunk-0 rows under `memory/`) embedded with `model`.
+fn embed_memory_count(conn: &Connection, model: &str) -> Result<i64, rusqlite::Error> {
     conn.query_row(
-        "SELECT COUNT(*) FROM memory_embeddings WHERE model = ? AND chunk_index = 0",
-        rusqlite::params![model],
+        "SELECT COUNT(*) FROM memory_embeddings \
+         WHERE model = ? AND chunk_index = 0 AND doc_id LIKE ?",
+        rusqlite::params![model, "memory/%"],
         |r| r.get(0),
     )
 }
 
-fn current_model(corpus: &str) -> String {
-    match std::env::var("CAIRN_EMBED_BACKEND").as_deref() {
-        Ok("hash") => "hash-256-v1".to_string(),
-        _ => {
-            let _ = corpus;
-            "BAAI/bge-m3".to_string()
-        }
+/// The configured embedding model stamp, derived without probing any backend.
+fn configured_embed_model() -> String {
+    let name = crate::tools_search::backend_name();
+    match name.as_str() {
+        "local" | "hash" => crate::tools_search::HASH_MODEL.to_string(),
+        "native" => crate::tools_search::NATIVE_MODEL.to_string(),
+        "server" | "omlx" | "ollama" => crate::tools_search::server_model_stamp(&name)
+            .unwrap_or_else(|_| crate::tools_search::HASH_MODEL.to_string()),
+        _ => crate::tools_search::HASH_MODEL.to_string(),
     }
 }
 
+/// The "not yet embedded" hint under the configured embedding model, or empty.
 pub fn unembedded_memory_hint(conn: &Connection, bundle: &Bundle) -> Result<String, ToolError> {
     let total = bundle.list_concepts(Some("memory/")).len();
     if total == 0 {
         return Ok(String::new());
     }
-    let embedded = embed_memory_count(conn).map_err(|e| ToolError(e.to_string()))?;
+    let embedded = embed_memory_count(conn, &configured_embed_model())
+        .map_err(|e| ToolError(e.to_string()))?;
     if embedded < total as i64 {
         return Ok(format!(
             "({} of {total} memories not yet embedded -- run `cairn memory embed` for semantic recall)",
@@ -2653,6 +2872,8 @@ pub fn unembedded_memory_hint(conn: &Connection, bundle: &Bundle) -> Result<Stri
 
 // --- capture -----------------------------------------
 
+/// True for a session-bookkeeping capture: a task id, a branch note in a git
+/// context, a dated count, or a progress count.
 fn is_session_bookkeeping(title: &str, body: &str) -> bool {
     struct Bookkeeping {
         task_id: Regex,
@@ -2665,7 +2886,7 @@ fn is_session_bookkeeping(title: &str, body: &str) -> bool {
     let b = RES.get_or_init(|| Bookkeeping {
         task_id: Regex::new(r"\bT\d{3}\b").expect("task id regex"),
         branch: Regex::new(
-            r"(?:^|[^\w/])(?:feature|feat|fix|bugfix|hotfix|chore|release|docs|refactor|spec)/[A-Za-z0-9._-]+",
+            r"(?i)(?:^|[^\w/])(?:branch|checkout|switch|merge[ds]?|rebase[ds]?|push(?:ed|es)?|pull(?:ed|s)?|track(?:ing|ed)?|pr)\s+(?:(?:to|from|into|onto|branch)\s+)?(?:origin/)?(?:feature|feat|fix|bugfix|hotfix|chore|release|docs|refactor|spec)/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*",
         )
         .expect("branch regex"),
         date: Regex::new(r"\b\d{4}-\d{2}-\d{2}\b").expect("date regex"),
@@ -2825,11 +3046,13 @@ pub fn capture_memory(
             ys("session-bookkeeping"),
         );
     }
+    if superseded_id.is_some() {
+        append_promotion(&mut concept, "supersede", signals["score"]);
+    }
     let path = store_memory(&mut concept, bundle, &tier, None, Some(conn))?;
 
     if let Some(old_id) = &superseded_id {
         mark_superseded(bundle, old_id, &path)?;
-        append_promotion(&mut concept, "supersede", signals["score"]);
     }
 
     Ok(CaptureResult {
@@ -2868,8 +3091,33 @@ pub fn doc_concept_id(title: &str, doc_type: &str, slug: Option<&str>) -> String
     format!(
         "knowledge/{}/{}",
         doc_type_slug(doc_type),
-        slug.map_or_else(|| slugify(&strip_private_data(title)), str::to_string)
+        slug_segment(&strip_private_data(slug.unwrap_or(title)))
     )
+}
+
+/// The concept id `add_document_with_slug` stores a title under: the derived id,
+/// or that id plus the title hash when a different title already owns it (the
+/// case for titles whose truncated slugs coincide).
+pub fn resolve_doc_concept_id(
+    bundle: &Bundle,
+    title: &str,
+    doc_type: &str,
+    slug: Option<&str>,
+) -> Result<String, ToolError> {
+    let base = doc_concept_id(title, doc_type, slug);
+    let owned_by_other = |id: &str| matches!(get_document(bundle, id), Ok(Some(c)) if c.title.as_deref() != Some(title));
+    if !owned_by_other(&base) {
+        return Ok(base);
+    }
+    let hashed = format!(
+        "{}-{}",
+        base.trim_end_matches('-'),
+        short_hash(&strip_private_data(slug.unwrap_or(title)))
+    );
+    if !owned_by_other(&hashed) {
+        return Ok(hashed);
+    }
+    Ok(format!("{hashed}-{}", unique_suffix()))
 }
 
 /// Normalize a doc id to its bare bundle-relative concept id.
@@ -3022,26 +3270,35 @@ pub fn add_document_with_slug(
     let title = strip_private_data(title);
     let body = strip_private_data(body);
     let description = description.map(strip_private_data);
+    let resource = resource.map(strip_private_data);
+    let owner = owner.map(strip_private_data);
+    let epic_link = epic_link.map(strip_private_data);
+    let scrub = |items: Vec<String>| -> Vec<String> {
+        items.iter().map(|item| strip_private_data(item)).collect()
+    };
+    let tags = scrub(tags);
+    let affects_modules = scrub(affects_modules);
+    let affects_repos = scrub(affects_repos);
     let steps = steps.map(|steps| -> Vec<WorkflowStep> {
         steps
             .into_iter()
-            .map(|mut step| {
-                if let Some(desc) = &step.description {
-                    let redacted = strip_private_data(desc);
-                    step.description = Some(redacted);
-                }
-                step
+            .map(|step| WorkflowStep {
+                name: step.name.map(|s| strip_private_data(&s)),
+                description: step.description.map(|d| strip_private_data(&d)),
+                symbol: step.symbol.map(|s| strip_private_data(&s)),
+                file: step.file.map(|f| strip_private_data(&f)),
             })
             .collect()
     });
-    let concept_id = doc_concept_id(&title, doc_type, slug);
+    let _lock = bundle.lock()?;
+    let concept_id = resolve_doc_concept_id(bundle, &title, doc_type, slug)?;
 
     let mut extensions: Vec<(String, Yaml)> = vec![
         ("tier".into(), ys("asserted")),
         ("doc_status".into(), ys("active")),
-        ("doc_owner".into(), ys(owner.unwrap_or(""))),
+        ("doc_owner".into(), ys(owner.as_deref().unwrap_or(""))),
         ("doc_source".into(), ys(doc_source)),
-        ("epic_link".into(), ys(epic_link.unwrap_or(""))),
+        ("epic_link".into(), ys(epic_link.as_deref().unwrap_or(""))),
         ("affects_modules".into(), str_list_yaml(&affects_modules)),
         ("affects_repos".into(), str_list_yaml(&affects_repos)),
     ];
@@ -3066,17 +3323,14 @@ pub fn add_document_with_slug(
         type_: format!("Knowledge-{doc_type}"),
         title: Some(title.clone()),
         description: Some(description.unwrap_or_else(|| title.clone())),
-        resource: resource.map(str::to_string),
+        resource,
         tags,
         concept_id: concept_id.clone(),
         body,
         extensions,
         ..Default::default()
     };
-    let _lock = bundle.lock()?;
-    if get_document(bundle, &concept_id)?.is_some() {
-        // Same title+type replaces the prior document in place.
-    }
+    // Re-adding a document replaces the same-title document in place.
     bundle.write_concept(&mut concept)?;
     Ok(concept_id)
 }
@@ -4042,9 +4296,27 @@ fn flow_steps_yaml(steps: &[WorkflowStep]) -> Yaml {
 
 // --- compass tools --------------------
 
+/// Concept-id prefixes of promoted memories, which live beside the guides
+/// they are not.
+const PROMOTED_MEMORY_PREFIXES: &[&str] = &["compass/promoted-", "wiki/features/promoted-"];
+
+/// True for a promoted memory's concept id, relative or absolute.
+pub fn is_promoted_memory(concept_id: &str) -> bool {
+    let id = concept_id.strip_suffix(".md").unwrap_or(concept_id);
+    PROMOTED_MEMORY_PREFIXES.iter().any(|prefix| {
+        id.strip_prefix(prefix).is_some_and(|rest| !rest.is_empty())
+            || id
+                .split_once(&format!("/{prefix}"))
+                .is_some_and(|(_, rest)| !rest.is_empty())
+    })
+}
+
 /// First compass concept matching `module` by resource or concept id.
 pub fn find_compass_concept(bundle: &Bundle, module: &str) -> Result<Option<Concept>, ToolError> {
     for cid in bundle.list_concepts(Some("compass/")) {
+        if is_promoted_memory(&cid) {
+            continue;
+        }
         let Ok(concept) = bundle.read_concept(&cid) else {
             continue;
         };
@@ -4311,22 +4583,27 @@ pub fn flow_coverage_key(
             .into_iter()
             .next(),
     };
-    let entry_file = match &row {
-        Some(r) => r.file_path.clone(),
-        None => facts
-            .chain_raw
-            .first()
-            .map(|n| n.file.clone())
-            .unwrap_or_default(),
+    // The key follows the resolved symbol: its bare name, file, and id.
+    let (name, entry_file, symbol_id) = match &row {
+        Some(r) => (r.name.as_str(), r.file_path.clone(), r.id.as_str()),
+        None => (
+            entry,
+            facts
+                .chain_raw
+                .first()
+                .map(|n| n.file.clone())
+                .unwrap_or_default(),
+            "",
+        ),
     };
-    let files = flow_name_files(conn, entry)?;
-    let local_ids = flow_same_file_ids(conn, entry, &entry_file)?;
+    let files = flow_name_files(conn, name)?;
+    let local_ids = flow_same_file_ids(conn, name, &entry_file)?;
     Ok(coverage_resource(
-        entry,
+        name,
         &entry_file,
         &files,
         &local_ids,
-        row.as_ref().map_or("", |r| &r.id),
+        symbol_id,
     ))
 }
 
@@ -4504,7 +4781,11 @@ pub fn generate_flow_tool(
         for w in result.warnings.iter().take(4) {
             results.push(format!("  warn: {w}"));
         }
-        if !result.errors.is_empty() {
+        if result
+            .errors
+            .iter()
+            .any(|e| e.starts_with("Hallucinated/unresolved file path"))
+        {
             results.push(
                 "The body cited backtick references not found in the graph — \
                  rebuild (cairn build) or fix the references before promoting."
@@ -4644,7 +4925,11 @@ pub fn resolve_module(
     module_path: &str,
     repo: Option<&str>,
 ) -> Result<(Option<String>, String), ModuleResolutionError> {
-    let module_path = module_path.trim_matches('/').to_string();
+    let module_path = module_path
+        .trim_matches('/')
+        .trim_start_matches("./")
+        .trim_matches('/')
+        .to_string();
     if module_path.is_empty() {
         return Err(ModuleResolutionError("module path is empty".into()));
     }
@@ -4687,7 +4972,7 @@ fn infer_repo(
             .iter()
             .filter(|(_, path)| {
                 let root = path.trim_end_matches('/');
-                !root.is_empty() && module_path.starts_with(&format!("{root}/"))
+                !root.is_empty() && root != "." && module_path.starts_with(&format!("{root}/"))
             })
             .map(|(rid, _)| rid.clone())
             .collect();
@@ -4921,7 +5206,7 @@ fn subsystems_fact(conn: &Connection) -> Vec<(String, i64, Option<String>)> {
     else {
         return Vec::new();
     };
-    let rows: Vec<(String, String, i64)> = match stmt
+    let rows: Vec<(i64, String, i64)> = match stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .and_then(|rows| rows.collect::<Result<_, _>>())
     {
@@ -5004,25 +5289,21 @@ fn template_body(
     subsystems: &[(String, i64, Option<String>)],
 ) -> String {
     let mut lines = vec!["# What Does This Module Do?".to_string()];
-    if symbols.is_empty() {
-        lines.push("- (no symbols detected in this module)".to_string());
-    } else {
-        let mut kinds: Vec<(String, i64)> = Vec::new();
-        for s in symbols {
-            match kinds.iter_mut().find(|(k, _)| *k == s.kind) {
-                Some((_, n)) => *n += 1,
-                None => kinds.push((s.kind.clone(), 1)),
-            }
+    let mut kinds: Vec<(String, i64)> = Vec::new();
+    for s in symbols {
+        match kinds.iter_mut().find(|(k, _)| *k == s.kind) {
+            Some((_, n)) => *n += 1,
+            None => kinds.push((s.kind.clone(), 1)),
         }
-        kinds.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-        let summary = kinds
-            .iter()
-            .take(5)
-            .map(|(k, v)| format!("{k}({v})"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        lines.push(format!("- {} symbols: {summary}", symbols.len()));
     }
+    kinds.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let summary = kinds
+        .iter()
+        .take(5)
+        .map(|(k, v)| format!("{k}({v})"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    lines.push(format!("- {} symbols: {summary}", symbols.len()));
     lines.push(String::new());
     if !subsystems.is_empty() {
         lines.push("# Subsystems".to_string());
@@ -5132,6 +5413,22 @@ fn compass_concept(module_path: &str, repo: Option<&str>, body: String) -> Conce
     }
 }
 
+/// The module's symbols; a module without symbols is a resolution error.
+fn module_symbols(
+    conn: &Connection,
+    module_path: &str,
+    repo: Option<&str>,
+) -> Result<Vec<crate::graph::SymbolRow>, ModuleResolutionError> {
+    let symbols = symbols_in_module(conn, module_path, repo)
+        .map_err(|e| ModuleResolutionError(e.to_string()))?;
+    if symbols.is_empty() {
+        return Err(ModuleResolutionError(format!(
+            "no symbols found for module '{module_path}'"
+        )));
+    }
+    Ok(symbols)
+}
+
 /// Generate the deterministic compass concept for a module path.
 pub fn generate_compass(
     conn: &Connection,
@@ -5140,8 +5437,7 @@ pub fn generate_compass(
     repo: Option<&str>,
 ) -> Result<Concept, ModuleResolutionError> {
     let (repo, module_path) = resolve_module(conn, module_path, repo)?;
-    let symbols = symbols_in_module(conn, &module_path, repo.as_deref())
-        .map_err(|e| ModuleResolutionError(e.to_string()))?;
+    let symbols = module_symbols(conn, &module_path, repo.as_deref())?;
     let key_files =
         rank_key_files(conn, &symbols, 5).map_err(|e| ModuleResolutionError(e.to_string()))?;
     let cross_deps = cross_module_deps(conn, &module_path, repo.as_deref())
@@ -5239,8 +5535,7 @@ pub fn gather_module_facts(
     repo: Option<&str>,
 ) -> Result<CompassFacts, ModuleResolutionError> {
     let (repo, module_path) = resolve_module(conn, module_path, repo)?;
-    let symbols = symbols_in_module(conn, &module_path, repo.as_deref())
-        .map_err(|e| ModuleResolutionError(e.to_string()))?;
+    let symbols = module_symbols(conn, &module_path, repo.as_deref())?;
     let key_files =
         rank_key_files(conn, &symbols, 5).map_err(|e| ModuleResolutionError(e.to_string()))?;
     let cross_deps = cross_module_deps(conn, &module_path, repo.as_deref())
@@ -5279,6 +5574,9 @@ pub fn detect_gaps(conn: &Connection, bundle: &Bundle) -> Vec<String> {
         .unwrap_or_default();
     let mut covered: Vec<(Option<String>, String)> = Vec::new();
     for cid in bundle.list_concepts(Some("compass/")) {
+        if is_promoted_memory(&cid) {
+            continue;
+        }
         let Ok(concept) = bundle.read_concept(&cid) else {
             continue;
         };
@@ -6172,6 +6470,36 @@ pub fn critic_concept(concept: &Concept, conn: &Connection) -> Result<CriticResu
     critic_concept_opts(concept, conn, None, false)
 }
 
+/// Headings the deterministic critic scores for compass and flow concepts.
+const COMPASS_SECTION_VOCAB: &[&str] = &[
+    "# What Does This Module Do?",
+    "# Subsystems",
+    "# Common Modification Patterns",
+    "# Build-Failure Patterns",
+    "# Cross-Module Dependencies",
+    "# What Does This Flow Do?",
+    "# Call Sequence",
+    "# Failure-Prone Steps",
+    "# Modules Spanned",
+    "# Tribal Knowledge",
+];
+
+const WIKI_SECTION_VOCAB: &[&str] = &["## Sources"];
+
+/// `(scored headings, headings for full quality)` for a concept type when no
+/// vocabulary is supplied; `None` scores references only.
+fn type_section_vocab(concept: &Concept) -> Option<(&'static [&'static str], f64)> {
+    if concept.ext("memory_type").is_some() {
+        return None;
+    }
+    let kind = concept.type_.as_str();
+    if kind.starts_with("Compass") || kind == "Task-Result" {
+        return Some((COMPASS_SECTION_VOCAB, 5.0));
+    }
+    kind.starts_with("Wiki-")
+        .then_some((WIKI_SECTION_VOCAB, 1.0))
+}
+
 /// `critic_concept` with the task-queue knobs: `section_vocab` replaces the
 /// scored headings; `include_notes` also checks the `## Notes` section (task
 /// results are promoted raw, unlike spliced regeneration bodies).
@@ -6181,18 +6509,6 @@ pub fn critic_concept_opts(
     section_vocab: Option<&[&str]>,
     include_notes: bool,
 ) -> Result<CriticResult, ToolError> {
-    const SECTION_VOCAB: &[&str] = &[
-        "# What Does This Module Do?",
-        "# Subsystems",
-        "# Common Modification Patterns",
-        "# Build-Failure Patterns",
-        "# Cross-Module Dependencies",
-        "# What Does This Flow Do?",
-        "# Call Sequence",
-        "# Failure-Prone Steps",
-        "# Modules Spanned",
-        "# Tribal Knowledge",
-    ];
     let body = if include_notes {
         concept.body.clone()
     } else {
@@ -6217,11 +6533,26 @@ pub fn critic_concept_opts(
     }
     let (vocab, total) = match section_vocab {
         Some(vocab) => (vocab, vocab.len().max(1) as f64),
-        None => (SECTION_VOCAB, 5.0),
+        None => type_section_vocab(concept).unwrap_or((&[] as &[&str], 1.0)),
     };
-    let sections = vocab.iter().filter(|h| body.contains(**h)).count();
-    let quality = (sections as f64 / total).min(1.0);
+    let missing: Vec<&str> = vocab
+        .iter()
+        .copied()
+        .filter(|h| !body.contains(*h))
+        .collect();
+    // Without required headings the quality term is vacuous: the refs decide.
+    let quality = if vocab.is_empty() {
+        1.0
+    } else {
+        ((vocab.len() - missing.len()) as f64 / total).min(1.0)
+    };
     let threshold = if warnings.is_empty() { 0.5 } else { 0.7 };
+    if quality < threshold {
+        errors.push(format!(
+            "Missing required section(s): {}",
+            missing.join(", ")
+        ));
+    }
     Ok(CriticResult {
         passed: errors.is_empty() && quality >= threshold,
         quality_score: quality,
@@ -6482,6 +6813,9 @@ pub fn shared_recall_entries(
         let Ok(c) = bundle.read_concept(memory_id) else {
             continue; // orphaned by a since-deleted memory
         };
+        if !in_memory_namespace(bundle, &c) {
+            continue; // a share row never makes a non-memory concept recallable
+        }
         if tier.is_some_and(|t| !c.ext_str("memory_tier").unwrap_or("").starts_with(t)) {
             continue;
         }
@@ -6580,7 +6914,11 @@ pub fn knowledge_add(
         );
     }
     let _ = std::fs::create_dir_all(&bundle.root);
-    let replaced = get_document(bundle, &doc_concept_id(title, doc_type, None))?.is_some();
+    let replaced = get_document(
+        bundle,
+        &resolve_doc_concept_id(bundle, &strip_private_data(title), doc_type, None)?,
+    )?
+    .is_some();
     let cid = add_document(
         bundle,
         title,
@@ -7024,6 +7362,9 @@ fn ask_compass_file_context(
     ];
     let mut loaded = None;
     for cid in bundle.list_concepts(Some("compass/")) {
+        if is_promoted_memory(&cid) {
+            continue;
+        }
         let Ok(c) = bundle.read_concept(&cid) else {
             continue;
         };
@@ -7455,10 +7796,14 @@ pub struct StaleConcept {
     pub verified: f64,
 }
 
-/// Stale-entry report for backtick file/symbol refs.
+/// Stale-entry report for backtick file/symbol refs: a concept is stale only
+/// when it cites at least one ref and some ref is unresolved.
 pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConcept> {
     let mut stale = Vec::new();
     for cid in bundle.list_concepts(None) {
+        if cid.starts_with("_tasks/") {
+            continue;
+        }
         let concept = match bundle.read_concept(&cid) {
             Ok(concept) => concept,
             // Unreadable concepts cannot be verified: report, never drop.
@@ -7470,6 +7815,12 @@ pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConc
                 continue;
             }
         };
+        // A body without refs is unverifiable, never stale.
+        if extract_file_refs(&concept.body).is_empty()
+            && extract_symbol_refs(&concept.body).is_empty()
+        {
+            continue;
+        }
         let score = graph_verification(&concept, conn).unwrap_or(0.0);
         if score < 1.0 {
             stale.push(StaleConcept {
@@ -7543,8 +7894,7 @@ fn successor_candidates(conn: &Connection, ref_: &str, file_scope_refs: &[String
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
     };
-    let refs: Vec<&dyn rusqlite::ToSql> =
-        params.iter().map(|p| p as &dyn rusqlite::ToSql).collect();
+    let refs = sql_values(&params);
     let Ok(mapped) = stmt.query_map(refs.as_slice(), |r| {
         Ok((
             r.get::<_, String>(0)?,
@@ -7605,8 +7955,20 @@ fn validate_symbols(symbols: &[String]) -> Result<(), ToolError> {
     Ok(())
 }
 
+/// Validate a memory id for sharing: a bundle-relative `memory/…` concept id.
+fn validate_memory_id(memory_id: &str) -> Result<String, ToolError> {
+    let id = memory_id.trim();
+    if !in_memory_dir(id) || id.ends_with('/') || id.ends_with(".md") || id.contains("..") {
+        return err(format!(
+            "memory id must be a bundle-relative memory/ concept id, got {memory_id:?}"
+        ));
+    }
+    Ok(id.to_string())
+}
+
 /// Record idempotent share rows; returns the inserted count.
 pub fn share_memory(
+    bundle: &Bundle,
     agent_id: &str,
     symbols: &[String],
     memory_id: Option<&str>,
@@ -7614,6 +7976,16 @@ pub fn share_memory(
 ) -> Result<i64, ToolError> {
     validate_agent_id(agent_id)?;
     validate_symbols(symbols)?;
+    let memory_id = match memory_id {
+        Some(raw) => {
+            let id = validate_memory_id(raw)?;
+            let concept = get_memory(bundle, &id)?
+                .ok_or_else(|| ToolError(format!("memory not found: '{raw}'")))?;
+            let rel = rel_cid(bundle, &concept.concept_id);
+            Some(validate_memory_id(&rel)?)
+        }
+        None => None,
+    };
     let ts = iso_utc_now();
     let mut inserted = 0i64;
     for symbol in symbols {
@@ -7689,37 +8061,63 @@ pub fn check_overlap(
     Ok(rows)
 }
 
-/// Delete archived memories older than max_days; returns the count purged.
+/// Epoch seconds of a memory's latest move into the archived tier: the last
+/// `archived` promotion entry, else the file's modification time.
+pub fn archived_secs(concept: &Concept, bundle: &Bundle) -> Option<f64> {
+    let archived = match concept.ext("promotion_history") {
+        Some(Yaml::Array(items)) => items.iter().rev().find_map(|item| match item {
+            Yaml::Hash(h) if h.get(&ys("action")) == Some(&ys("archived")) => {
+                str_of(h.get(&ys("date")))
+            }
+            _ => None,
+        }),
+        _ => None,
+    };
+    if let Some(ts) = archived.and_then(|ts| parse_memory_timestamp(&ts)) {
+        return Some(ts as f64);
+    }
+    let modified = std::fs::metadata(bundle.root.join(format!("{}.md", concept.concept_id)))
+        .ok()?
+        .modified()
+        .ok()?;
+    Some(
+        modified
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0),
+    )
+}
+
+/// Delete archived memories older than max_days, aged from their archive date;
+/// returns the count purged.
 pub fn purge_archived(
     bundle: &Bundle,
     max_days: i64,
     conn: Option<&Connection>,
 ) -> Result<usize, ToolError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
     let _lock = bundle.lock()?;
     let mut purged = 0;
     for concept in list_memories(bundle, Some("archived"), None) {
-        let Some(ts) = concept
-            .timestamp
-            .as_deref()
-            .and_then(parse_memory_timestamp)
-        else {
+        let Some(ts) = archived_secs(&concept, bundle) else {
             continue;
         };
-        let age = ((now - ts) as f64 / 86_400.0).floor() as i64;
+        let age = ((now - ts) / 86_400.0).floor() as i64;
         if age <= max_days {
             continue;
         }
         let file_path = bundle.root.join(format!("{}.md", concept.concept_id));
-        if file_path.exists() {
-            std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
-            purged += 1;
-            if let Some(conn) = conn {
-                delete_memory_rows(bundle, &concept.concept_id, conn)?;
-            }
+        if !file_path.exists() {
+            continue;
+        }
+        relink_supersession(bundle, &rel_cid(bundle, &concept.concept_id), None)?;
+        std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
+        purged += 1;
+        if let Some(conn) = conn {
+            delete_memory_rows(bundle, &concept.concept_id, conn)?;
         }
     }
     Ok(purged)
@@ -7902,7 +8300,10 @@ mod tests {
         let result =
             critic_concept_opts(&concept, &conn, Some(&["## Sources"]), false).expect("critic");
         assert!(
-            result.errors.is_empty(),
+            result
+                .errors
+                .iter()
+                .all(|e| e.starts_with("Missing required section")),
             "the Notes section (fence included) must be excluded from the critic: {:?}",
             result.errors
         );
@@ -8194,7 +8595,9 @@ mod tests {
         );
         let conn = Connection::open_in_memory().expect("mem db");
         conn.execute_batch(
-            "CREATE TABLE memory_validity \
+            "CREATE TABLE memory_refs (id TEXT PRIMARY KEY, memory_path TEXT NOT NULL,
+                 session_id TEXT NOT NULL, referenced_at TIMESTAMP NOT NULL, context TEXT);
+             CREATE TABLE memory_validity \
              (concept_id TEXT PRIMARY KEY, valid_from TEXT, valid_until TEXT, \
               successor_symbol TEXT);
              CREATE TABLE memory_embeddings \
@@ -8297,9 +8700,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn detect_gaps_matches_coverage_on_segment_boundaries() {
-        let conn = compass_conn();
+    /// Two five-symbol modules under repo `ra`: `app/foo` and `app/foobar`.
+    fn seed_gap_modules(conn: &Connection) {
         let mut seed = String::from("INSERT INTO repos VALUES ('ra', '/x/ra');");
         for i in 0..5 {
             seed.push_str(&format!(
@@ -8330,16 +8732,26 @@ mod tests {
             ));
         }
         conn.execute_batch(&seed).expect("seed modules");
-        let bundle = scratch_bundle("gaps");
-        let mut concept = Concept {
+    }
+
+    fn guide(resource: &str) -> Concept {
+        Concept {
             type_: "Compass".to_string(),
             title: Some("app / foo".into()),
-            resource: Some("app/foo".into()),
+            resource: Some(resource.to_string()),
             tags: vec!["ra".to_string()],
             concept_id: "compass/app-foo".into(),
             body: String::new(),
             ..Default::default()
-        };
+        }
+    }
+
+    #[test]
+    fn detect_gaps_matches_coverage_on_segment_boundaries() {
+        let conn = compass_conn();
+        seed_gap_modules(&conn);
+        let bundle = scratch_bundle("gaps");
+        let mut concept = guide("app/foo");
         bundle.write_concept(&mut concept).expect("write");
 
         let gaps = detect_gaps(&conn, &bundle);
@@ -8347,6 +8759,51 @@ mod tests {
             gaps,
             vec!["ra/app/foobar".to_string()],
             "app/foo covers only its own segment: {gaps:?}"
+        );
+        std::fs::remove_dir_all(&bundle.root).ok();
+    }
+
+    #[test]
+    fn promoted_memories_are_neither_coverage_nor_guides() {
+        let conn = compass_conn();
+        seed_gap_modules(&conn);
+        let bundle = scratch_bundle("promoted");
+        // A promoted memory carries its source path as the resource, like a guide.
+        let mut promoted = guide("app/foo");
+        promoted.title = Some("Refund rule".into());
+        promoted.tags = vec!["decision".to_string()];
+        promoted.concept_id = "compass/promoted-refund-rule-1a2b3c".into();
+        set_ext(&mut promoted.extensions, "memory_status", ys("canonical"));
+        bundle.write_concept(&mut promoted).expect("write");
+
+        assert_eq!(
+            detect_gaps(&conn, &bundle),
+            vec!["ra/app/foo".to_string(), "ra/app/foobar".to_string()],
+            "a promoted memory covers no module"
+        );
+        assert!(
+            find_compass_concept(&bundle, "app/foo")
+                .expect("find")
+                .is_none()
+        );
+        assert!(
+            get_compass(&bundle, "app/foo")
+                .expect("compass")
+                .starts_with("No compass file found for 'app/foo'")
+        );
+
+        let mut concept = guide("app/foo");
+        bundle.write_concept(&mut concept).expect("write");
+        assert_eq!(
+            find_compass_concept(&bundle, "app/foo")
+                .expect("find")
+                .map(|c| rel_cid(&bundle, &c.concept_id)),
+            Some("compass/app-foo".to_string())
+        );
+        assert!(
+            get_compass(&bundle, "app/foo")
+                .expect("compass")
+                .starts_with("# app / foo")
         );
         std::fs::remove_dir_all(&bundle.root).ok();
     }
@@ -8436,5 +8893,1514 @@ mod tests {
         .expect("seed");
         let deps = cross_module_deps(&conn, "src/app/mod", Some("ra")).expect("deps");
         assert_eq!(deps, vec!["ra/conftest.py".to_string()]);
+    }
+
+    // --- memory lifecycle, ids, critic, compass ---
+
+    /// Pins the embed backend and config home until dropped; serializes on the env lock.
+    struct EmbedEnvPin {
+        _guard: std::sync::MutexGuard<'static, ()>,
+        saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
+    }
+
+    impl EmbedEnvPin {
+        fn new(backend: Option<&str>, home: &Path) -> Self {
+            let guard = crate::EMBED_ENV_LOCK
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut saved = Vec::new();
+            for key in ["CAIRN_EMBED_BACKEND", "CAIRN_HOME"] {
+                saved.push((key, std::env::var_os(key)));
+            }
+            // SAFETY: every env-mutating embedding test holds EMBED_ENV_LOCK.
+            unsafe {
+                match backend {
+                    Some(value) => std::env::set_var("CAIRN_EMBED_BACKEND", value),
+                    None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
+                }
+                std::env::set_var("CAIRN_HOME", home);
+            }
+            Self {
+                _guard: guard,
+                saved,
+            }
+        }
+    }
+
+    impl Drop for EmbedEnvPin {
+        fn drop(&mut self) {
+            // SAFETY: still holding EMBED_ENV_LOCK.
+            unsafe {
+                for (key, value) in &self.saved {
+                    match value {
+                        Some(value) => std::env::set_var(key, value),
+                        None => std::env::remove_var(key),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Graph-free store schema: the memory projection tables plus bare files/symbols.
+    fn memory_conn() -> Connection {
+        let conn = Connection::open_in_memory().expect("mem db");
+        conn.execute_batch(
+            "CREATE TABLE files (repo_id TEXT, path TEXT);
+             CREATE TABLE symbols (name TEXT, qualified_name TEXT);
+             CREATE TABLE memory_refs (id TEXT PRIMARY KEY, memory_path TEXT NOT NULL,
+                 session_id TEXT NOT NULL, referenced_at TIMESTAMP NOT NULL, context TEXT);
+             CREATE TABLE memory_validity (concept_id TEXT PRIMARY KEY, valid_from TEXT NOT NULL,
+                 valid_until TEXT, successor_symbol TEXT);
+             CREATE TABLE memory_embeddings (doc_id TEXT NOT NULL,
+                 chunk_index INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL,
+                 dim INTEGER NOT NULL, vec BLOB NOT NULL, chunk TEXT NOT NULL,
+                 embedded_at TIMESTAMP, PRIMARY KEY (doc_id, chunk_index, model));",
+        )
+        .expect("memory schema");
+        conn
+    }
+
+    /// One scalar from a query.
+    fn scalar<T: rusqlite::types::FromSql>(
+        conn: &Connection,
+        sql: &str,
+        params: impl rusqlite::Params,
+    ) -> T {
+        conn.query_row(sql, params, |r| r.get(0))
+            .unwrap_or_else(|e| panic!("{sql}: {e}"))
+    }
+
+    fn days_ago(days: i64) -> String {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_secs() as i64;
+        format_iso_utc(now - days * 86_400)
+    }
+
+    fn backdate(bundle: &Bundle, cid: &str, ts: &str) {
+        let mut concept = bundle.read_concept(cid).expect("read");
+        concept.timestamp = Some(ts.to_string());
+        bundle.write_concept(&mut concept).expect("backdate");
+    }
+
+    /// A `promotion_history` list of `(date, action)` rows.
+    fn history(entries: &[(&str, &str)]) -> Yaml {
+        Yaml::Array(
+            entries
+                .iter()
+                .map(|(date, action)| {
+                    let mut h = Hash::new();
+                    h.insert(ys("date"), ys(*date));
+                    h.insert(ys("action"), ys(*action));
+                    h.insert(ys("score"), Yaml::Real("0.5".into()));
+                    Yaml::Hash(h)
+                })
+                .collect(),
+        )
+    }
+
+    fn critic_brief(result: &CriticResult) -> String {
+        format!(
+            "passed={} quality={} errors={:?} warnings={:?}",
+            result.passed, result.quality_score, result.errors, result.warnings
+        )
+    }
+
+    fn promotion_actions(bundle: &Bundle, cid: &str) -> Vec<String> {
+        let concept = bundle.read_concept(cid).expect("read");
+        match concept.ext("promotion_history") {
+            Some(Yaml::Array(items)) => items
+                .iter()
+                .map(|item| match item {
+                    Yaml::Hash(h) => str_of(h.get(&ys("action"))).unwrap_or_default(),
+                    other => format!("{other:?}"),
+                })
+                .collect(),
+            other => panic!("promotion_history must be a list: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_paths_stale_reports_only_dead_refs() {
+        let bundle = scratch_bundle("stale");
+        let conn = memory_conn();
+        conn.execute_batch("INSERT INTO files VALUES ('r1', 'src/main.py');")
+            .expect("seed");
+        write_memory(
+            &bundle,
+            "memory/tribal/plain",
+            "plain",
+            "No refs at all.\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/live",
+            "live",
+            "Cites `src/main.py`.\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/dead",
+            "dead",
+            "Cites `ghost_fn`.\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        write_memory(
+            &bundle,
+            "_tasks/golden-catalog",
+            "task",
+            "Cites `ghost_fn` too.\n",
+            &[],
+        );
+        write_memory(
+            &bundle,
+            "_tasks/golden-catalog.result",
+            "result",
+            "plain result\n",
+            &[],
+        );
+
+        let stale = validate_paths_stale(&conn, &bundle);
+        let ids: Vec<&str> = stale.iter().map(|s| s.concept_id.as_str()).collect();
+        assert_eq!(ids, vec!["memory/tribal/dead"], "{stale:?}");
+        assert_eq!(stale[0].verified, 0.0);
+    }
+
+    #[test]
+    fn recalled_tribal_memory_survives_decay_with_relative_ref_rows() {
+        let bundle = scratch_bundle("recalldecay");
+        let conn = memory_conn();
+        write_memory(
+            &bundle,
+            "memory/tribal/used",
+            "probe used memory",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/legacy",
+            "legacy entry",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        let created = days_ago(100);
+        backdate(&bundle, "memory/tribal/used", &created);
+        backdate(&bundle, "memory/tribal/legacy", &created);
+        // A row written when the store lived elsewhere, keyed by that absolute path.
+        record_references_batch(
+            &conn,
+            &[(
+                "/old/home/.knowledge/memory/tribal/legacy".to_string(),
+                "ctx".to_string(),
+            )],
+            "s0",
+        );
+
+        search_memory(
+            &conn,
+            &bundle,
+            "probe used memory",
+            None,
+            Some("s1"),
+            false,
+            None,
+        )
+        .expect("search");
+
+        let (expired, archived) = decay(&bundle, 7, 90, Some(&conn)).expect("decay");
+        assert_eq!(
+            (expired, archived),
+            (0, 0),
+            "a recalled tribal memory must stay tribal"
+        );
+        let stored: String = scalar(
+            &conn,
+            "SELECT memory_path FROM memory_refs WHERE session_id = 's1'",
+            rusqlite::params![],
+        );
+        assert_eq!(
+            stored, "memory/tribal/used",
+            "recall rows are keyed by the relative id"
+        );
+    }
+
+    #[test]
+    fn tier_move_and_delete_carry_legacy_absolute_ref_rows() {
+        let bundle = scratch_bundle("absrefs");
+        let conn = memory_conn();
+        write_memory(
+            &bundle,
+            "memory/tribal/mover",
+            "mover",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/gone",
+            "gone",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        record_references_batch(
+            &conn,
+            &[
+                (
+                    "/old/home/.knowledge/memory/tribal/mover".to_string(),
+                    "c".to_string(),
+                ),
+                (
+                    "/old/home/.knowledge/memory/tribal/gone".to_string(),
+                    "c".to_string(),
+                ),
+            ],
+            "s0",
+        );
+
+        let mover = bundle.read_concept("memory/tribal/mover").expect("read");
+        let signals = score_memory(&mover, &conn).expect("score");
+        assert_eq!(
+            signals["cross_session_refs"], 1.0,
+            "absolute-form rows count as recalls"
+        );
+
+        let moved = demote_memory(&bundle, "memory/tribal/mover", "raw", Some(&conn))
+            .expect("demote")
+            .expect("moved");
+        let carried: i64 = scalar(
+            &conn,
+            "SELECT COUNT(*) FROM memory_refs WHERE memory_path = ?1",
+            rusqlite::params![&moved],
+        );
+        let orphaned: i64 = scalar(
+            &conn,
+            "SELECT COUNT(*) FROM memory_refs WHERE memory_path LIKE '/old/home/%/mover'",
+            rusqlite::params![],
+        );
+        assert_eq!(
+            (carried, orphaned),
+            (1, 0),
+            "a tier move re-keys absolute-form rows"
+        );
+
+        assert!(delete_memory(&bundle, "memory/tribal/gone", Some(&conn)).expect("forget"));
+        let left: i64 = scalar(
+            &conn,
+            "SELECT COUNT(*) FROM memory_refs WHERE memory_path LIKE '%/gone'",
+            rusqlite::params![],
+        );
+        assert_eq!(left, 0, "forgetting removes absolute-form rows too");
+    }
+
+    #[test]
+    fn document_ids_are_never_bare_hidden_or_shared() {
+        let bundle = scratch_bundle("docids");
+        let add = |title: &str, body: &str| {
+            add_document(
+                &bundle,
+                title,
+                body,
+                "spec",
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                None,
+                None,
+                None,
+                None,
+                None,
+                "manual",
+            )
+            .expect("add")
+        };
+        let jp = add("支払いルール", "A");
+        let jp2 = add("返金ルール", "B");
+        assert_ne!(jp, "knowledge/spec/");
+        assert_ne!(jp, jp2, "two non-ASCII titles get distinct ids");
+        let index = add("Index", "I");
+        let log = add("Log", "L");
+        assert_ne!(index, "knowledge/spec/index");
+        assert_ne!(log, "knowledge/spec/log");
+        let long_a =
+            "Payment reversal handling for duplicated webhook deliveries in the EU - part 1";
+        let long_b =
+            "Payment reversal handling for duplicated webhook deliveries in the EU - part 2";
+        let a = add(long_a, "A");
+        let b = add(long_b, "B");
+        assert_ne!(a, b, "truncated slugs are disambiguated");
+        assert!(
+            !a.contains("--") && !b.contains("--"),
+            "no double dash in a disambiguated id: {a} / {b}"
+        );
+        let cased = add("Payment Rules", "P");
+        let cased2 = add("payment rules", "p");
+        assert_ne!(cased, cased2, "different titles never share an id");
+        // Re-adding the same (untruncated) title replaces in place.
+        assert_eq!(add("Payment Rules", "P2"), cased);
+        let listed = bundle.list_concepts(Some("knowledge/spec"));
+        for id in [&jp, &jp2, &index, &log, &a, &b, &cased, &cased2] {
+            assert!(listed.contains(id), "{id} must be listable: {listed:?}");
+        }
+        assert_eq!(listed.len(), 8, "{listed:?}");
+        assert_eq!(
+            get_document(&bundle, &cased)
+                .expect("read")
+                .expect("doc")
+                .body,
+            "P2"
+        );
+
+        let workflow = add_workflow(
+            &bundle,
+            "デプロイ手順",
+            vec![WorkflowStep {
+                name: Some("Step".into()),
+                ..Default::default()
+            }],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            None,
+        )
+        .expect("workflow");
+        assert!(
+            bundle
+                .list_concepts(Some("knowledge/workflow"))
+                .contains(&workflow)
+        );
+        assert!(
+            resolve_workflow(&bundle, "デプロイ手順")
+                .expect("resolve")
+                .is_some()
+        );
+
+        let mut memory = create_memory(
+            "decision",
+            "支払いルール",
+            "body",
+            None,
+            0.7,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("memory");
+        let memory_id = store_memory(&mut memory, &bundle, "tribal", None, None).expect("store");
+        assert!(
+            bundle
+                .list_concepts(Some("memory/tribal"))
+                .contains(&memory_id)
+        );
+    }
+
+    #[test]
+    fn delete_memory_refuses_paths_that_leave_the_memory_namespace() {
+        let bundle = scratch_bundle("forgetns");
+        std::fs::create_dir_all(bundle.root.join("compass")).expect("dir");
+        std::fs::create_dir_all(bundle.root.join("memory/raw")).expect("dir");
+        std::fs::write(
+            bundle.root.join("compass/module-guide.md"),
+            "---\ntype: Compass\ntitle: module\n---\nbody\n",
+        )
+        .expect("file");
+        std::fs::write(bundle.root.join("log.md"), "# OKF Bundle Log\n").expect("log");
+        std::fs::write(
+            bundle.root.join("memory/raw/corrupt.md"),
+            [0xffu8, 0xfe, 0x00, 0x80],
+        )
+        .expect("corrupt");
+
+        for target in [
+            "compass/module-guide",
+            "memory/../compass/module-guide",
+            "memory/../log",
+        ] {
+            assert!(
+                !delete_memory(&bundle, target, None).expect("refuse"),
+                "{target}"
+            );
+        }
+        assert!(bundle.root.join("compass/module-guide.md").exists());
+        assert!(bundle.root.join("log.md").exists());
+        assert!(
+            delete_memory(&bundle, "memory/raw/corrupt", None).expect("delete corrupt"),
+            "an unreadable memory file is still forgettable"
+        );
+        assert!(!bundle.root.join("memory/raw/corrupt.md").exists());
+    }
+
+    #[test]
+    fn subsystems_fact_reads_integer_community_ids() {
+        let conn = compass_conn();
+        conn.execute_batch(
+            "CREATE TABLE communities (id INTEGER PRIMARY KEY, label TEXT NOT NULL,
+                 size INTEGER NOT NULL);
+             CREATE TABLE symbol_communities (community_id INTEGER NOT NULL,
+                 symbol_id TEXT NOT NULL, structural_degree INTEGER NOT NULL);
+             INSERT INTO repos VALUES ('ra', '/x/ra');
+             INSERT INTO files VALUES (1, 'ra', 'app/mod/a.py');
+             INSERT INTO symbols VALUES ('s1', 1, 'hub_fn', 'function', 'mod.hub_fn', 1);
+             INSERT INTO communities VALUES (7, 'core', 12), (2, 'io', 30);
+             INSERT INTO symbol_communities VALUES (7, 's1', 9);",
+        )
+        .expect("seed");
+
+        let facts = subsystems_fact(&conn);
+        assert_eq!(
+            facts,
+            vec![
+                ("io".to_string(), 30, None),
+                ("core".to_string(), 12, Some("mod.hub_fn".to_string())),
+            ]
+        );
+    }
+
+    #[test]
+    fn unembedded_hint_counts_memory_rows_under_the_resolved_model() {
+        let bundle = scratch_bundle("hint");
+        write_memory(
+            &bundle,
+            "memory/tribal/one",
+            "one",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/two",
+            "two",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        write_memory(
+            &bundle,
+            "compass/promoted-three",
+            "three",
+            "body\n",
+            &[("memory_status", ys("canonical"))],
+        );
+        let conn = memory_conn();
+        for doc in [
+            "memory/tribal/one",
+            "memory/tribal/two",
+            "compass/promoted-three",
+        ] {
+            conn.execute(
+                "INSERT INTO memory_embeddings VALUES (?1, 0, ?2, 256, X'00', '', NULL)",
+                rusqlite::params![doc, crate::tools_search::HASH_MODEL],
+            )
+            .expect("embedding row");
+        }
+        let hint = |conn: &Connection| unembedded_memory_hint(conn, &bundle).expect("hint");
+
+        // The default (`local`) backend stamps rows with the hash model.
+        {
+            let _pin = EmbedEnvPin::new(None, &bundle.root);
+            assert_eq!(
+                hint(&conn),
+                "",
+                "everything is embedded under the resolved model"
+            );
+        }
+        conn.execute(
+            "DELETE FROM memory_embeddings WHERE doc_id = 'memory/tribal/two'",
+            rusqlite::params![],
+        )
+        .expect("drop row");
+        {
+            let _pin = EmbedEnvPin::new(Some("hash"), &bundle.root);
+            assert_eq!(
+                hint(&conn),
+                "(1 of 2 memories not yet embedded -- run `cairn memory embed` for semantic recall)",
+                "a non-memory row is not a memory embedding"
+            );
+        }
+    }
+
+    #[test]
+    fn failed_validity_write_removes_a_freshly_written_memory_file() {
+        let bundle = scratch_bundle("validity");
+        // No memory_validity table: the projection write fails after the file write.
+        let conn = Connection::open_in_memory().expect("mem db");
+        let mut fresh = create_memory(
+            "decision",
+            "fresh capture",
+            "body",
+            None,
+            0.7,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("memory");
+        let err = store_memory(&mut fresh, &bundle, "tribal", None, Some(&conn))
+            .expect_err("no validity table");
+        assert!(err.0.contains("memory_validity"), "{err}");
+        assert!(
+            bundle.list_concepts(Some("memory/")).is_empty(),
+            "a failed fresh capture must leave no file behind"
+        );
+
+        write_memory(
+            &bundle,
+            "memory/drafts/kept",
+            "kept",
+            "body\n",
+            &[("memory_tier", ys("drafts"))],
+        );
+        let mut kept = bundle.read_concept("memory/drafts/kept").expect("read");
+        assert!(
+            store_memory(
+                &mut kept,
+                &bundle,
+                "drafts",
+                Some("memory/drafts/kept"),
+                Some(&conn)
+            )
+            .is_err()
+        );
+        assert!(
+            bundle.root.join("memory/drafts/kept.md").exists(),
+            "a same-tier re-store keeps the existing file"
+        );
+    }
+
+    #[test]
+    fn forgetting_a_successor_restores_its_predecessor_and_moves_rekey_links() {
+        let bundle = scratch_bundle("supersede");
+        write_memory(
+            &bundle,
+            "memory/tribal/old-a",
+            "old",
+            "body\n",
+            &[
+                ("memory_tier", ys("tribal")),
+                ("memory_is_latest", Yaml::Boolean(false)),
+                ("memory_superseded_by", ys("memory/tribal/succ-new")),
+            ],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/succ-new",
+            "new",
+            "body\n",
+            &[
+                ("memory_tier", ys("tribal")),
+                (
+                    "memory_supersedes",
+                    Yaml::Array(vec![ys("memory/tribal/old-a")]),
+                ),
+            ],
+        );
+
+        let moved = demote_memory(&bundle, "memory/tribal/succ-new", "drafts", None)
+            .expect("demote")
+            .expect("moved");
+        let old = bundle.read_concept("memory/tribal/old-a").expect("read");
+        assert_eq!(
+            old.ext_str("memory_superseded_by"),
+            Some(moved.as_str()),
+            "a tier move re-keys the supersede link"
+        );
+
+        assert!(delete_memory(&bundle, &moved, None).expect("forget"));
+        let old = bundle.read_concept("memory/tribal/old-a").expect("read");
+        assert_eq!(old.ext_bool("memory_is_latest"), Some(true));
+        assert!(old.ext_str("memory_superseded_by").is_none());
+    }
+
+    #[test]
+    fn purge_ages_from_the_archive_date() {
+        let bundle = scratch_bundle("purge");
+        let created = days_ago(200);
+        let exts = |history: Yaml| {
+            vec![
+                ("memory_tier", ys("archived")),
+                ("promotion_history", history),
+            ]
+        };
+        write_memory(
+            &bundle,
+            "memory/archived/fresh-archive",
+            "fresh",
+            "body\n",
+            &exts(history(&[
+                (&created, "captured"),
+                (&days_ago(0), "archived"),
+            ])),
+        );
+        write_memory(
+            &bundle,
+            "memory/archived/old-archive",
+            "old",
+            "body\n",
+            &exts(history(&[
+                (&created, "captured"),
+                (&days_ago(200), "archived"),
+            ])),
+        );
+        // No `archived` entry: the file mtime is the fallback.
+        write_memory(
+            &bundle,
+            "memory/archived/no-entry",
+            "no entry",
+            "body\n",
+            &[("memory_tier", ys("archived"))],
+        );
+        for cid in [
+            "memory/archived/fresh-archive",
+            "memory/archived/old-archive",
+            "memory/archived/no-entry",
+        ] {
+            backdate(&bundle, cid, &created);
+        }
+        write_memory(
+            &bundle,
+            "memory/raw/expired",
+            "expired",
+            "body\n",
+            &[("memory_tier", ys("raw"))],
+        );
+        backdate(&bundle, "memory/raw/expired", &days_ago(30));
+        let (expired, _) = decay(&bundle, 7, 90, None).expect("decay");
+        assert_eq!(expired, 1);
+
+        let purged = purge_archived(&bundle, 90, None).expect("purge");
+        assert_eq!(
+            purged, 1,
+            "only the memory archived long ago is purge-eligible"
+        );
+        assert!(
+            bundle
+                .root
+                .join("memory/archived/fresh-archive.md")
+                .exists()
+        );
+        assert!(bundle.root.join("memory/archived/no-entry.md").exists());
+        assert!(!bundle.root.join("memory/archived/old-archive.md").exists());
+        let decayed = bundle
+            .list_concepts(Some("memory/archived"))
+            .into_iter()
+            .find_map(|cid| bundle.read_concept(&cid).ok())
+            .filter(|c| c.title.as_deref() == Some("expired"))
+            .expect("the decayed memory is archived");
+        assert_eq!(
+            promotion_actions(&bundle, &rel_cid(&bundle, &decayed.concept_id)).last(),
+            Some(&"archived".to_string()),
+            "a move into memory/archived records the archive date"
+        );
+    }
+
+    #[test]
+    fn strip_private_data_redacts_common_credential_shapes() {
+        let secrets = [
+            "wJalrXUtnFEMI",
+            "hunter2",
+            "battery staple",
+            "dXNlcjpwYXNz",
+            "MIIEow",
+            "never closed",
+            "abcdefghijklmnopqrst",
+        ];
+        let pem_begin = "-----BEGIN";
+        let pem_end = "-----END";
+        let cases = [
+            "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".to_string(),
+            "SECRET_KEY=abcdefghijklmnopqrst".to_string(),
+            "PRIVATE_KEY=abcdefghijklmnopqrst".to_string(),
+            "api-key=abcdefghijklmnopqrst".to_string(),
+            "access_token=abcdefghijklmnopqrst".to_string(),
+            "export PASSWORD=hunter2".to_string(),
+            "password: \"correct horse battery staple\"".to_string(),
+            "Authorization: Basic dXNlcjpwYXNz".to_string(),
+            format!("{pem_begin} RSA PRIVATE KEY-----\nMIIEow\n{pem_end} RSA PRIVATE KEY-----"),
+            format!("{pem_begin} PRIVATE KEY-----\nMIIEow\ntruncated"),
+            "token: \"short\"\n<private>\nnever closed".to_string(),
+            r#"TOKEN=\"abcdefghijklmnopqrst\""#.to_string(),
+        ];
+        for text in &cases {
+            let out = strip_private_data(text);
+            for secret in secrets {
+                assert!(!out.contains(secret), "{text:?} -> {out}");
+            }
+            assert!(out.contains("[REDACTED"), "{text:?} -> {out}");
+        }
+        // Ordinary prose survives the scrub byte for byte.
+        let prose = [
+            "To reset a password: run `passwd user`",
+            "The DB password: stored in the vault",
+            "Cache key=orders_by_customer_id_v2",
+            "ssh key: /home/alice/.ssh/id_ed25519.pub",
+            "Set key: value pairs in the config; the token refresh flow lives in `auth.rs`.",
+        ];
+        for text in prose {
+            assert_eq!(
+                strip_private_data(text),
+                *text,
+                "prose must survive: {text:?}"
+            );
+        }
+        // Bare keyword assignments of 20+ secret chars are redacted.
+        for text in [
+            "token: color.text.primary.muted",
+            "auth=oauth2_token_provider_default_impl",
+        ] {
+            let out = strip_private_data(text);
+            assert!(
+                out.contains("[REDACTED_SECRET]") && out != text,
+                "{text:?} -> {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn session_bookkeeping_triage_needs_a_branch_context() {
+        let tool_input = r#"Tool failure: Edit
+Input: {"file_path":"docs/cli-reference.md","old_string":"a","new_string":"b"}"#;
+        assert!(
+            !is_session_bookkeeping("Tool failure: Edit", tool_input),
+            "a docs/ path inside tool input is not a branch"
+        );
+        for (title, body) in [
+            ("Updated docs/README", "see docs/guide.md and spec/design"),
+            ("notes on docs/guide.md", ""),
+            ("last commit docs/guide.md", ""),
+        ] {
+            assert!(
+                !is_session_bookkeeping(title, body),
+                "a path is not a branch: {title:?} / {body:?}"
+            );
+        }
+        for (title, body) in [
+            ("Merged on branch feat/payment-flow", ""),
+            ("checkout fix/login-bug", ""),
+            ("rebased onto fix/login", ""),
+            ("PR feat/payment-flow", ""),
+            ("T123 done", "3 tasks complete"),
+            ("", "2026-01-01 4 commits"),
+        ] {
+            assert!(is_session_bookkeeping(title, body), "{title:?} / {body:?}");
+        }
+    }
+
+    #[test]
+    fn non_finite_confidence_is_rejected() {
+        for confidence in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(
+                create_memory(
+                    "decision", "t", "b", None, confidence, None, None, None, None, None
+                )
+                .is_err(),
+                "confidence {confidence} must be refused"
+            );
+        }
+        let clamped = create_memory(
+            "decision", "t", "b", None, 1.5, None, None, None, None, None,
+        )
+        .expect("finite confidence");
+        assert_eq!(clamped.ext_f64("memory_score"), Some(1.0));
+    }
+
+    #[test]
+    fn tier_metadata_follows_the_stored_tier() {
+        let bundle = scratch_bundle("tiermeta");
+        let conn = memory_conn();
+        let captured = capture_memory(
+            &conn,
+            &bundle,
+            "decision",
+            "Use widget",
+            "no refs here",
+            None,
+            0.7,
+            None,
+            None,
+            None,
+        )
+        .expect("capture");
+        assert!(
+            captured.path.starts_with("memory/drafts/"),
+            "{}",
+            captured.path
+        );
+        let stored = bundle.read_concept(&captured.path).expect("read");
+        assert_eq!(stored.ext_str("memory_tier"), Some("drafts"));
+        assert_eq!(stored.type_, "Draft-decision");
+        assert_eq!(stored.ext_str("memory_status"), Some("draft"));
+        let Some(Yaml::Array(items)) = stored.ext("promotion_history") else {
+            panic!("history");
+        };
+        assert_eq!(
+            match &items[0] {
+                Yaml::Hash(h) => str_of(h.get(&ys("tier"))),
+                other => panic!("{other:?}"),
+            },
+            Some("drafts".to_string())
+        );
+
+        let raw = demote_memory(&bundle, &captured.path, "raw", None)
+            .expect("demote")
+            .expect("moved");
+        let moved = bundle.read_concept(&raw).expect("read");
+        assert_eq!(moved.type_, "Raw-decision");
+        assert_eq!(moved.ext_str("memory_status"), Some("raw"));
+    }
+
+    #[test]
+    fn capture_and_evolve_persist_their_history_entries() {
+        let bundle = scratch_bundle("history");
+        let conn = memory_conn();
+        let first = capture_memory(
+            &conn,
+            &bundle,
+            "decision",
+            "history probe",
+            "body",
+            None,
+            0.7,
+            None,
+            None,
+            None,
+        )
+        .expect("capture");
+        let second = capture_memory(
+            &conn,
+            &bundle,
+            "decision",
+            "history probe v2",
+            "body",
+            None,
+            0.7,
+            None,
+            None,
+            Some(&first.path),
+        )
+        .expect("supersede");
+        assert_eq!(
+            promotion_actions(&bundle, &second.path),
+            vec!["captured", "supersede"]
+        );
+        let evolved = evolve_memory(&conn, &bundle, &second.path, None, Some("revised body"))
+            .expect("evolve")
+            .expect("evolved");
+        assert_eq!(
+            promotion_actions(&bundle, &evolved.path),
+            vec!["captured", "evolve"]
+        );
+    }
+
+    #[test]
+    fn consolidate_links_sources_and_moves_their_refs() {
+        let bundle = scratch_bundle("consolidate-links");
+        let conn = memory_conn();
+        write_memory(
+            &bundle,
+            "memory/raw/one",
+            "deploy steps",
+            "First body.\n",
+            &[
+                ("memory_tier", ys("raw")),
+                ("memory_score", Yaml::Real("0.2".into())),
+            ],
+        );
+        write_memory(
+            &bundle,
+            "memory/raw/two",
+            "Deploy Steps",
+            "Second body.\n",
+            &[
+                ("memory_tier", ys("raw")),
+                ("memory_score", Yaml::Real("0.4".into())),
+            ],
+        );
+        record_references_batch(
+            &conn,
+            &[("memory/raw/one".to_string(), "ctx".to_string())],
+            "s0",
+        );
+
+        consolidate_memories(&bundle, Some(&conn)).expect("consolidate");
+
+        let unified = bundle
+            .list_concepts(Some("memory/tribal"))
+            .into_iter()
+            .find_map(|cid| bundle.read_concept(&cid).ok())
+            .expect("unified");
+        assert_eq!(
+            unified.ext_f64("memory_score"),
+            Some(0.4),
+            "the best source score carries over"
+        );
+        assert_eq!(unified.ext_str("memory_status"), Some("tribal"));
+        let unified_id = rel_cid(&bundle, &unified.concept_id);
+        let Some(Yaml::Array(sources)) = unified.ext("consolidated_from") else {
+            panic!("consolidated_from");
+        };
+        assert_eq!(sources.len(), 2);
+        for id in sources {
+            let id = str_of(Some(id)).expect("id");
+            let source = bundle
+                .read_concept(&id)
+                .unwrap_or_else(|e| panic!("dangling consolidated_from {id}: {e}"));
+            assert!(id.starts_with("memory/archived/"), "{id}");
+            assert_eq!(
+                source.ext_str("memory_superseded_by"),
+                Some(unified_id.as_str())
+            );
+            assert_eq!(source.ext_bool("memory_is_latest"), Some(false));
+        }
+        let carried: i64 = scalar(
+            &conn,
+            "SELECT COUNT(*) FROM memory_refs WHERE memory_path LIKE 'memory/archived/%'",
+            rusqlite::params![],
+        );
+        assert_eq!(carried, 1, "source refs follow the archived sources");
+    }
+
+    #[test]
+    fn delete_memory_takes_the_bundle_lock() {
+        let bundle = scratch_bundle("forgetlock");
+        write_memory(
+            &bundle,
+            "memory/tribal/locked",
+            "locked",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        let file = bundle.root.join("memory/tribal/locked.md");
+        let guard = bundle.lock().expect("hold the lock");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let other = Bundle::new(bundle.root.clone());
+        std::thread::spawn(move || {
+            tx.send(delete_memory(&other, "memory/tribal/locked", None))
+                .expect("send");
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(
+            file.exists(),
+            "a concurrent forget must wait for the bundle lock"
+        );
+        drop(guard);
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_secs(20))
+                .expect("forget finished")
+                .expect("forget")
+        );
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn shared_recall_renders_only_memory_concepts() {
+        let bundle = scratch_bundle("shared");
+        let conn = memory_conn();
+        conn.execute_batch(
+            "CREATE TABLE agent_symbols (agent_id TEXT NOT NULL, symbol TEXT NOT NULL,
+                 memory_id TEXT, kind TEXT NOT NULL, ts TEXT NOT NULL);
+             INSERT INTO agent_symbols VALUES ('other', 'foo', 'compass/promoted-shared', 'share', 't');
+             INSERT INTO agent_symbols VALUES ('other', 'foo', 'memory/tribal/shared', 'share', 't');",
+        )
+        .expect("schema");
+        write_memory(
+            &bundle,
+            "compass/promoted-shared",
+            "promoted",
+            "body\n",
+            &[("memory_status", ys("canonical"))],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/shared",
+            "shared",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+
+        let (extra, attribution) = shared_recall_entries(
+            &conn,
+            &bundle,
+            "me",
+            "foo",
+            None,
+            false,
+            None,
+            &HashSet::new(),
+        )
+        .expect("shared recall");
+        let ids: Vec<String> = extra
+            .iter()
+            .map(|c| rel_cid(&bundle, &c.concept_id))
+            .collect();
+        assert_eq!(ids, vec!["memory/tribal/shared".to_string()]);
+        assert_eq!(attribution.len(), 1);
+    }
+
+    #[test]
+    fn semantic_memory_search_skips_non_memory_concepts() {
+        use crate::tools_search::{floats_to_blob, hash_vec};
+
+        let bundle = scratch_bundle("semns");
+        let _pin = EmbedEnvPin::new(Some("hash"), &bundle.root);
+        write_memory(
+            &bundle,
+            "compass/promoted-semantic",
+            "promoted semantic probe",
+            "semantic probe text\n",
+            &[("memory_status", ys("canonical"))],
+        );
+        let conn = memory_conn();
+        let chunk = "promoted semantic probe semantic probe text";
+        let floats: Vec<f32> = hash_vec(chunk).iter().map(|v| *v as f32).collect();
+        conn.execute(
+            "INSERT INTO memory_embeddings VALUES (?1, 0, ?2, ?3, ?4, ?5, NULL)",
+            rusqlite::params![
+                "compass/promoted-semantic",
+                semantic_env(None).model,
+                floats.len() as i64,
+                floats_to_blob(&floats),
+                chunk
+            ],
+        )
+        .expect("embedding row");
+
+        let hits = search_memory(&conn, &bundle, "semantic probe", None, None, false, None)
+            .expect("search");
+        let ids: Vec<String> = hits
+            .iter()
+            .map(|c| rel_cid(&bundle, &c.concept_id))
+            .collect();
+        assert!(
+            ids.is_empty(),
+            "a promoted concept is not a memory: {ids:?}"
+        );
+    }
+
+    #[test]
+    fn flow_coverage_key_uses_the_resolved_symbol() {
+        let conn = compass_conn();
+        conn.execute_batch(
+            "INSERT INTO repos VALUES ('ra', '/x/ra');
+             INSERT INTO files VALUES (1, 'ra', 'src/graph.rs');
+             INSERT INTO symbols VALUES ('s1', 1, 'find_definition', 'function',
+                 'rust.crates.cairn-query.src.graph.find_definition', 1);
+             ALTER TABLE symbols ADD COLUMN line_end INTEGER;",
+        )
+        .expect("seed");
+        let facts = FlowFacts {
+            entry: String::new(),
+            total_steps: 0,
+            truncated: false,
+            chain_lines: Vec::new(),
+            chain_raw: Vec::new(),
+            branches: Vec::new(),
+            leaves: Vec::new(),
+            modules: Vec::new(),
+            cycles: Vec::new(),
+        };
+        let key = |entry: &str, entry_id: Option<&str>| {
+            flow_coverage_key(&conn, entry, entry_id, &facts).expect("coverage key")
+        };
+        assert_eq!(
+            key("rust.crates.cairn-query.src.graph.find_definition", None),
+            "find_definition",
+            "a qualified entry keys by the resolved bare name"
+        );
+        assert_eq!(key("find_def", None), "find_definition");
+        assert_eq!(key("whatever", Some("s1")), "find_definition");
+    }
+
+    #[test]
+    fn generate_compass_rejects_a_module_without_symbols() {
+        let conn = compass_conn();
+        conn.execute_batch(
+            "INSERT INTO repos VALUES ('ra', '/x/ra');
+             INSERT INTO files VALUES (1, 'ra', 'app/mod/a.py');
+             INSERT INTO symbols VALUES ('s1', 1, 'sym1', 'function', 'sym1', 1);",
+        )
+        .expect("seed");
+        let bundle = scratch_bundle("emptymod");
+        let err = generate_compass(&conn, &bundle, "no/such/module", None).expect_err("no symbols");
+        assert_eq!(err.0, "no symbols found for module 'no/such/module'");
+        let err = gather_module_facts(&conn, "no/such/module", None)
+            .err()
+            .expect("no symbols is an error");
+        assert_eq!(err.0, "no symbols found for module 'no/such/module'");
+        assert!(bundle.list_concepts(Some("compass/")).is_empty());
+    }
+
+    #[test]
+    fn source_basenames_are_file_refs() {
+        let body = "`graph.rs` (`src/graph.rs`), `main.go`, `a.hpp`, `build.kts`, \
+                    `Widget.swift`, `Cargo.toml`, `AGENTS.md`, `config.yaml`, `helper()`";
+        assert_eq!(
+            extract_file_refs(body),
+            vec![
+                "graph.rs",
+                "src/graph.rs",
+                "main.go",
+                "a.hpp",
+                "build.kts",
+                "Widget.swift",
+                "Cargo.toml",
+                "AGENTS.md",
+                "config.yaml",
+            ]
+        );
+        assert_eq!(extract_symbol_refs(body), vec!["helper()"]);
+
+        let conn = memory_conn();
+        conn.execute_batch(
+            "INSERT INTO files VALUES ('r1', 'src/graph.rs');
+             INSERT INTO files VALUES ('r1', 'Cargo.toml');
+             INSERT INTO files VALUES ('r1', 'AGENTS.md');
+             INSERT INTO files VALUES ('r1', 'config.yaml');",
+        )
+        .expect("seed");
+        let concept = Concept {
+            type_: "Compass".into(),
+            concept_id: "compass/src-graph".into(),
+            body:
+                "# Notes\n\n`graph.rs`, `Cargo.toml`, `AGENTS.md`, `config.yaml` and `ghost.rs`\n"
+                    .into(),
+            ..Default::default()
+        };
+        let result = critic_concept(&concept, &conn).expect("critic");
+        assert!(
+            result
+                .errors
+                .iter()
+                .any(|e| e == "Hallucinated/unresolved file path: ghost.rs"),
+            "{}",
+            critic_brief(&result)
+        );
+        assert!(
+            !result
+                .warnings
+                .iter()
+                .any(|w| w.contains("Unknown symbol reference")),
+            "an indexed source basename is not a symbol: {:?}",
+            result.warnings
+        );
+    }
+
+    #[test]
+    fn resolve_module_strips_a_dot_slash_prefix() {
+        let conn = compass_conn();
+        conn.execute_batch(
+            "INSERT INTO repos VALUES ('ra', '.');
+             INSERT INTO files VALUES (1, 'ra', 'app/mod/a.py');
+             INSERT INTO symbols VALUES ('s1', 1, 'sym1', 'function', 'sym1', 1);",
+        )
+        .expect("seed");
+        let (repo, module) = resolve_module(&conn, "./app/mod", None).expect("resolve");
+        assert_eq!((repo.as_deref(), module.as_str()), (Some("ra"), "app/mod"));
+        let symbols = symbols_in_module(&conn, &module, repo.as_deref()).expect("symbols");
+        assert_eq!(symbols.len(), 1, "`./` must not defeat the module match");
+        let (repo, module) = resolve_module(&conn, "./app/mod", Some("ra")).expect("explicit repo");
+        assert_eq!((repo.as_deref(), module.as_str()), (Some("ra"), "app/mod"));
+
+        let bundle = scratch_bundle("dotslash");
+        let concept = generate_compass(&conn, &bundle, "./app/mod", None).expect("generate");
+        assert_eq!(concept.concept_id, "compass/app-mod");
+    }
+
+    #[test]
+    fn critic_names_the_missing_sections_on_a_quality_failure() {
+        let conn = memory_conn();
+        let concept = Concept {
+            type_: "Wiki-Article".into(),
+            concept_id: "wiki/pages/p".into(),
+            body: "# Title\n\nBody text.\n".into(),
+            ..Default::default()
+        };
+        let result =
+            critic_concept_opts(&concept, &conn, Some(&["## Sources"]), false).expect("critic");
+        assert!(!result.passed);
+        assert_eq!(
+            result.errors,
+            vec!["Missing required section(s): ## Sources".to_string()]
+        );
+    }
+
+    #[test]
+    fn critic_section_vocabulary_follows_the_concept_type() {
+        let conn = memory_conn();
+        conn.execute_batch("INSERT INTO files VALUES ('r1', 'docs/refund.md');")
+            .expect("seed");
+        let concept = |type_: &str, body: &str, exts: Vec<(String, Yaml)>| Concept {
+            type_: type_.into(),
+            concept_id: "x/y".into(),
+            body: body.into(),
+            extensions: exts,
+            ..Default::default()
+        };
+        let doc = critic_concept(
+            &concept(
+                "Knowledge-business-rule",
+                "Refunds follow `docs/refund.md`.\n",
+                Vec::new(),
+            ),
+            &conn,
+        )
+        .expect("critic");
+        assert!(
+            doc.passed,
+            "a knowledge document passes on its refs: {}",
+            critic_brief(&doc)
+        );
+        assert_eq!(doc.quality_score, 1.0);
+        let wiki = critic_concept(
+            &concept(
+                "Wiki-Article",
+                "# Refunds\n\n## Sources\n- `docs/refund.md`\n",
+                Vec::new(),
+            ),
+            &conn,
+        )
+        .expect("critic");
+        assert!(wiki.passed, "{}", critic_brief(&wiki));
+        let promoted = critic_concept(
+            &concept(
+                "Compass",
+                "Refunds follow `docs/refund.md`.\n",
+                vec![("memory_type".to_string(), ys("decision"))],
+            ),
+            &conn,
+        )
+        .expect("critic");
+        assert!(
+            promoted.passed,
+            "a promoted memory has no guide headings: {}",
+            critic_brief(&promoted)
+        );
+        let guide = critic_concept(&concept("Compass", "# Notes\n\nprose\n", Vec::new()), &conn)
+            .expect("critic");
+        assert!(!guide.passed);
+        assert!(
+            guide
+                .errors
+                .iter()
+                .any(|e| e.starts_with("Missing required section(s): # What Does This Module Do?")),
+            "{}",
+            critic_brief(&guide)
+        );
+    }
+
+    #[test]
+    fn add_document_scrubs_every_string_field() {
+        let bundle = scratch_bundle("scrub");
+        let secret_uri = "https://user:s3cr3t@confluence.corp/x".to_string();
+        let id = add_document(
+            &bundle,
+            "Title",
+            "ok",
+            "spec",
+            vec!["token=abcdefghijklmnopqrst".to_string()],
+            vec!["password=hunter2".to_string()],
+            vec![secret_uri.clone()],
+            Some(&secret_uri),
+            Some("owner"),
+            Some("E-1"),
+            Some(vec![WorkflowStep {
+                name: Some("step".into()),
+                description: Some("do".into()),
+                symbol: Some("sym".into()),
+                file: Some(secret_uri.clone()),
+            }]),
+            Some("desc"),
+            "manual",
+        )
+        .expect("add");
+        let rendered = get_document(&bundle, &id)
+            .expect("read")
+            .expect("doc")
+            .to_markdown();
+        for secret in ["s3cr3t", "abcdefghijklmnopqrst", "hunter2"] {
+            assert!(
+                !rendered.contains(secret),
+                "{secret} survived the privacy filter:\n{rendered}"
+            );
+        }
+    }
+
+    #[test]
+    fn promoted_memory_ids_are_recognized_in_both_forms() {
+        for id in [
+            "compass/promoted-x-1a2b3c",
+            "wiki/features/promoted-x-1a2b3c",
+            "/store/.knowledge/compass/promoted-x-1a2b3c",
+        ] {
+            assert!(is_promoted_memory(id), "{id}");
+        }
+        for id in [
+            "compass/rust-crates",
+            "compass/promoted",
+            "wiki/features/promoted",
+            "memory/tribal/promoted-x",
+        ] {
+            assert!(!is_promoted_memory(id), "{id}");
+        }
+    }
+
+    #[test]
+    fn share_memory_refuses_ids_outside_the_memory_namespace() {
+        let bundle = scratch_bundle("share");
+        write_memory(
+            &bundle,
+            "memory/tribal/shareable",
+            "shareable",
+            "body\n",
+            &[("memory_tier", ys("tribal"))],
+        );
+        let conn = memory_conn();
+        conn.execute_batch(
+            "CREATE TABLE agent_symbols (agent_id TEXT NOT NULL, symbol TEXT NOT NULL,
+                 memory_id TEXT, kind TEXT NOT NULL, ts TEXT NOT NULL);",
+        )
+        .expect("schema");
+        let symbols = vec!["foo".to_string()];
+        for bad in [
+            "does-not-exist",
+            "memory/tribal/does-not-exist",
+            "compass/promoted-x",
+            "memory/tribal/shareable.md",
+            "memory/../compass/x",
+            "/abs/store/memory/tribal/shareable",
+        ] {
+            assert!(
+                share_memory(&bundle, "a", &symbols, Some(bad), &conn).is_err(),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            share_memory(
+                &bundle,
+                "a",
+                &symbols,
+                Some("memory/tribal/shareable"),
+                &conn
+            )
+            .expect("share"),
+            1
+        );
+        assert_eq!(
+            share_memory(
+                &bundle,
+                "a",
+                &symbols,
+                Some("memory/tribal/shareable"),
+                &conn
+            )
+            .expect("share"),
+            0,
+            "sharing the same memory twice is idempotent"
+        );
+        let stored: String = scalar(
+            &conn,
+            "SELECT memory_id FROM agent_symbols",
+            rusqlite::params![],
+        );
+        assert_eq!(
+            stored, "memory/tribal/shareable",
+            "share rows are bundle-relative"
+        );
+        assert_eq!(
+            share_memory(&bundle, "a", &symbols, None, &conn).expect("share"),
+            1
+        );
+    }
+
+    #[test]
+    fn promote_memory_rekeys_relinks_and_is_deletable() {
+        let bundle = scratch_bundle("promote-rekey");
+        let conn = memory_conn();
+        write_memory(
+            &bundle,
+            "memory/tribal/older",
+            "older",
+            "body\n",
+            &[
+                ("memory_tier", ys("tribal")),
+                ("memory_is_latest", Yaml::Boolean(false)),
+                ("memory_superseded_by", ys("memory/tribal/newer")),
+            ],
+        );
+        write_memory(
+            &bundle,
+            "memory/tribal/newer",
+            "newer",
+            "body\n",
+            &[
+                ("memory_tier", ys("tribal")),
+                ("memory_type", ys("decision")),
+                ("memory_supersedes", ys("memory/tribal/older")),
+            ],
+        );
+        conn.execute(
+            "INSERT INTO memory_refs (memory_path, session_id, context, referenced_at)
+             VALUES ('memory/tribal/newer', 's1', 'ctx', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .expect("ref row");
+        conn.execute(
+            "INSERT INTO memory_validity (concept_id, valid_from)
+             VALUES ('memory/tribal/newer', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .expect("validity row");
+
+        let promoted = promote_memory(&bundle, "memory/tribal/newer", Some(&conn))
+            .expect("promote")
+            .expect("promoted id");
+        assert!(promoted.starts_with("compass/promoted-"));
+
+        let ref_path: String = scalar(
+            &conn,
+            "SELECT memory_path FROM memory_refs",
+            rusqlite::params![],
+        );
+        assert_eq!(ref_path, promoted);
+        let val_id: String = scalar(
+            &conn,
+            "SELECT concept_id FROM memory_validity",
+            rusqlite::params![],
+        );
+        assert_eq!(val_id, promoted);
+        let older = get_memory(&bundle, "memory/tribal/older")
+            .expect("read older")
+            .expect("older exists");
+        assert_eq!(
+            older.ext_str("memory_superseded_by"),
+            Some(promoted.as_str())
+        );
+
+        assert!(
+            delete_memory(&bundle, &promoted, Some(&conn)).expect("delete promoted"),
+            "promoted memory ids are deletable"
+        );
+        assert!(!bundle.root.join(format!("{promoted}.md")).exists());
+    }
+
+    #[test]
+    fn disambiguated_doc_id_has_no_double_dash() {
+        let bundle = scratch_bundle("doc-id-dash");
+        // 60-char slug ends with a hyphen after truncation.
+        let title_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b first";
+        let title_b = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b second";
+        let id_a = resolve_doc_concept_id(&bundle, title_a, "guide", None).expect("id a");
+        let mut c = Concept::from_text("", id_a.clone());
+        c.type_ = "Guide".to_string();
+        c.title = Some(title_a.to_string());
+        bundle.write_concept(&mut c).expect("write a");
+        let id_b = resolve_doc_concept_id(&bundle, title_b, "guide", None).expect("id b");
+        assert_ne!(id_a, id_b);
+        assert!(!id_b.contains("--"), "unexpected double dash in {id_b}");
     }
 }
