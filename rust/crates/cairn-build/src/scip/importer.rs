@@ -819,6 +819,7 @@ pub fn import_scip_file_opts(
     )?;
     if !delete_file_ids.is_empty() {
         crate::closure::mark_closure_stale(conn);
+        crate::incremental::mark_derived_stale(conn);
     }
     record.edges = kept_rows.len();
     Ok(record)

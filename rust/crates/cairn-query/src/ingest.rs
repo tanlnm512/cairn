@@ -2073,7 +2073,8 @@ fn str_list_yaml(items: &[String]) -> Yaml {
 
 // --- run_ingest ----------------------------------------
 
-/// Stage fed and scanned documents without touching the knowledge store.
+/// Stage fed and scanned documents without touching the knowledge store; resolves ADR pointers
+/// against the bundle the caller names, else one found from the environment or the workspace.
 pub fn run_ingest(
     workspace: &Path,
     files: &[PathBuf],
@@ -2081,6 +2082,28 @@ pub fn run_ingest(
     repos: &[PathBuf],
     outbox: Option<&Path>,
     include_drafts: bool,
+) -> Result<IngestManifest, String> {
+    let existing_bundle = discover_existing_bundle(workspace);
+    run_ingest_with_bundle(
+        workspace,
+        files,
+        dirs,
+        repos,
+        outbox,
+        include_drafts,
+        existing_bundle.as_ref(),
+    )
+}
+
+/// `run_ingest` with the existing bundle given by the caller; `None` resolves ADR pointers against nothing.
+pub fn run_ingest_with_bundle(
+    workspace: &Path,
+    files: &[PathBuf],
+    dirs: &[PathBuf],
+    repos: &[PathBuf],
+    outbox: Option<&Path>,
+    include_drafts: bool,
+    existing_bundle: Option<&Bundle>,
 ) -> Result<IngestManifest, String> {
     let overrides = load_ingest_config(workspace);
     let outbox_dir = outbox
@@ -2122,8 +2145,7 @@ pub fn run_ingest(
             repo,
         });
     }
-    let existing_bundle = discover_existing_bundle(workspace);
-    stage_outbox_with_bundle(entries, &outbox_dir, existing_bundle.as_ref())
+    stage_outbox_with_bundle(entries, &outbox_dir, existing_bundle)
 }
 
 /// Scan-level skips as (repo, relpath, reason) triples.

@@ -21,20 +21,9 @@ use cairn_store::schema::open_initialized;
 use cairn_store::swap::StorePin;
 
 mod common;
-use common::EmbedEnv;
+use common::{EmbedEnv, temp_root};
 
 // --- harness --------------------------------------------------------------------
-
-fn temp_root(tag: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let dir =
-        std::env::temp_dir().join(format!("cairn-review-{tag}-{}-{nanos}", std::process::id()));
-    fs::create_dir_all(&dir).expect("temp dir");
-    dir
-}
 
 fn write(path: &Path, contents: &str) {
     fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");

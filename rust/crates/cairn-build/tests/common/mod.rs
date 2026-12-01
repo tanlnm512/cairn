@@ -1,10 +1,22 @@
-//! Shared harness for cairn-build integration tests: embedding env guard.
+//! Shared harness for cairn-build integration tests: embedding env guard and temp dirs.
 #![allow(dead_code)]
 
 use std::ffi::{OsStr, OsString};
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
 static EMBED_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+/// A fresh directory under the system temp dir, named for `tag`, this process and the clock.
+pub fn temp_root(tag: &str) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("cairn-{tag}-{}-{nanos}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    dir
+}
 
 /// Pins embedding environment variables for one test and restores them on drop.
 pub struct EmbedEnv {

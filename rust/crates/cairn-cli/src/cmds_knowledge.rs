@@ -2866,13 +2866,20 @@ fn knowledge_ingest(
     let file_paths: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
     let dir_paths: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
     let repo_paths: Vec<PathBuf> = repos.iter().map(PathBuf::from).collect();
-    let manifest = match ingest::run_ingest(
+    // Staging resolves ADR pointers against the bundle the approved run writes to.
+    let existing = resolve_store(None);
+    let existing_bundle = existing
+        .knowledge
+        .is_dir()
+        .then(|| resolve_bundle(&existing.knowledge));
+    let manifest = match ingest::run_ingest_with_bundle(
         &workspace,
         &file_paths,
         &dir_paths,
         &repo_paths,
         outbox.map(Path::new),
         include_drafts,
+        existing_bundle.as_ref(),
     ) {
         Ok(manifest) => manifest,
         Err(e) => {

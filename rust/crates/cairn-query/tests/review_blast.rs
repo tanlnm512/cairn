@@ -610,7 +610,6 @@ fn blast_mermaid_prefixes_statement_keywords_without_altering_normal_ids() {
 fn review_pack_keys_compass_and_wiki_by_module_path_not_bare_stem() {
     let scratch = ScratchDir::new("pack-module-key");
     let root = scratch.path();
-    let conn = open_store(root);
     let bundle = Bundle::new(root.join("knowledge"));
     std::fs::create_dir_all(bundle.root.join("compass")).expect("compass dir");
     std::fs::create_dir_all(bundle.root.join("wiki")).expect("wiki dir");
@@ -667,7 +666,7 @@ fn review_pack_keys_compass_and_wiki_by_module_path_not_bare_stem() {
         taint_paths: vec![],
     };
 
-    let pack = enrich_pack(&conn, &bundle, blast);
+    let pack = enrich_pack(&bundle, blast);
     assert_eq!(pack.compass.entries.len(), 1);
     assert!(pack.compass.entries[0].found);
     assert!(
@@ -718,7 +717,7 @@ fn review_pack_keys_compass_and_wiki_by_module_path_not_bare_stem() {
         stale_graph: String::new(),
         taint_paths: vec![],
     };
-    let billing_pack = enrich_pack(&conn, &bundle, billing_blast);
+    let billing_pack = enrich_pack(&bundle, billing_blast);
     assert!(billing_pack.compass.entries[0].found);
     assert!(
         billing_pack.compass.entries[0]

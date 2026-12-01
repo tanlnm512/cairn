@@ -76,11 +76,11 @@ pub fn build_pack(
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<ReviewPack, String> {
     let blast = blast::compute_blast(conn, workspace, Some(base), fuzzy, 500, registry, refresh)?;
-    Ok(enrich_pack(conn, bundle, blast))
+    Ok(enrich_pack(bundle, blast))
 }
 
 /// Attach the memories, compass, and wiki sections to a blast result.
-pub fn enrich_pack(_conn: &Connection, bundle: &Bundle, blast: BlastResult) -> ReviewPack {
+pub fn enrich_pack(bundle: &Bundle, blast: BlastResult) -> ReviewPack {
     let mut modules: Vec<String> = blast
         .seeds
         .iter()
