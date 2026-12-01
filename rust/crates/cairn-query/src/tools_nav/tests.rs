@@ -4,9 +4,9 @@
 use rusqlite::Connection;
 
 use super::{
-    CalleeRow, CallerRow, DefRow, callees_data, callers_data, cross_repo_dependents,
-    find_definition, impact_analysis, is_test_symbol, rebuild_banner, render_callees,
-    render_callers, render_find_definition,
+    CalleeRow, CallerRow, DefRow, SEED_CAP, callees_data, callers_data, cross_repo_dependents,
+    cross_repo_xref, find_definition, impact_analysis, is_test_symbol, rebuild_banner,
+    render_callees, render_callers, render_find_definition,
 };
 
 const SCHEMA: &str = r#"
@@ -319,6 +319,117 @@ fn cross_repo_dependents_match_namespace_dot_boundaries() {
         cross_repo_dependents(&conn, "other", &ns)
             .unwrap()
             .is_empty()
+    );
+}
+
+#[test]
+fn cross_repo_xref_sorts_merged_dependents_by_count() {
+    let conn = store();
+    // `shared` is defined by two repos; the first definer's consumers are the smaller ones.
+    conn.execute_batch(
+        "INSERT INTO repos VALUES ('a-sdk', 'a-sdk', '/ws/a-sdk', 'kotlin', NULL, NULL);
+        INSERT INTO files VALUES ('fa', 'a-sdk', 'A.kt', 'kotlin', NULL, 10, NULL);
+        INSERT INTO symbols VALUES
+            ('s_shared_a', 'fa', 'shared', 'shared', 'class', 1, 2, NULL, NULL, NULL, NULL),
+            ('s_shared_b', 'f5', 'shared', 'shared', 'class', 1, 2, NULL, NULL, NULL, NULL);
+        INSERT INTO imports VALUES
+            ('i6', 'f1', 'ns.a', NULL, 4),
+            ('i7', 'f1', 'ns.a', NULL, 5),
+            ('i8', 'f4', 'ns.b', NULL, 6),
+            ('i9', 'f4', 'ns.b', NULL, 7),
+            ('i10', 'f4', 'ns.b', NULL, 8);",
+    )
+    .expect("xref rows");
+    let merged = cross_repo_xref(&conn, "shared", &[("ns.a", "a-sdk"), ("ns.b", "other")]).unwrap();
+    let counts: Vec<(String, i64)> = merged.into_iter().map(|d| (d.repo, d.count)).collect();
+    assert_eq!(
+        counts,
+        vec![("consumer".to_string(), 3), ("cairn".to_string(), 2)]
+    );
+}
+
+#[test]
+fn neighbors_flag_a_capped_definition_lookup() {
+    let conn = store();
+    // One caller among more definitions than the lookup reads; the row limit never fills.
+    conn.execute_batch(&format!(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < {})
+         INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end)
+           SELECT 's_dup' || i, 'f1', 'dup', 'dup', 'function', i, i FROM seq;
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < {})
+         INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end)
+           SELECT 's_quiet' || i, 'f1', 'quiet', 'quiet', 'function', i, i FROM seq;
+         INSERT INTO edges VALUES
+            ('e_dup', 's_caller', 's_dup1', NULL, 'calls', 14, NULL, 'exact');",
+        SEED_CAP + 1,
+        SEED_CAP + 1
+    ))
+    .expect("duplicate definitions");
+    let callers = callers_data(&conn, "dup", false, 200, "").unwrap();
+    assert_eq!(callers.rows.len(), 1);
+    assert!(callers.hit_limit);
+    let note = "  ... hit the limit cap; pass a higher limit for more.";
+    assert!(render_callers(&callers).ends_with(note));
+    // No rows at all still carries the note.
+    assert_eq!(
+        render_callers(&callers_data(&conn, "quiet", false, 200, "").unwrap()),
+        format!("No callers found for 'quiet' (checked precise and fuzzy).\n{note}")
+    );
+    assert_eq!(
+        render_callees(&callees_data(&conn, "dup", false, 200, "").unwrap()),
+        format!("No callees found for 'dup' (checked precise and fuzzy).\n{note}")
+    );
+
+    // Exactly the cap's worth of definitions is complete, so nothing is flagged.
+    conn.execute_batch(&format!(
+        "DELETE FROM symbols WHERE id IN ('s_dup{n}', 's_quiet{n}')",
+        n = SEED_CAP + 1
+    ))
+    .expect("drop one definition of each");
+    let complete = callers_data(&conn, "dup", false, 200, "").unwrap();
+    assert_eq!(complete.rows.len(), 1);
+    assert!(!complete.hit_limit);
+    assert!(
+        !callers_data(&conn, "helper", false, 200, "")
+            .unwrap()
+            .hit_limit
+    );
+}
+
+#[test]
+fn impact_reports_substring_seeds_and_keeps_named_seeds_exact() {
+    let conn = store();
+    conn.execute_batch(
+        "INSERT INTO symbols VALUES
+            ('s_handle', 'f1', 'handle', 'handle', 'class', 30, 40, NULL, NULL, NULL, NULL),
+            ('s_handler', 'f1', 'handler', 'handler', 'function', 50, 60, NULL, NULL, NULL, NULL),
+            ('s_u1', 'f2', 'u1', 'u1', 'function', 30, 40, NULL, NULL, NULL, NULL),
+            ('s_u2', 'f2', 'u2', 'u2', 'function', 50, 60, NULL, NULL, NULL, NULL);
+        INSERT INTO edges VALUES
+            ('e9', 's_u1', 's_handle', NULL, 'calls', 31, NULL, 'exact'),
+            ('e10', 's_u2', 's_handler', NULL, 'calls', 51, NULL, 'exact');",
+    )
+    .expect("seed rows");
+    // A named symbol never expands: its own callers only, no seed note.
+    let exact = impact_analysis(&conn, "handle", 3, false, 500, false, None).unwrap();
+    assert_eq!(exact.total, 1);
+    assert!(exact.substring_seeds.is_empty());
+    assert!(!exact.truncated);
+    // A name no definition carries exactly falls back to substring seeds and says so.
+    let expanded = impact_analysis(&conn, "handl", 3, false, 500, false, None).unwrap();
+    assert_eq!(expanded.total, 2);
+    assert_eq!(expanded.substring_seeds, vec!["handle", "handler"]);
+    let mut data = super::impact_data(&expanded, Vec::new(), "handl", false);
+    assert!(super::render_impact(&data, 500).starts_with(
+        "Impact of 'handl': 2 total impacted symbols.\n  \
+             (no exact or qualified definition named 'handl'; seeded from 2 substring \
+             matches: handle, handler)\n"
+    ));
+    // A capped traversal names both remedies.
+    data.substring_seeds.clear();
+    data.truncated = true;
+    assert!(
+        super::render_impact(&data, 500).contains("pass a limit above 500 or narrow the query")
     );
 }
 
