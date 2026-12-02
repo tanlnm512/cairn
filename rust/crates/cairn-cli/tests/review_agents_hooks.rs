@@ -679,41 +679,43 @@ fn pin_closed_daemon_port(fx: &Fixture) -> Option<Child> {
     }
     #[cfg(target_os = "linux")]
     {
-        // /proc/<pid>/cmdline names the interpreter for a script, so the holder
-        // is a real program exec'd with a cairn argv: `yes` runs forever and
-        // ignores the words after its first argument. `exec -a` is a bash-ism.
-        let bin = fx.home.join("fake-bin");
-        std::fs::create_dir_all(&bin).expect("bin dir");
-        let yes = ["/usr/bin/yes", "/bin/yes"]
-            .into_iter()
-            .find(|p| Path::new(p).is_file())
-            .expect("a yes binary");
-        let holder = Command::new("bash")
-            .arg("-c")
-            .arg(format!(
-                "exec -a '{}' '{}' serve run --port 1 >/dev/null 2>&1",
-                bin.join("cairn").display(),
-                yes
-            ))
+        use std::os::unix::process::CommandExt as _;
+        use std::process::Stdio;
+
+        // Spawn `/bin/sh` directly with a cairn argv[0] and script operand `serve`
+        // so POSIX sh never parses `--port` and `/proc/<pid>/cmdline` stays exact.
+        let holder_dir = fx.home.join("fake-bin");
+        std::fs::create_dir_all(&holder_dir).expect("holder dir");
+        std::fs::write(holder_dir.join("serve"), "read _\n").expect("serve script");
+        let mut holder = Command::new("/bin/sh")
+            .arg0(holder_dir.join("cairn"))
+            .args(["serve", "run", "--port", "1"])
+            .current_dir(&holder_dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn()
             .expect("port holder");
-        std::fs::write(fx.home.join("mcp-daemon.pid"), format!("{}\n", holder.id()))
-            .expect("pidfile");
-        // The holder must be alive and read back as a cairn daemon on port 1
-        // before the test relies on it; its exit status names the failure.
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let mut holder = holder;
+        let pidfile = fx.home.join("mcp-daemon.pid");
+        std::fs::write(&pidfile, format!("{}\n", holder.id())).expect("pidfile");
+        std::thread::sleep(std::time::Duration::from_millis(150));
         assert!(
             holder.try_wait().expect("holder status").is_none(),
-            "the port holder exited early: {:?} (bash={:?}, yes={:?})",
-            holder.try_wait().expect("holder status"),
-            cairn_store::exec::which("bash"),
-            cairn_store::exec::which("yes"),
+            "port holder exited early: {:?}",
+            holder.try_wait().expect("holder status")
         );
         assert_eq!(
-            cairn_daemon::lifecycle::daemon_bind(),
-            (Some(1), Some("127.0.0.1".to_string())),
-            "the pidfile holder must resolve as the daemon bind"
+            cairn_daemon::lifecycle::live_pidfile_pid_at(&pidfile),
+            Some(holder.id()),
+            "pidfile holder must pass liveness and cmdline checks (cmdline={:?})",
+            cairn_daemon::lifecycle::pid_cmdline(holder.id()),
+        );
+        let cmdline = cairn_daemon::lifecycle::pid_cmdline(holder.id()).expect("cmdline");
+        let parts: Vec<&str> = cmdline.split_whitespace().collect();
+        assert_eq!(
+            cairn_daemon::lifecycle::args_bind(&parts),
+            (Some(1), None),
+            "holder cmdline must bind port 1: {cmdline:?}"
         );
         Some(holder)
     }
