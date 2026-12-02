@@ -802,15 +802,27 @@ fn send_signal(pid: u32, signal: &str) -> bool {
             .map(|_| true)
             .unwrap_or(false)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
-        Command::new("kill")
-            .args(["-s", signal, &pid.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
+        let Ok(raw) = i32::try_from(pid) else {
+            return false;
+        };
+        if raw <= 0 {
+            return false;
+        }
+        let sig = match signal {
+            "TERM" => libc::SIGTERM,
+            "KILL" => libc::SIGKILL,
+            "INT" => libc::SIGINT,
+            _ => return false,
+        };
+        // SAFETY: `raw > 0` targets one process; `libc::kill` has no memory-safety preconditions.
+        unsafe { libc::kill(raw, sig) == 0 }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (pid, signal);
+        false
     }
 }
 
@@ -826,15 +838,21 @@ fn pid_alive(pid: u32) -> bool {
         };
         tasklist_reports_pid(&String::from_utf8_lossy(&output.stdout), pid)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
-        Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
+        let Ok(raw) = i32::try_from(pid) else {
+            return false;
+        };
+        if raw <= 0 {
+            return false;
+        }
+        // SAFETY: `raw > 0` probes one process with signal 0 without signalling process groups.
+        unsafe { libc::kill(raw, 0) == 0 }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = pid;
+        false
     }
 }
 
@@ -1980,6 +1998,14 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pid_alive_probes_in_process_and_rejects_non_positive_pids() {
+        assert!(pid_alive(std::process::id()));
+        assert!(!pid_alive(0));
+        assert!(!pid_alive(u32::MAX));
     }
 
     #[test]

@@ -314,6 +314,7 @@ dependencies = [
  "axum",
  "cairn-query",
  "cairn-store",
+ "libc",
  "rmcp",
  "rusqlite",
  "serde_json",
