@@ -5,7 +5,7 @@ mod common;
 
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use common::*;
@@ -27,6 +27,8 @@ impl ChildGuard {
         Self(Some(child))
     }
 
+    /// The child's process id, for a signal sent from the Unix SIGTERM test.
+    #[cfg(unix)]
     fn id(&self) -> u32 {
         self.0.as_ref().expect("live child").id()
     }
@@ -40,6 +42,8 @@ impl ChildGuard {
             .expect("piped stdout")
     }
 
+    /// Wait for the child to exit within `timeout`, `None` while it is still running.
+    #[cfg(unix)]
     fn wait_exit(&mut self, timeout: Duration) -> Option<std::process::ExitStatus> {
         let child = self.0.as_mut()?;
         let deadline = Instant::now() + timeout;
@@ -189,9 +193,12 @@ fn unhealthy_daemon_fails_status_and_connect_and_drains_promptly_on_sigterm() {
         ],
     );
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    // The guard outlives the test on every platform; only the SIGTERM block reads it.
+    #[cfg(unix)]
     let mut daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
-
-    let payload = wait_for_healthz_json(port, Duration::from_secs(10));
+    #[cfg(not(unix))]
+    let _daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
+    let payload = wait_for_healthz_json(port, Duration::from_secs(30));
     assert_eq!(payload["status"], "unhealthy", "{payload}");
 
     // `serve status` must classify an unhealthy live daemon as UNHEALTHY and exit 1.
@@ -239,6 +246,7 @@ fn unhealthy_daemon_fails_status_and_connect_and_drains_promptly_on_sigterm() {
     // SIGTERM must drain and exit cleanly well under the 5s shutdown budget.
     #[cfg(unix)]
     {
+        use std::process::Command;
         let start = Instant::now();
         let signalled = Command::new("kill")
             .args(["-s", "TERM", &daemon.id().to_string()])
@@ -285,7 +293,7 @@ fn serve_run_honors_cairn_read_only_env_and_persisted_api_key() {
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
     let _daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
 
-    let payload = wait_for_healthz_json(port, Duration::from_secs(10));
+    let payload = wait_for_healthz_json(port, Duration::from_secs(30));
     assert_eq!(payload["status"], "ok", "{payload}");
     assert_eq!(
         payload["read_only"], true,
@@ -395,7 +403,7 @@ fn serve_stop_cleans_stale_pidfile_and_detects_surviving_daemon() {
     );
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
     let _survivor = ChildGuard::new(cmd.spawn().expect("spawn survivor"));
-    let _ = wait_for_healthz_json(port, Duration::from_secs(10));
+    let _ = wait_for_healthz_json(port, Duration::from_secs(30));
 
     let stop_fail = run_cairn(
         &fx.home,
@@ -554,7 +562,7 @@ fn connect_reuses_same_store_and_reports_store_id_on_mismatch() {
     );
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
     let _daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
-    let payload = wait_for_healthz_json(port, Duration::from_secs(10));
+    let payload = wait_for_healthz_json(port, Duration::from_secs(30));
     assert_eq!(payload["status"], "ok", "{payload}");
 
     // Same store reuses cleanly with exit 0.

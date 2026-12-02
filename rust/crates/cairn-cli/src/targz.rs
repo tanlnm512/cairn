@@ -506,6 +506,13 @@ mod tests {
         assert_eq!(&tar[a..a + 5], b"alpha");
         let b = find_entry(&tar, ".knowledge/sub/b.md");
         assert_eq!(&tar[b..b + 5], b"beta!");
+        // A regular member parses as typeflag '0' with an empty link field.
+        let members = read_members(&tar);
+        let a = members
+            .iter()
+            .find(|m| m.name == ".knowledge/a.md")
+            .unwrap();
+        assert_eq!((a.typeflag, a.linkname.as_str()), (b'0', ""));
         std::fs::remove_dir_all(&dir).ok();
     }
 

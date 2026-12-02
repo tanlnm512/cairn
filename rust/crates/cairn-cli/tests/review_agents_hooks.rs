@@ -6,7 +6,9 @@ mod common;
 
 use common::{Fixture, run_cairn};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::process::Child;
+use std::process::Command;
 
 const CAIRN_URL: &str = "http://127.0.0.1:9876/mcp";
 
@@ -675,7 +677,7 @@ fn pin_closed_daemon_port(fx: &Fixture) -> Option<Child> {
     }
     #[cfg(target_os = "linux")]
     {
-        let mut holder = Command::new("sh")
+        let holder = Command::new("sh")
             .args(["-c", "sleep 120", "cairn", "serve", "run", "--port", "1"])
             .spawn()
             .expect("port holder");

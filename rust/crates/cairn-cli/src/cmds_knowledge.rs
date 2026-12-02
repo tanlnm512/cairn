@@ -2526,7 +2526,9 @@ fn copy_symlink(link: &Path, target: &Path) -> std::io::Result<()> {
 /// Copy what the symlink `link` points to; links cannot be recreated here.
 #[cfg(not(unix))]
 fn copy_symlink(link: &Path, target: &Path) -> std::io::Result<()> {
-    std::fs::copy(link, target).map_err(|e| io_at(&e, target))
+    std::fs::copy(link, target)
+        .map(|_| ())
+        .map_err(|e| io_at(&e, target))
 }
 
 // --- validate / validate-paths / verify -----------------

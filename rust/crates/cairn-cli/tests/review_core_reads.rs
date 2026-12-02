@@ -5,7 +5,9 @@ mod common;
 use common::*;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 
 /// Two functions, the first calling the second.
 const CALLER: &str = "def one():\n    two()\n\n\ndef two():\n    return 2\n";
@@ -13,10 +15,6 @@ const CALLER: &str = "def one():\n    two()\n\n\ndef two():\n    return 2\n";
 /// `CALLER` after an edit that adds a third function.
 const DRIFTED: &str =
     "def one():\n    two()\n\n\ndef two():\n    return 2\n\n\ndef three():\n    return 3\n";
-
-fn command(home: &Path, cwd: Option<&Path>, env: &[(&str, &str)], args: &[&str]) -> Command {
-    cairn_command(home, cwd, env, args)
-}
 
 fn cli(home: &Path, cwd: Option<&Path>, env: &[(&str, &str)], args: &[&str]) -> Run {
     run_cairn(home, cwd, env, args, None)
@@ -1041,7 +1039,8 @@ fn a_closed_pipe_ends_the_process_by_signal_not_a_panic() {
         reference.stdout.len()
     );
 
-    let mut child = command(&fx.home, Some(&fx.ws), &[], &args)
+    let no_env: [(&str, &str); 0] = [];
+    let mut child = cairn_command(&fx.home, Some(&fx.ws), &no_env, &args)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
