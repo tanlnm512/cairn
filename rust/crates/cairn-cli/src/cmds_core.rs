@@ -3838,6 +3838,7 @@ fn click_usage_error(usage: &str, command: &str, message: &str) -> ExitCode {
     eprintln!("Try 'cairn {command} --help' for help.");
     eprintln!();
     eprintln!("Error: {message}");
+    remember_error(message);
     ExitCode::from(2)
 }
 
@@ -3919,7 +3920,7 @@ fn ask(args: crate::cmds_core::AskArgs) -> ExitCode {
     }
     let db = db_arg(&args.db);
     let knowledge = args.knowledge.clone().unwrap_or_else(|| {
-        crate::cmds_knowledge::knowledge_default_for(None)
+        crate::cmds_knowledge::knowledge_default_for(args.db.as_deref())
             .to_string_lossy()
             .into_owned()
     });

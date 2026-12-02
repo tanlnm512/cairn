@@ -397,6 +397,42 @@ fn update_decays_the_memories_of_the_bundle_next_to_the_db() {
 }
 
 #[test]
+fn ask_reads_the_bundle_next_to_the_db() {
+    let fx = Fixture::new("coreb-ask-knowledge");
+    write_source(&fx, "def leaf():\n    return 1\n");
+    fx.build();
+    let title = "Leaf returns one by contract";
+    let recorded = run(
+        &fx,
+        &[],
+        &[
+            "memory",
+            "record",
+            "decision",
+            title,
+            "--body",
+            "`leaf` returns 1.",
+            "--confidence",
+            "0.9",
+            "--db",
+            db(&fx),
+        ],
+    );
+    assert!(recorded.ok(), "{}", recorded.report());
+    let asked = run(
+        &fx,
+        &[],
+        &["ask", "why does leaf return one", "--db", db(&fx)],
+    );
+    assert!(asked.ok(), "{}", asked.report());
+    assert!(
+        asked.stdout.contains(title),
+        "ask must read memories from the --db sibling bundle: {}",
+        asked.report()
+    );
+}
+
+#[test]
 fn viz_rejects_a_misplaced_embed_and_an_out_of_range_depth() {
     let fx = Fixture::new("coreb-viz");
     fx.build();
@@ -959,6 +995,17 @@ fn a_failing_query_records_its_error_message_in_the_metrics_row() {
             "error".to_string(),
             Some("Embedding server unavailable".to_string())
         )
+    );
+
+    let blank_ask = run(&fx, &on, &["ask", "", "--db", db(&fx)]);
+    records(&blank_ask, 2, db(&fx), "ask", "Question must not be empty.");
+    let gated = run(&fx, &on, &["review", "--gate", "--db", db(&fx)]);
+    records(
+        &gated,
+        2,
+        db(&fx),
+        "review",
+        "Pass exactly one mode: --base <ref>, --pre-submit, or --capture-event <file>.",
     );
 }
 

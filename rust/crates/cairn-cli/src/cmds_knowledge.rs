@@ -3981,6 +3981,13 @@ fn memory_search(
             require_agent_id(USAGE, agent)?;
         }
         let db_file = db_path(db);
+        // Search records its references, so the store must already exist.
+        if !db_file.exists() {
+            return Err(cli_err(&format!(
+                "no graph DB at {} — run `cairn build` first",
+                db_file.display()
+            )));
+        }
         let conn = match open_db_writable(&db_file) {
             Ok(conn) => conn,
             Err(e) => return Err(open_failed(&db_file, e)),

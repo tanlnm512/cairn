@@ -574,12 +574,13 @@ fn read_commands_fail_on_a_missing_store_instead_of_creating_one() {
     assert!(added.ok(), "{}", added.report());
     let missing = fx.ws.join("absent.kg");
     let db = text(&missing);
-    let reads: [&[&str]; 7] = [
+    let reads: [&[&str]; 8] = [
         &["knowledge", "search", "rule"],
         &["knowledge", "impact", "rule"],
         &["knowledge", "islands"],
         &["knowledge", "related", "knowledge/spec/rule"],
         &["knowledge", "chain", "knowledge/spec/rule"],
+        &["memory", "search", "rule"],
         &["validate-paths"],
         &["verify", "knowledge/spec/rule"],
     ];
