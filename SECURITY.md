@@ -45,16 +45,17 @@ code** via tree-sitter. The following are in scope:
   dashboard applies the same loopback-only Host allowlist to every route.
   `/healthz` answers everyone with a bounded payload and discloses the store
   directory only to authenticated requesters (everyone else sees the file
-  name and a `store_id` identity hash). Daemon launch plists, pidfiles, and
-  daemon logs are written with owner-only (0600) permissions, and
-  `cairn uninstall --full` refuses to delete an unsafe or foreign
-  `CAIRN_HOME` — a symlink, a filesystem root, `$HOME`, or a directory
-  holding unrecognized entries — before removing anything.
-- Hook execution: the cairn git hooks (post-commit, post-checkout) and the
-  agent-hook runner run `cairn update` and memory verbs only — they never
-  rewrite knowledge files, and no stale-marking runs from a hook. Every
-  cairn child a hook spawns carries `CAIRN_HOOK_CHILD=1`, so a hook run
-  inside a hook-spawned process tree is a no-op and hooks cannot recurse.
+  name and a `store_id` identity hash). Daemon launch plists and pidfiles
+  are written with owner-only (0600) permissions; under launchd the daemon
+  log is created by launchd with the user's default permissions.
+  `cairn uninstall --full` refuses to delete an
+  unsafe or foreign `CAIRN_HOME` — a symlink, a filesystem root, `$HOME`,
+  or a directory holding unrecognized entries — before removing anything.
+- Hook execution: the cairn git hooks (post-commit, post-checkout) run
+  `cairn update` over the committed or checked-out range only, and no
+  stale-marking runs from a hook. The agent-hook runner sets
+  `CAIRN_HOOK_CHILD=1` on the update it spawns, so a `hooks run` inside a
+  hook-spawned process tree is a no-op and agent hooks cannot recurse.
 - Path traversal or arbitrary file read/write outside the indexed workspace.
 - Injection via `.knowledge/` markdown or graph data being rendered/executed
   unsafely. Task-queue results (wiki/compass/catalog/memory) and their facts

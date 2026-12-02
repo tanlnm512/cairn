@@ -53,7 +53,8 @@ A daemon on a non-default bind is managed separately: its launchd label,
 plist, pidfile and locks carry the bind (`dev.cairn.mcp.<suffix>.plist`,
 `mcp-daemon-<suffix>.pid`), so daemons on several ports coexist, and
 `cairn uninstall --full` stops each one this `CAIRN_HOME` manages. The
-plist, the pidfile and the daemon log are written with owner-only
+plist and the pidfile are written with owner-only permissions; under
+launchd, launchd creates the daemon log with the user's default
 permissions.
 
 ## Key policy

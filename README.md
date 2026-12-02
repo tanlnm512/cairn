@@ -460,7 +460,7 @@ lists the same knobs with their defaults.
 | `CAIRN_TOOL_METRICS_MAX_ROWS` | tool-metrics retention cap (default 50000; oldest rows pruned) |
 | `CAIRN_TOOL_METRICS_MAX_AGE_SECONDS` | tool-metrics retention window in seconds (off when unset) |
 | `CAIRN_BIN` | engine binary a daemon start execs (default: the running `cairn`, then `PATH`) |
-| `CAIRN_HOOK_CHILD` | marks a cairn process spawned inside a hook (`cairn hooks run` sets it on its children, as does `memory capture`); when it is set to an affirmative value `cairn hooks run` exits 0 without work — export it around spawners of agent CLIs to keep hooks from recursing |
+| `CAIRN_HOOK_CHILD` | marks a cairn process spawned inside a hook (`cairn hooks run` sets it to `1` on its children, as does `memory capture` on the backend it launches); when it is `1` or `true` `cairn hooks run` exits 0 without work — export it as `1` around spawners of agent CLIs to keep hooks from recursing |
 
 ## Supported Platforms & Agents
 
