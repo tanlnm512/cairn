@@ -41,13 +41,10 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    csharp, c, cpp, objc, php, ruby, rust. Each parser returns a `ParsedFile`
    (symbols, edges, imports).
 
-5. **Enrich** — best-effort per file: `routes.rs` (route symbols + reference
-   edges) and `service_calls.rs` (`http_call` / `service_call` edges).
-
-6. **Insert** — write `files`, `symbols` (`source='tree_sitter'`),
+5. **Insert** — write `files`, `symbols` (`source='tree_sitter'`),
    `imports`, `edges` (unresolved at this point), `rationale`.
 
-7. **Resolve** — `resolver.rs`. Priority tiers per edge, first tier with
+6. **Resolve** — `resolver.rs`. Priority tiers per edge, first tier with
    candidates wins:
 
    | Tier | Basis |
@@ -68,12 +65,13 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    `receiver_type`, `call_arity`) so incremental repair can re-resolve
    with the same inputs.
 
-8. **Derived indexes** — `cairn build --with-closure` materializes
-   `transitive_edges` (multi-hop calls at O(1)); the precomputed impact
+7. **Derived indexes** — `cairn build --with-closure` materializes
+   `transitive_edges` (multi-hop calls at O(1), keyed
+   `(source_id, target_id, distance)`); the precomputed impact
    index is a separate step, `cairn dataflow build` (capped by
    `--max-symbols` / `CAIRN_DATAFLOW_MAX_SYMBOLS`, default 2000).
 
-9. **Persist** — a full build always writes into a fresh staged store
+8. **Persist** — a full build always writes into a fresh staged store
    (`<db>.tmp`) and atomically swaps it in under the build lock, carrying
    the telemetry tables across; `--staging` only adds the before-swap hook
    (empty-build refusal, closure with `--with-closure`, checkpoint) and
@@ -98,8 +96,16 @@ stat (size + mtime, 0.5 s tolerance) and only stat-drifted candidates are
 content-hashed; the new-file walk (`scanner.rs::iter_files_walk`) walks paths
 without reading or hashing file bytes. Back-to-back reads within a short
 fixed window (`PROBE_DEBOUNCE_SECS`) skip the walk entirely via the
-`<db>.probe` stamp — a probe that found but could not repair drift (lock
-contention) never stamps, so the next read retries.
+`<db>.probe` stamp — a read that leaves drift unrepaired never stamps, so
+the next read retries.
+
+A pre-read repair writes only a registered workspace's store or the current
+workspace's home-default store; an unregistered `--db` is read as-is behind
+a `Stale graph: … not refreshed` banner, and `CAIRN_READ_ONLY` disables the
+repair entirely. When the repair fails on individual files, the read still
+answers from the graph behind `Stale graph: refresh failed: …` (exit 0); a
+store-level fault (a failed transaction, commit, or resolver pass) is an
+error instead (exit 1).
 
 - **Change detection**, per repo: `--diff-ref A..B` runs
   `git diff -z --name-only A..B`, filtered to indexed extensions like the
@@ -130,9 +136,6 @@ contention) never stamps, so the next read retries.
   symbols — an unchanged workspace rebuilds with its whole embedding index
   intact and re-embeds nothing; `memory_embeddings` carries wholesale; the
   vec0 ANN mirrors are rowid-bound and rebuild on the next embed pass.
-  re-resolves edges in *other* files that pointed at deleted or renamed
-  symbols — unique to the incremental path — and cross-repo `imports` edges
-  nulled by the delete leg are re-materialized.
 
 ## What agents should know about resolution labels
 
@@ -177,4 +180,5 @@ drifts from the fixtures.
 See [architecture.md](architecture.md#key-data-model-facts) for the table
 inventory. Indexes of note: `idx_edges_source/target/kind`,
 `idx_symbols_name/qualified/file/kind`, `idx_transitive_*`, and trigger-synced
-`symbols_fts`.
+`symbols_fts`. `PRAGMA user_version` records the schema migration count;
+individual applied migrations are tracked per key in `schema_meta`.

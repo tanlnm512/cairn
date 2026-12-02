@@ -5,7 +5,15 @@
 Read this when MCP tools aren't available or you're scripting cairn. Every
 command runs through the `cairn` entry point. Pass `--db` / `--workspace`
 explicitly in scripts — `CAIRN_HOME` and friends are read at process start,
-not per call.
+not per call. No read command creates a store: on a missing store every read
+— `def`/`callers`/`search`/`impact`/`tree`/`grep`/`semantic`/`stats`, the
+`knowledge` and `memory` reads, `dataflow build`, `communities`,
+`import-scip` — exits 1 with `no graph DB at … — run \`cairn build\` first`;
+`status` and `metrics` say `store not found at … — run cairn build first`,
+`closure` and `pack` report that they cannot open the store, and `doctor`
+reports it as a failing check. A file that is SQLite but not a cairn store
+is refused with `cannot open …`. The writers open under the build lock
+instead.
 
 One engine serves every install channel: the `cairn` binary (PyPI
 `cairn-intel`, `scripts/install.sh`, `cargo binstall`, `cargo install`, release
@@ -21,12 +29,12 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
 | Command | Purpose |
 |---|---|
 | `cairn init [--with-hooks] [--no-build]` | register the workspace and run a first build; `--with-hooks` also installs the cairn git hooks (see [hooks](#cairn-hooks)) |
-| `cairn build [--staging] [--with-closure] [--repo R]` | full workspace rebuild (see [indexing.md](indexing.md)); every full build stages into a temp DB and atomic-swaps it in under the build lock — `--staging` adds the before-swap hook (closure with `--with-closure`, WAL checkpoint) and refuses an empty build, and cannot be combined with `--repo`, which updates the live DB in place |
-| `cairn update [--file <path>] [--diff-ref A..B] [--repo R] [--knowledge <path>]` | incremental reindex (git-diff driven; see [below](#cairn-update---diff-ref)); `--repo R` restricts the update to one repo and `--knowledge <path>` supplies the knowledge bundle path for the post-update memory staleness scan; both forms take the store's build lock — a concurrent build/update makes the command refuse with "Cannot acquire build lock" instead of racing the swap — and re-embed changed symbols when a non-hash backend is configured, else print "N symbol(s) awaiting embed — run `cairn embed`"; `--no-decay` skips the post-update memory decay pass, which otherwise archives stale raw/tribal memories (tribal staleness runs from the last recall, not creation) |
+| `cairn build [--staging] [--with-closure] [--repo R]` | full workspace rebuild (see [indexing.md](indexing.md)); every full build stages into a temp DB and atomic-swaps it in under the build lock — `--staging` adds the before-swap hook (closure with `--with-closure`, WAL checkpoint) and refuses an empty build, and cannot be combined with `--repo`, which updates the live DB in place; a scan that finds zero indexable files never replaces a store that already holds a graph (error, exit 1); the workspace resolves through the registered-ancestor walk, so a build run from a nested repo covers the whole workspace, and it is registered when `--repo` is absent and the built store is the workspace's home-default store |
+| `cairn update [--file <path>] [--diff-ref A..B] [--repo R] [--knowledge <path>]` | incremental reindex (git-diff driven; see [below](#cairn-update---diff-ref)); `--repo R` restricts the update to one repo and `--knowledge <path>` supplies the knowledge bundle path for the post-update memory staleness scan; `--file` (one file, quiet no-op when the path is outside the workspace, `Skipped (excluded)` when it is excluded) conflicts with `--diff-ref`, `--no-decay` and `--knowledge` (usage error); both forms take the store's build lock — a concurrent build/update makes the command refuse with "Cannot acquire build lock" instead of racing the swap — and re-embed changed symbols when a non-hash backend is configured, else print "N symbol(s) awaiting embed — run `cairn embed`"; `--no-decay` skips the post-update memory decay pass, which otherwise archives stale raw/tribal memories (tribal staleness runs from the last recall, not creation) |
 | `cairn stats` | graph statistics |
 | `cairn checkpoint` | checkpoint the WAL into the main file |
 | `cairn config` | show effective configuration (`--json` emits `cairn_home`/`workspace`/`db`/`knowledge` plus a `scip` object (`indexes`/`generated`/`commands`) as one JSON document — read-only, registers nothing; `--db` prints only the DB path; `--mcp-config` prints the agent registration snippet; `--list` lists registered workspaces) |
-| `cairn uninstall` | remove cairn: agent wiring, hooks, graph store, and the binary (`--agents-only` / `--hooks-only` / `--graph-only` / `--package-only` narrow it; `--full` removes the whole `~/.cairn`; `--dry-run` previews) |
+| `cairn uninstall` | remove cairn: agent wiring, hooks, graph store, and the binary (`--agents-only` / `--hooks-only` / `--graph-only` / `--package-only` narrow it; `--full` removes the whole `~/.cairn` after refusing an unsafe or foreign `CAIRN_HOME` — a symlink, a filesystem root, `$HOME`, unrecognized entries — and unsafe `CAIRN_DB`/`CAIRN_KNOWLEDGE`; it stops every managed daemon before deleting and exits 1 on any failure; `--dry-run` previews) |
 
 ### `cairn update --diff-ref`
 
@@ -34,9 +42,10 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
   changed set is exactly `git diff --name-only A..B` — the untracked-file
   pass and the size/mtime fallback that flag-less mode uses are skipped, so
   nothing outside the range is reindexed.
-- Both range endpoints are pre-validated with `git rev-parse -q --verify`;
-  an unresolvable ref exits with a clean error instead of a silent
-  zero-file update.
+- Both range endpoints are pre-validated with `git rev-parse -q --verify`,
+  per repo: a repo where an endpoint does not resolve is skipped with a
+  warning, and a range that resolves in no repository under the workspace
+  is an error.
 - Flag-less `cairn update` is unchanged: worktree diff versus `HEAD` plus
   untracked source files.
 - The cairn git hooks (see [below](#cairn-hooks)) call this form with the
@@ -44,27 +53,31 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
 
 ## Query
 
+The graph read commands accept `--refresh` (reindex drifted files before
+answering) and `--no-refresh` (answer from the current graph); the two flags
+conflict and passing both is a usage error (exit 2).
+
 | Command | Purpose |
 |---|---|
-| `cairn def <symbol>` | find a definition |
+| `cairn def <symbol>` | find a definition (row count capped, with a note naming the cap when truncating) |
 | `cairn import-scip <file> [--with-closure]` | import an external SCIP index as an edges-only overlay (`--with-closure` also rebuilds the transitive closure, skipped by default) |
-| `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); an empty precise result retries fuzzy automatically, exits 0 when any candidate is found and FAILURE only when nothing matches (a stderr note marks the fuzzy fallback and the result cap) |
-| `cairn callees <symbol>` | what this calls (same ladder resolution as `callers`) |
-| `cairn search <query>` | symbol search (FTS5, `*` wildcards) |
-| `cairn semantic <query>` | hybrid semantic search (`--limit`, `--threshold`, `--include-callers`, `--json`) |
-| `cairn impact <symbol>` | what breaks if changed — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
+| `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); an empty precise result retries fuzzy automatically, exits 0 when any candidate is found and FAILURE only when nothing matches (a stderr note marks the fuzzy fallback and the result cap); text rows carry `[edge_kind resolution]` |
+| `cairn callees <symbol>` | what this calls (same ladder resolution and row labels as `callers`) |
+| `cairn search <query>` | symbol search (FTS5, `*` wildcards; row count capped, with a note naming the cap when truncating) |
+| `cairn semantic <query>` | hybrid semantic search (`--limit`, `--threshold`, `--include-callers`, `--json`); a failed query embedding is an error (exit 1), never a BM25-only answer |
+| `cairn impact <symbol>` | what breaks if changed — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
 | `cairn blast` | reverse-dependency radius of a git diff |
 | `cairn map` | deterministic repository orientation map |
 | `cairn communities` | Louvain subsystem clusters over the symbol graph (see [below](#cairn-communities)) |
 | `cairn grep <pattern>` | span-grouped search over indexed files |
 | `cairn rationale` | `NOTE:`/`WHY:`/`HACK:` marker-comment records for a symbol or file (see [below](#cairn-rationale)) |
-| `cairn deps <repo>` | cross-repo dependency map |
+| `cairn deps <repo>` | cross-repo dependency map (`--json` names unindexed repos in `unknown_repos`, and text warns `unknown repo '<name>'` on stderr) |
 | `cairn tree <path>` | file/module symbol tree |
 | `cairn ask "<question>"` | natural-language query across layers (`--all-repos` fans out across registered stores) |
-| `cairn federated-search "QUERY"` | cross-store semantic search with per-repo attribution (`--limit`, `--json`, `--shared-embed`) |
+| `cairn federated-search "QUERY"` | cross-store search with per-repo attribution (`--limit`, `--json`); embedding-less stores answer from BM25 even when the embed server is down, `--json` carries a per-store `errors` map, and "No stores are registered." / "No store could be searched." print as `Error:` lines with exit 1 |
 | `cairn pack --task "<text>" --budget <N>` | one-shot token-budgeted context block (`--json`; drops lowest-centrality content first and reports counts) |
-| `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk; `--limit` caps printed paths; patterns are case-insensitive substrings of a symbol or qualified name) |
-| `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk; `--limit` caps printed paths, default 50) |
+| `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
+| `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1, default 50; an unknown source/sink pattern is a usage error, exit 2) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
 
@@ -117,6 +130,8 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
   <path-prefix>` restricts repository-relative paths.
 - `--max-hits` caps returned hits; dropped hit and group counts are always
   reported, and unreadable files are counted.
+- Only an `invalid pattern` error is a usage error (exit 2); any other
+  failing scan is a command error (exit 1).
 
 ### `cairn rationale`
 
@@ -157,18 +172,22 @@ optional).
 
 Group: `cairn knowledge …`
 
+The knowledge bundle each command reads: an explicit `--knowledge` wins, then
+`CAIRN_KNOWLEDGE`, then the `.knowledge` beside `--db` when `--db` is given,
+then the resolved store's bundle.
+
 | Subcommand | Purpose |
 |---|---|
-| `ingest` | staged doc ingestion; `--file`/`--dir`/`--repo` sources, `--ingest` to execute, `--include-drafts`, `--outbox`. Markdown, DOCX and PDF convert natively (PDF yields paragraph text) |
+| `ingest` | staged doc ingestion; `--file`/`--dir`/`--repo` sources, `--ingest` to execute, `--include-drafts`, `--outbox`. Markdown, DOCX and PDF convert natively (PDF yields paragraph text). A source status of `superseded` maps to `doc_status: superseded`, `deprecated`/`archived` to `archived`, anything else to `active`; only `draft`/`proposed`/`review` statuses are draft-gated behind `--include-drafts` |
 | `rebuild` | recompute the derived `knowledge_edges` / `knowledge_doc_refs` index tables from the bundle (runs automatically after `ingest --ingest`; idempotent); island detection then queues `doc-link` tasks for detached pair-units (deduped per member set) |
 | `islands` | list doc-graph islands (detached pair-units) and their `doc-link` task state |
 | `related <doc_id>` | stored relationship neighbors of one doc, one line per edge with relation (`relates-to`/`supersedes`/`superseded-by`/`references`), kind (`extracted`/`inferred`/`derived`), and direction; `--json` emits the full rows. Unknown ids exit non-zero with a named error |
 | `chain <doc_id>` | the supersede chain containing a doc, printed oldest → newest (any chain member may be the argument; every member appears exactly once); `--json` emits ordered members. Unknown ids exit non-zero with a named error |
 | `add` / `import` / `remove` | manual document management |
-| `search` / `list` / `embed` / `export` | query and maintain the bundle |
+| `search` / `list` / `embed` / `export` | query and maintain the bundle (`search --threshold` is a 0–1 cosine cutoff; `export --out` refuses a destination inside or containing the bundle and recreates symlinks it copies) |
 | `impact <query>` | knowledge-to-graph bridge: matching docs with affected repos and their cross-repo dependencies |
 | `status <doc_id> <new_status>` | lifecycle transitions |
-| `workflow add|trace|sync` | workflow definitions and traces |
+| `workflow add|trace|sync` | workflow definitions and traces; `sync` takes a workflow ref or `--all` (not both — usage error) and `--dry-run` prints a `Sync preview …` with per-workflow `would sync` / `cannot sync` lines; `--all` exits 1 when nothing was synced |
 
 ## Memory
 
@@ -178,12 +197,12 @@ Group: `cairn memory …`
 |---|---|
 | `record <type> "<title>"` | capture a memory (decision/pattern/mistake/workaround); `--stance` declares a prior stance (see [Memory stance](#memory-stance)) |
 | `reflect` | recompute stances across the store from supersession and citation evidence (see [Memory stance](#memory-stance)) |
-| `search` / `list` / `digest` / `stats` | recall and inspect (`search --as-of <date>` for point-in-time recall) |
+| `search` / `list` / `digest` / `stats` | recall and inspect (`search --as-of <date>` for point-in-time recall, `--limit` caps results; `list` prefixes a memory's title with `(superseded)` once a newer revision replaced it) |
 | `share --agent <id> --symbols a,b,c` | publish a memory to other agents' recall on the shared store |
 | `check --agent <id> --symbols a,b,c` | warn on other agents' recent activity on the symbol set |
 | `timeline <symbol>` | a symbol's memory history with validity intervals and successor links |
 | `evolve` / `promote` / `demote` / `forget` | lifecycle |
-| `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance |
+| `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` caps the transcript it sends and spawns its backend with `CAIRN_HOOK_CHILD=1`) |
 
 ### Memory stance
 
@@ -211,54 +230,59 @@ contested).
 
 | Command | Purpose |
 |---|---|
-| `cairn serve run|start|stop|status|restart` | MCP daemon (Streamable HTTP `:9876`, read-write by default; `--read-only` opens the store read-only so write tools fail instead of landing; `run` is the foreground daemon). `start`/`stop`/`restart` manage the macOS launchd LaunchAgent, or the daemonized background daemon elsewhere; `start` embeds `CAIRN_HOME`/`CAIRN_WORKSPACE`/`CAIRN_DB`/`CAIRN_KNOWLEDGE` into the plist when a custom home is in effect. `serve run --allow-writes` (and `serve start --allow-writes`) enables the write tools on a keyless daemon; keyed daemons always allow writes; `connect` starts its daemon write-enabled. Stdio/SSE-specific options, including any `--transport` value, exit non-zero with a message naming the HTTP replacement (see [deployment.md](deployment.md)). |
-| `cairn connect` | ensure the MCP daemon is running — start exactly one instance on first dial, reuse a healthy one — and print its URL; resolves the API key (explicit > env > init-persisted) and refuses a keyless non-loopback `--host` before writing any launch configuration |
-| `cairn dashboard [--db] [--host 127.0.0.1] [--port 8765]` | loopback dashboard `:8765` (read-only views + Settings); `--host` must be a loopback name or address — anything else exits with a usage error before binding |
+| `cairn serve run|start|stop|status|restart` | MCP daemon (Streamable HTTP `:9876`, read-write by default; `--read-only` opens the store read-only so write tools fail instead of landing, and an unset `--read-only`/`--read-write` falls back to `CAIRN_READ_ONLY`; `run` is the foreground daemon, and a bare `cairn serve` is `run` with its flags forwarded). `start`/`stop`/`status`/`restart` manage the macOS launchd LaunchAgent, or the daemonized background daemon elsewhere; `start`/`restart` accept `--db/--read-only/--read-write/--compact`, and daemon labels, plists, pidfiles, and locks are keyed by bind, so custom `--port`/`--host` values (IPv6 hosts bracketed) run alongside the default. `stop` is durable — it unloads the LaunchAgent and removes the plist — and a pidfile naming a dead process is reported as stale. `serve run --allow-writes` (and `serve start --allow-writes`) enables the write tools on a keyless daemon; keyed daemons always allow writes; `connect` starts its daemon write-enabled. `serve status` exits 1 when a daemon answers `/healthz` with `status` other than `ok`. Stdio/SSE-specific options, including any `--transport` value, exit non-zero with a message naming the HTTP replacement (see [deployment.md](deployment.md)). |
+| `cairn connect` | ensure the MCP daemon is running — start exactly one instance on first dial, reuse a healthy one — and print its URL (`--port`/`--host` optional; a running daemon is reused only when it serves the same store — a mismatch prints its `store_id` and exits 1, as does an unhealthy daemon); resolves the API key (explicit > env > init-persisted) and refuses a keyless non-loopback `--host` before writing any launch configuration |
+| `cairn dashboard [--db] [--host 127.0.0.1] [--port 8765]` | loopback dashboard `:8765` (read-only views + Settings); `--host` must be a loopback name or address — anything else exits with a usage error before binding; `--port 0` binds an ephemeral port and the startup banner prints the port actually bound; the banner claims read-only only when `CAIRN_READ_ONLY` is set, and a store that is not a cairn SQLite database renders an "unreadable" page |
 | `cairn install-agents` / `uninstall-agents` | wire cairn into AI clients (claude, droid, zcode, cursor, opencode, kilo, omp, agy). Every registration is a URL+key entry dialing the shared daemon, embedding the `CAIRN_MCP_API_KEY` generated at `cairn init`; each written registration is verified against the daemon's `/healthz` — the report shows per-client `verify: PASS/FAIL`. Shared skills, slash commands, and subagents are written once into `<base>/.agents/` (`./.agents/` for `workspace`, `~/.agents/` for `global`) and symlinked into client directories (`.claude/`, `.factory/`, `.zcode/`, `~/.gemini/config/skills/`), falling back to copies if symlinking fails. claude-desktop is detected and reported unsupported (no URL MCP surface; nothing written). Interactive prompts let you choose clients, scope, and install options (`--force`, `--git-hooks`); `--client` overrides detection, `--scope workspace|global` picks the config location, `--git-hooks` also installs the git hooks, `--yes` skips prompts, and `--dry-run` writes nothing. Generated hook commands call `cairn hooks run <entrypoint>` and embed a custom `CAIRN_HOME` assignment; installing also repairs broken global hook binary paths. |
 
 ## Compass / wiki / tasks / dataflow
 
 | Command | Purpose |
 |---|---|
-| `cairn compass generate|list|validate|gaps|flow|flow-gaps` | module navigation guides |
-| `cairn skill generate <selectors>` | generate a packaged `SKILL.md` from modules, directory prefixes, or symbols (`--polish` queues a critic-gated task) |
+| `cairn compass generate|list|validate|gaps|flow|flow-gaps` | module navigation guides (`generate --use-llm` drives the `CAIRN_LLM_BACKEND` agent CLI with the deterministic guide as fallback; `list`/`validate` cover only `compass/` guides, skipping promoted memories; `flow --entry-id <id>` for an unknown id errors `unknown --entry-id '<id>': no symbol in this store has that id.`; `flow` caps the printed `# Call Sequence` at 20 steps and `flow-gaps` takes `--min-edges` ≥ 1) |
+| `cairn skill generate <selectors>` | generate a packaged `SKILL.md` from modules, directory prefixes, or symbols (`--repo` disambiguates a directory prefix present in several repos; the write lands through temp+rename and `references/*.md` files an earlier run emitted but this run does not are pruned; `--polish` queues a critic-gated task) |
 | `cairn wiki generate --llm [--pages N] [--refine-catalog] [--diagrams] [--force] [--repo R]` | agent-decoupled wiki generation: plans a deterministic page outline (overview + top modules by incoming reference degree, capped by `--pages`, default 10) and queues one pending `wiki-page` task per page (keyed by the qualified `{repo}/{page_id}` resource) for any agent to claim and complete — a passing completion is critic-gated and promoted as a wiki article with a verified `## Sources` footer; a failing one runs the bounded revise cycle. Incremental via the `_wiki/manifest.json` manifest: unchanged, already-promoted pages are skipped unless `--force` re-queues every page; an empty/unindexed graph exits 1. `--refine-catalog` queues one `wiki-catalog` refinement task first — re-run the command after it completes to queue the page tasks from the validated refined outline. `--diagrams` instructs writers to include Mermaid fences. Without `--llm`, the deterministic single-summary generation is unchanged (its output is an `Architecture-Report` diagnostic at `reports/architecture/{repo}` — outside the critic-gated wiki page surface) |
 | `cairn wiki status` | per-page generation state, derived at read time (planned / queued / in-progress / promoted / failed / dropped), with aggregate counts, joined from the manifest and live task state; each page also carries a staleness verdict — `fresh` when its recorded commit sha equals the repo's current HEAD, `stale` when both are present and differ, `unknown` when either is unavailable — with `fresh=… stale=… unknown=…` in the totals line |
 | `cairn wiki retry` | re-queue exactly the failed pages — derived from the live task chain and promoted content, never a stored verdict (a done task with no passing critic verdict counts, so stuck chains are reachable) — as fresh task chains (cumulative queue-attempt count preserved); promoted pages untouched, and dropped tasks stay dropped — drop is terminal |
-| `cairn wiki search <query>` | search the wiki (promoted articles + deterministic summaries) |
+| `cairn wiki search <query>` | token search over the promoted wiki pages (`wiki/pages/`): every whitespace-separated token must match the page's title/description/body, ranked by hit count |
 | `cairn wiki export --dir DIR [--force]` | write every promoted page as `DIR/{repo}/{page_id}.md` (OKF frontmatter preserved) and report the exported count; a non-empty target directory is refused unless `--force` is passed |
 | `cairn wiki enrich [<page-id>] [--repo R] [--all]` | queue one `wiki-page-enrich` task per promoted page — either a single `page-id` or `--all` (never both), optionally scoped with `--repo`; the task's facts carry page identity and fresh seeds (never the body); the critic-passing completion reads the promoted body at completion time, appends the new sections, and merges the new `## Sources` entries into the frontmatter. Requires an already-promoted page |
-| `cairn task list|show|claim|complete|drop` | LLM synthesis task queue; `list` filters by `--status`, `--kind`, or `--kind-prefix PREFIX` (e.g. `--kind-prefix wiki-page` lists every chain hop); `complete`/`drop` default `--as` to host:pid and enforce claim ownership; `drop` abandons a pending or in-progress task (`--force` overrides another agent's claim) — terminal: done tasks are refused and a dropped task is never claimable again; a stalled completion leaves the task in-progress with its claim, reclaimable after the stale window (1h) even when the claim marker is gone |
+| `cairn task list|show|claim|complete|drop` | LLM synthesis task queue; ids are 12-hex (48-bit); `list` filters by `--status`, `--kind`, or `--kind-prefix PREFIX` (e.g. `--kind-prefix wiki-page` lists every chain hop); `show` prints the `## Output spec` and its owner; `claim` takes `--as <identity>` — a task claimed under an identity completes only under that identity, a claim made without `--as` can be completed by anyone, and `complete`/`drop` default `--as` to host:pid; `complete --result-file <path>` (conflicting with `--result`) reads a file of at most 1 MiB; a failing completion spawns revise tasks until the chain exceeds its revise budget, then the task is dropped; `drop` abandons a pending or in-progress task (`--force` overrides another agent's claim) — terminal: done tasks are refused and a dropped task is never claimable again; a stalled completion leaves the task in-progress with its claim, reclaimable after the stale window (1h) even when the claim marker is gone |
 | `cairn dataflow build\|lookup` | precomputed impact index; `build` caps public symbols per run — `--max-symbols`, else `CAIRN_DATAFLOW_MAX_SYMBOLS`, else 2000 — and warns on stderr when truncating (partial index) |
 
 ## Health & ops
 
 | Command | Purpose |
 |---|---|
-| `cairn status` | build state, parse errors, resource health |
-| `cairn doctor [--json] [--fix]` | degradation check (exit 0 = PASS/WARN, 1 = FAIL). Store-internal checks (schema integrity, embedding backend, ANN index, embedding server, freshness, parse errors, resolver edge signals — WARN when reference edges predate the `edges` signal columns, run `cairn build` to rebuild — lock contention, tool health, memory staleness, effective config) plus `daemon` (which process serves `/mcp`), `environment` (store existence, client-registration consistency — FAIL on a provable wrong-store or unreachable daemon endpoint, or a hook command pointing at a missing cairn binary; cairn-owned stdio/SSE registrations are flagged and, under `--fix`, repointed to the URL+key form alongside repairing broken user-owned hook configs — platform supportability, binary coherence). The last two also run on the db-unavailable degraded path. |
-| `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks`/`--tokens` add telemetry sections) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads) |
-| `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance, stale file/symbol references, the deterministic critic on one document |
-| `cairn viz [--export FILE]` | render graph diagrams (`--format mermaid|dot|json`, `--scope symbol|module|impact|repo|deps`); `--export` writes one self-contained HTML file |
-| `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_end`, `post_tool_failure`, `session_start`) over the JSON payload on stdin |
+| `cairn status` | graph, compass/wiki and memory-tier counts, and a parse-error total with the 5 most recent rows (the full list lives in the store: query `parse_errors`, or run `cairn doctor`) |
+| `cairn doctor [--json] [--fix]` | degradation check (exit 0 = PASS/WARN, 1 = FAIL). Store-internal checks (schema integrity, embedding backend, ANN index, embedding server, freshness, parse errors, resolver edge signals — WARN when reference edges predate the `edges` signal columns, run `cairn build` to rebuild — lock contention, tool health, memory staleness, effective config) plus `daemon` (which process serves `/mcp`), `environment` (store existence, client-registration consistency — FAIL on a provable wrong-store or unreachable daemon endpoint, or a hook command pointing at a missing cairn binary; cairn-owned stdio/SSE registrations are flagged and, under `--fix`, repointed to the URL+key form alongside repairing broken user-owned hook configs — platform supportability, binary coherence). The last two also run on the db-unavailable degraded path. `--json` always emits `checks`, `actions`, and `summary`; `--fix` reports each action with its `from`/`url` and backs up every rewritten file as a numbered `.bak`. |
+| `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks`/`--tokens` add telemetry sections; `--tool` filters the tool table and the `--tokens` section, and conflicts with `--builds`/`--quality`/`--contention`/`--tasks` — usage error; `--json` prints `[]` when there are no rows) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads; carries `embed_debt` and redacts secret-shaped and Windows-path strings) |
+| `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance, stale file/symbol references, the deterministic critic on one document. `validate-paths` is a manual command only — it backtick-verifies every concept's file/symbol refs, skips `_tasks/` and zero-reference concepts, reports the stale ones, and with `--mark` sets `stale: true` in their frontmatter (it never touches `valid_until`) |
+| `cairn viz [--export FILE]` | render graph diagrams (`--format mermaid|dot|json`, `--scope symbol|module|impact|repo|deps`); `--scope symbol|impact` requires `--symbol` (exit 2 otherwise); the impact scope's JSON metadata carries `total` and `truncated`; `--export` writes one self-contained HTML file via temp+rename; `--output <file>` and `--embed` (wrap the Mermaid in OKF markdown) both write through temp+rename too; `--embed` needs `--format mermaid` and excludes `--export` |
+| `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work |
 | `cairn version` | print the installed version |
-| `cairn upgrade [--check]` | detect the install channel from the installed files (installer manifest, uv/pipx/pip venv markers, cargo crates record) and run the matching upgrade command; `--check` only prints the installed and latest release versions |
-| `cairn sync` | re-index size/mtime-drifted files |
+| `cairn upgrade [--check]` | detect the install channel from the installed files (installer manifest, uv/pipx/pip venv markers, cargo crates record) and run the matching upgrade command — an unreachable GitHub Releases or an unrecognized channel prints a manual hint and exits 1; `--check` only prints the installed and latest release versions |
+| `cairn sync` | re-index size/mtime-drifted files; with the hash embed backend the reindexed symbols' embed debt prints as "N symbol(s) awaiting embed — run `cairn embed`", and per-file errors exit 1 |
 
 ### `cairn hooks`
 
 - `cairn hooks install` writes a post-commit and a post-checkout hook into
-  every discovered git repo's `.git/hooks/`, idempotently: an existing
-  cairn hook is rewritten in place, and a foreign hook (no cairn marker in
-  its content) is never overwritten. `uninstall` removes only cairn-marked
-  hooks.
+  every discovered git repo's hooks directory — the one git itself runs that
+  repo's hooks from (its `core.hooksPath` when the repo sets it, else
+  `.git/hooks/`); a `core.hooksPath` set outside the repository (shared or
+  global) is refused. Idempotent: an existing cairn hook is rewritten in
+  place, and a foreign hook (no cairn marker in its content) is never
+  overwritten. `uninstall` removes only cairn-marked hooks.
 - post-commit: after every commit, backgrounds
-  `cairn update --diff-ref <prev>..HEAD` plus `cairn validate-paths --mark`.
+  `cairn update --repo <repo> --diff-ref <prev>..HEAD`.
   The previous commit resolves from the reflog (`HEAD@{1}`); a repo's first
   commit falls back to an empty-tree range. Output is discarded — the commit
   never waits on the update, and a failed update never fails the commit.
 - post-checkout: on branch switches only, backgrounds
-  `cairn update --diff-ref <old>..<new>`; file checkouts run nothing.
+  `cairn update --repo <repo> --diff-ref <old>..<new>`; file checkouts run
+  nothing.
+- The hooks run `cairn update` only — stale-reference marking stays a manual
+  `cairn validate-paths --mark`.
 - With a non-default `CAIRN_HOME`, installed hooks embed an
   `export CAIRN_HOME` line.
 - `cairn init --with-hooks` installs both hooks with the same rules as
@@ -268,7 +292,10 @@ contested).
   still succeeds. Neither path writes partial hooks.
 - `cairn hooks run <entrypoint>` is the agent-hook runner that
   `install-agents` writes into Claude/Cursor hook configs; it is a clean no-op
-  (exits 0) when run in a workspace without an initialized store.
+  (exits 0) when run in a workspace without an initialized store, and it
+  spawns every cairn child with `CAIRN_HOOK_CHILD=1`, so a hook run from
+  inside a hook-spawned process tree is itself a no-op. Wrap any spawner of
+  agent CLIs that may re-enter cairn with the same export.
 
 ### Gate and bench subcommands
 
@@ -282,4 +309,4 @@ release binary; flags take `--flag value` or `--flag=value`.
 | `cairn canonical-dump <store> [-o <file>]` | write the canonical store dump (stdout without `-o`); repeatable `--map-path <from>=<to>` rewrites path prefixes, `--tables <a,b>` selects tables, `--list-tables` prints the table classes instead of a dump; exit 2 on usage errors |
 | `cairn closure --db <store> [--depth <n>]` | rebuild the transitive closure and print the outcome JSON plus timing |
 
-Global: `-v/--verbose` for debug logging.
+Global: `--color auto|always|never`.

@@ -48,11 +48,14 @@ pub fn is_fts_prefix_pattern(pattern: &str) -> bool {
     let Some(stripped) = p.strip_suffix('*') else {
         return false;
     };
-    if stripped.contains('*') || p.contains('_') {
-        return false;
-    }
     let token = stripped.trim();
-    !token.is_empty() && !token.contains([' ', '"', ':', '(', ')'])
+    !token.is_empty() && token.chars().all(char::is_alphanumeric)
+}
+
+fn is_trailing_wildcard_only(pattern: &str) -> bool {
+    let p = pattern.trim();
+    p.strip_suffix('*')
+        .is_some_and(|rest| !rest.is_empty() && !rest.contains('*'))
 }
 
 /// Convert a user pattern into an FTS5 MATCH query; `None` selects the LIKE path.
@@ -127,6 +130,13 @@ fn like_rows(
     let mut sql_pattern = escaped.join("%");
     if !pattern.contains('*') {
         sql_pattern = format!("%{sql_pattern}%");
+    } else if !is_trailing_wildcard_only(pattern) {
+        if !sql_pattern.starts_with('%') {
+            sql_pattern.insert(0, '%');
+        }
+        if !sql_pattern.ends_with('%') {
+            sql_pattern.push('%');
+        }
     }
     let sql = if kind.is_some() {
         "SELECT s.id, s.kind, s.name, s.qualified_name, s.line_start, \
@@ -478,14 +488,35 @@ fn native_resolution() -> (EffectiveBackend, Option<String>) {
 pub fn semantic_env(rerank: Option<bool>) -> SemanticEnv {
     let name = backend_name();
     let (backend, server_base_url) = resolve_backend(&name);
+    build_semantic_env(&name, backend, server_base_url, rerank)
+}
+
+/// Resolve semantic-search knobs without network probes; server backends degrade to hash.
+pub fn offline_semantic_env(rerank: Option<bool>) -> SemanticEnv {
+    let name = backend_name();
+    let backend = match name.as_str() {
+        "native" => native_resolution().0,
+        _ => EffectiveBackend::Hash,
+    };
+    build_semantic_env(&name, backend, None, rerank)
+}
+
+fn build_semantic_env(
+    name: &str,
+    backend: EffectiveBackend,
+    server_base_url: Option<String>,
+    rerank: Option<bool>,
+) -> SemanticEnv {
     let model = match backend {
-        EffectiveBackend::Server => server_model_stamp(&name).unwrap_or_default(),
+        EffectiveBackend::Server => server_model_stamp(name).unwrap_or_default(),
         EffectiveBackend::Native => NATIVE_MODEL.to_string(),
         EffectiveBackend::Hash => HASH_MODEL.to_string(),
         EffectiveBackend::Unavailable => String::new(),
     };
     let native_cold = name == "native" && backend == EffectiveBackend::Hash;
-    let hash_fallback = native_cold || (backend == EffectiveBackend::Hash && name == "local");
+    let hash_fallback = native_cold
+        || (backend == EffectiveBackend::Hash
+            && matches!(name, "local" | "server" | "omlx" | "ollama"));
     let reranker_available = reranker_available();
     let rerank_on = match rerank {
         Some(false) => false,
@@ -597,7 +628,10 @@ fn ensure_loopback_http(scheme: &str, host: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
+/// Parse an absolute http URL into (host, port, path), rejecting other schemes,
+/// bad ports, userinfo/query/fragment, and cleartext to non-loopback hosts
+/// unless `CAIRN_EMBED_ALLOW_REMOTE_HTTP=1`.
+pub fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
     let (scheme, rest) = url
         .split_once("://")
         .ok_or_else(|| format!("not an absolute http URL: {url}"))?;
@@ -605,6 +639,12 @@ fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
         return Err(format!(
             "unsupported URL scheme '{scheme}': the embedding-server transport \
              speaks plain http (loopback servers)"
+        ));
+    }
+    if rest.contains(['?', '#', '@']) {
+        return Err(format!(
+            "URL carries userinfo, query, or fragment; only a host, port, and \
+             path are supported: {url}"
         ));
     }
     let (authority, path) = match rest.split_once('/') {
@@ -728,6 +768,16 @@ pub fn server_embed(
                         return Err(format!(
                             "embedding server rejected the request (HTTP {}): {}",
                             reply.status, message
+                        ));
+                    } else if (300..400).contains(&reply.status) {
+                        return Err(format!(
+                            "embedding server returned redirect (HTTP {}); redirects are not followed",
+                            reply.status
+                        ));
+                    } else if !(200..300).contains(&reply.status) {
+                        return Err(format!(
+                            "embedding server returned unexpected status (HTTP {})",
+                            reply.status
                         ));
                     } else {
                         raw = Some(reply.body);
@@ -999,7 +1049,7 @@ thread_local! {
 }
 
 /// The query-embedding failure of the most recent dense retrieval; reading clears it.
-fn take_dense_error() -> Option<String> {
+pub fn take_dense_error() -> Option<String> {
     LAST_DENSE_ERROR.with(|cell| cell.borrow_mut().take())
 }
 
@@ -1043,57 +1093,6 @@ pub struct SemanticMatch {
     pub provenance: String,
     pub reranked: bool,
     pub chunk: String,
-}
-
-/// vec0 rowid-keyed index table name for `model` over `embeddings`.
-fn vec_table_name(model: &str) -> String {
-    let safe: String = model
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    format!("vec_{safe}")
-}
-
-fn ann_index_exists(conn: &Connection, model: &str) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-        [vec_table_name(model)],
-        |_| Ok(()),
-    )
-    .is_ok()
-}
-
-/// ANN cosine search against the vec0 table; `None` degrades to the brute scan.
-fn ann_query(conn: &Connection, model: &str, q_blob: &[u8], k: i64) -> Option<Vec<(String, f64)>> {
-    let table = vec_table_name(model);
-    if !ann_index_exists(conn, model) {
-        return None;
-    }
-    let sql = format!(
-        "SELECT e.symbol_id AS symbol_id, v.distance AS distance \
-         FROM {table} v JOIN embeddings e ON e.rowid = v.rowid \
-         WHERE v.embedding MATCH ? AND v.k = ? \
-         ORDER BY v.distance"
-    );
-    let rows: Vec<(String, f64)> = conn
-        .prepare(&sql)
-        .ok()?
-        .query_map(rusqlite::params![q_blob, k], |row| {
-            Ok((
-                row.get::<_, String>("symbol_id")?,
-                1.0 - row.get::<_, f64>("distance")?,
-            ))
-        })
-        .ok()?
-        .filter_map(|r| r.ok())
-        .collect();
-    Some(rows)
 }
 
 struct BruteRow {
@@ -1140,6 +1139,7 @@ type MatchMeta = (String, String, Option<String>, String, String, String);
 /// Thresholded best-score candidates from ANN hits, in first-hit order.
 fn candidates_from_ann_hits(
     conn: &Connection,
+    model: &str,
     ann_hits: &[(String, f64)],
     threshold: f64,
 ) -> Vec<SemanticMatch> {
@@ -1166,42 +1166,44 @@ fn candidates_from_ann_hits(
     if ids.is_empty() {
         return Vec::new();
     }
-    let placeholders = vec!["?"; ids.len()].join(",");
-    let params: Vec<&str> = ids.iter().map(|(id, _)| id.as_str()).collect();
-    let sql = format!(
-        "SELECT e.symbol_id, e.chunk, \
-         s.name, s.kind, s.qualified_name, f.path AS file_path, f.repo_id AS repo \
-         FROM embeddings e \
-         JOIN symbols s ON e.symbol_id = s.id \
-         JOIN files f ON s.file_id = f.id \
-         WHERE e.symbol_id IN ({placeholders})"
-    );
-    let Ok(mut stmt) = conn.prepare(&sql) else {
-        return Vec::new();
-    };
-    let metadata: HashMap<String, MatchMeta> = stmt
-        .query_map(rusqlite::params_from_iter(params), |row| {
-            Ok((
-                row.get::<_, String>("symbol_id")?,
-                row.get::<_, String>("name")?,
-                row.get::<_, String>("kind")?,
-                row.get::<_, Option<String>>("qualified_name")?,
-                row.get::<_, String>("file_path")?,
-                row.get::<_, String>("repo")?,
-                row.get::<_, Option<String>>("chunk")?.unwrap_or_default(),
-            ))
-        })
-        .into_iter()
-        .flat_map(|rows| rows.filter_map(|r| r.ok()))
-        .map(
-            |(symbol_id, name, kind, qualified_name, file_path, repo, chunk)| {
-                (
-                    symbol_id,
-                    (name, kind, qualified_name, file_path, repo, chunk),
-                )
-            },
-        )
-        .collect();
+    const IN_CHUNK: usize = 900;
+    let mut metadata: HashMap<String, MatchMeta> = HashMap::with_capacity(ids.len());
+    for chunk in ids.chunks(IN_CHUNK) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let mut params: Vec<&str> = chunk.iter().map(|(id, _)| id.as_str()).collect();
+        params.push(model);
+        let sql = format!(
+            "SELECT e.symbol_id, e.chunk, \
+             s.name, s.kind, s.qualified_name, f.path AS file_path, f.repo_id AS repo \
+             FROM embeddings e \
+             JOIN symbols s ON e.symbol_id = s.id \
+             JOIN files f ON s.file_id = f.id \
+             WHERE e.symbol_id IN ({placeholders}) AND e.model = ?"
+        );
+        let Ok(mut stmt) = conn.prepare(&sql) else {
+            continue;
+        };
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(params), |row| {
+                Ok((
+                    row.get::<_, String>("symbol_id")?,
+                    row.get::<_, String>("name")?,
+                    row.get::<_, String>("kind")?,
+                    row.get::<_, Option<String>>("qualified_name")?,
+                    row.get::<_, String>("file_path")?,
+                    row.get::<_, String>("repo")?,
+                    row.get::<_, Option<String>>("chunk")?.unwrap_or_default(),
+                ))
+            })
+            .into_iter()
+            .flat_map(|rows| rows.filter_map(|r| r.ok()));
+        for (symbol_id, name, kind, qualified_name, file_path, repo, chunk_text) in rows {
+            metadata.insert(
+                symbol_id,
+                (name, kind, qualified_name, file_path, repo, chunk_text),
+            );
+        }
+    }
     ids.iter()
         .filter_map(|(id, score)| {
             let (name, kind, qualified_name, file_path, repo, chunk) = metadata.get(id)?;
@@ -1238,23 +1240,29 @@ fn fused_provenance(env: &SemanticEnv) -> String {
     }
 }
 
-/// Dense retrieval: ANN when enabled and indexed, else the native cosine scan.
+/// Dense retrieval: ANN when enabled and non-empty for the model, else brute cosine scan.
 fn dense_retrieve(
     conn: &Connection,
     env: &SemanticEnv,
-    dense_query: &str,
+    embedded: Result<(Vec<u8>, usize), String>,
     threshold: f64,
     pool_size: usize,
 ) -> Vec<SemanticMatch> {
-    let embedded = embed_query(env, dense_query);
     LAST_DENSE_ERROR.with(|cell| *cell.borrow_mut() = embedded.as_ref().err().cloned());
     let Ok((q_blob, q_dim)) = embedded else {
         return Vec::new();
     };
     if env.ann_enabled
-        && let Some(hits) = ann_query(conn, &env.model, &q_blob, pool_size as i64)
+        && let Ok(Some(hits)) = cairn_store::vec0::ann_query(
+            conn,
+            &env.model,
+            &q_blob,
+            pool_size as i64,
+            cairn_store::vec0::VecSource::Embeddings,
+        )
+        && !hits.is_empty()
     {
-        return candidates_from_ann_hits(conn, &hits, threshold);
+        return candidates_from_ann_hits(conn, &env.model, &hits, threshold);
     }
     let rows = brute_rows(conn, &env.model, 50_000);
     if rows.is_empty() {
@@ -1353,12 +1361,25 @@ pub fn semantic_search(
     threshold: f64,
     env: &SemanticEnv,
 ) -> Vec<SemanticMatch> {
+    let embedded = embed_query(env, query);
+    semantic_search_with_vec(conn, query, limit, threshold, env, embedded)
+}
+
+/// `semantic_search` reusing an already-embedded query vector.
+pub(crate) fn semantic_search_with_vec(
+    conn: &Connection,
+    query: &str,
+    limit: usize,
+    threshold: f64,
+    env: &SemanticEnv,
+    embedded: Result<(Vec<u8>, usize), String>,
+) -> Vec<SemanticMatch> {
     let pool_size = if env.rerank_on {
         (limit * 5).max(50)
     } else {
         limit
     };
-    let mut candidates = dense_retrieve(conn, env, query, threshold, pool_size);
+    let mut candidates = dense_retrieve(conn, env, embedded, threshold, pool_size);
     let mut fusion_used = false;
 
     if env.fusion_enabled

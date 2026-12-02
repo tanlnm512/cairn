@@ -27,6 +27,10 @@ Keep references precise and backtick-quoted; keep prose clearly hedged.
    ```bash
    cairn task claim <task_id> --as <your-name>
    ```
+   The `--as` identity holds the claim: only that identity can complete the
+   task — a completion naming any other identity is refused by the ownership
+   check. A task claimed without `--as` carries no owner, and anyone may
+   complete it.
 
 4. **Synthesize the result** following the task's `## Output spec`. For a
    `compass-synthesize` task, write a 25-35 line compass with the 5 sections.
@@ -37,10 +41,12 @@ Keep references precise and backtick-quoted; keep prose clearly hedged.
    ```bash
    cairn task complete <task_id> --result-file <path>
    ```
+   `--result-file` reads a file of at most 1 MiB and cannot be combined with
+   `--result`.
 
 6. If the critic found factual errors, cairn queues a `*-revise` task
    containing your draft + the error list. Process it the same way. Up to 3
-   revise cycles; after that the task is dropped.
+   revise cycles; the fourth failing completion drops the task.
 
 ## Task kinds
 
@@ -50,7 +56,7 @@ Keep references precise and backtick-quoted; keep prose clearly hedged.
 | `compass-revise` | Fixed compass addressing listed errors |
 | `flow-synthesize` | 5-section flow compass (call chain, branches, terminals) |
 | `flow-revise` | Fixed flow compass addressing listed errors |
-| `wiki-page` | Architectural wiki article for the page in the facts, ending with a `## Sources` footer |
+| `wiki-page` | Architectural wiki article for the page in the facts, ending with an un-fenced, non-empty `## Sources` footer |
 | `wiki-page-revise` | Fixed wiki article addressing listed errors |
 | `wiki-page-enrich` | Append-only extension of a promoted wiki page |
 | `wiki-catalog` | Refined wiki outline as JSON (same fields as the input) |

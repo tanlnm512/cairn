@@ -901,6 +901,13 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             if let Some(msg) = ctx.refuse_writes() {
                 return Err(ToolFailure(msg));
             }
+            if ctx.read_only {
+                return Ok(
+                    "read-only server: record_memory writes the knowledge store; \
+                     run it on the writable side"
+                        .to_string(),
+                );
+            }
             let conn = ctx.conn()?;
             km::record_memory(
                 &conn,
@@ -1050,6 +1057,13 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
         "wiki_generate" => {
             if let Some(msg) = ctx.refuse_writes() {
                 return Err(ToolFailure(msg));
+            }
+            if ctx.read_only {
+                return Ok(
+                    "read-only server: wiki_generate writes the knowledge store; \
+                     run it on the writable side"
+                        .to_string(),
+                );
             }
             let conn = ctx.read_conn()?;
             wiki::wiki_generate_text(

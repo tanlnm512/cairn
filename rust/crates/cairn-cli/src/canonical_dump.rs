@@ -131,11 +131,24 @@ fn execute(parsed: Parsed) -> ExitCode {
         Ok(result) => result,
         Err(e) => return fail(e),
     };
+    if let Some(path) = &out
+        && same_file(path, &db)
+    {
+        eprintln!(
+            "error: --out must not be the store being dumped: {}",
+            path.display()
+        );
+        return ExitCode::from(2);
+    }
     let mut text = lines.join("\n");
     text.push('\n');
     match out {
         Some(path) => {
-            if let Err(e) = std::fs::write(&path, text) {
+            if let Err(e) = crate::targz::write_renamed_with(
+                &path,
+                text.as_bytes(),
+                &crate::targz::AtomicOpts::default(),
+            ) {
                 eprintln!("error: write {}: {e}", path.display());
                 return ExitCode::FAILURE;
             }
@@ -151,6 +164,14 @@ fn execute(parsed: Parsed) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// True when `a` and `b` name the same file (canonicalized if both exist, else literal).
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
 }
 
 fn fail(e: DumpError) -> ExitCode {
@@ -254,5 +275,32 @@ mod tests {
         assert_eq!(a.opts.only, b.opts.only);
         assert!(!a.list_tables);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn out_matching_input_store_is_refused_without_overwriting() {
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-cli-dump-same-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let store = dir.join("store.kg");
+        let conn = cairn_store::schema::open_initialized(&store).expect("init store");
+        drop(conn);
+
+        let path = store.to_str().expect("utf8");
+        let code = run(&argvec(&[path, "-o", path]));
+        let header = std::fs::read(&store).expect("read store");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(code, ExitCode::from(2), "refusal must exit 2");
+        assert!(
+            header.starts_with(b"SQLite format 3\0"),
+            "store file must remain a valid SQLite database"
+        );
     }
 }

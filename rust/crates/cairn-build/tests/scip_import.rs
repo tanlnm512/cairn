@@ -168,13 +168,14 @@ fn overlay_writes_exact_call_and_reference_edges() {
     assert_eq!(record.matched_documents, 2);
     assert_eq!(record.skipped_documents, 1);
     assert_eq!(record.edges, 7);
-    assert_eq!(record.calls, 5);
-    assert_eq!(record.references, 2);
+    assert_eq!(record.calls, 6);
+    assert_eq!(record.references, 1);
     assert_eq!(record.exact, 5);
     assert_eq!(record.external, 2);
     assert_eq!(record.unresolved, 0);
 
     // (source, target, name, kind, line, column, resolution), ordered by line/column.
+    // The ghost carries no SymbolInformation, so its method descriptor makes it a call.
     let edges = scip_edges(&conn);
     let expected: Vec<EdgeRow> = vec![
         (
@@ -199,7 +200,7 @@ fn overlay_writes_exact_call_and_reference_edges() {
             "s-main".into(),
             None,
             "f".into(),
-            "references".into(),
+            "calls".into(),
             5,
             17,
             "external".into(),
@@ -306,6 +307,61 @@ fn join_anomaly_keeps_tree_sitter_edges() {
         .query_row("SELECT count(*) FROM edges", [], |row| row.get(0))
         .expect("count");
     assert_eq!(ts_survivors, 1);
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn join_anomaly_yield_counts_kept_occurrences_in_the_denominator() {
+    let ws = temp_ws("anomaly-denominator");
+    let repo_id = discovered_repo_id(&ws);
+    let conn = open_store(&ws);
+    seed_graph(&conn, &repo_id);
+
+    // Two occurrences inside `main` are kept; three sit past every declared symbol.
+    let mut doc = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    doc.occurrences
+        .push(occ("local app.py:4:1-4:2", single_line(4, 0, 4), 0));
+    doc.occurrences
+        .push(occ("local app.py:4:1-4:2", single_line(4, 10, 14), 0));
+    for line in 20..23 {
+        doc.occurrences.push(occ(
+            "scip-x ghost a 1.0.0/ghost().",
+            single_line(line, 0, 4),
+            0,
+        ));
+    }
+    let index_path = ws.join("yield.scip");
+    fs::write(
+        &index_path,
+        proto::Index {
+            documents: vec![doc],
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write index");
+
+    let record = import_scip_file(&conn, index_path.to_str().unwrap(), ws.to_str().unwrap())
+        .expect("import");
+    assert_eq!(
+        (record.joined_occurrences, record.unjoined_occurrences),
+        (2, 3),
+        "the fixture must split into kept and unjoined occurrences"
+    );
+    // Yield 2/5 = 0.4 sits below the threshold; kept over unjoined alone reads 0.67.
+    assert_eq!(record.join_anomalies, 1);
+    assert_eq!(record.edges, 0);
+    assert_eq!(
+        skip_rows(&conn),
+        vec![(
+            repo_id,
+            "pkg/app.py".to_string(),
+            "scip_join_anomaly".to_string()
+        )]
+    );
     let _ = fs::remove_dir_all(&ws);
 }
 
@@ -926,5 +982,357 @@ fn stale_store_index_is_regenerated_by_the_overlay() {
             None => std::env::remove_var("CAIRN_SCIP_COMMANDS"),
         }
     }
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn module_level_occurrences_attach_to_module_symbol_without_anomaly() {
+    let ws = temp_ws("module-fallback");
+    let repo_id = discovered_repo_id(&ws);
+    let conn = open_store(&ws);
+    conn.execute_batch(&format!(
+        "INSERT INTO repos (id, name, path) VALUES ('{repo_id}', '{repo_id}', '.');
+         INSERT INTO files (id, repo_id, path, language, line_count) VALUES
+             ('f-util', '{repo_id}', 'pkg/util.py', 'python', 4),
+             ('f-app',  '{repo_id}', 'pkg/app.py',  'python', 10);
+         INSERT INTO symbols (id, file_id, name, kind, line_start, line_end, column_start, column_end) VALUES
+             ('s-util-mod', 'f-util', 'util', 'module',   1, 1, 0, 0),
+             ('s-add',      'f-util', 'add',  'function', 2, 3, 0, 100),
+             ('s-app-mod',  'f-app',  'app',  'module',   1, 1, 0, 0),
+             ('s-main',     'f-app',  'main', 'function', 4, 6, 0, 100);"
+    ))
+    .expect("seed graph");
+
+    let add_sym = "scip-python pypi util 1.0.0/pkg/util.py/add().";
+    // Defined at util.py's module level, outside every declared function.
+    let limit_sym = "scip-python pypi util 1.0.0/pkg/util.py/limit.";
+    let mut util = proto::Document {
+        relative_path: "pkg/util.py".to_string(),
+        ..proto::Document::default()
+    };
+    util.symbols.push(proto::SymbolInformation {
+        symbol: add_sym.to_string(),
+        kind: 17,
+        ..proto::SymbolInformation::default()
+    });
+    util.occurrences.push(occ(add_sym, single_line(1, 4, 7), 1));
+    util.occurrences
+        .push(occ(limit_sym, single_line(3, 0, 5), 1));
+
+    // Three module-level references, one in-function call and one in-function
+    // reference to the module-level definition.
+    let mut app = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    app.occurrences.push(occ(add_sym, single_line(1, 0, 3), 0));
+    app.occurrences.push(occ(add_sym, single_line(2, 0, 3), 0));
+    app.occurrences.push(occ(add_sym, single_line(4, 4, 7), 0));
+    app.occurrences
+        .push(occ(limit_sym, single_line(4, 10, 15), 0));
+    app.occurrences.push(occ(add_sym, single_line(7, 0, 3), 0));
+
+    let index_path = ws.join("module.scip");
+    fs::write(
+        &index_path,
+        proto::Index {
+            documents: vec![util, app],
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write index");
+
+    let record = import_scip_file(&conn, index_path.to_str().unwrap(), ws.to_str().unwrap())
+        .expect("import");
+    assert_eq!(record.join_anomalies, 0);
+    assert_eq!(record.edges, 5);
+    assert_eq!(record.exact, 5);
+    // (source, target, kind, 1-based line), ordered by line then column.
+    let edges = scip_edges(&conn);
+    let outline: Vec<(&str, &str, &str, i64)> = edges
+        .iter()
+        .map(|e| {
+            (
+                e.0.as_str(),
+                e.1.as_deref().unwrap_or(""),
+                e.3.as_str(),
+                e.4,
+            )
+        })
+        .collect();
+    assert_eq!(
+        outline,
+        vec![
+            ("s-app-mod", "s-add", "calls", 2),
+            ("s-app-mod", "s-add", "calls", 3),
+            ("s-main", "s-add", "calls", 5),
+            ("s-main", "s-util-mod", "references", 5),
+            ("s-app-mod", "s-add", "calls", 8),
+        ]
+    );
+    assert!(skip_rows(&conn).is_empty(), "{:?}", skip_rows(&conn));
+
+    // Occurrences past line_count still fail to join and trigger the anomaly guard.
+    let mut shifted = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    shifted
+        .occurrences
+        .push(occ(add_sym, single_line(4, 4, 7), 0));
+    shifted
+        .occurrences
+        .push(occ(add_sym, single_line(20, 0, 3), 0));
+    shifted
+        .occurrences
+        .push(occ(add_sym, single_line(21, 0, 3), 0));
+    shifted
+        .occurrences
+        .push(occ(add_sym, single_line(22, 0, 3), 0));
+    let shifted_path = ws.join("shifted.scip");
+    fs::write(
+        &shifted_path,
+        proto::Index {
+            documents: vec![shifted],
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write shifted index");
+
+    let shifted_record =
+        import_scip_file(&conn, shifted_path.to_str().unwrap(), ws.to_str().unwrap())
+            .expect("import shifted");
+    assert_eq!(shifted_record.join_anomalies, 1);
+    assert_eq!(shifted_record.edges, 0);
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn callable_symbol_kinds_and_descriptors_classify_as_calls() {
+    use proto::symbol_information::Kind;
+
+    let ws = temp_ws("callable-kinds");
+    let repo_id = discovered_repo_id(&ws);
+    let conn = open_store(&ws);
+    seed_graph(&conn, &repo_id);
+
+    let callable_kinds: &[Kind] = &[
+        Kind::Constructor,
+        Kind::Function,
+        Kind::Macro,
+        Kind::Method,
+        Kind::Operator,
+        Kind::AbstractMethod,
+        Kind::MethodSpecification,
+        Kind::ProtocolMethod,
+        Kind::PureVirtualMethod,
+        Kind::TraitMethod,
+        Kind::TypeClassMethod,
+        Kind::MethodAlias,
+        Kind::SingletonMethod,
+        Kind::StaticMethod,
+        Kind::Delegate,
+        Kind::Extension,
+        Kind::Getter,
+        Kind::Setter,
+        Kind::Subscript,
+    ];
+
+    let mut doc = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    let mut external_symbols = Vec::new();
+    let mut col = 0i32;
+
+    for kind in callable_kinds {
+        let sym = format!("scip-test pkg 1.0.0/sym_{}.", *kind as i32);
+        external_symbols.push(proto::SymbolInformation {
+            symbol: sym.clone(),
+            kind: *kind as i32,
+            ..proto::SymbolInformation::default()
+        });
+        doc.occurrences
+            .push(occ(&sym, single_line(4, col, col + 1), 0));
+        col += 1;
+    }
+
+    // Unlisted callable symbols classified from descriptor or occurrence syntax kind.
+    doc.occurrences.push(occ(
+        "scip-java maven x 1.0.0 com/example/Foo#bar(+1).",
+        single_line(4, col, col + 1),
+        0,
+    ));
+    col += 1;
+    doc.occurrences.push(occ(
+        "rust-analyzer cargo core 1.0.0 macros/assert!",
+        single_line(4, col, col + 1),
+        0,
+    ));
+    col += 1;
+    let mut fn_syntax = occ(
+        "scip-test pkg 1.0.0/syntax_fn.",
+        single_line(4, col, col + 1),
+        0,
+    );
+    fn_syntax.syntax_kind = proto::SyntaxKind::IdentifierFunction as i32;
+    doc.occurrences.push(fn_syntax);
+    col += 1;
+
+    // An unspecified kind falls through to the descriptor shape.
+    for (name, descriptor) in [("unspecified_fn", "()"), ("unspecified_term", "")] {
+        let sym = format!("scip-test pkg 1.0.0/{name}{descriptor}.");
+        external_symbols.push(proto::SymbolInformation {
+            symbol: sym.clone(),
+            kind: Kind::UnspecifiedKind as i32,
+            ..proto::SymbolInformation::default()
+        });
+        doc.occurrences
+            .push(occ(&sym, single_line(4, col, col + 1), 0));
+        col += 1;
+    }
+
+    // Non-callable kinds must remain references.
+    for kind in [Kind::Class, Kind::Field] {
+        let sym = format!("scip-test pkg 1.0.0/noncall_{}.", kind as i32);
+        external_symbols.push(proto::SymbolInformation {
+            symbol: sym.clone(),
+            kind: kind as i32,
+            ..proto::SymbolInformation::default()
+        });
+        doc.occurrences
+            .push(occ(&sym, single_line(4, col, col + 1), 0));
+        col += 1;
+    }
+
+    let index_path = ws.join("kinds.scip");
+    fs::write(
+        &index_path,
+        proto::Index {
+            documents: vec![doc],
+            external_symbols,
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write index");
+
+    let record = import_scip_file(&conn, index_path.to_str().unwrap(), ws.to_str().unwrap())
+        .expect("import");
+    // Callable kinds, the java method, the rust macro, the function syntax kind
+    // and the unspecified-kind method descriptor.
+    let expected_calls = callable_kinds.len() + 4;
+    assert_eq!(record.calls, expected_calls);
+    assert_eq!(record.references, 3);
+    let edges = scip_edges(&conn);
+    assert_eq!(edges.len(), expected_calls + 3);
+    for edge in &edges[..expected_calls] {
+        assert_eq!(edge.3, "calls", "expected calls for {edge:?}");
+    }
+    for edge in &edges[expected_calls..] {
+        assert_eq!(edge.3, "references", "expected references for {edge:?}");
+    }
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn successful_reimport_clears_prior_join_anomaly_skip_row() {
+    let ws = temp_ws("clear-anomaly");
+    let repo_id = discovered_repo_id(&ws);
+    let conn = open_store(&ws);
+    seed_graph(&conn, &repo_id);
+
+    // First import: anomalous yield (1/4) records a join-anomaly skip row.
+    let mut bad_doc = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    bad_doc
+        .occurrences
+        .push(occ("local app.py:4:1-4:2", single_line(4, 0, 4), 0));
+    bad_doc
+        .occurrences
+        .push(occ("scip-x ghost a 1.0.0/a().", single_line(20, 0, 4), 0));
+    bad_doc
+        .occurrences
+        .push(occ("scip-x ghost a 1.0.0/b().", single_line(21, 0, 4), 0));
+    bad_doc
+        .occurrences
+        .push(occ("scip-x ghost a 1.0.0/c().", single_line(22, 0, 4), 0));
+    let bad_path = ws.join("bad.scip");
+    fs::write(
+        &bad_path,
+        proto::Index {
+            documents: vec![bad_doc],
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write bad index");
+
+    let first = import_scip_file(&conn, bad_path.to_str().unwrap(), ws.to_str().unwrap())
+        .expect("first import");
+    assert_eq!(first.join_anomalies, 1);
+    assert_eq!(
+        skip_rows(&conn),
+        vec![(
+            repo_id.clone(),
+            "pkg/app.py".to_string(),
+            "scip_join_anomaly".to_string()
+        )]
+    );
+
+    // Second import: valid overlay for pkg/app.py clears the stale anomaly skip row.
+    let second = import_scip_file(
+        &conn,
+        fixture_path("sample.scip").to_str().unwrap(),
+        ws.to_str().unwrap(),
+    )
+    .expect("second import");
+    assert_eq!(second.join_anomalies, 0);
+    assert_eq!(second.edges, 7);
+    let anomaly_row = (
+        repo_id.clone(),
+        "pkg/app.py".to_string(),
+        "scip_join_anomaly".to_string(),
+    );
+    assert!(
+        skip_rows(&conn).is_empty(),
+        "stale join-anomaly row survived: {:?}",
+        skip_rows(&conn)
+    );
+
+    // A document left with nothing but definitions is a clean (empty) verdict
+    // for the file: it retires the anomaly row and keeps the earlier overlay.
+    import_scip_file(&conn, bad_path.to_str().unwrap(), ws.to_str().unwrap())
+        .expect("re-import bad index");
+    assert_eq!(skip_rows(&conn), vec![anomaly_row.clone()]);
+    let mut definitions_only = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    definitions_only.occurrences.push(occ(
+        "scip-python pypi app 1.0.0/pkg/app.py/main( f).",
+        single_line(3, 4, 8),
+        1,
+    ));
+    let quiet_path = ws.join("quiet.scip");
+    fs::write(
+        &quiet_path,
+        proto::Index {
+            documents: vec![definitions_only],
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write quiet index");
+    let quiet = import_scip_file(&conn, quiet_path.to_str().unwrap(), ws.to_str().unwrap())
+        .expect("quiet import");
+    assert_eq!(quiet.join_anomalies, 0);
+    assert_eq!(quiet.edges, 0);
+    assert!(skip_rows(&conn).is_empty(), "{:?}", skip_rows(&conn));
+    assert_eq!(scip_edges(&conn).len(), 7);
     let _ = fs::remove_dir_all(&ws);
 }

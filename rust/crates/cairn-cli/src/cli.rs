@@ -19,9 +19,6 @@ use crate::help;
     arg_required_else_help = true
 )]
 pub struct Cli {
-    /// Enable DEBUG logging for the cairn namespace (overrides CAIRN_LOG_LEVEL).
-    #[arg(short, long, global = true)]
-    pub verbose: bool,
     /// Color output mode: auto, always, or never (always/never override env detection).
     #[arg(
         long,
@@ -68,6 +65,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let matches =
         cmd.get_matches_from(std::iter::once("cairn".to_string()).chain(args.iter().cloned()));
     let cli = Cli::from_arg_matches(&matches).expect("clap validated the parse");
+    restore_sigpipe_parsed(&cli.command);
     match cli.command {
         Command::Core(command) => cmds_core::run(command),
         Command::Knowledge(command) => cmds_knowledge::run(command),
@@ -91,6 +89,57 @@ fn scan_color(args: &[String]) -> Option<display::ColorMode> {
         }
     }
     found
+}
+
+/// True when the argv names a server family (`serve` or `dashboard`).
+fn is_server_command(args: &[String]) -> bool {
+    let mut values = args.iter().map(String::as_str);
+    while let Some(arg) = values.next() {
+        match arg {
+            "--" => return false,
+            "--color" => {
+                values.next();
+            }
+            "serve" | "dashboard" => return true,
+            _ if arg.starts_with('-') => {}
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// True for the commands that run a server: `serve`, `serve run` and `dashboard`.
+fn is_server(command: &Command) -> bool {
+    match command {
+        Command::System(SystemCommand::Dashboard { .. }) => true,
+        Command::System(SystemCommand::Serve { command, .. }) => {
+            matches!(command, None | Some(cmds_system::ServeGroup::Run { .. }))
+        }
+        _ => false,
+    }
+}
+
+/// Put the default SIGPIPE disposition back; a closed pipe then ends the process.
+fn reset_sigpipe() {
+    #[cfg(unix)]
+    // SAFETY: `signal` only changes this process's own SIGPIPE disposition.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+}
+
+/// Restore the default SIGPIPE disposition before parsing, except for a server family (`serve`, `dashboard`).
+pub fn restore_sigpipe(args: &[String]) {
+    if !is_server_command(args) {
+        reset_sigpipe();
+    }
+}
+
+/// Restore the default SIGPIPE disposition once a parsed `serve` turns out short-lived (`start`, `stop`, `status`, `restart`).
+pub fn restore_sigpipe_parsed(command: &Command) {
+    if !is_server(command) {
+        reset_sigpipe();
+    }
 }
 
 #[cfg(test)]
@@ -150,6 +199,48 @@ mod tests {
         assert_eq!(scan_color(&args(&["--color"])), None);
         assert_eq!(scan_color(&args(&["--color", "bogus"])), None);
         assert_eq!(scan_color(&args(&[])), None);
+    }
+
+    #[test]
+    fn is_server_command_sees_past_global_options() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert!(is_server_command(&args(&["serve"])));
+        assert!(is_server_command(&args(&[
+            "serve", "run", "--port", "9000"
+        ])));
+        // The coarse scan leaves every `serve` to the parsed classification.
+        assert!(is_server_command(&args(&["serve", "status"])));
+        assert!(is_server_command(&args(&["dashboard", "--port", "1"])));
+        assert!(is_server_command(&args(&["--color", "never", "dashboard"])));
+        assert!(!is_server_command(&args(&["stats"])));
+        assert!(!is_server_command(&args(&[
+            "--color", "always", "def", "x"
+        ])));
+        assert!(!is_server_command(&args(&["--color=never", "version"])));
+        assert!(!is_server_command(&args(&["--help"])));
+        assert!(!is_server_command(&args(&["--"])));
+        assert!(!is_server_command(&args(&["def", "--", "serve"])));
+        assert!(!is_server_command(&args(&[])));
+    }
+
+    #[test]
+    fn only_bare_serve_serve_run_and_dashboard_are_servers() {
+        let server = |argv: &[&str]| {
+            let cli = Cli::try_parse_from(std::iter::once("cairn").chain(argv.iter().copied()))
+                .expect("parses");
+            is_server(&cli.command)
+        };
+        assert!(server(&["serve"]));
+        assert!(server(&["serve", "run", "--port", "9000"]));
+        assert!(server(&["serve", "--port", "1", "run"]));
+        assert!(server(&["dashboard"]));
+        assert!(!server(&["serve", "start"]));
+        assert!(!server(&["serve", "stop"]));
+        assert!(!server(&["serve", "status"]));
+        assert!(!server(&["serve", "restart"]));
+        assert!(!server(&["serve", "--port", "1", "status"]));
+        assert!(!server(&["stats"]));
+        assert!(!server(&["connect"]));
     }
 
     #[test]

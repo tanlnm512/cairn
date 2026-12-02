@@ -1,12 +1,18 @@
 //! Agent-integration installer: detection, JSON merges, and per-client installers.
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use crate::agent_templates as templates;
+use crate::targz::{AtomicOpts, Mode};
+
+/// An installed client file: synced, the replaced file's permission bits.
+const SYNCED_PRESERVING: AtomicOpts = AtomicOpts {
+    fsync: true,
+    mode: Mode::Preserve,
+};
 
 /// All supported clients, in display order.
 pub const CLIENTS: [&str; 9] = [
@@ -47,6 +53,8 @@ pub struct InstallResult {
     pub written: Vec<String>,
     pub skipped: Vec<String>,
     pub notes: Vec<String>,
+    /// Requested changes that failed (`<path or command>: <error>`), also noted in `notes`.
+    pub failed: Vec<String>,
     pub verification_status: String,
     pub verification_detail: String,
 }
@@ -68,6 +76,18 @@ impl InstallResult {
             self.written.push(rendered);
         }
     }
+
+    /// Record a write or removal that did not happen, as a failure and a note.
+    fn fail(&mut self, action: &str, target: &str, error: &str) {
+        self.failed.push(format!("{target}: {error}"));
+        self.notes
+            .push(format!("FAILED: could not {action} {target}: {error}"));
+    }
+
+    fn failed_for(&self, path: &Path) -> bool {
+        let prefix = format!("{}:", path.display());
+        self.failed.iter().any(|f| f.starts_with(&prefix))
+    }
 }
 
 /// Detection row for one client.
@@ -82,8 +102,11 @@ pub struct InstallReport {
     pub detections: Vec<Detection>,
     pub results: Vec<InstallResult>,
     pub cross_tool: Option<InstallResult>,
+    /// Repos where a git hook was written (in a dry run: where one would be).
     pub git_hooks_installed: Vec<String>,
     pub git_hooks_error: Option<String>,
+    /// Git-hook exceptions and guidance: foreign hooks left in place, no repos found.
+    pub git_hooks_notes: Vec<String>,
 }
 
 // --- shared path / config resolution ---------------------------------------------
@@ -104,9 +127,10 @@ pub fn daemon_mcp_url() -> String {
     )
 }
 
-/// Persisted-key Authorization header object, or an empty object.
+/// Authorization header object for the daemon's client key (env, then the
+/// persisted file), or an empty object.
 pub fn auth_headers() -> Value {
-    match cairn_daemon::auth::persisted_api_key() {
+    match cairn_daemon::auth::client_key() {
         Some(key) => json!({ "Authorization": format!("Bearer {key}") }),
         None => json!({}),
     }
@@ -208,10 +232,41 @@ pub fn agy_config_path() -> PathBuf {
 
 // --- template readers (with transformations) -----------------------------------------
 
+/// Ownership marker stamped into every markdown file cairn writes, alone on
+/// its own line: a file carrying that line is cairn-owned and removed by
+/// uninstall.
+const GENERATED_MARKER: &str = "<!-- cairn:generated -->";
+
 fn template(rel: &str) -> String {
     templates::read(rel)
         .unwrap_or_else(|| panic!("template {rel} not vendored"))
         .to_string()
+}
+
+/// `markdown` with the ownership marker after its frontmatter, else at the top.
+fn stamped(markdown: &str) -> String {
+    let Some(rest) = markdown.strip_prefix("---\n") else {
+        return format!("{GENERATED_MARKER}\n\n{markdown}");
+    };
+    match rest.find("\n---\n") {
+        Some(end) => {
+            let head = &markdown[..4 + end + 5];
+            let body = markdown[head.len()..].trim_start_matches('\n');
+            format!("{head}\n{GENERATED_MARKER}\n\n{body}")
+        }
+        None => format!("{GENERATED_MARKER}\n\n{markdown}"),
+    }
+}
+
+/// True when `text` has the ownership marker as a whole line; a quoted
+/// mention inside a line does not count.
+fn has_marker_line(text: &str) -> bool {
+    text.lines().any(|line| line.trim() == GENERATED_MARKER)
+}
+
+/// True when the text file at `path` carries the cairn ownership marker line.
+fn carries_marker(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|text| has_marker_line(&text))
 }
 
 /// Slash-command body with Claude Code frontmatter prepended.
@@ -227,7 +282,7 @@ pub fn claude_command_md(name: &str) -> String {
         .chars()
         .take(120)
         .collect::<String>();
-    format!("---\ndescription: {desc}\n---\n\n{body}")
+    stamped(&format!("---\ndescription: {desc}\n---\n\n{body}"))
 }
 
 fn subagent_def(template_name: &str) -> Map<String, Value> {
@@ -307,7 +362,7 @@ pub fn claude_agent_md(template_name: &str) -> String {
     lines.push("---".to_string());
     lines.push(String::new());
     lines.push(scalar_str(sub.get("prompt"), ""));
-    lines.join("\n") + "\n"
+    stamped(&(lines.join("\n") + "\n"))
 }
 
 fn scalar_str(value: Option<&Value>, default: &str) -> String {
@@ -358,7 +413,7 @@ pub fn omp_agent_md(template_name: &str) -> String {
     lines.push("---".to_string());
     lines.push(String::new());
     lines.push(scalar_str(sub.get("prompt"), ""));
-    lines.join("\n") + "\n"
+    stamped(&(lines.join("\n") + "\n"))
 }
 
 fn transport_note() -> String {
@@ -377,19 +432,19 @@ fn instructions_body() -> String {
 
 /// CLAUDE.md instruction file content.
 pub fn claude_instructions() -> String {
-    format!(
+    stamped(&format!(
         "# Codebase Intelligence (Cairn)\n\nThis workspace is connected to the \
          cairn knowledge system. Use these tools\nto understand the codebase \
          before making changes. Start with the router, drill\ndown with \
          layer-specific tools.\n\n{}\n\n{}",
         transport_note(),
         instructions_body()
-    )
+    ))
 }
 
 /// AGENTS.md instruction file content.
 pub fn agents_instructions() -> String {
-    format!(
+    stamped(&format!(
         "# Codebase Intelligence System\n\nThis workspace uses a local \
          knowledge graph (cairn) for codebase intelligence.\nAll AI coding \
          agents working in this workspace should use these tools.\n\n## MCP \
@@ -399,7 +454,7 @@ pub fn agents_instructions() -> String {
          the recommended first call -- it aggregates the graph layer)\n\n{}",
         transport_note(),
         instructions_body()
-    )
+    ))
 }
 
 // --- hooks ---------------------------------------------------------------------
@@ -419,13 +474,13 @@ fn cairn_for_hooks() -> String {
         }
         // Prefer the cargo bin sibling over a test-harness exe so hook
         // commands keep the `cairn hooks run` shape in any environment.
-        if let Some(bin) = exe
-            .parent()
-            .and_then(|deps| deps.parent())
-            .map(|dir| dir.join("cairn"))
-            && bin.is_file()
-        {
-            return bin.to_string_lossy().into_owned();
+        if let Some(dir) = exe.parent().and_then(|deps| deps.parent()) {
+            for name in ["cairn", "cairn.exe"] {
+                let bin = dir.join(name);
+                if bin.is_file() {
+                    return bin.to_string_lossy().into_owned();
+                }
+            }
         }
         return exe.to_string_lossy().into_owned();
     }
@@ -454,12 +509,11 @@ pub fn claude_hook_command(entrypoint: &str) -> String {
     )
 }
 
-/// Substrings identifying a cairn-written hook command for `entrypoint`.
-fn hook_command_markers(entrypoint: &str) -> [String; 2] {
-    [
-        format!("cairn' hooks run {entrypoint}"),
-        format!("cairn hooks run {entrypoint}"),
-    ]
+/// True when `cmd` is cairn's own hook command for `entrypoint`, whatever the binary's
+/// platform spelling or the extension's casing.
+fn is_cairn_hook_command(cmd: &str, entrypoint: &str) -> bool {
+    let cmd = cmd.to_ascii_lowercase();
+    cmd.contains(&format!(" hooks run {entrypoint}"))
 }
 
 /// Shape test for a cairn-written hook command, robust to the binary's
@@ -509,13 +563,14 @@ pub fn hook_command_binary(cmd: &str) -> Option<String> {
     (!bin.is_empty()).then_some(bin)
 }
 
-/// True when the executable referenced by a cairn hook command exists on disk or PATH.
+/// True when the executable referenced by a cairn hook command is runnable:
+/// an embedded path needs its exec bit, a bare name must be on PATH.
 pub fn hook_command_binary_exists(cmd: &str) -> bool {
     let Some(bin) = hook_command_binary(cmd) else {
         return false;
     };
     if bin.contains('/') || bin.contains('\\') {
-        Path::new(&bin).is_file()
+        cairn_store::exec::is_executable(Path::new(&bin))
     } else {
         which(&bin).is_some()
     }
@@ -559,20 +614,8 @@ pub fn repair_hooks_value(existing: &Value, client: &str) -> Option<Value> {
         "cursor" => cursor_hooks_json(),
         _ => return None,
     };
-    let merged = deep_merge(obj, addition.as_object()?.clone(), "hooks");
+    let merged = deep_merge(obj, addition.as_object()?.clone(), client);
     Some(Value::Object(merged))
-}
-
-fn hook_markers() -> Vec<&'static str> {
-    HOOK_ENTRYPOINTS
-        .iter()
-        .flat_map(|ep| hook_command_markers(ep))
-        .map(box_str)
-        .collect()
-}
-
-fn box_str(text: String) -> &'static str {
-    Box::leak(text.into_boxed_str())
 }
 
 /// Claude Code hooks block (flat hooks.<Event> shape).
@@ -581,27 +624,38 @@ pub fn claude_hooks_block() -> Value {
     json!({
         "PostToolUse": [
             { "matcher": "Edit|Write|MultiEdit", "hooks": [command("post_edit")] },
-            { "hooks": [command("post_tool_failure")] },
         ],
-        "Stop": [ { "hooks": [command("session_end")] } ],
+        "PostToolUseFailure": [ { "hooks": [command("post_tool_failure")] } ],
+        "SessionEnd": [ { "hooks": [command("session_end")] } ],
         "SessionStart": [
             { "matcher": "startup", "hooks": [command("session_start")] },
         ],
     })
 }
 
-/// Cursor hooks.json content.
+/// Cursor hooks.json content: `version` is required and `timeout` counts seconds.
 pub fn cursor_hooks_json() -> Value {
     json!({
+        "version": 1,
         "hooks": {
             "afterFileEdit": [
-                { "command": claude_hook_command("post_edit"), "timeout": 10000 }
+                { "command": claude_hook_command("post_edit"), "timeout": 10 }
             ],
-            "afterSessionEnd": [
-                { "command": claude_hook_command("session_end"), "timeout": 60000 }
+            "sessionEnd": [
+                { "command": claude_hook_command("session_end"), "timeout": 60 }
             ],
         }
     })
+}
+
+/// Events treated as stale bindings for `client`: the block for `client`
+/// replaces any cairn hook found there.
+fn superseded_hook_events(client: &str) -> &'static [&'static str] {
+    match client {
+        "claude" => &["Stop"],
+        "cursor" => &["afterSessionEnd"],
+        _ => &[],
+    }
 }
 
 fn entry_commands(entry: &Map<String, Value>) -> Vec<String> {
@@ -623,7 +677,7 @@ fn entry_entrypoints(entry: &Map<String, Value>) -> Vec<&'static str> {
     let mut found = Vec::new();
     for cmd in entry_commands(entry) {
         for ep in HOOK_ENTRYPOINTS {
-            if hook_command_markers(ep).iter().any(|m| cmd.contains(m)) {
+            if is_cairn_hook_command(&cmd, ep) {
                 found.push(ep);
             }
         }
@@ -631,35 +685,154 @@ fn entry_entrypoints(entry: &Map<String, Value>) -> Vec<&'static str> {
     found
 }
 
-fn entry_is_cairn_hook(entry: &Map<String, Value>) -> bool {
-    !entry_entrypoints(entry).is_empty()
-        || entry_commands(entry)
-            .iter()
-            .any(|cmd| looks_like_cairn_hook(cmd))
+/// `entry` with cairn's hook commands removed (nested `hooks[]` objects and a
+/// flat `command` alike); None when nothing runnable remains.
+fn without_cairn_hooks(entry: &Value) -> Option<Value> {
+    let Some(obj) = entry.as_object() else {
+        return Some(entry.clone());
+    };
+    if obj
+        .get("command")
+        .and_then(Value::as_str)
+        .is_some_and(looks_like_cairn_hook)
+    {
+        return None;
+    }
+    let mut rest = obj.clone();
+    let Some(inner) = rest.get_mut("hooks").and_then(Value::as_array_mut) else {
+        return Some(entry.clone());
+    };
+    let before = inner.len();
+    inner.retain(|hook| {
+        !hook
+            .as_object()
+            .and_then(|h| h.get("command"))
+            .and_then(Value::as_str)
+            .is_some_and(looks_like_cairn_hook)
+    });
+    if inner.len() == before {
+        return Some(entry.clone());
+    }
+    if inner.is_empty() {
+        return None;
+    }
+    Some(Value::Object(rest))
+}
+
+/// `entries` without cairn's hooks; true when any entry was removed or altered.
+fn strip_cairn_entries(entries: &[Value]) -> (Vec<Value>, bool) {
+    let mut kept = Vec::new();
+    let mut changed = false;
+    for entry in entries {
+        match without_cairn_hooks(entry) {
+            Some(rest) => {
+                changed |= &rest != entry;
+                kept.push(rest);
+            }
+            None => changed = true,
+        }
+    }
+    (kept, changed)
+}
+
+/// Remove cairn's hooks from `hooks[event]`, dropping the event when nothing
+/// remains; true when anything changed.
+fn strip_hook_event(hooks: &mut Map<String, Value>, event: &str) -> bool {
+    let Some(entries) = hooks.get(event).and_then(Value::as_array) else {
+        return false;
+    };
+    let (kept, changed) = strip_cairn_entries(entries);
+    if !changed {
+        return false;
+    }
+    if kept.is_empty() {
+        hooks.remove(event);
+    } else {
+        hooks.insert(event.to_string(), Value::Array(kept));
+    }
+    true
 }
 
 // --- file writers ------------------------------------------------------------------
 
-fn atomic_write_text(path: &Path, content: &str) -> std::io::Result<()> {
+/// Create `path`'s parent directories, then write `content` through a synced
+/// temp file and rename; an existing file keeps its permission bits on the replacement.
+fn write_agent_file(path: &Path, content: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_file_name(format!(
-        ".{}.{}.tmp",
-        path.file_name().unwrap_or_default().to_string_lossy(),
-        std::process::id()
-    ));
-    {
-        let mut file = std::fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-    }
-    std::fs::rename(&tmp, path)
+    crate::targz::write_renamed_with(path, content.as_bytes(), &SYNCED_PRESERVING)
 }
 
+/// The JSON value of `path`: strict JSON, or JSONC (BOM, comments, trailing
+/// commas) stripped; None when unreadable or not JSON.
 fn load_json_or_none(path: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+    parse_lenient_json(&text)
+}
+
+fn parse_lenient_json(text: &str) -> Option<Value> {
+    if let Ok(value) = serde_json::from_str(text) {
+        return Some(value);
+    }
+    serde_json::from_str(&strip_jsonc(text)).ok()
+}
+
+/// `text` without a leading BOM, `//` and `/* */` comments, and trailing
+/// commas; string contents are left untouched.
+fn strip_jsonc(text: &str) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    while let Some(ch) = chars.next() {
+        if in_string {
+            out.push(ch);
+            if ch == '\\' {
+                if let Some(escaped) = chars.next() {
+                    out.push(escaped);
+                }
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => {
+                in_string = true;
+                out.push(ch);
+            }
+            '/' if chars.peek() == Some(&'/') => {
+                for c in chars.by_ref() {
+                    if c == '\n' {
+                        out.push(c);
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut prev = '\0';
+                for c in chars.by_ref() {
+                    if prev == '*' && c == '/' {
+                        break;
+                    }
+                    prev = c;
+                }
+                out.push(' ');
+            }
+            ',' => {
+                let mut lookahead = chars.clone();
+                let next_non_space = lookahead.by_ref().find(|c| !c.is_whitespace());
+                if matches!(next_non_space, Some(']') | Some('}')) {
+                    continue;
+                }
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 fn write_file(path: &Path, content: &str, force: bool, res: &mut InstallResult, dry_run: bool) {
@@ -671,10 +844,10 @@ fn write_file(path: &Path, content: &str, force: bool, res: &mut InstallResult, 
         res.written.push(format!("would write {}", path.display()));
         return;
     }
-    if atomic_write_text(path, content).is_err() {
-        return;
+    match write_agent_file(path, content) {
+        Ok(()) => res.add(path, false),
+        Err(e) => res.fail("write", &path.display().to_string(), &e.to_string()),
     }
-    res.add(path, false);
 }
 
 /// Shared `.agents/` hub directory for `scope` (`global` -> `~/.agents`, else `<ws>/.agents`).
@@ -688,7 +861,7 @@ pub fn agents_hub_dir(workspace: &Path, scope: &str) -> PathBuf {
 
 fn write_tree(dest_dir: &Path, force: bool, res: &mut InstallResult, dry_run: bool) {
     for (rel, content) in templates::skill_tree() {
-        write_file(&dest_dir.join(rel), content, force, res, dry_run);
+        write_file(&dest_dir.join(rel), &stamped(content), force, res, dry_run);
     }
 }
 
@@ -799,11 +972,9 @@ fn link_or_write_file(
     write_file(dest_file, fallback_content, force, res, dry_run);
 }
 
+/// Copy `path` to `backup` with its permission bits; false when either step fails.
 pub(crate) fn copy_to_backup(path: &Path, backup: &Path) -> bool {
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| std::fs::write(backup, bytes).ok())
-        .is_some()
+    std::fs::copy(path, backup).is_ok()
 }
 
 fn backup_to_bak(path: &Path, reason: &str, res: &mut InstallResult, dry_run: bool) -> bool {
@@ -840,6 +1011,8 @@ fn backup_to_bak(path: &Path, reason: &str, res: &mut InstallResult, dry_run: bo
         ));
         true
     } else {
+        res.failed
+            .push(format!("{}: could not back it up", path.display()));
         res.notes.push(format!(
             "install failed: refusing to overwrite {reason} config {}: could not back it up; \
              fix or remove the file and re-run. Other clients continued.",
@@ -894,23 +1067,32 @@ fn merge_json_file(
         return true;
     }
 
+    let merged = deep_merge(existing, merger_obj, config_key);
     if dry_run {
         res.written
             .push(format!("would merge into {}", path.display()));
+        note_embedded_key_in(path, &Value::Object(merged), res, true);
         return true;
     }
 
-    let merged = deep_merge(existing, merger_obj, config_key);
     let body = crate::json_compat::dumps(&Value::Object(merged)) + "\n";
-    if atomic_write_text(path, &body).is_ok() {
-        res.add(path, false);
+    match write_agent_file(path, &body) {
+        Ok(()) => res.add(path, false),
+        Err(e) => {
+            res.fail("write", &path.display().to_string(), &e.to_string());
+            return false;
+        }
     }
     true
 }
 
 fn note_mcp_merge(res: &mut InstallResult, path: &Path, detail: &str) {
     let shown = path.to_string_lossy();
-    if res.skipped.iter().any(|p| p == &shown) {
+    if res.failed_for(path) {
+        res.notes.push(format!(
+            "MCP server NOT written to {shown}: the write failed."
+        ));
+    } else if res.skipped.iter().any(|p| p == &shown) {
         res.notes.push(format!(
             "MCP server already registered in {shown}; no change."
         ));
@@ -1056,38 +1238,61 @@ pub fn already_installed(
         return env_equal(cur.get("env"), new.get("env"));
     }
     if let Some(hooks) = merger.get("hooks").and_then(Value::as_object) {
-        let mut found: Vec<&str> = Vec::new();
-        let mut commands: Vec<String> = Vec::new();
-        if let Some(existing_hooks) = existing.get("hooks").and_then(Value::as_object) {
-            for entries in existing_hooks.values() {
-                let Some(entries) = entries.as_array() else {
-                    continue;
-                };
-                for entry in entries {
-                    if let Some(obj) = entry.as_object() {
-                        found.extend(entry_entrypoints(obj));
-                        commands.extend(entry_commands(obj));
-                    }
-                }
-            }
-        }
+        let Some(existing_hooks) = existing.get("hooks").and_then(Value::as_object) else {
+            return false;
+        };
         let mut expected: Vec<String> = Vec::new();
-        for entries in hooks.values() {
-            let Some(entries) = entries.as_array() else {
-                continue;
-            };
-            for entry in entries {
-                if let Some(obj) = entry.as_object() {
-                    expected.extend(entry_commands(obj));
-                }
-            }
+        let mut bound: Vec<&str> = Vec::new();
+        for entry in hooks
+            .values()
+            .filter_map(Value::as_array)
+            .flatten()
+            .filter_map(Value::as_object)
+        {
+            expected.extend(entry_commands(entry));
+            bound.extend(entry_entrypoints(entry));
         }
+        let (found, commands) = cairn_hooks_in(existing_hooks);
         if !expected.iter().all(|c| commands.contains(c)) {
             return false;
         }
-        return HOOK_ENTRYPOINTS.iter().all(|ep| found.contains(ep));
+        let superseded = superseded_hook_events(config_key)
+            .iter()
+            .any(|event| event_has_cairn_hook(existing_hooks, event));
+        bound.iter().all(|ep| found.contains(ep)) && !superseded
+    } else {
+        false
     }
-    false
+}
+
+/// Entrypoints and commands of every cairn hook under `hooks`.
+fn cairn_hooks_in(hooks: &Map<String, Value>) -> (Vec<&'static str>, Vec<String>) {
+    let mut found: Vec<&str> = Vec::new();
+    let mut commands: Vec<String> = Vec::new();
+    for entry in hooks
+        .values()
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(Value::as_object)
+    {
+        let own: Vec<String> = entry_commands(entry)
+            .into_iter()
+            .filter(|cmd| looks_like_cairn_hook(cmd))
+            .collect();
+        if own.is_empty() {
+            continue;
+        }
+        found.extend(entry_entrypoints(entry));
+        commands.extend(own);
+    }
+    (found, commands)
+}
+
+fn event_has_cairn_hook(hooks: &Map<String, Value>, event: &str) -> bool {
+    hooks
+        .get(event)
+        .and_then(Value::as_array)
+        .is_some_and(|entries| strip_cairn_entries(entries).1)
 }
 
 fn deep_merge(
@@ -1156,20 +1361,19 @@ fn deep_merge(
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
+            for event in superseded_hook_events(config_key) {
+                strip_hook_event(&mut out_hooks, event);
+            }
             for (event, entries) in val.as_object().expect("object") {
                 let Some(entries) = entries.as_array() else {
                     continue;
                 };
-                let mut cur = out_hooks
+                let current = out_hooks
                     .get(event.as_str())
                     .and_then(Value::as_array)
                     .cloned()
                     .unwrap_or_default();
-                cur.retain(|e| {
-                    e.as_object()
-                        .map(|obj| !entry_is_cairn_hook(obj))
-                        .unwrap_or(true)
-                });
+                let (mut cur, _) = strip_cairn_entries(&current);
                 cur.extend(entries.clone());
                 out_hooks.insert(event.clone(), Value::Array(cur));
             }
@@ -1194,8 +1398,12 @@ fn deep_merge(
 // --- uninstall strip helpers ----------------------------------------------------------
 
 fn rm_if_exists(path: &Path, res: &mut InstallResult) {
-    if path.exists() && std::fs::remove_file(path).is_ok() {
-        res.written.push(format!("removed {}", path.display()));
+    if !path.exists() {
+        return;
+    }
+    match std::fs::remove_file(path) {
+        Ok(()) => res.written.push(format!("removed {}", path.display())),
+        Err(e) => res.fail("remove", &path.display().to_string(), &e.to_string()),
     }
 }
 
@@ -1228,6 +1436,7 @@ fn rm_tree_if_cairn(path: &Path, res: &mut InstallResult) {
         return;
     }
     let mut kept = 0usize;
+    let mut stuck = 0usize;
     let mut files: Vec<PathBuf> = walk_files(path);
     files.sort();
     for file in files {
@@ -1243,11 +1452,16 @@ fn rm_tree_if_cairn(path: &Path, res: &mut InstallResult) {
         }
         let rel = file.strip_prefix(path).unwrap_or(&file);
         let rel = rel.to_string_lossy().replace('\\', "/");
-        let ours = templates::read(&format!("skill/{rel}"))
-            .map(|expected| std::fs::read(&file).is_ok_and(|bytes| bytes == expected.as_bytes()))
-            .unwrap_or(false);
+        let ours = carries_marker(&file)
+            || templates::read(&format!("skill/{rel}"))
+                .map(|expected| {
+                    std::fs::read(&file).is_ok_and(|bytes| bytes == expected.as_bytes())
+                })
+                .unwrap_or(false);
         if ours {
-            let _ = std::fs::remove_file(&file);
+            if std::fs::remove_file(&file).is_err() {
+                stuck += 1;
+            }
         } else {
             kept += 1;
         }
@@ -1259,9 +1473,24 @@ fn rm_tree_if_cairn(path: &Path, res: &mut InstallResult) {
     }
     if std::fs::remove_dir(path).is_ok() {
         res.written.push(format!("removed {}/", path.display()));
-    } else {
+        return;
+    }
+    if stuck > 0 {
+        res.fail(
+            "remove",
+            &path.display().to_string(),
+            &format!("{stuck} cairn file(s) could not be removed"),
+        );
+    } else if kept == 0 {
+        res.fail(
+            "remove",
+            &path.display().to_string(),
+            "the directory could not be removed",
+        );
+    }
+    if kept > 0 {
         res.notes.push(format!(
-            "kept {kept} modified/non-template file(s) in {}/; remove manually if intended.",
+            "kept {kept} modified/non-cairn file(s) in {}/; remove manually if intended.",
             path.display()
         ));
     }
@@ -1298,36 +1527,41 @@ fn walk_dirs(root: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Remove `path` when it is cairn-owned: a symlink into `.agents`, a file
+/// byte-identical to one of `expected`, or a file carrying the marker.
 fn rm_if_ours_any(path: &Path, expected: &[&str], res: &mut InstallResult) {
     let Ok(meta) = path.symlink_metadata() else {
         return;
     };
+    let matches_template =
+        |text: String| expected.iter().any(|exp| text == *exp) || has_marker_line(&text);
     if meta.file_type().is_symlink() {
         let points_to_agents = std::fs::read_link(path)
             .is_ok_and(|target| target.components().any(|c| c.as_os_str() == ".agents"));
-        let matches = std::fs::read_to_string(path)
-            .is_ok_and(|content| expected.iter().any(|exp| content == *exp));
-        if points_to_agents || matches {
-            if remove_symlink(path).is_ok() {
-                res.written.push(format!("removed {}", path.display()));
+        let ours = points_to_agents || std::fs::read_to_string(path).is_ok_and(matches_template);
+        if ours {
+            match remove_symlink(path) {
+                Ok(()) => res.written.push(format!("removed {}", path.display())),
+                Err(e) => {
+                    res.fail("remove", &path.display().to_string(), &e.to_string());
+                }
             }
-            return;
         }
+        return;
     }
     if !path.exists() {
         return;
     }
-    let ours = std::fs::read_to_string(path)
-        .is_ok_and(|content| expected.iter().any(|exp| content == *exp));
-    if !ours {
+    if !std::fs::read_to_string(path).is_ok_and(matches_template) {
         res.skipped.push(format!(
-            "{} (differs from the current cairn template; left in place)",
+            "{} (not written by cairn; left in place)",
             path.display()
         ));
         return;
     }
-    if std::fs::remove_file(path).is_ok() {
-        res.written.push(format!("removed {}", path.display()));
+    match std::fs::remove_file(path) {
+        Ok(()) => res.written.push(format!("removed {}", path.display())),
+        Err(e) => res.fail("remove", &path.display().to_string(), &e.to_string()),
     }
 }
 
@@ -1335,9 +1569,17 @@ fn rm_if_ours(path: &Path, expected: &str, res: &mut InstallResult) {
     rm_if_ours_any(path, &[expected], res);
 }
 
-fn write_json(path: &Path, data: &Value) {
+fn write_json(path: &Path, data: &Value) -> std::io::Result<()> {
     let body = crate::json_compat::dumps(data) + "\n";
-    let _ = atomic_write_text(path, &body);
+    write_agent_file(path, &body)
+}
+
+/// Persist a stripped config and record `done`, or the write failure.
+fn commit_strip(path: &Path, data: &Value, done: &str, res: &mut InstallResult) {
+    match write_json(path, data) {
+        Ok(()) => res.written.push(done.to_string()),
+        Err(e) => res.fail("write", &path.display().to_string(), &e.to_string()),
+    }
 }
 
 fn strip_mcp(path: &Path, res: &mut InstallResult) {
@@ -1351,24 +1593,29 @@ fn strip_mcp(path: &Path, res: &mut InstallResult) {
     if servers.remove(MARKER).is_none() {
         return;
     }
-    write_json(path, &data);
-    res.written
-        .push(format!("stripped cairn from {}", path.display()));
+    commit_strip(
+        path,
+        &data,
+        &format!("stripped cairn from {}", path.display()),
+        res,
+    );
 }
 
-fn strip_mcp_zcode(path: &Path, res: &mut InstallResult, dry_run: bool) {
+/// Remove the cairn server from a zcode `mcp.servers` block; true when the file
+/// was (or, in a dry run, would be) rewritten. The caller records the outcome.
+fn strip_mcp_zcode(path: &Path, res: &mut InstallResult, dry_run: bool) -> bool {
     let Some(data) = load_json_or_none(path).filter(Value::is_object) else {
-        return;
+        return false;
     };
     let mut data = data.as_object().expect("object").clone();
     let Some(mcp) = data.get_mut("mcp").and_then(Value::as_object_mut) else {
-        return;
+        return false;
     };
     let Some(servers) = mcp.get_mut("servers").and_then(Value::as_object_mut) else {
-        return;
+        return false;
     };
     if servers.remove(MARKER).is_none() {
-        return;
+        return false;
     }
     if servers.is_empty() {
         mcp.remove("servers");
@@ -1379,11 +1626,15 @@ fn strip_mcp_zcode(path: &Path, res: &mut InstallResult, dry_run: bool) {
     if dry_run {
         res.written
             .push(format!("would strip cairn from {}", path.display()));
-        return;
+        return true;
     }
-    write_json(path, &Value::Object(data));
-    res.written
-        .push(format!("stripped cairn from {}", path.display()));
+    match write_json(path, &Value::Object(data)) {
+        Ok(()) => true,
+        Err(e) => {
+            res.fail("write", &path.display().to_string(), &e.to_string());
+            false
+        }
+    }
 }
 
 fn strip_mcp_kilo(path: &Path, res: &mut InstallResult) {
@@ -1400,9 +1651,12 @@ fn strip_mcp_kilo(path: &Path, res: &mut InstallResult) {
     if mcp.is_empty() {
         data.remove("mcp");
     }
-    write_json(path, &Value::Object(data));
-    res.written
-        .push(format!("stripped cairn from {}", path.display()));
+    commit_strip(
+        path,
+        &Value::Object(data),
+        &format!("stripped cairn from {}", path.display()),
+        res,
+    );
 }
 
 fn strip_mcp_opencode(path: &Path, res: &mut InstallResult) {
@@ -1428,17 +1682,25 @@ fn strip_mcp_opencode(path: &Path, res: &mut InstallResult) {
         data.remove("mcpServers");
     }
     if !data.is_empty() {
-        write_json(&stray, &Value::Object(data));
-        res.written
-            .push(format!("stripped cairn from {}", stray.display()));
-    } else {
-        let _ = std::fs::remove_file(&stray);
-        res.written
-            .push(format!("removed stray {}", stray.display()));
+        commit_strip(
+            &stray,
+            &Value::Object(data),
+            &format!("stripped cairn from {}", stray.display()),
+            res,
+        );
+        return;
+    }
+    match std::fs::remove_file(&stray) {
+        Ok(()) => res
+            .written
+            .push(format!("removed stray {}", stray.display())),
+        Err(e) => res.fail("remove", &stray.display().to_string(), &e.to_string()),
     }
 }
 
-fn strip_hooks_matching(path: &Path, res: &mut InstallResult, cursor_shape: bool) {
+/// Remove cairn's hooks from every event of `path`, keeping other hooks and
+/// leaving the file alone when nothing was removed.
+fn strip_hooks_matching(path: &Path, res: &mut InstallResult) {
     let Some(data) = load_json_or_none(path).filter(Value::is_object) else {
         return;
     };
@@ -1446,73 +1708,23 @@ fn strip_hooks_matching(path: &Path, res: &mut InstallResult, cursor_shape: bool
     let Some(hooks) = data.get_mut("hooks").and_then(Value::as_object_mut) else {
         return;
     };
-    let markers = hook_markers();
+    let events: Vec<String> = hooks.keys().cloned().collect();
     let mut changed = false;
-    let keys: Vec<String> = hooks.keys().cloned().collect();
-    for event in keys {
-        let Some(entries) = hooks.get(&event).and_then(Value::as_array).cloned() else {
-            continue;
-        };
-        let mut kept = Vec::new();
-        for entry in entries {
-            let matches = entry.as_object().is_some_and(|obj| {
-                if cursor_shape {
-                    entry_commands(obj).iter().any(|cmd| {
-                        looks_like_cairn_hook(cmd) || markers.iter().any(|m| cmd.contains(m))
-                    })
-                } else {
-                    // Claude shape: cairn entries nest their commands under "hooks".
-                    obj.get("hooks")
-                        .and_then(Value::as_array)
-                        .map(|inner| {
-                            inner.iter().any(|h| {
-                                h.as_object()
-                                    .and_then(|hobj| hobj.get("command"))
-                                    .and_then(Value::as_str)
-                                    .map(|cmd| {
-                                        looks_like_cairn_hook(cmd)
-                                            || markers.iter().any(|m| cmd.contains(m))
-                                    })
-                                    .unwrap_or(false)
-                            })
-                        })
-                        .unwrap_or(false)
-                }
-            });
-            if matches {
-                changed = true;
-            } else {
-                kept.push(entry);
-            }
-        }
-        if kept.is_empty() {
-            hooks.remove(&event);
-            changed = true;
-        } else {
-            hooks.insert(event, Value::Array(kept));
-        }
+    for event in &events {
+        changed |= strip_hook_event(hooks, event);
     }
     if !changed {
         return;
     }
-    if data
-        .get("hooks")
-        .and_then(Value::as_object)
-        .is_some_and(Map::is_empty)
-    {
+    if hooks.is_empty() {
         data.remove("hooks");
     }
-    write_json(path, &Value::Object(data));
-    res.written
-        .push(format!("stripped cairn hooks from {}", path.display()));
-}
-
-fn strip_hooks(path: &Path, res: &mut InstallResult) {
-    strip_hooks_matching(path, res, false);
-}
-
-fn strip_cursor_hooks(path: &Path, res: &mut InstallResult) {
-    strip_hooks_matching(path, res, true);
+    commit_strip(
+        path,
+        &Value::Object(data),
+        &format!("stripped cairn hooks from {}", path.display()),
+        res,
+    );
 }
 
 // --- detection ---------------------------------------------------------------------
@@ -1736,19 +1948,7 @@ fn hooks_have_cairn(path: &Path) -> bool {
     let Some(hooks) = data.get("hooks").and_then(Value::as_object) else {
         return false;
     };
-    let mut found: Vec<&str> = Vec::new();
-    let mut commands: Vec<String> = Vec::new();
-    for entries in hooks.values() {
-        let Some(list) = entries.as_array() else {
-            continue;
-        };
-        for obj in list.iter().filter_map(Value::as_object) {
-            if entry_is_cairn_hook(obj) {
-                found.extend(entry_entrypoints(obj));
-                commands.extend(entry_commands(obj));
-            }
-        }
-    }
+    let (found, commands) = cairn_hooks_in(hooks);
     !commands.is_empty()
         && HOOK_ENTRYPOINTS.iter().all(|ep| found.contains(ep))
         && commands.iter().all(|cmd| hook_command_binary_exists(cmd))
@@ -1828,6 +2028,75 @@ pub fn check_installed(workspace: &Path) -> BTreeMap<String, bool> {
     result
 }
 
+/// Each client's cairn installation state for the files `scope` (`workspace`
+/// or `global`) writes, keyed in CLIENTS order.
+pub fn check_installed_for_scope(workspace: &Path, scope: &str) -> BTreeMap<String, bool> {
+    let global = scope == "global";
+    let base = |always_home: bool| {
+        if global || always_home {
+            home_dir()
+        } else {
+            workspace.to_path_buf()
+        }
+    };
+    let claude = base(false);
+    let cursor = base(false);
+    let droid = base(false);
+    let zcode = if global {
+        base(false).join(".zcode").join("cli").join("config.json")
+    } else {
+        base(false).join(".zcode").join("config.json")
+    };
+    [
+        (
+            "claude",
+            (!global && json_has_cairn(&claude.join(".mcp.json")))
+                || claude
+                    .join(".claude")
+                    .join("skills")
+                    .join("cairn")
+                    .join("SKILL.md")
+                    .exists()
+                || hooks_have_cairn(&claude.join(".claude").join("settings.json"))
+                || (global && json_has_cairn(&home_dir().join(".claude.json"))),
+        ),
+        (
+            "claude-desktop",
+            json_has_cairn(&claude_desktop_config_path()),
+        ),
+        (
+            "cursor",
+            json_has_cairn(&cursor.join(".cursor").join("mcp.json"))
+                || cursor
+                    .join(".cursor")
+                    .join("rules")
+                    .join("cairn.mdc")
+                    .exists(),
+        ),
+        (
+            "droid",
+            droid
+                .join(".factory")
+                .join("skills")
+                .join("cairn")
+                .join("SKILL.md")
+                .exists()
+                || json_has_cairn(&droid.join(".factory").join("mcp.json")),
+        ),
+        ("zcode", json_has_cairn(&zcode)),
+        ("agy", json_has_cairn(&agy_config_path())),
+        (
+            "opencode",
+            json_has_cairn(&opencode_config_path(workspace, scope)),
+        ),
+        ("kilo", json_has_cairn(&kilo_config_path(workspace, scope))),
+        ("omp", json_has_cairn(&omp_mcp_path(workspace, scope))),
+    ]
+    .into_iter()
+    .map(|(client, installed)| (client.to_string(), installed))
+    .collect()
+}
+
 // --- registration entry readers ------------------------------------------------------
 
 /// The cairn registration entry from any supported client config shape.
@@ -1836,6 +2105,11 @@ pub fn registration_entry(config_path: &Path) -> Option<Value> {
         return None;
     }
     let data = load_json_or_none(config_path).filter(Value::is_object)?;
+    cairn_entry_in(&data)
+}
+
+/// The cairn registration entry inside a parsed client config.
+fn cairn_entry_in(data: &Value) -> Option<Value> {
     let obj = data.as_object()?;
     let mut candidates: Vec<Value> = Vec::new();
     if let Some(servers) = obj.get("mcpServers").and_then(Value::as_object)
@@ -1961,6 +2235,7 @@ fn uninstall_shared_assets(
 fn repair_global_hooks_if_broken(
     global_path: &Path,
     merger: &Value,
+    client: &str,
     res: &mut InstallResult,
     dry_run: bool,
 ) {
@@ -1977,7 +2252,7 @@ fn repair_global_hooks_if_broken(
         return;
     }
     let mut tmp = InstallResult::new(&res.client);
-    if merge_json_file(global_path, merger, true, &mut tmp, "hooks", false) {
+    if merge_json_file(global_path, merger, true, &mut tmp, client, false) {
         res.written.extend(tmp.written);
         res.notes.push(format!(
             "Repaired broken cairn hook binary in {} (missing: {}).",
@@ -2032,31 +2307,34 @@ fn install_claude(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> 
                 }
             }
         }
+        let retry = "Re-run with the claude CLI on PATH or install per-workspace \
+                     (scope=workspace).";
         match run_client_command(&argv, 15) {
             Ok(output) if output.success => {
                 res.notes
                     .push("Registered MCP globally via `claude mcp add --scope user`.".into());
             }
-            Ok(output) => res.notes.push(format!(
-                "WARNING: `claude mcp add --scope user` exited {}: {}; MCP not \
-                 registered globally. Re-run with the claude CLI on PATH or \
-                 install per-workspace (scope=workspace).",
-                output.code,
-                truncate_200(&output.message)
-            )),
-            Err(e) => res.notes.push(format!(
-                "WARNING: `claude mcp add --scope user` failed ({e}); MCP not \
-                 registered globally. Re-run with the claude CLI on PATH or \
-                 install per-workspace (scope=workspace)."
-            )),
+            Ok(output) => res.fail(
+                "register MCP globally with",
+                "`claude mcp add --scope user`",
+                &format!(
+                    "exited {}: {}; {retry}",
+                    output.code,
+                    truncate_200(&output.message)
+                ),
+            ),
+            Err(e) => res.fail(
+                "register MCP globally with",
+                "`claude mcp add --scope user`",
+                &format!("{e}; {retry}"),
+            ),
         }
     } else {
-        res.notes.push(
-            "WARNING: global MCP requires the `claude` CLI on PATH (`claude mcp \
-             add --scope user`); it was not found, so MCP was NOT registered. \
-             Claude Code does not read a global ~/.mcp.json. Re-run with claude \
-             on PATH or use scope=workspace."
-                .into(),
+        res.fail(
+            "register MCP globally with",
+            "`claude mcp add --scope user`",
+            "the `claude` CLI was not found on PATH. Claude Code does not read a \
+             global ~/.mcp.json. Re-run with claude on PATH or use scope=workspace.",
         );
     }
 
@@ -2067,7 +2345,7 @@ fn install_claude(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> 
         &hooks_merger,
         force,
         &mut res,
-        "mcpServers",
+        "claude",
         dry_run,
     ) {
         return res;
@@ -2076,6 +2354,7 @@ fn install_claude(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> 
         repair_global_hooks_if_broken(
             &home_dir().join(".claude").join("settings.json"),
             &hooks_merger,
+            "claude",
             &mut res,
             dry_run,
         );
@@ -2122,15 +2401,18 @@ pub(crate) struct TimeoutOutput {
     pub(crate) stderr: String,
 }
 
-/// Run `command` to completion within `timeout` (killed past it), feeding
-/// `stdin` when given; stdin, stdout and stderr are each served by their own
-/// thread so a chatty child never deadlocks on a full pipe.
+/// Longest the pipes are still read after the child exited: a descendant that
+/// inherited one must not hold the caller.
+const PIPE_CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Run `command` within `timeout` (feeding optional `stdin`) using dedicated pipe threads.
+/// After exit, pipes drain for at most `PIPE_CLOSE_GRACE` so inherited handles cannot stall the caller.
 pub(crate) fn spawn_with_timeout(
     command: &mut std::process::Command,
     timeout: std::time::Duration,
     stdin: Option<&str>,
 ) -> Result<TimeoutOutput, String> {
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::process::Stdio;
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     command.stdin(if stdin.is_some() {
@@ -2147,38 +2429,31 @@ pub(crate) fn spawn_with_timeout(
             })
         })
     });
-    let drain = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut buf);
-            }
-            String::from_utf8_lossy(&buf).into_owned()
-        })
-    };
     let stdout = drain(
         child
             .stdout
             .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+            .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
     );
     let stderr = drain(
         child
             .stderr
             .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+            .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
     );
     let deadline = std::time::Instant::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                if let Some(feed) = feed {
-                    let _ = feed.join();
-                }
+                let threads: Vec<&std::thread::JoinHandle<()>> = [&stdout.0, &stderr.0]
+                    .into_iter()
+                    .chain(feed.as_ref())
+                    .collect();
+                settle(&threads);
                 return Ok(TimeoutOutput {
                     code: status.code(),
-                    stdout: stdout.join().unwrap_or_default(),
-                    stderr: stderr.join().unwrap_or_default(),
+                    stdout: collected(&stdout.1),
+                    stderr: collected(&stderr.1),
                 });
             }
             Ok(None) => {
@@ -2191,6 +2466,50 @@ pub(crate) fn spawn_with_timeout(
             }
             Err(e) => return Err(e.to_string()),
         }
+    }
+}
+
+/// Read `pipe` to EOF into a shared buffer on its own thread; the buffer stays
+/// readable when the thread is not joined.
+fn drain(
+    pipe: Option<Box<dyn std::io::Read + Send>>,
+) -> (
+    std::thread::JoinHandle<()>,
+    std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+) {
+    let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = std::sync::Arc::clone(&buffer);
+    let handle = std::thread::spawn(move || {
+        let mut chunk = [0u8; 8192];
+        if let Some(mut pipe) = pipe {
+            loop {
+                match pipe.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => buffer_lock(&sink).extend_from_slice(&chunk[..n]),
+                }
+            }
+        }
+    });
+    (handle, buffer)
+}
+
+/// The text read into `buffer` so far.
+fn collected(buffer: &std::sync::Mutex<Vec<u8>>) -> String {
+    String::from_utf8_lossy(&buffer_lock(buffer)).into_owned()
+}
+
+fn buffer_lock(buffer: &std::sync::Mutex<Vec<u8>>) -> std::sync::MutexGuard<'_, Vec<u8>> {
+    buffer
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Wait until every thread in `threads` finished or `PIPE_CLOSE_GRACE` passed;
+/// unfinished threads are left running on their own.
+fn settle(threads: &[&std::thread::JoinHandle<()>]) {
+    let deadline = std::time::Instant::now() + PIPE_CLOSE_GRACE;
+    while threads.iter().any(|t| !t.is_finished()) && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
@@ -2232,7 +2551,7 @@ fn install_cursor(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> 
     }
     write_file(
         &base.join(".cursor").join("rules").join("cairn.mdc"),
-        &template("cursor/cairn.mdc"),
+        &stamped(&template("cursor/cairn.mdc")),
         force,
         &mut res,
         dry_run,
@@ -2263,7 +2582,7 @@ fn install_cursor(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> 
         &hooks_merger,
         force,
         &mut res,
-        "mcpServers",
+        "cursor",
         dry_run,
     ) {
         return res;
@@ -2272,6 +2591,7 @@ fn install_cursor(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> 
         repair_global_hooks_if_broken(
             &home_dir().join(".cursor").join("hooks.json"),
             &hooks_merger,
+            "cursor",
             &mut res,
             dry_run,
         );
@@ -2378,7 +2698,15 @@ fn install_zcode(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> I
         workspace.to_path_buf()
     };
     let mcp_path = if scope == "global" {
-        strip_mcp_zcode(&base.join(".zcode").join("config.json"), &mut res, dry_run);
+        // The registration lives in the user-level CLI config; the
+        // workspace-shaped config is cleared of it.
+        let workspace_shaped = base.join(".zcode").join("config.json");
+        if strip_mcp_zcode(&workspace_shaped, &mut res, dry_run) && !dry_run {
+            res.notes.push(format!(
+                "Stripped a stale cairn entry from {} (moved to ~/.zcode/cli/config.json).",
+                workspace_shaped.display()
+            ));
+        }
         base.join(".zcode").join("cli").join("config.json")
     } else {
         base.join(".zcode").join("config.json")
@@ -2396,12 +2724,14 @@ fn install_zcode(workspace: &Path, force: bool, dry_run: bool, scope: &str) -> I
 
     link_shared_assets(&base, ".zcode", "agents", force, &mut res, dry_run);
 
-    let agents_md = workspace.join("AGENTS.md");
-    if !agents_md.exists() {
-        write_file(&agents_md, &agents_instructions(), false, &mut res, dry_run);
-    } else {
-        res.skipped
-            .push(format!("{} (exists; not overwritten)", agents_md.display()));
+    if scope == "workspace" {
+        let agents_md = workspace.join("AGENTS.md");
+        if !agents_md.exists() {
+            write_file(&agents_md, &agents_instructions(), false, &mut res, dry_run);
+        } else {
+            res.skipped
+                .push(format!("{} (exists; not overwritten)", agents_md.display()));
+        }
     }
     res.notes
         .push("ZCode hook schema differs; use `cairn hooks install` for git automation.".into());
@@ -2602,7 +2932,7 @@ fn uninstall_claude(ws: &Path, res: &mut InstallResult, scope: &str) {
     for base in uninstall_bases(ws, scope) {
         strip_mcp(&base.join(".mcp.json"), res);
         uninstall_shared_assets(&base, ".claude", "agents", res);
-        strip_hooks(&base.join(".claude").join("settings.json"), res);
+        strip_hooks_matching(&base.join(".claude").join("settings.json"), res);
         rmdir_if_empty(&base.join(".claude"), res);
     }
     if scope == "workspace" || scope == "all" {
@@ -2641,7 +2971,7 @@ fn uninstall_cursor(ws: &Path, res: &mut InstallResult, scope: &str) {
             &template("cursor/knowledge-steward.json"),
             res,
         );
-        strip_cursor_hooks(&base.join(".cursor").join("hooks.json"), res);
+        strip_hooks_matching(&base.join(".cursor").join("hooks.json"), res);
         rmdir_if_empty(&base.join(".cursor").join("rules"), res);
         rmdir_if_empty(&base.join(".cursor").join("subagents"), res);
         rmdir_if_empty(&base.join(".cursor"), res);
@@ -2650,6 +2980,12 @@ fn uninstall_cursor(ws: &Path, res: &mut InstallResult, scope: &str) {
 
 fn mcp_remove_droid(res: &mut InstallResult) {
     if which("droid").is_none() {
+        res.notes.push(
+            "NOTE: could not remove the droid MCP registration -- the `droid` CLI \
+             was not found on PATH; a registration made through `droid mcp add` \
+             may remain."
+                .into(),
+        );
         return;
     }
     let argv = [
@@ -2686,12 +3022,16 @@ fn uninstall_droid(ws: &Path, res: &mut InstallResult, scope: &str) {
 
 fn uninstall_zcode(ws: &Path, res: &mut InstallResult, scope: &str) {
     for base in uninstall_bases(ws, scope) {
-        strip_mcp_zcode(
-            &base.join(".zcode").join("cli").join("config.json"),
-            res,
-            false,
-        );
-        strip_mcp_zcode(&base.join(".zcode").join("config.json"), res, false);
+        let cli_config = base.join(".zcode").join("cli").join("config.json");
+        if strip_mcp_zcode(&cli_config, res, false) {
+            res.written
+                .push(format!("stripped cairn from {}", cli_config.display()));
+        }
+        let config = base.join(".zcode").join("config.json");
+        if strip_mcp_zcode(&config, res, false) {
+            res.written
+                .push(format!("stripped cairn from {}", config.display()));
+        }
         uninstall_shared_assets(&base, ".zcode", "agents", res);
     }
     if scope == "workspace" || scope == "all" {
@@ -2934,28 +3274,98 @@ pub fn discover_hook_repos(workspace: &Path) -> Vec<(String, PathBuf)> {
     Vec::new()
 }
 
-fn repo_hooks_dir(repo_root: &Path) -> Option<PathBuf> {
-    let git = repo_root.join(".git");
-    if git.is_dir() {
-        return Some(git.join("hooks"));
+/// Note for a repo whose effective `core.hooksPath` comes from outside it:
+/// workspace-specific scripts must not land in a directory every repo runs.
+const SHARED_HOOKS_PATH: &str = "core.hooksPath is set outside the repository; cairn does not install into a shared hooks directory";
+/// Note for a directory that carries a `.git` entry without being a work tree root.
+const NOT_A_REPO: &str = "not a git repository root; no hooks installed";
+/// Note when git cannot say where the hooks run and no `.git/hooks` exists.
+const UNRESOLVED_HOOKS_DIR: &str = "git could not resolve the hooks directory; no hooks installed";
+
+/// What git reports about the hooks of the work tree at a path.
+enum HooksDir {
+    /// git named the directory.
+    Resolved(PathBuf),
+    /// git answered, but for a work tree rooted elsewhere.
+    ForeignRoot,
+    /// git could not answer.
+    Unknown,
+}
+
+/// The directory git runs `repo_root`'s hooks from, as git itself resolves it
+/// (`core.hooksPath`, worktrees, submodules); `.git/hooks` only when git cannot
+/// answer. Err carries the reason nothing is written there.
+fn repo_hooks_dir(repo_root: &Path) -> Result<PathBuf, &'static str> {
+    match git_hooks_dir(repo_root) {
+        HooksDir::Resolved(dir) => {
+            if hooks_path_set_outside_repo(repo_root) {
+                Err(SHARED_HOOKS_PATH)
+            } else {
+                Ok(dir)
+            }
+        }
+        HooksDir::ForeignRoot => Err(NOT_A_REPO),
+        HooksDir::Unknown => {
+            let git = repo_root.join(".git");
+            if git.is_dir() {
+                Ok(git.join("hooks"))
+            } else {
+                Err(UNRESOLVED_HOOKS_DIR)
+            }
+        }
     }
-    if !git.is_file() {
-        return None;
-    }
+}
+
+fn git_hooks_dir(repo_root: &Path) -> HooksDir {
     let output = std::process::Command::new("git")
-        .args(["rev-parse", "--git-path", "hooks"])
+        .args(["rev-parse", "--show-toplevel", "--git-path", "hooks"])
+        .current_dir(repo_root)
+        .output();
+    let Ok(output) = output else {
+        return HooksDir::Unknown;
+    };
+    if !output.status.success() {
+        return HooksDir::Unknown;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut lines = stdout.lines();
+    let (Some(toplevel), Some(resolved)) = (lines.next(), lines.next()) else {
+        return HooksDir::Unknown;
+    };
+    match (Path::new(toplevel).canonicalize(), repo_root.canonicalize()) {
+        (Ok(root), Ok(expected)) if root == expected => {}
+        _ => return HooksDir::ForeignRoot,
+    }
+    let resolved = PathBuf::from(resolved);
+    HooksDir::Resolved(if resolved.is_absolute() {
+        resolved
+    } else {
+        repo_root.join(resolved)
+    })
+}
+
+/// True when `core.hooksPath` takes effect in `repo_root` without being set by
+/// the repository's own config (local or worktree).
+fn hooks_path_set_outside_repo(repo_root: &Path) -> bool {
+    let set = |scope: &[&str]| git_config(repo_root, scope).is_some();
+    set(&[]) && !set(&["--local"]) && !set(&["--worktree"])
+}
+
+/// `git config <scope> --get core.hooksPath` in `repo_root`; None when unset
+/// or unreadable.
+fn git_config(repo_root: &Path, scope: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .arg("config")
+        .args(scope)
+        .args(["--get", "core.hooksPath"])
         .current_dir(repo_root)
         .output()
         .ok()?;
     if !output.status.success() {
         return None;
     }
-    let resolved = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-    if resolved.is_absolute() {
-        Some(resolved)
-    } else {
-        Some(repo_root.join(resolved))
-    }
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!value.is_empty()).then_some(value)
 }
 
 /// The home path embedded in git hooks: forward slashes on Windows, where the
@@ -2983,7 +3393,9 @@ fn hook_home() -> Result<String, String> {
 }
 
 fn render_hook(template: &str, repo: &str) -> String {
-    let rendered = template.replace("{repo}", repo);
+    let rendered = template
+        .replace("{cairn}", &shell_quote(&cairn_for_hooks()))
+        .replace("{repo}", repo);
     let default = home_dir().join(".cairn");
     if crate::store_paths::current_cairn_home() == crate::store_paths::resolve_path(&default) {
         return rendered;
@@ -3007,8 +3419,7 @@ if [ -n "$prev" ]; then
 else
   range="$(git hash-object -t tree /dev/null)..HEAD"
 fi
-cairn update --repo "{repo}" --diff-ref "$range" > /dev/null 2>&1 &
-cairn validate-paths --mark > /dev/null 2>&1 &
+{cairn} update --repo "{repo}" --diff-ref "$range" > /dev/null 2>&1 &
 "#;
 
 const POST_CHECKOUT_TEMPLATE: &str = r#"#!/bin/bash
@@ -3018,7 +3429,7 @@ const POST_CHECKOUT_TEMPLATE: &str = r#"#!/bin/bash
 # (ancestor walk); when the store home is not the default, the export line
 # above pins it for this script.
 if [ "$3" = "1" ]; then
-  cairn update --repo "{repo}" --diff-ref "$1..$2" > /dev/null 2>&1 &
+  {cairn} update --repo "{repo}" --diff-ref "$1..$2" > /dev/null 2>&1 &
 fi
 "#;
 
@@ -3029,10 +3440,52 @@ fn is_cairn_managed_hook(hook_path: &Path) -> bool {
 }
 
 /// Guidance shown when `hooks install` finds no git repositories.
-pub const NO_GIT_REPOS_GUIDANCE: &str = "No git repositories found in this workspace — cairn git hooks install into .git/hooks, so run `git init` in your repository root first.";
+pub const NO_GIT_REPOS_GUIDANCE: &str = "No git repositories found in this workspace — run `git init` in your \
+repository root first; cairn installs its git hooks where each repository runs them from (its own \
+.git/hooks, or a core.hooksPath the repository itself sets).";
 
-/// Install post-commit/post-checkout hooks; Err carries the guard reason.
+/// Guidance shown when every discovered hook is a user's own.
+const NO_HOOKS_WRITTEN_GUIDANCE: &str =
+    "No hooks installed; existing non-cairn hooks were left untouched";
+
+/// The git hooks cairn manages, with their script templates.
+const GIT_HOOKS: [(&str, &str); 2] = [
+    ("post-commit", POST_COMMIT_TEMPLATE),
+    ("post-checkout", POST_CHECKOUT_TEMPLATE),
+];
+
+/// One repo's git-hook outcome: hooks written (planned, in a dry run), hooks
+/// left in place because a non-cairn file owns the slot, failed writes, and
+/// the reason the whole repo was skipped.
+#[derive(Debug, Default, Clone)]
+struct GitHookOutcome {
+    repo: String,
+    written: Vec<String>,
+    kept_foreign: Vec<String>,
+    failed: Vec<String>,
+    skipped: Option<&'static str>,
+}
+
+/// Install post-commit/post-checkout hooks; returns repos where at least one hook was written.
+/// Foreign hooks left in place print on stdout; skipped or failed repos return as `Err`.
 pub fn install_git_hooks(repos: &[(String, PathBuf)]) -> Result<Vec<String>, String> {
+    let outcomes = apply_git_hooks(repos, false)?;
+    let (kept, blocking) = git_hook_lines(&outcomes);
+    for line in kept {
+        println!("{line}");
+    }
+    if !blocking.is_empty() {
+        return Err(blocking.join("\n"));
+    }
+    Ok(repos_with_hooks(&outcomes))
+}
+
+/// Write (or, when `dry_run`, only plan) the managed hooks in every repo;
+/// Err carries the guard reason.
+fn apply_git_hooks(
+    repos: &[(String, PathBuf)],
+    dry_run: bool,
+) -> Result<Vec<GitHookOutcome>, String> {
     for (repo, _) in repos {
         if !repo
             .chars()
@@ -3044,48 +3497,94 @@ pub fn install_git_hooks(repos: &[(String, PathBuf)]) -> Result<Vec<String>, Str
         }
     }
     hook_home()?; // refuse the whole install when home cannot be embedded safely
-    let mut installed = Vec::new();
+    let mut outcomes = Vec::new();
     for (repo, root) in repos {
-        let Some(hooks_dir) = repo_hooks_dir(root) else {
-            continue;
+        let mut outcome = GitHookOutcome {
+            repo: repo.clone(),
+            ..Default::default()
         };
-        let _ = std::fs::create_dir_all(&hooks_dir);
-        let mut touched = false;
-        for (hook_name, template) in [
-            ("post-commit", POST_COMMIT_TEMPLATE),
-            ("post-checkout", POST_CHECKOUT_TEMPLATE),
-        ] {
-            let hook_path = hooks_dir.join(hook_name);
-            if hook_path.exists() && !is_cairn_managed_hook(&hook_path) {
+        let hooks_dir = match repo_hooks_dir(root) {
+            Ok(dir) => dir,
+            Err(reason) => {
+                outcome.skipped = Some(reason);
+                outcomes.push(outcome);
                 continue;
             }
-            if std::fs::write(&hook_path, render_hook(template, repo)).is_ok() {
-                #[cfg(unix)]
-                if let Ok(meta) = std::fs::metadata(&hook_path) {
-                    use std::os::unix::fs::PermissionsExt as _;
-                    let mut perms = meta.permissions();
-                    perms.set_mode(perms.mode() | 0o111);
-                    let _ = std::fs::set_permissions(&hook_path, perms);
-                }
-                touched = true;
+        };
+        for (hook_name, template) in GIT_HOOKS {
+            let hook_path = hooks_dir.join(hook_name);
+            if hook_path.exists() && !is_cairn_managed_hook(&hook_path) {
+                outcome.kept_foreign.push(hook_name.to_string());
+                continue;
+            }
+            if dry_run {
+                outcome.written.push(hook_name.to_string());
+                continue;
+            }
+            match write_git_hook(&hook_path, &render_hook(template, repo)) {
+                Ok(()) => outcome.written.push(hook_name.to_string()),
+                Err(e) => outcome.failed.push(format!("{hook_name}: {e}")),
             }
         }
-        if touched {
-            installed.push(repo.clone());
+        outcomes.push(outcome);
+    }
+    Ok(outcomes)
+}
+
+/// Write a hook script atomically and give it the exec bits git requires.
+fn write_git_hook(hook_path: &Path, content: &str) -> std::io::Result<()> {
+    write_agent_file(hook_path, content)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut perms = std::fs::metadata(hook_path)?.permissions();
+        perms.set_mode(perms.mode() | 0o111);
+        std::fs::set_permissions(hook_path, perms)?;
+    }
+    Ok(())
+}
+
+fn repos_with_hooks(outcomes: &[GitHookOutcome]) -> Vec<String> {
+    outcomes
+        .iter()
+        .filter(|o| !o.written.is_empty())
+        .map(|o| o.repo.clone())
+        .collect()
+}
+
+/// Per-repo lines of one git-hook pass: `(kept, blocking)`, where `kept`
+/// lists foreign hooks left in place and `blocking` the repos that received
+/// no cairn hook (skipped, or a write that failed).
+fn git_hook_lines(outcomes: &[GitHookOutcome]) -> (Vec<String>, Vec<String>) {
+    let mut kept = Vec::new();
+    let mut blocking = Vec::new();
+    for outcome in outcomes {
+        if let Some(reason) = outcome.skipped {
+            blocking.push(format!("{}: {reason}", outcome.repo));
+            continue;
+        }
+        for hook in &outcome.kept_foreign {
+            kept.push(format!(
+                "{}: left {hook} untouched (existing non-cairn hook)",
+                outcome.repo
+            ));
+        }
+        for failure in &outcome.failed {
+            blocking.push(format!("{}: failed to write {failure}", outcome.repo));
         }
     }
-    Ok(installed)
+    (kept, blocking)
 }
 
 /// Remove cairn-managed post-commit/post-checkout hooks; user hooks stay.
 pub fn uninstall_git_hooks(repos: &[(String, PathBuf)]) -> Vec<String> {
     let mut removed = Vec::new();
     for (repo, root) in repos {
-        let Some(hooks_dir) = repo_hooks_dir(root) else {
+        let Ok(hooks_dir) = repo_hooks_dir(root) else {
             continue;
         };
         let mut touched = false;
-        for hook_name in ["post-commit", "post-checkout"] {
+        for (hook_name, _) in GIT_HOOKS {
             let hook_path = hooks_dir.join(hook_name);
             if is_cairn_managed_hook(&hook_path) && std::fs::remove_file(&hook_path).is_ok() {
                 touched = true;
@@ -3219,21 +3718,45 @@ fn url_host_port(url: &str) -> Option<(String, u16)> {
 }
 
 fn note_embedded_key(results: &mut [InstallResult]) {
-    if auth_headers().as_object().is_none_or(Map::is_empty) {
-        return;
-    }
     for res in results.iter_mut() {
         for written in &res.written {
             if let Some(entry) = registration_entry(Path::new(written))
                 && entry.get("headers").is_some_and(Value::is_object)
             {
-                res.notes.push(format!(
-                    "NOTE: {written} embeds the daemon API key; add it to \
-                     .gitignore before committing the workspace."
-                ));
+                res.notes.push(embedded_key_note(written, false));
                 break;
             }
         }
+    }
+}
+
+/// Note `path` in `res` when its cairn registration carries the daemon API key.
+fn note_embedded_key_in(path: &Path, config: &Value, res: &mut InstallResult, dry_run: bool) {
+    let embeds = cairn_entry_in(config)
+        .and_then(|entry| {
+            entry
+                .get("headers")
+                .and_then(Value::as_object)
+                .map(|headers| !headers.is_empty())
+        })
+        .unwrap_or(false);
+    if embeds {
+        res.notes
+            .push(embedded_key_note(&path.display().to_string(), dry_run));
+    }
+}
+
+fn embedded_key_note(path: &str, dry_run: bool) -> String {
+    if dry_run {
+        format!(
+            "[dry-run] NOTE: {path} would embed the daemon API key; add it to \
+             .gitignore before committing the workspace."
+        )
+    } else {
+        format!(
+            "NOTE: {path} embeds the daemon API key; add it to .gitignore \
+             before committing the workspace."
+        )
     }
 }
 
@@ -3265,16 +3788,40 @@ pub fn install(
 
     let mut git_installed = Vec::new();
     let mut git_error = None;
-    if include_git_hooks && !targets.is_empty() && !dry_run {
-        match install_git_hooks(&discover_hook_repos(workspace)) {
-            Ok(repos) => git_installed = repos,
-            Err(e) => {
-                git_error = Some(format!("git hooks skipped — {e}"));
+    let mut git_notes = Vec::new();
+    if include_git_hooks && !targets.is_empty() {
+        let repos = discover_hook_repos(workspace);
+        if repos.is_empty() {
+            let guidance = NO_GIT_REPOS_GUIDANCE.to_string();
+            git_notes.push(if dry_run {
+                format!("[dry-run] {guidance}")
+            } else {
+                guidance
+            });
+        } else {
+            match apply_git_hooks(&repos, dry_run) {
+                Ok(outcomes) => {
+                    git_installed = repos_with_hooks(&outcomes);
+                    let (kept, blocking) = git_hook_lines(&outcomes);
+                    git_notes = kept;
+                    if git_installed.is_empty() && blocking.is_empty() {
+                        git_notes.push(NO_HOOKS_WRITTEN_GUIDANCE.to_string());
+                    }
+                    git_notes.extend(blocking.iter().cloned());
+                    if !blocking.is_empty() && !dry_run {
+                        git_error = Some(format!(
+                            "{} of {} repo(s) received no cairn git hooks",
+                            blocking.len(),
+                            repos.len()
+                        ));
+                    }
+                }
+                Err(e) => git_error = Some(format!("git hooks skipped — {e}")),
             }
         }
-        if let Some(e) = &git_error {
-            eprintln!("warning: {e}");
-        }
+    }
+    if let Some(e) = &git_error {
+        eprintln!("warning: {e}");
     }
 
     Ok(InstallReport {
@@ -3283,6 +3830,7 @@ pub fn install(
         cross_tool: cross,
         git_hooks_installed: git_installed,
         git_hooks_error: git_error,
+        git_hooks_notes: git_notes,
     })
 }
 
@@ -3310,6 +3858,7 @@ pub fn uninstall(
         cross_tool: cross,
         git_hooks_installed: Vec::new(),
         git_hooks_error: None,
+        git_hooks_notes: Vec::new(),
     })
 }
 
@@ -3328,6 +3877,24 @@ mod tests {
             std::env::temp_dir().join(format!("cairn-agents-{}-{nanos}-{tag}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
+    }
+
+    /// `body`'s value with `dir` read-only; None when the runner may write
+    /// there anyway (a privileged user), restoring the mode either way.
+    #[cfg(unix)]
+    fn read_only_result<T>(dir: &Path, body: impl FnOnce() -> T) -> Option<T> {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555))
+            .expect("read-only dir");
+        let value = body();
+        let refused = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(dir.join(".probe"))
+            .is_err();
+        let _ = std::fs::remove_file(dir.join(".probe"));
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).expect("restore");
+        refused.then_some(value)
     }
 
     fn write_config(path: &Path, value: &Value) {
@@ -3564,13 +4131,11 @@ mod tests {
         let res = &report.results[0];
         assert!(res.verification_status == "pass" || res.verification_status == "fail");
 
-        // The skill tree mirrors the vendored templates.
+        // The skill tree mirrors the vendored templates, stamped as cairn-owned.
         let skill_md = dir.join(".claude/skills/cairn/SKILL.md");
         assert_eq!(
             std::fs::read(&skill_md).expect("skill"),
-            agent_templates::read("skill/SKILL.md")
-                .expect("template")
-                .as_bytes()
+            stamped(agent_templates::read("skill/SKILL.md").expect("template")).as_bytes()
         );
         // Slash commands carry frontmatter.
         let command = std::fs::read_to_string(dir.join(".claude/commands/cairn.md")).expect("cmd");
@@ -3799,7 +4364,24 @@ mod tests {
         assert_eq!(installed, vec!["repo".to_string()]);
         let hook = std::fs::read_to_string(repo.join(".git/hooks/post-commit")).expect("hook");
         assert!(hook.contains("# Auto-generated by cairn (cairn hooks install)"));
-        assert!(hook.contains("cairn update --repo \"repo\""));
+        // The scripts run the absolute cairn binary, never a bare PATH lookup,
+        // and never the stale-marking pass.
+        let binary = shell_quote(&cairn_for_hooks());
+        assert!(
+            hook.contains(&format!("{binary} update --repo \"repo\" --diff-ref")),
+            "{hook}"
+        );
+        assert!(!hook.contains("validate-paths"), "{hook}");
+        assert!(
+            !hook.contains("\ncairn "),
+            "no bare cairn invocation: {hook}"
+        );
+        let checkout =
+            std::fs::read_to_string(repo.join(".git/hooks/post-checkout")).expect("hook");
+        assert!(
+            checkout.contains(&format!("{binary} update --repo \"repo\" --diff-ref")),
+            "{checkout}"
+        );
         // Reinstall over the cairn-managed hook is allowed; a user hook is not.
         let user_hook = repo.join(".git/hooks/post-checkout");
         std::fs::write(&user_hook, b"#!/bin/sh\necho user\n").expect("user hook");
@@ -3847,10 +4429,10 @@ mod tests {
     fn instruction_files_embed_the_shared_body() {
         // CLAUDE.md / AGENTS.md composition reuses the extracted instruction body.
         let claude = claude_instructions();
-        assert!(claude.starts_with("# Codebase Intelligence (Cairn)"));
+        assert!(claude.contains("# Codebase Intelligence (Cairn)"));
         assert!(claude.contains("## Workflow: explore-first"));
         let agents = agents_instructions();
-        assert!(agents.starts_with("# Codebase Intelligence System"));
+        assert!(agents.contains("# Codebase Intelligence System"));
         assert!(agents.contains("- Name: `cairn` (auto-connected at session start)"));
         assert!(agents.contains(instructions_body().as_str()));
     }
@@ -4036,5 +4618,863 @@ mod tests {
             let _ = std::fs::remove_dir_all(&ws);
         });
         let _ = std::fs::remove_dir_all(&home_dir);
+    }
+
+    /// Run `f` with `key` set to `value` (None removes it); the caller holds an
+    /// EnvScope, so the process-env mutation is serialized and restored.
+    fn with_env_var<T>(key: &str, value: Option<&str>, f: impl FnOnce() -> T) -> T {
+        let saved = std::env::var_os(key);
+        // SAFETY: the caller holds the EnvScope lock.
+        unsafe {
+            match value {
+                Some(v) => std::env::set_var(key, v),
+                None => std::env::remove_var(key),
+            }
+        }
+        let out = f();
+        // SAFETY: restoring the saved value under the same lock.
+        unsafe {
+            match saved {
+                Some(v) => std::env::set_var(key, v),
+                None => std::env::remove_var(key),
+            }
+        }
+        out
+    }
+
+    fn entrypoints_of(entries: &Value) -> Vec<&'static str> {
+        entries
+            .as_array()
+            .expect("entries")
+            .iter()
+            .filter_map(Value::as_object)
+            .flat_map(entry_entrypoints)
+            .collect()
+    }
+
+    #[test]
+    fn auth_headers_prefer_the_env_key_over_the_persisted_file() {
+        let env = crate::test_env::EnvScope::new("auth-header");
+        let key_file = env.dir().join(".cairn").join("mcp-api-key");
+        std::fs::create_dir_all(key_file.parent().expect("parent")).expect("dir");
+        std::fs::write(&key_file, "persisted-key\n").expect("key");
+        with_env_var("CAIRN_MCP_API_KEY", None, || {
+            assert_eq!(
+                auth_headers()["Authorization"],
+                json!("Bearer persisted-key")
+            );
+        });
+        with_env_var("CAIRN_MCP_API_KEY", Some("env-key"), || {
+            assert_eq!(
+                auth_headers()["Authorization"],
+                json!("Bearer env-key"),
+                "the daemon's client key (env first) is what clients must send"
+            );
+        });
+    }
+
+    #[test]
+    fn hook_blocks_bind_the_documented_events() {
+        let _env = crate::test_env::EnvScope::new("hook-blocks");
+        let claude = claude_hooks_block();
+        let events: Vec<&str> = claude
+            .as_object()
+            .expect("obj")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            events,
+            [
+                "PostToolUse",
+                "PostToolUseFailure",
+                "SessionEnd",
+                "SessionStart"
+            ],
+            "Stop fires after every response; SessionEnd is the session boundary"
+        );
+        assert_eq!(
+            entrypoints_of(&claude["PostToolUse"]),
+            ["post_edit"],
+            "PostToolUse is the success event and carries only the edit hook"
+        );
+        assert_eq!(
+            entrypoints_of(&claude["PostToolUseFailure"]),
+            ["post_tool_failure"]
+        );
+        assert_eq!(entrypoints_of(&claude["SessionEnd"]), ["session_end"]);
+        assert_eq!(entrypoints_of(&claude["SessionStart"]), ["session_start"]);
+
+        let cursor = cursor_hooks_json();
+        assert_eq!(cursor["version"], json!(1), "Cursor requires version");
+        let hooks = cursor["hooks"].as_object().expect("obj");
+        let events: Vec<&str> = hooks.keys().map(String::as_str).collect();
+        assert_eq!(
+            events,
+            ["afterFileEdit", "sessionEnd"],
+            "Cursor has no afterSessionEnd event"
+        );
+        assert_eq!(
+            cursor["hooks"]["afterFileEdit"][0]["timeout"],
+            json!(10),
+            "Cursor timeouts count seconds"
+        );
+        assert_eq!(cursor["hooks"]["sessionEnd"][0]["timeout"], json!(60));
+    }
+
+    #[test]
+    fn entrypoints_are_read_from_an_exe_spelled_hook_command() {
+        // The shape a Windows install writes: an absolute, quoted `cairn.exe`,
+        // with whatever extension casing the filesystem reports.
+        for command in [
+            r"'C:\Users\a\.cargo\bin\cairn.exe' hooks run post_edit",
+            r#"C:\Users\a\.cargo\bin\cairn.exe hooks run post_edit"#,
+            r"CAIRN_HOME='C:\h' 'C:\cairn.exe' hooks run post_edit",
+            r"'C:\Users\a\.cargo\bin\cairn.EXE' hooks run post_edit",
+            // The binary name and the entrypoint are matched without case.
+            r"'C:\Users\a\.cargo\bin\CAIRN.exe' HOOKS RUN POST_EDIT",
+        ] {
+            let entries =
+                json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": command }] }]);
+            assert_eq!(entrypoints_of(&entries), ["post_edit"], "{command}");
+        }
+        // A user hook that merely mentions cairn is not claimed.
+        let user = json!([{ "command": "echo run cairn.exe hooks yourself" }]);
+        assert!(entrypoints_of(&user).is_empty());
+    }
+
+    #[test]
+    fn mixed_hook_groups_keep_the_users_commands() {
+        let _env = crate::test_env::EnvScope::new("mixed-hooks");
+        let dir = tmp_dir("mixed-hooks");
+        let path = dir.join(".claude").join("settings.json");
+        let user_hook = json!({"type": "command", "command": "/usr/bin/user-hook"});
+        write_config(
+            &path,
+            &json!({"hooks": {"PostToolUse": [
+                {"matcher": "Edit|Write|MultiEdit", "hooks": [
+                    {"type": "command", "command": claude_hook_command("post_edit")},
+                    user_hook,
+                ]},
+            ]}}),
+        );
+
+        // A merge replaces cairn's command objects and leaves the user's in place.
+        let mut res = InstallResult::new("claude");
+        assert!(merge_json_file(
+            &path,
+            &json!({ "hooks": claude_hooks_block() }),
+            true,
+            &mut res,
+            "claude",
+            false,
+        ));
+        let after = read_config(&path);
+        let groups = after["hooks"]["PostToolUse"].as_array().expect("groups");
+        assert_eq!(
+            groups.len(),
+            2,
+            "the user's group and cairn's fresh one: {after}"
+        );
+        assert_eq!(
+            groups[0],
+            json!({"matcher": "Edit|Write|MultiEdit", "hooks": [user_hook]})
+        );
+        assert_eq!(
+            entrypoints_of(&after["hooks"]["PostToolUse"]),
+            ["post_edit"]
+        );
+        assert!(
+            hooks_have_cairn(&path),
+            "a user command beside cairn's must not read as a broken cairn hook"
+        );
+
+        // An uninstall strips cairn's objects only.
+        let mut res = InstallResult::new("claude");
+        strip_hooks_matching(&path, &mut res);
+        let after = read_config(&path);
+        let groups = after["hooks"]["PostToolUse"].as_array().expect("groups");
+        assert_eq!(groups.len(), 1, "{after}");
+        assert_eq!(groups[0]["hooks"], json!([user_hook]));
+        assert!(after["hooks"].get("SessionEnd").is_none(), "{after}");
+        assert!(
+            after["hooks"].get("PostToolUseFailure").is_none(),
+            "{after}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn already_installed_compares_the_entrypoints_the_merger_binds() {
+        let _env = crate::test_env::EnvScope::new("already-hooks");
+        let merger = cursor_hooks_json();
+        let existing = merger.clone();
+        assert!(already_installed(
+            existing.as_object().expect("obj"),
+            merger.as_object().expect("obj"),
+            "cursor"
+        ));
+        let mut partial = merger.clone();
+        partial
+            .as_object_mut()
+            .expect("obj")
+            .get_mut("hooks")
+            .and_then(Value::as_object_mut)
+            .expect("hooks")
+            .remove("sessionEnd");
+        assert!(!already_installed(
+            partial.as_object().expect("obj"),
+            merger.as_object().expect("obj"),
+            "cursor"
+        ));
+    }
+
+    #[test]
+    fn reinstall_moves_the_session_end_hook_off_stop() {
+        let _env = crate::test_env::EnvScope::new("legacy-stop");
+        let user_hook = json!({"type": "command", "command": "/usr/bin/user-hook"});
+        let legacy = json!({"model": "opus", "hooks": {"Stop": [
+            {"hooks": [
+                {"type": "command", "command": claude_hook_command("session_end")},
+                user_hook,
+            ]},
+        ]}});
+        let merger = json!({ "hooks": claude_hooks_block() });
+        // A Stop binding reads as not installed, so a reinstall rewrites it.
+        assert!(!already_installed(
+            legacy.as_object().expect("obj"),
+            merger.as_object().expect("obj"),
+            "claude"
+        ));
+        let repaired = repair_hooks_value(&legacy, "claude").expect("repaired");
+        assert_eq!(repaired["hooks"]["Stop"], json!([{ "hooks": [user_hook] }]));
+        assert_eq!(
+            entrypoints_of(&repaired["hooks"]["SessionEnd"]),
+            ["session_end"]
+        );
+        assert_eq!(repaired["model"], json!("opus"));
+    }
+
+    #[test]
+    fn uninstall_leaves_untouched_hook_events_alone() {
+        let dir = tmp_dir("empty-event");
+        let path = dir.join(".claude").join("settings.json");
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        let original = b"{\n  \"hooks\": {\n    \"Notification\": []\n  }\n}\n";
+        std::fs::write(&path, original).expect("seed");
+        let mut res = InstallResult::new("claude");
+        strip_hooks_matching(&path, &mut res);
+        assert_eq!(std::fs::read(&path).expect("bytes"), original);
+        assert!(
+            res.written.is_empty() && res.failed.is_empty(),
+            "an empty event array is not a cairn hook: {:?}",
+            res
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn check_installed_for_scope_judges_only_that_scopes_files() {
+        let (_home, ()) = with_fresh_home("installed-scope", |home| {
+            let ws = tmp_dir("installed-scope-ws");
+            write_config(
+                &ws.join(".mcp.json"),
+                &json!({"mcpServers": {"cairn": {"url": "http://x/mcp"}}}),
+            );
+            assert!(check_installed_for_scope(&ws, "workspace")["claude"]);
+            assert!(!check_installed_for_scope(&ws, "global")["claude"]);
+
+            write_config(
+                &home.join(".claude.json"),
+                &json!({"mcpServers": {"cairn": {"url": "http://x/mcp"}}}),
+            );
+            let other = tmp_dir("installed-scope-other");
+            assert!(
+                !check_installed_for_scope(&other, "workspace")["claude"],
+                "a global registration is not a workspace install"
+            );
+            assert!(check_installed_for_scope(&other, "global")["claude"]);
+            let _ = std::fs::remove_dir_all(&other);
+            let _ = std::fs::remove_dir_all(&ws);
+        });
+        let _ = std::fs::remove_dir_all(&_home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn merges_and_backups_keep_a_private_config_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _env = crate::test_env::EnvScope::new("config-mode");
+        let dir = tmp_dir("config-mode");
+        let mode =
+            |path: &Path| std::fs::metadata(path).expect("meta").permissions().mode() & 0o777;
+        let private = |path: &Path| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+        };
+
+        let path = dir.join(".mcp.json");
+        write_config(&path, &json!({"mcpServers": {"user": {"command": "u"}}}));
+        private(&path);
+        let mut res = InstallResult::new("claude");
+        merge_json_file(
+            &path,
+            &mcp_config_json(),
+            false,
+            &mut res,
+            "mcpServers",
+            false,
+        );
+        assert_eq!(mode(&path), 0o600, "a rewrite must not widen the mode");
+
+        let malformed = dir.join("opencode.json");
+        std::fs::write(&malformed, b"{not json").expect("seed");
+        private(&malformed);
+        let mut res = InstallResult::new("opencode");
+        merge_json_file(
+            &malformed,
+            &opencode_format_mcp_config_json(),
+            false,
+            &mut res,
+            "opencode",
+            false,
+        );
+        let backup = malformed.with_file_name("opencode.json.bak");
+        assert!(backup.exists());
+        assert_eq!(mode(&backup), 0o600, "the backup keeps the source mode");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_failures_are_recorded_instead_of_vanishing() {
+        let _env = crate::test_env::EnvScope::new("write-failure");
+        let dir = tmp_dir("write-failure");
+        // A directory where a generated file belongs makes the rename fail.
+        let blocked = dir.join(".cursor").join("rules").join("cairn.mdc");
+        std::fs::create_dir_all(&blocked).expect("blocked slot");
+        let res = install_cursor(&dir, true, false, "workspace");
+        let shown = blocked.display().to_string();
+        assert!(
+            res.failed
+                .iter()
+                .any(|f| f.starts_with(&format!("{shown}:"))),
+            "{:?}",
+            res
+        );
+        assert!(
+            res.notes
+                .iter()
+                .any(|n| n.starts_with("FAILED: could not write")),
+            "{:?}",
+            res.notes
+        );
+        assert!(
+            !res.written.iter().any(|w| w == &shown) && !res.skipped.iter().any(|s| s == &shown),
+            "{:?}",
+            res
+        );
+        let report = install(
+            &dir,
+            Some(&["cursor".to_string()]),
+            true,
+            false,
+            false,
+            "workspace",
+        )
+        .expect("install");
+        assert!(
+            report.results.iter().any(|r| !r.failed.is_empty()),
+            "the report carries the failure for the exit code"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    #[cfg(unix)]
+    fn uninstall_reports_a_strip_that_could_not_be_written() {
+        let _env = crate::test_env::EnvScope::new("strip-failure");
+        let dir = tmp_dir("strip-failure");
+        let config = dir.join(".mcp.json");
+        write_config(
+            &config,
+            &json!({"mcpServers": {"cairn": {"url": "http://x/mcp"}}}),
+        );
+        // A read-only directory refuses the temp file the rewrite stages.
+        let mut res = InstallResult::new("claude");
+        let Some(()) = read_only_result(&dir, || strip_mcp(&config, &mut res)) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        };
+        assert!(
+            !res.written
+                .iter()
+                .any(|w| w.contains("stripped cairn from")),
+            "a failed strip must not be reported as done: {:?}",
+            res
+        );
+        assert_eq!(res.failed.len(), 1, "{:?}", res);
+        assert!(json_has_cairn(&config));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn jsonc_configs_merge_instead_of_taking_the_malformed_path() {
+        let _env = crate::test_env::EnvScope::new("jsonc");
+        let dir = tmp_dir("jsonc");
+        let path = dir.join("opencode.json");
+        std::fs::write(
+            &path,
+            "\u{feff}{\n  // user servers\n  \"mcp\": {\"user\": {\"command\": \"u\"},},\n}\n",
+        )
+        .expect("seed");
+        let mut res = InstallResult::new("opencode");
+        assert!(merge_json_file(
+            &path,
+            &opencode_format_mcp_config_json(),
+            false,
+            &mut res,
+            "opencode",
+            false,
+        ));
+        assert!(
+            !path.with_file_name("opencode.json.bak").exists(),
+            "a config its client accepts is not malformed"
+        );
+        let after = read_config(&path);
+        assert_eq!(after["mcp"]["user"]["command"], json!("u"));
+        assert!(after["mcp"]["cairn"]["url"].is_string());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn uninstall_removes_marker_bearing_files_and_keeps_foreign_ones() {
+        let _env = crate::test_env::EnvScope::new("marker");
+        let dir = tmp_dir("marker");
+        let stale = dir.join("CLAUDE.md");
+        std::fs::write(
+            &stale,
+            format!("# An older cairn heading\n\n{GENERATED_MARKER}\n\nan older body"),
+        )
+        .expect("stale");
+        let foreign = dir.join("AGENTS.md");
+        std::fs::write(&foreign, "# My own agent notes\n").expect("foreign");
+        // A user file that merely quotes the marker is not cairn's.
+        let quoting = dir.join(".claude").join("commands").join("cairn.md");
+        std::fs::create_dir_all(quoting.parent().expect("parent")).expect("dir");
+        std::fs::write(
+            &quoting,
+            format!("# Notes\nFiles stamped `{GENERATED_MARKER}` are managed by cairn.\n"),
+        )
+        .expect("quoting");
+
+        let mut res = InstallResult::new("zcode");
+        rm_if_ours(&stale, &claude_instructions(), &mut res);
+        rm_if_ours(&foreign, &agents_instructions(), &mut res);
+        rm_if_ours(&quoting, &claude_command_md("cairn"), &mut res);
+        assert!(!stale.exists(), "a marker-bearing file is cairn-owned");
+        assert!(foreign.exists(), "a file without the marker is the user's");
+        assert!(
+            quoting.exists(),
+            "an inline quotation of the marker must not claim the file"
+        );
+        assert!(res.skipped.iter().any(|s| s.contains("AGENTS.md")));
+        assert!(res.skipped.iter().any(|s| s.contains("cairn.md")));
+
+        // Everything cairn writes carries the marker, after any frontmatter.
+        let skill = stamped(agent_templates::read("skill/SKILL.md").expect("template"));
+        assert!(skill.starts_with("---\nname: cairn"));
+        assert!(
+            skill.contains(&format!("---\n\n{GENERATED_MARKER}\n\n")),
+            "the marker follows the frontmatter: {skill}"
+        );
+        for generated in [
+            claude_command_md("cairn"),
+            claude_agent_md("cursor/cairn-explorer.json"),
+            omp_agent_md("cursor/cairn-explorer.json"),
+            claude_instructions(),
+            agents_instructions(),
+        ] {
+            assert!(generated.contains(GENERATED_MARKER), "{generated}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zcode_global_install_stays_out_of_the_workspace() {
+        let (_home, ()) = with_fresh_home("zcode-global", |home| {
+            write_config(
+                &home.join(".zcode").join("config.json"),
+                &json!({"mcp": {"servers": {"cairn": {"url": "stale"}, "user": {"url": "u"}}}}),
+            );
+            let ws = tmp_dir("zcode-global-ws");
+            let res = install_zcode(&ws, false, false, "global");
+            assert!(
+                !ws.join("AGENTS.md").exists(),
+                "global scope writes no workspace file"
+            );
+            assert!(!ws.join(".zcode").exists());
+            assert!(json_has_cairn(
+                &home.join(".zcode").join("cli").join("config.json")
+            ));
+            let legacy = read_config(&home.join(".zcode").join("config.json"));
+            assert!(legacy["mcp"]["servers"].get("cairn").is_none());
+            assert!(legacy["mcp"]["servers"]["user"]["url"] == json!("u"));
+            assert!(
+                res.written
+                    .iter()
+                    .all(|w| !w.contains("stripped cairn from")),
+                "a strip is not a write: {:?}",
+                res.written
+            );
+            assert!(
+                res.notes
+                    .iter()
+                    .any(|n| n.contains("Stripped a stale cairn entry")),
+                "{:?}",
+                res.notes
+            );
+
+            let _res = install_zcode(&ws, false, false, "workspace");
+            assert!(
+                ws.join("AGENTS.md").exists(),
+                "workspace scope still writes it"
+            );
+            let _ = std::fs::remove_dir_all(&ws);
+        });
+        let _ = std::fs::remove_dir_all(&_home);
+    }
+
+    #[test]
+    fn a_missing_client_cli_is_a_registration_failure_and_is_explained_at_uninstall() {
+        let (_home, ()) = with_fresh_home("cli-missing", |home| {
+            let empty_path = home.join("empty-path");
+            std::fs::create_dir_all(&empty_path).expect("dir");
+            let path_var = empty_path.to_string_lossy().into_owned();
+            with_env_var("PATH", Some(&path_var), || {
+                let res = install_claude(home, false, false, "global");
+                assert!(!res.failed.is_empty(), "{:?}", res.notes);
+                assert!(
+                    res.notes
+                        .iter()
+                        .any(|n| n.starts_with("FAILED:") && n.contains("claude")),
+                    "{:?}",
+                    res.notes
+                );
+                let mut res = InstallResult::new("droid");
+                mcp_remove_droid(&mut res);
+                assert!(
+                    res.notes
+                        .iter()
+                        .any(|n| n.contains("`droid` CLI was not found")),
+                    "{:?}",
+                    res.notes
+                );
+            });
+        });
+        let _ = std::fs::remove_dir_all(&_home);
+    }
+
+    #[test]
+    fn git_hooks_follow_core_hooks_path() {
+        let _env = crate::test_env::EnvScope::new("hooks-path");
+        let dir = tmp_dir("hooks-path");
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).expect("repo");
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(&repo)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "")
+                .output()
+                .expect("git")
+        };
+        assert!(git(&["init", "-q"]).status.success());
+        assert!(
+            git(&["config", "core.hooksPath", ".githooks"])
+                .status
+                .success()
+        );
+
+        let repos = discover_hook_repos(&dir);
+        assert_eq!(repos.len(), 1, "{repos:?}");
+        assert_eq!(
+            install_git_hooks(&repos).expect("install"),
+            vec!["repo".to_string()]
+        );
+        assert!(
+            repo.join(".githooks").join("post-commit").is_file(),
+            "git runs hooks from core.hooksPath"
+        );
+        assert!(!repo.join(".git").join("hooks").join("post-commit").exists());
+        assert_eq!(uninstall_git_hooks(&repos), vec!["repo".to_string()]);
+        assert!(!repo.join(".githooks").join("post-commit").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A repo with a foreign `post-commit` hook: `(hooks dir, discovered repos)`.
+    fn hook_fixture(dir: &Path) -> (PathBuf, Vec<(String, PathBuf)>) {
+        let hooks = dir.join("repo").join(".git").join("hooks");
+        std::fs::create_dir_all(&hooks).expect("hooks dir");
+        std::fs::write(hooks.join("post-commit"), "#!/bin/sh\necho user\n").expect("user hook");
+        (hooks, discover_hook_repos(dir))
+    }
+
+    #[test]
+    fn git_hook_pass_reports_each_hook() {
+        let _env = crate::test_env::EnvScope::new("hook-report");
+        let dir = tmp_dir("hook-report");
+        let (hooks, repos) = hook_fixture(&dir);
+        let outcomes = apply_git_hooks(&repos, false).expect("install");
+        assert_eq!(outcomes.len(), 1);
+        assert_eq!(outcomes[0].written, ["post-checkout"], "{outcomes:?}");
+        assert_eq!(outcomes[0].kept_foreign, ["post-commit"], "{outcomes:?}");
+        let (kept, blocking) = git_hook_lines(&outcomes);
+        assert_eq!(
+            kept,
+            ["repo: left post-commit untouched (existing non-cairn hook)"]
+        );
+        assert!(blocking.is_empty(), "{blocking:?}");
+        assert_eq!(
+            std::fs::read(hooks.join("post-commit")).expect("bytes"),
+            b"#!/bin/sh\necho user\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn git_hook_pass_reports_a_hook_it_could_not_write() {
+        let _env = crate::test_env::EnvScope::new("hook-write-failure");
+        let dir = tmp_dir("hook-write-failure");
+        let (hooks, repos) = hook_fixture(&dir);
+        // A read-only hooks directory fails the write.
+        let Some((outcomes, install_failed)) = read_only_result(&hooks, || {
+            let outcomes = apply_git_hooks(&repos, false).expect("install");
+            let install_failed = install_git_hooks(&repos).is_err();
+            (outcomes, install_failed)
+        }) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        };
+        assert!(outcomes[0].written.is_empty(), "{outcomes:?}");
+        assert_eq!(outcomes[0].failed.len(), 1, "{outcomes:?}");
+        let (kept, blocking) = git_hook_lines(&outcomes);
+        assert!(
+            kept.iter()
+                .any(|line| line.starts_with("repo: left post-commit untouched")),
+            "{kept:?}"
+        );
+        assert!(
+            blocking
+                .iter()
+                .any(|line| line.starts_with("repo: failed to write post-checkout")),
+            "{blocking:?}"
+        );
+        assert!(
+            install_failed,
+            "a hook that could not be written fails the install"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `git` in `repo` with the user's global and the system config ignored.
+    fn git_in(repo: &Path, args: &[&str]) -> std::process::Output {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "")
+            .output()
+            .expect("git")
+    }
+
+    #[test]
+    fn git_hooks_ignore_a_hooks_path_set_outside_the_repository() {
+        let env = crate::test_env::EnvScope::new("hooks-shared-path");
+        let dir = tmp_dir("hooks-shared-path");
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).expect("repo");
+        assert!(git_in(&repo, &["init", "-q"]).status.success());
+        // The user's global config points every repository at one shared directory.
+        let shared = dir.join("shared-hooks");
+        std::fs::create_dir_all(&shared).expect("shared dir");
+        let gitconfig = env.dir().join(".gitconfig");
+        // A quoted forward-slash path is a valid config value on every platform.
+        let shared_config = shared.display().to_string().replace('\\', "/");
+        std::fs::write(
+            &gitconfig,
+            format!("[core]\n\thooksPath = \"{shared_config}\"\n"),
+        )
+        .expect("global config");
+        let gitconfig_text = gitconfig.to_string_lossy().into_owned();
+        let repos = discover_hook_repos(&dir);
+        assert_eq!(repos.len(), 1, "{repos:?}");
+
+        with_env_var("GIT_CONFIG_NOSYSTEM", Some("1"), || {
+            with_env_var("GIT_CONFIG_GLOBAL", Some(&gitconfig_text), || {
+                let err =
+                    install_git_hooks(&repos).expect_err("a shared hooks directory is refused");
+                assert!(
+                    err.contains("repo: core.hooksPath is set outside the repository"),
+                    "{err}"
+                );
+                assert!(
+                    !shared.join("post-commit").exists() && !shared.join("post-checkout").exists(),
+                    "workspace-specific scripts must not land in a shared directory"
+                );
+                assert!(!repo.join(".git").join("hooks").join("post-commit").exists());
+                let outcomes = apply_git_hooks(&repos, false).expect("plan");
+                assert_eq!(outcomes[0].skipped, Some(SHARED_HOOKS_PATH), "{outcomes:?}");
+                assert!(outcomes[0].written.is_empty(), "{outcomes:?}");
+
+                // A hooksPath the repository itself sets wins and is honoured.
+                assert!(
+                    git_in(&repo, &["config", "core.hooksPath", ".githooks"])
+                        .status
+                        .success()
+                );
+                assert_eq!(
+                    install_git_hooks(&repos).expect("repo-owned hooksPath is honoured"),
+                    vec!["repo".to_string()]
+                );
+            });
+        });
+        assert!(repo.join(".githooks").join("post-commit").is_file());
+        assert!(
+            !shared.join("post-commit").exists(),
+            "the global directory stays untouched"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn git_hooks_do_not_fall_back_for_a_foreign_work_tree() {
+        let _env = crate::test_env::EnvScope::new("hooks-foreign-root");
+        let dir = tmp_dir("hooks-foreign-root");
+        let outer = dir.join("outer");
+        std::fs::create_dir_all(&outer).expect("outer");
+        assert!(git_in(&outer, &["init", "-q"]).status.success());
+        // A plain `.git` directory nested inside the outer repository.
+        let ws = outer.join("fixtures");
+        let fake = ws.join("fake");
+        std::fs::create_dir_all(fake.join(".git").join("hooks")).expect("fake repo");
+        let repos = discover_hook_repos(&ws);
+        assert_eq!(repos.len(), 1, "{repos:?}");
+
+        let outcomes = apply_git_hooks(&repos, false).expect("pass");
+        assert_eq!(outcomes[0].skipped, Some(NOT_A_REPO), "{outcomes:?}");
+        assert!(outcomes[0].written.is_empty(), "{outcomes:?}");
+        assert!(
+            !fake.join(".git").join("hooks").join("post-commit").exists(),
+            "git never runs hooks from a directory that is not a repository"
+        );
+        assert!(
+            !outer
+                .join(".git")
+                .join("hooks")
+                .join("post-commit")
+                .exists(),
+            "nor from the enclosing repository, which was not the target"
+        );
+        let (kept, blocking) = git_hook_lines(&outcomes);
+        assert!(kept.is_empty());
+        assert_eq!(
+            blocking,
+            ["fake: not a git repository root; no hooks installed"]
+        );
+        assert!(!NO_GIT_REPOS_GUIDANCE.contains("install into .git/hooks"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dry_run_lists_hook_repos_and_the_embedded_key_note() {
+        let env = crate::test_env::EnvScope::new("dry-run-hooks");
+        std::fs::create_dir_all(env.dir().join(".cairn")).expect("dir");
+        std::fs::write(env.dir().join(".cairn").join("mcp-api-key"), "k").expect("key");
+        with_env_var("CAIRN_MCP_API_KEY", None, || {
+            let dir = tmp_dir("dry-run-hooks");
+            std::fs::create_dir_all(dir.join("repo").join(".git").join("hooks")).expect("hooks");
+            let report = install(
+                &dir,
+                Some(&["opencode".to_string()]),
+                false,
+                true,
+                true,
+                "workspace",
+            )
+            .expect("install");
+            assert_eq!(report.git_hooks_installed, ["repo"], "planned, not written");
+            assert!(
+                !dir.join("repo")
+                    .join(".git")
+                    .join("hooks")
+                    .join("post-commit")
+                    .exists()
+            );
+            let notes: Vec<&String> = report.results.iter().flat_map(|r| &r.notes).collect();
+            assert!(
+                notes
+                    .iter()
+                    .any(|n| n.contains("would embed the daemon API key")),
+                "{notes:?}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_non_executable_embedded_binary_reads_as_broken_and_is_repaired() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _env = crate::test_env::EnvScope::new("dead-binary");
+        let dir = tmp_dir("dead-binary");
+        let bin = dir.join("cairn");
+        std::fs::write(&bin, b"not runnable").expect("seed");
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        let command = format!("'{}' hooks run session_end", bin.display());
+        assert!(
+            !hook_command_binary_exists(&command),
+            "a file without the exec bit cannot run a hook"
+        );
+        let settings = dir.join("settings.json");
+        write_config(
+            &settings,
+            &json!({"hooks": {"SessionEnd": [{"hooks": [{"type": "command", "command": command}]}]}}),
+        );
+        assert_eq!(
+            broken_cairn_hooks(&settings),
+            vec![bin.display().to_string()]
+        );
+        let repaired = repair_hooks_value(&read_config(&settings), "claude").expect("repair");
+        assert!(
+            !repaired["hooks"]["SessionEnd"][0]["hooks"][0]["command"]
+                .as_str()
+                .is_some_and(|c| c.contains(&bin.display().to_string())),
+            "the repair replaces the dead binary: {repaired}"
+        );
+
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        assert!(hook_command_binary_exists(&command));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_grandchild_holding_the_pipes_cannot_block_the_caller() {
+        // The child prints and exits at once; a background descendant keeps
+        // its stdout and stderr open well past the grace period.
+        let started = std::time::Instant::now();
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", "echo done; sleep 12 & exit 0"]);
+        let out = spawn_with_timeout(&mut command, std::time::Duration::from_secs(30), None)
+            .expect("child");
+        let elapsed = started.elapsed();
+        assert_eq!(out.code, Some(0));
+        assert_eq!(out.stdout.trim(), "done");
+        assert!(
+            elapsed < std::time::Duration::from_secs(8),
+            "the caller must not wait for the descendant's pipe EOF: {elapsed:?}"
+        );
     }
 }

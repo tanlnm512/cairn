@@ -14,11 +14,9 @@ use serde_json::Value;
 use crate::config::load_config;
 use crate::parse_dispatch::parse_language_file;
 use crate::resolver::EdgeSignal;
-use crate::routes;
 use crate::scanner;
 use crate::scip::importer::{import_scip_file_opts, replace_skip_row};
 use crate::scip::indexers::generate_index_result;
-use crate::service_calls;
 use crate::timefmt::now_iso;
 
 /// Kinds a rationale record can be attributed to (innermost containing wins).
@@ -179,10 +177,42 @@ pub fn build_graph_with(
             db.display()
         ));
     }
+    // A single-repo workspace resolves any filter to its root repository.
+    if let Some(repo) = repo_filter
+        && !scanner::is_single_repo_workspace(workspace)
+    {
+        let records = scanner::discover_repo_records(workspace)?;
+        let wanted = crate::incremental::normalize_lexical(&Path::new(workspace).join(repo));
+        if !records.iter().any(|record| {
+            record.repo_id == repo || crate::incremental::normalize_lexical(&record.path) == wanted
+        }) {
+            let known: Vec<&str> = records.iter().map(|r| r.repo_id.as_str()).collect();
+            let known = if known.is_empty() {
+                "none".to_string()
+            } else {
+                known.join(", ")
+            };
+            return Err(format!(
+                "repository '{repo}' was not discovered under {workspace}; \
+                 known repositories: {known}"
+            ));
+        }
+    }
 
     let t = Instant::now();
     let (files, skips) = scanner::scan_workspace(workspace, repo_filter)?;
     timings.scan_ms = elapsed_ms(t);
+    // A full build with nothing to index never replaces a store that holds a
+    // graph; a storeless workspace builds nothing and reports zero files.
+    if repo_filter.is_none() && files.is_empty() && store_file_holds_graph(db) {
+        return Err(format!(
+            "scan found no indexable files ({} skipped) but {} already holds a \
+             graph — refusing to replace it; check the workspace path and skip \
+             configuration",
+            skips.len(),
+            db.display()
+        ));
+    }
 
     let summary = match repo_filter {
         Some(_) => {
@@ -215,7 +245,8 @@ pub fn build_graph_with(
     Ok((summary, timings))
 }
 
-/// Full build into a fresh `staged` store, swapped over `db` unless the scan found nothing.
+/// Full build into a fresh `staged` store, swapped over `db` unless the scan
+/// found nothing to record.
 fn build_staged(
     staged: &Path,
     db: &Path,
@@ -227,19 +258,8 @@ fn build_staged(
         let mut conn = open_store(staged)?;
         fill(&mut conn)?
     };
-    if scanned_nothing {
-        if summary.skipped == 0 {
-            return Ok(summary);
-        }
-        if store_file_holds_graph(db) {
-            return Err(format!(
-                "scan found no indexable files ({} skipped) but {} already holds a \
-                 graph — refusing to replace it; check the workspace path and skip \
-                 configuration",
-                summary.skipped,
-                db.display()
-            ));
-        }
+    if scanned_nothing && summary.skipped == 0 {
+        return Ok(summary);
     }
     before_swap(staged, &summary)?;
     swap::install_staged(staged, db)?;
@@ -656,6 +676,13 @@ pub fn apply_scip_overlay(
                 continue;
             }
         }
+        if !std::fs::metadata(idx_path).is_ok_and(|meta| meta.len() > 0) {
+            log(&format!(
+                "  [scip] {lang}: index {display_path} is empty; keeping tree-sitter edges"
+            ));
+            record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_IMPORT_FAILED);
+            continue;
+        }
         match import_scip_file_opts(conn, &idx_path.to_string_lossy(), workspace, *stale_guard) {
             Ok(record) => {
                 report.edges += record.edges;
@@ -715,7 +742,8 @@ fn configured_workers() -> usize {
         })
 }
 
-fn store_file_holds_graph(db: &Path) -> bool {
+/// Whether the store file at `db` already holds graph rows.
+pub fn store_file_holds_graph(db: &Path) -> bool {
     db.exists()
         && cairn_store::conn::open_read_only(db)
             .and_then(|conn| {
@@ -779,6 +807,11 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
     for (model, rowids) in by_model {
         cairn_store::vec0::delete_index_rows(conn, model, &rowids).map_err(rusqlite_err)?;
     }
+    if !doomed_vec_rows.is_empty() {
+        crate::incremental::record_embed_debt(conn, doomed_vec_rows.len());
+    }
+    crate::closure::mark_closure_stale(conn);
+    crate::incremental::mark_derived_stale(conn);
     Ok(())
 }
 
@@ -944,16 +977,6 @@ pub(crate) fn insert_parsed_file(
         ],
     )
     .map_err(rusqlite_err)?;
-
-    // Framework route + service-call detection merges before insertion; both
-    // are best-effort sugar that never fails the file's indexing.
-    if let Some(route_extraction) = routes::detect_routes(pf, language) {
-        pf.symbols.extend(route_extraction.routes);
-        pf.edges.extend(route_extraction.references);
-    }
-    if let Some(sc_extraction) = service_calls::detect_service_calls(pf, language) {
-        pf.edges.extend(sc_extraction.edges);
-    }
 
     let file_imports_summary: Option<String> = {
         let joined = pf
@@ -1413,15 +1436,11 @@ pub(crate) fn materialize_import_edges(
                 .map_err(rusqlite_err)?
         }
     };
-    {
-        let placeholders = source_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    for chunk in source_ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
         let sql =
             format!("DELETE FROM edges WHERE kind = 'imports' AND source_id IN ({placeholders})");
-        let params: Vec<&dyn rusqlite::ToSql> = source_ids
-            .iter()
-            .map(|s| s as &dyn rusqlite::ToSql)
-            .collect();
-        conn.execute(&sql, params.as_slice())
+        conn.execute(&sql, rusqlite::params_from_iter(chunk))
             .map_err(rusqlite_err)?;
     }
 
@@ -1464,4 +1483,104 @@ pub(crate) fn materialize_import_edges(
         }
     }
     Ok(inserted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fresh temp workspace with a `.git` marker and one python file: (dir, db path).
+    fn workspace(tag: &str) -> (std::path::PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("cairn-builder-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".git")).expect("repo marker");
+        std::fs::write(dir.join("mod.py"), "def f():\n    return 1\n").expect("source");
+        let db = dir.join("store.kg").to_string_lossy().into_owned();
+        (dir, db)
+    }
+
+    /// Copy one `tests/fixtures/scip-indexing` fixture into a fresh temp workspace with a `.git` marker.
+    fn scip_workspace(tag: &str) -> std::path::PathBuf {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tests/fixtures/scip-indexing/covered");
+        let dir = std::env::temp_dir().join(format!("cairn-builder-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".git")).expect("repo marker");
+        for entry in std::fs::read_dir(&src).expect("fixture dir") {
+            let entry = entry.expect("entry");
+            std::fs::copy(entry.path(), dir.join(entry.file_name())).expect("copy");
+        }
+        dir
+    }
+
+    fn scalar(db: &Path, sql: &str) -> String {
+        let conn = Connection::open(db).expect("open store");
+        conn.query_row(sql, [], |r| r.get(0)).expect("scalar")
+    }
+
+    #[test]
+    fn a_filtered_build_flags_the_closure_stale() {
+        let (dir, db) = workspace("filtered-closure");
+        let ws = dir.to_string_lossy().into_owned();
+        build_graph(&ws, &db, None, Some(1)).expect("full build");
+        let repo = {
+            let conn = Connection::open(&db).expect("open store");
+            conn.execute(
+                "INSERT INTO closure_state (key, value) VALUES ('stale', '0') \
+                 ON CONFLICT(key) DO UPDATE SET value = '0'",
+                [],
+            )
+            .expect("fresh marker");
+            conn.query_row("SELECT repo_id FROM files LIMIT 1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .expect("repo")
+        };
+
+        build_graph(&ws, &db, Some(&repo), Some(1)).expect("filtered build");
+
+        assert_eq!(
+            scalar(
+                Path::new(&db),
+                "SELECT value FROM closure_state WHERE key = 'stale'"
+            ),
+            "1",
+            "rebuilding one repo replaces its symbol ids, so the closure is stale"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_configured_index_is_reported_and_not_applied() {
+        let ws = scip_workspace("empty-index");
+        let db = ws.join("store.kg");
+        std::fs::write(ws.join("index.scip"), b"").expect("empty index");
+
+        let (summary, _) = build_graph(
+            ws.to_str().expect("utf8 ws"),
+            db.to_str().expect("utf8 db"),
+            None,
+            Some(1),
+        )
+        .expect("build");
+
+        assert_eq!(summary.scip.expect("scip report").edges, 0);
+        assert_eq!(
+            scalar(
+                &db,
+                "SELECT CAST(COUNT(*) AS TEXT) FROM skipped_files \
+                 WHERE reason = 'scip_import_failed' AND path = 'index.scip'"
+            ),
+            "1",
+            "an empty index is a reported failure, not a silent no-op overlay"
+        );
+        assert_eq!(
+            scalar(
+                &db,
+                "SELECT CAST(COUNT(*) AS TEXT) FROM edges WHERE source = 'scip'"
+            ),
+            "0"
+        );
+        let _ = std::fs::remove_dir_all(&ws);
+    }
 }

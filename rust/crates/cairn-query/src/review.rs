@@ -16,6 +16,8 @@ pub const PRE_SUBMIT_BASE: &str = "main";
 pub const PATTERN_MARKER: &str = "cairn:pattern";
 pub const CAPTURE_CONFIDENCE: f64 = 0.3;
 const TITLE_SUMMARY_MAX_CHARS: usize = 80;
+const GENERIC_STEMS: &[&str] = &["mod", "main", "lib", "index", "__init__"];
+const GENERIC_DIRS: &[&str] = &["src", "lib", "pkg", "app", "crates", "tests", "test"];
 
 // --- pack model ----------------------------------------------------------------
 
@@ -57,6 +59,8 @@ pub struct ReviewPack {
 
 pub struct PreSubmitResult {
     pub memories: Section<MemoryEntry>,
+    /// Files the diff carried (0 when the diff is empty).
+    pub changed_files: usize,
 }
 
 // --- pack build ----------------------------------------------------------------
@@ -72,15 +76,19 @@ pub fn build_pack(
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<ReviewPack, String> {
     let blast = blast::compute_blast(conn, workspace, Some(base), fuzzy, 500, registry, refresh)?;
-    Ok(enrich_pack(conn, bundle, blast))
+    Ok(enrich_pack(bundle, blast))
 }
 
 /// Attach the memories, compass, and wiki sections to a blast result.
-pub fn enrich_pack(conn: &Connection, bundle: &Bundle, blast: BlastResult) -> ReviewPack {
-    let mut modules: Vec<String> = blast.seeds.iter().map(|s| stem_of(&s.file_path)).collect();
+pub fn enrich_pack(bundle: &Bundle, blast: BlastResult) -> ReviewPack {
+    let mut modules: Vec<String> = blast
+        .seeds
+        .iter()
+        .map(|s| module_key(&s.file_path))
+        .collect();
     modules.sort();
     modules.dedup();
-    let memories = memory_section(conn, bundle, &blast.seeds);
+    let memories = memory_section(bundle, &blast.seeds, None, false);
     let compass = compass_section(bundle, &modules);
     let wiki = wiki_section(bundle, &modules);
     ReviewPack {
@@ -100,25 +108,37 @@ pub fn build_pre_submit(
     registry: &TaintRegistryTables,
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<PreSubmitResult, String> {
-    let blast = blast::compute_blast(
+    build_pre_submit_with_base(
         conn,
         workspace,
+        bundle,
         Some(PRE_SUBMIT_BASE),
         fuzzy,
-        500,
         registry,
         refresh,
-    )?;
-    let mut section = memory_section(conn, bundle, &blast.seeds);
+    )
+}
+
+/// `build_pre_submit` against an explicit base; `None` diffs the worktree.
+pub fn build_pre_submit_with_base(
+    conn: &mut Connection,
+    workspace: &str,
+    bundle: &Bundle,
+    base: Option<&str>,
+    fuzzy: bool,
+    registry: &TaintRegistryTables,
+    refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
+) -> Result<PreSubmitResult, String> {
+    let blast = blast::compute_blast(conn, workspace, base, fuzzy, 500, registry, refresh)?;
+    let changed_files = blast.changed_files.len();
+    let mut section = memory_section(bundle, &blast.seeds, Some(&PRE_SUBMIT_MEMORY_TYPES), true);
     if section.error.is_none() {
-        for entry in &mut section.entries {
-            entry
-                .matches
-                .retain(|m| PRE_SUBMIT_MEMORY_TYPES.contains(&m.kind.as_str()));
-        }
         section.entries.retain(|e| !e.matches.is_empty());
     }
-    Ok(PreSubmitResult { memories: section })
+    Ok(PreSubmitResult {
+        memories: section,
+        changed_files,
+    })
 }
 
 /// True when a pre-submit result carries at least one mistake/pattern match;
@@ -134,6 +154,23 @@ pub fn has_blocking_matches(result: &PreSubmitResult) -> bool {
     })
 }
 
+fn normalize_rel_path(file_path: &str) -> String {
+    let normalized = file_path.replace('\\', "/");
+    normalized
+        .strip_prefix("./")
+        .unwrap_or(&normalized)
+        .to_string()
+}
+
+fn module_key(file_path: &str) -> String {
+    let norm = normalize_rel_path(file_path);
+    let stripped = Path::new(&norm)
+        .with_extension("")
+        .to_string_lossy()
+        .replace('\\', "/");
+    if stripped.is_empty() { norm } else { stripped }
+}
+
 fn stem_of(file_path: &str) -> String {
     Path::new(file_path)
         .file_stem()
@@ -141,59 +178,260 @@ fn stem_of(file_path: &str) -> String {
         .unwrap_or_default()
 }
 
-fn seed_query(seed_name: &str, file_path: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    let stem = stem_of(file_path);
-    if !parts.contains(&seed_name) {
-        parts.push(seed_name);
+fn lookup_keys(module: &str, prefer_stem_before_parent: bool) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut push = |val: &str| {
+        if !val.is_empty() && !keys.iter().any(|k| k == val) {
+            keys.push(val.to_string());
+        }
+    };
+    push(module);
+    let (parent, stem) = match module.rsplit_once('/') {
+        Some((p, s)) => (p, s),
+        None => ("", module),
+    };
+    if GENERIC_STEMS.contains(&stem) {
+        if !parent.is_empty() && !GENERIC_DIRS.contains(&parent) {
+            push(parent);
+        }
+        let parent_leaf = parent.rsplit('/').next().unwrap_or("");
+        if !parent_leaf.is_empty()
+            && !GENERIC_DIRS.contains(&parent_leaf)
+            && !GENERIC_STEMS.contains(&parent_leaf)
+        {
+            push(parent_leaf);
+        }
+    } else if prefer_stem_before_parent {
+        push(stem);
+        if !parent.is_empty() && !GENERIC_DIRS.contains(&parent) {
+            push(parent);
+        }
+    } else {
+        if !parent.is_empty() && !GENERIC_DIRS.contains(&parent) {
+            push(parent);
+        }
+        push(stem);
     }
-    if !parts.contains(&stem.as_str()) {
-        parts.push(&stem);
+    keys
+}
+
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn contains_identifier(haystack_lower: &str, needle: &str) -> bool {
+    let needle_lower = needle.to_lowercase();
+    if needle_lower.is_empty() {
+        return false;
     }
-    parts.join(" ")
+    let hay = haystack_lower.as_bytes();
+    let nlen = needle_lower.len();
+    let mut start = 0;
+    while let Some(rel) = haystack_lower[start..].find(&needle_lower) {
+        let pos = start + rel;
+        let before_ok = pos == 0 || !is_ident_byte(hay[pos - 1]);
+        let after = pos + nlen;
+        let after_ok = after == hay.len() || !is_ident_byte(hay[after]);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = pos
+            + haystack_lower[pos..]
+                .chars()
+                .next()
+                .map_or(1, char::len_utf8);
+    }
+    false
+}
+
+fn contains_backticked(haystack_lower: &str, needle: &str) -> bool {
+    let needle_lower = needle.to_lowercase();
+    if needle_lower.is_empty() {
+        return false;
+    }
+    let mut rest = haystack_lower;
+    while let Some(open) = rest.find('`') {
+        let after_open = &rest[open + 1..];
+        let Some(close) = after_open.find('`') else {
+            break;
+        };
+        let span = after_open[..close].trim();
+        if span == needle_lower
+            || span.ends_with(&format!(".{needle_lower}"))
+            || span.ends_with(&format!("::{needle_lower}"))
+        {
+            return true;
+        }
+        rest = &after_open[close + 1..];
+    }
+    false
+}
+
+fn contains_path_token(haystack_lower: &str, rel_path: &str) -> bool {
+    let needle = rel_path.to_lowercase();
+    if needle.is_empty() {
+        return false;
+    }
+    let hay = haystack_lower.as_bytes();
+    let nlen = needle.len();
+    let mut start = 0;
+    while let Some(rel) = haystack_lower[start..].find(&needle) {
+        let pos = start + rel;
+        let before_ok = pos == 0
+            || (!is_ident_byte(hay[pos - 1]) && hay[pos - 1] != b'/' && hay[pos - 1] != b'-');
+        let after = pos + nlen;
+        let after_ok = after == hay.len() || !is_ident_byte(hay[after]);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = pos
+            + haystack_lower[pos..]
+                .chars()
+                .next()
+                .map_or(1, char::len_utf8);
+    }
+    false
+}
+
+struct LoadedMemory {
+    concept_id: String,
+    kind: String,
+    title: String,
+    title_lower: String,
+    resource_norm: Option<String>,
+    body: String,
+    haystack_lower: String,
+}
+
+fn load_current_memories(bundle: &Bundle) -> Result<Vec<LoadedMemory>, String> {
+    if bundle.root.exists() {
+        std::fs::read_dir(&bundle.root).map_err(|e| e.to_string())?;
+    }
+    let query_key = format!("{}.000000", &tools_km::iso_utc_now()[..19]);
+    let mut memories = Vec::new();
+    for cid in bundle.list_concepts(Some("memory/")) {
+        let Ok(c) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        if !tools_km::memory_is_current(&c, &query_key) {
+            continue;
+        }
+        let title = c.title.clone().unwrap_or_default();
+        let desc = c.description.as_deref().unwrap_or_default();
+        let body = c.body.trim().to_string();
+        let haystack_lower = format!("{title}\n{desc}\n{body}").to_lowercase();
+        let title_lower = title.to_lowercase();
+        let resource_norm = c.resource.as_deref().map(normalize_rel_path);
+        let kind = c
+            .ext_str("memory_type")
+            .unwrap_or(MEMORY_TYPE_DEFAULT)
+            .to_string();
+        memories.push(LoadedMemory {
+            concept_id: c.concept_id,
+            kind,
+            title,
+            title_lower,
+            resource_norm,
+            body,
+            haystack_lower,
+        });
+    }
+    Ok(memories)
+}
+
+/// Score a loaded memory against a changed seed; `None` means no match.
+fn match_score(mem: &LoadedMemory, seed: &blast::BlastSeed, strict: bool) -> Option<u8> {
+    let rel_path = normalize_rel_path(&seed.file_path);
+    if mem.resource_norm.as_deref() == Some(rel_path.as_str())
+        || contains_path_token(&mem.haystack_lower, &rel_path)
+    {
+        return Some(4);
+    }
+    if let Some(qname) = &seed.qualified_name
+        && qname != &seed.name
+        && (qname.contains('.') || qname.contains("::"))
+        && contains_identifier(&mem.haystack_lower, qname)
+    {
+        return Some(3);
+    }
+    if contains_backticked(&mem.haystack_lower, &seed.name) {
+        return Some(3);
+    }
+    let stem = stem_of(&rel_path);
+    let non_generic_stem = !stem.is_empty() && !GENERIC_STEMS.contains(&stem.as_str());
+    if seed.name.chars().count() >= 5 {
+        if contains_identifier(&mem.haystack_lower, &seed.name) {
+            return Some(2);
+        }
+    } else if non_generic_stem
+        && contains_identifier(&mem.haystack_lower, &seed.name)
+        && contains_identifier(&mem.haystack_lower, &stem)
+    {
+        return Some(2);
+    }
+    if !strict && non_generic_stem && stem.chars().count() >= 4 {
+        let in_resource = mem
+            .resource_norm
+            .as_deref()
+            .is_some_and(|r| contains_identifier(&r.to_lowercase(), &stem));
+        let in_title = contains_identifier(&mem.title_lower, &stem);
+        if in_resource || in_title {
+            return Some(1);
+        }
+    }
+    None
 }
 
 fn memory_section(
-    conn: &Connection,
     bundle: &Bundle,
     seeds: &[blast::BlastSeed],
+    allowed_types: Option<&[&str]>,
+    strict: bool,
 ) -> Section<MemoryEntry> {
     let mut section = Section {
         entries: Vec::new(),
         error: None,
     };
-    let mut queries: Vec<(&blast::BlastSeed, String)> = Vec::new();
-    let mut seen: Vec<String> = Vec::new();
+    let mut unique_seeds: Vec<&blast::BlastSeed> = Vec::new();
+    let mut seen: Vec<(&str, &str)> = Vec::new();
     for seed in seeds {
-        let query = seed_query(&seed.name, &seed.file_path);
-        if !seen.contains(&query) {
-            seen.push(query.clone());
-            queries.push((seed, query));
+        let key = (seed.name.as_str(), seed.file_path.as_str());
+        if !seen.contains(&key) {
+            seen.push(key);
+            unique_seeds.push(seed);
         }
     }
-    if queries.is_empty() {
+    if unique_seeds.is_empty() {
         return section;
     }
-    for (seed, query) in &queries {
-        let concepts = match tools_km::search_memory(conn, bundle, query, None, None, false, None) {
-            Ok(concepts) => concepts,
-            Err(e) => {
-                section.error = Some(e.0);
-                return section;
-            }
-        };
+    let memories = match load_current_memories(bundle) {
+        Ok(memories) => memories,
+        Err(e) => {
+            section.error = Some(e);
+            return section;
+        }
+    };
+    let filtered: Vec<&LoadedMemory> = memories
+        .iter()
+        .filter(|m| allowed_types.is_none_or(|types| types.contains(&m.kind.as_str())))
+        .collect();
+    for seed in unique_seeds {
+        let mut hits: Vec<(u8, &LoadedMemory)> = filtered
+            .iter()
+            .filter_map(|m| match_score(m, seed, strict).map(|score| (score, *m)))
+            .collect();
+        hits.sort_by(|(sa, ma), (sb, mb)| {
+            sb.cmp(sa).then_with(|| ma.concept_id.cmp(&mb.concept_id))
+        });
         section.entries.push(MemoryEntry {
             seed: seed.name.clone(),
             file_path: seed.file_path.clone(),
-            matches: concepts
+            matches: hits
                 .into_iter()
-                .map(|c| MemoryMatch {
-                    kind: c
-                        .ext_str("memory_type")
-                        .unwrap_or(MEMORY_TYPE_DEFAULT)
-                        .to_string(),
-                    title: c.title.unwrap_or_default(),
-                    body: c.body.trim().to_string(),
+                .map(|(_, m)| MemoryMatch {
+                    kind: m.kind.clone(),
+                    title: m.title.clone(),
+                    body: m.body.clone(),
                 })
                 .collect(),
         });
@@ -210,13 +448,20 @@ fn compass_section(bundle: &Bundle, modules: &[String]) -> Section<CompassEntry>
         return section;
     }
     for module in modules {
-        let concept = match tools_km::find_compass_concept(bundle, module) {
-            Ok(concept) => concept,
-            Err(e) => {
-                section.error = Some(e.0);
-                return section;
+        let mut concept = None;
+        for key in lookup_keys(module, false) {
+            match tools_km::find_compass_concept(bundle, &key) {
+                Ok(Some(found)) => {
+                    concept = Some(found);
+                    break;
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    section.error = Some(e.0);
+                    return section;
+                }
             }
-        };
+        }
         section.entries.push(CompassEntry {
             module: module.clone(),
             guide: concept
@@ -238,18 +483,27 @@ fn wiki_section(bundle: &Bundle, modules: &[String]) -> Section<WikiEntry> {
         return section;
     }
     for module in modules {
-        let results = match bundle.search(module, None) {
-            Ok(results) => results,
-            Err(e) => {
-                section.error = Some(e.0);
-                return section;
+        let mut results = Vec::new();
+        for key in lookup_keys(module, true) {
+            let hits = match bundle.search(&key, None) {
+                Ok(hits) => hits,
+                Err(e) => {
+                    section.error = Some(e.0);
+                    return section;
+                }
+            };
+            let wiki_hits: Vec<_> = hits
+                .into_iter()
+                .filter(|c| {
+                    c.type_.starts_with("Wiki") && !tools_km::is_promoted_memory(&c.concept_id)
+                })
+                .take(10)
+                .collect();
+            if !wiki_hits.is_empty() {
+                results = wiki_hits;
+                break;
             }
-        };
-        let results: Vec<_> = results
-            .into_iter()
-            .filter(|c| c.type_.starts_with("Wiki"))
-            .take(10)
-            .collect();
+        }
         let found = !results.is_empty();
         let pages = results
             .iter()
@@ -273,10 +527,15 @@ enum PackFormat {
     Markdown,
 }
 
-/// Render the pack: the blast radius layer plus the enrichment sections.
+/// Render the pack: the blast radius layer (with its taint warning) plus the
+/// enrichment sections.
 pub fn render_pack(pack: &ReviewPack, output_format: &str) -> Result<String, String> {
     let format = pack_format(output_format)?;
-    let body = blast::render_blast(&pack.blast, output_format)?;
+    let mut body = blast::render_blast(&pack.blast, output_format)?;
+    let warning = blast::taint_warning(&pack.blast.taint_paths);
+    if !warning.is_empty() {
+        body = format!("{body}\n{warning}\n");
+    }
     let sections = render_sections(
         format,
         Some(&pack.memories),
@@ -583,6 +842,7 @@ pub struct CaptureOutcome {
     pub file_level: bool,
     pub symbols: Vec<String>,
     pub title: Option<String>,
+    pub duplicate_of: Option<String>,
 }
 
 /// Validate one event payload against the pinned shape; unknown fields are
@@ -652,8 +912,40 @@ pub fn classify_event(event: &ReviewEvent) -> &'static str {
     }
 }
 
-/// Record one adapted comment event; an open (unresolved) comment records
-/// nothing (`recorded: false`).
+fn find_exact_duplicate(
+    bundle: &Bundle,
+    memory_type: &str,
+    title: &str,
+    body: &str,
+) -> Option<(String, Option<String>)> {
+    let redacted_title = tools_km::strip_private_data(title);
+    let redacted_body = tools_km::strip_private_data(body);
+    let title_lower = redacted_title.trim().to_lowercase();
+    let body_trimmed = redacted_body.trim();
+    for cid in bundle.list_concepts(Some("memory/")) {
+        let Ok(c) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        if c.ext_str("memory_type") != Some(memory_type) {
+            continue;
+        }
+        if !c.ext_bool("memory_is_latest").unwrap_or(true) {
+            continue;
+        }
+        if c.title.as_deref().unwrap_or("").trim().to_lowercase() == title_lower
+            && c.body.trim() == body_trimmed
+        {
+            return Some((
+                tools_km::rel_cid(bundle, &c.concept_id),
+                c.ext_str("memory_tier").map(str::to_string),
+            ));
+        }
+    }
+    None
+}
+
+/// Record one adapted comment event; an open (unresolved) or exact-duplicate
+/// comment records nothing (`recorded: false`).
 pub fn capture_review_event(
     conn: &Connection,
     bundle: &Bundle,
@@ -669,17 +961,39 @@ pub fn capture_review_event(
             file_level: true,
             symbols: Vec::new(),
             title: None,
+            duplicate_of: None,
         });
     }
     let spans = resolve_comment_symbols(conn, &event.file_path, event.line, event.repo.as_deref())?;
     let memory_type = classify_event(&event);
     let title = build_title(&spans, &event);
+    let body = build_body(&spans, &event);
+    let symbols: Vec<String> = spans
+        .symbols
+        .iter()
+        .map(|s| s.qualified_name.clone().unwrap_or(s.name.clone()))
+        .collect();
+    let _guard = bundle.lock().map_err(|e| e.0)?;
+    if let Some((existing_id, existing_tier)) =
+        find_exact_duplicate(bundle, memory_type, &title, &body)
+    {
+        return Ok(CaptureOutcome {
+            recorded: false,
+            type_: Some(memory_type.to_string()),
+            path: Some(existing_id.clone()),
+            tier: existing_tier,
+            file_level: spans.file_level(),
+            symbols,
+            title: Some(title),
+            duplicate_of: Some(existing_id),
+        });
+    }
     let stored = tools_km::capture_memory(
         conn,
         bundle,
         memory_type,
         &title,
-        &build_body(&spans, &event),
+        &body,
         Some(&spans.file_path),
         CAPTURE_CONFIDENCE,
         None,
@@ -693,12 +1007,11 @@ pub fn capture_review_event(
         path: Some(stored.path),
         tier: Some(stored.tier),
         file_level: spans.file_level(),
-        symbols: spans
-            .symbols
-            .iter()
-            .map(|s| s.qualified_name.clone().unwrap_or(s.name.clone()))
-            .collect(),
+        symbols,
         title: Some(title),
+        duplicate_of: stored
+            .possible_duplicate
+            .map(|id| tools_km::rel_cid(bundle, &id)),
     })
 }
 
@@ -786,7 +1099,10 @@ mod tests {
             )],
             error: None,
         };
-        let result = PreSubmitResult { memories: section };
+        let result = PreSubmitResult {
+            memories: section,
+            changed_files: 1,
+        };
         assert!(has_blocking_matches(&result));
         let text = render_pre_submit(&result, "text").unwrap();
         assert_eq!(
@@ -807,7 +1123,8 @@ mod tests {
                     }],
                 )],
                 error: None,
-            }
+            },
+            changed_files: 1,
         }));
     }
 
@@ -818,6 +1135,7 @@ mod tests {
                 entries: vec![],
                 error: None,
             },
+            changed_files: 0,
         };
         assert!(!has_blocking_matches(&result));
         assert_eq!(render_pre_submit(&result, "text").unwrap(), "");
@@ -833,6 +1151,7 @@ mod tests {
                 )],
                 error: Some("reader down".into()),
             },
+            changed_files: 2,
         };
         assert!(!has_blocking_matches(&errored));
         assert!(
@@ -983,8 +1302,34 @@ mod tests {
     }
 
     #[test]
-    fn seed_query_dedups_name_and_stem() {
-        assert_eq!(seed_query("alpha", "src/alpha.py"), "alpha");
-        assert_eq!(seed_query("alpha", "src/mod.py"), "alpha mod");
+    fn module_key_and_lookup_keys_avoid_generic_entry_stems() {
+        assert_eq!(
+            module_key("rust/crates/cairn-cli/src/dashboard/mod.rs"),
+            "rust/crates/cairn-cli/src/dashboard/mod"
+        );
+        assert_eq!(
+            lookup_keys("rust/crates/cairn-cli/src/dashboard/mod", false),
+            vec![
+                "rust/crates/cairn-cli/src/dashboard/mod",
+                "rust/crates/cairn-cli/src/dashboard",
+                "dashboard"
+            ]
+        );
+        assert_eq!(
+            lookup_keys("src/payments/billing", false),
+            vec!["src/payments/billing", "src/payments", "billing"]
+        );
+        assert_eq!(
+            lookup_keys("src/payments/billing", true),
+            vec!["src/payments/billing", "billing", "src/payments"]
+        );
+    }
+
+    #[test]
+    fn token_matchers_advance_past_multibyte_utf8_on_boundary_miss() {
+        assert!(contains_identifier("xα y α", "α"));
+        assert!(!contains_identifier("xαy", "α"));
+        assert!(contains_path_token("xé/a.py é/a.py", "é/a.py"));
+        assert!(!contains_path_token("a/é/a.py", "é/a.py"));
     }
 }

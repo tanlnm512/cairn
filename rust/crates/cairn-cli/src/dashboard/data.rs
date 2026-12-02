@@ -1081,44 +1081,30 @@ pub fn get_communities(conn: &Connection) -> Vec<Value> {
     if !table_present(conn, "communities") {
         return Vec::new();
     }
-    let rows = query_rows(
-        conn,
-        "SELECT c.id, c.label, c.size,
-                s.qualified_name AS qualified_name,
-                sc.structural_degree AS structural_degree
-         FROM communities c
-         JOIN symbol_communities sc ON sc.community_id = c.id
-         JOIN symbols s ON s.id = sc.symbol_id
-         JOIN files f ON f.id = s.file_id
-         ORDER BY c.id, sc.structural_degree DESC, f.path, s.qualified_name",
-        &[],
-    );
-    let mut communities: Vec<Value> = Vec::new();
-    let mut by_id: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
-    for row in &rows {
-        let id = row["id"].as_i64().unwrap_or(0);
-        let index = match by_id.get(&id) {
-            Some(index) => *index,
-            None => {
-                communities.push(json!({
-                    "id": id,
-                    "label": row["label"],
-                    "size": row["size"],
-                    "hubs": [],
-                }));
-                by_id.insert(id, communities.len() - 1);
-                communities.len() - 1
-            }
-        };
-        let hubs = communities[index]["hubs"].as_array_mut().unwrap();
-        if hubs.len() < COMMUNITY_HUB_CAP {
-            hubs.push(json!({
-                "qualified_name": row["qualified_name"],
-                "structural_degree": row["structural_degree"],
-            }));
-        }
-    }
-    communities
+    let Ok(rows) = cairn_build::communities::community_rows(conn) else {
+        return Vec::new();
+    };
+    rows.into_iter()
+        .map(|(id, label, size)| {
+            let hubs: Vec<Value> =
+                cairn_build::communities::hub_rows(conn, Some(id), COMMUNITY_HUB_CAP)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|hub| {
+                        json!({
+                            "qualified_name": hub.qualified_name,
+                            "structural_degree": hub.structural_degree,
+                        })
+                    })
+                    .collect();
+            json!({
+                "id": id,
+                "label": label,
+                "size": size,
+                "hubs": hubs,
+            })
+        })
+        .collect()
 }
 
 /// One community with its degree-ranked member symbols.
@@ -1266,16 +1252,34 @@ pub fn editor_status_payload(conn: &Connection) -> Value {
     })
 }
 
-/// Read-only open that errors with the path when the DB file is missing.
-pub fn open_store(db_path: Option<&str>) -> Result<Connection, String> {
+/// Reason a dashboard store could not be opened for reading.
+#[derive(Debug, PartialEq, Eq)]
+pub enum StoreOpenError {
+    Missing(String),
+    Unreadable { path: String, reason: String },
+}
+
+/// Read-only open that probes the SQLite header and distinguishes missing from unreadable files.
+pub fn open_store(db_path: Option<&str>) -> Result<Connection, StoreOpenError> {
     let path: PathBuf = match db_path {
         Some(db) if !db.is_empty() => PathBuf::from(db),
         _ => crate::store_paths::resolve_store(None).db,
     };
+    let display = path.to_string_lossy().into_owned();
     if !path.exists() {
-        return Err(path.to_string_lossy().into_owned());
+        return Err(StoreOpenError::Missing(display));
     }
-    cairn_store::conn::open_read_only(&path).map_err(|e| e.to_string())
+    let conn =
+        cairn_store::conn::open_read_only(&path).map_err(|e| StoreOpenError::Unreadable {
+            path: display.clone(),
+            reason: e.to_string(),
+        })?;
+    conn.query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0))
+        .map_err(|e| StoreOpenError::Unreadable {
+            path: display,
+            reason: e.to_string(),
+        })?;
+    Ok(conn)
 }
 
 #[cfg(test)]
@@ -1502,5 +1506,57 @@ mod tests {
         let (preset, cutoff) = resolve_window(None, now);
         assert_eq!(preset, "all");
         assert_eq!(cutoff, None);
+    }
+
+    #[test]
+    fn communities_return_top_k_hubs_per_community() {
+        let conn = memory_conn();
+        conn.execute_batch(
+            "CREATE TABLE communities (id INTEGER PRIMARY KEY, label TEXT, size INTEGER);
+             CREATE TABLE symbol_communities (community_id INTEGER, symbol_id TEXT, structural_degree INTEGER);
+             INSERT INTO files (id, path, repo_id) VALUES (1, 'src/a.rs', 'r1');
+             INSERT INTO symbols (id, name, kind, qualified_name, file_id) VALUES
+                ('s1', 'a', 'function', 'm.a', 1),
+                ('s2', 'b', 'function', 'm.b', 1),
+                ('s3', 'c', 'function', 'm.c', 1),
+                ('s4', 'd', 'function', 'm.d', 1),
+                ('s5', 'e', 'function', 'm.e', 1);
+             INSERT INTO communities (id, label, size) VALUES (1, 'core', 5);
+             INSERT INTO symbol_communities (community_id, symbol_id, structural_degree) VALUES
+                (1, 's1', 1), (1, 's2', 9), (1, 's3', 4), (1, 's4', 7), (1, 's5', 2);",
+        )
+        .unwrap();
+        let rows = get_communities(&conn);
+        assert_eq!(rows.len(), 1);
+        let hubs: Vec<&str> = rows[0]["hubs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["qualified_name"].as_str().unwrap())
+            .collect();
+        assert_eq!(hubs, vec!["m.b", "m.d", "m.c"]);
+    }
+
+    #[test]
+    fn open_store_distinguishes_missing_and_non_sqlite_files() {
+        let dir = std::env::temp_dir().join(format!("cairn-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing.kg");
+        assert!(matches!(
+            open_store(Some(&missing.to_string_lossy())),
+            Err(StoreOpenError::Missing(_))
+        ));
+        let bad = dir.join("notes.txt");
+        std::fs::write(&bad, b"not a sqlite database").unwrap();
+        assert!(matches!(
+            open_store(Some(&bad.to_string_lossy())),
+            Err(StoreOpenError::Unreadable { .. })
+        ));
+        let good = dir.join("good.kg");
+        let conn = cairn_store::schema::open_initialized(&good).unwrap();
+        drop(conn);
+        assert!(open_store(Some(&good.to_string_lossy())).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

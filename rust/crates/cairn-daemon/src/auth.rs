@@ -25,10 +25,15 @@ pub fn persisted_api_key() -> Option<String> {
     }
 }
 
+/// Return the explicit key when non-empty, else CAIRN_MCP_API_KEY, else CAIRN_HOME/mcp-api-key.
+pub fn resolve_daemon_api_key(explicit: Option<&str>) -> Option<String> {
+    resolve_api_key(explicit).or_else(persisted_api_key)
+}
+
 /// Resolution chain for consumers of the daemon's key: env, then the persisted
 /// init file (`resolve_api_key(None) or persisted_api_key()` semantics).
 pub fn client_key() -> Option<String> {
-    resolve_api_key(None).or_else(persisted_api_key)
+    resolve_daemon_api_key(None)
 }
 
 /// Length-safe constant-time byte equality; false when lengths differ.

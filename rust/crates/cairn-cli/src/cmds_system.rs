@@ -83,17 +83,17 @@ pub enum SystemCommand {
     },
     /// Start or reuse the shared HTTP daemon and print its URL.
     Connect {
-        /// HTTP daemon port.
-        #[arg(long, default_value_t = cairn_daemon::lifecycle::DEFAULT_PORT)]
-        port: u16,
-        /// HTTP daemon host (loopback).
-        #[arg(long, default_value = cairn_daemon::lifecycle::DEFAULT_HOST)]
-        host: String,
+        /// HTTP daemon port (default: the managed daemon's configured port, or 9876).
+        #[arg(long)]
+        port: Option<u16>,
+        /// HTTP daemon host (default: the managed daemon's configured host, or 127.0.0.1).
+        #[arg(long)]
+        host: Option<String>,
         /// Ignored; accepted for compatibility.
         #[arg(long = "impl")]
         impl_: Option<String>,
     },
-    /// Start the loopback-only read-only web dashboard.
+    /// Start the loopback-only web dashboard.
     Dashboard {
         /// SQLite DB path (default: central store for this workspace).
         #[arg(long)]
@@ -207,8 +207,8 @@ pub enum SystemCommand {
         #[arg(long, hide = true)]
         transport: Option<String>,
         /// Bind host for the HTTP daemon (loopback).
-        #[arg(long, default_value = cairn_daemon::lifecycle::DEFAULT_HOST)]
-        host: String,
+        #[arg(long)]
+        host: Option<String>,
         /// Bearer API key required by the HTTP daemon on non-loopback binds.
         #[arg(long = "api-key")]
         api_key: Option<String>,
@@ -265,8 +265,8 @@ pub enum ServeGroup {
         #[arg(long, hide = true)]
         transport: Option<String>,
         /// Bind host for the HTTP daemon (loopback).
-        #[arg(long, default_value = cairn_daemon::lifecycle::DEFAULT_HOST)]
-        host: String,
+        #[arg(long)]
+        host: Option<String>,
         /// Bearer API key required by the HTTP daemon on non-loopback binds.
         #[arg(long = "api-key")]
         api_key: Option<String>,
@@ -279,21 +279,40 @@ pub enum ServeGroup {
     },
     /// Start the daemon in the background.
     Start {
-        /// HTTP daemon port.
-        #[arg(long, default_value_t = cairn_daemon::lifecycle::DEFAULT_PORT)]
-        port: u16,
-        /// Bind host (loopback).
-        #[arg(long, default_value = cairn_daemon::lifecycle::DEFAULT_HOST)]
-        host: String,
+        /// SQLite DB path (default: central store).
+        #[arg(long)]
+        db: Option<String>,
+        /// HTTP daemon port (default: the managed daemon's configured port, or 9876).
+        #[arg(long)]
+        port: Option<u16>,
+        /// Bind host (default: the managed daemon's configured host, or 127.0.0.1).
+        #[arg(long)]
+        host: Option<String>,
+        /// Open the graph DB read-only (default: read-write).
+        #[arg(long)]
+        read_only: bool,
+        /// Open the graph DB read-write (default).
+        #[arg(long, conflicts_with = "read_only")]
+        read_write: bool,
         /// Bearer API key required by the HTTP daemon on non-loopback binds.
         #[arg(long = "api-key")]
         api_key: Option<String>,
         /// Allow the write tools on a keyless daemon.
         #[arg(long = "allow-writes")]
         allow_writes: bool,
+        /// Omit outputSchema and structuredContent duplication to save wire tokens.
+        #[arg(long)]
+        compact: bool,
     },
     /// Stop the daemon.
-    Stop,
+    Stop {
+        /// HTTP daemon port (default: the managed daemon's configured port).
+        #[arg(long)]
+        port: Option<u16>,
+        /// HTTP daemon host (default: the managed daemon's configured host).
+        #[arg(long)]
+        host: Option<String>,
+    },
     /// Print daemon status.
     Status {
         /// HTTP daemon port (default: the managed daemon's configured port).
@@ -305,12 +324,30 @@ pub enum ServeGroup {
     },
     /// Restart the daemon.
     Restart {
+        /// SQLite DB path (default: preserved from running daemon, or central store).
+        #[arg(long)]
+        db: Option<String>,
         /// HTTP daemon port (default: the managed daemon's configured port).
         #[arg(long)]
         port: Option<u16>,
         /// HTTP daemon host (default: the managed daemon's configured host).
         #[arg(long)]
         host: Option<String>,
+        /// Open the graph DB read-only.
+        #[arg(long)]
+        read_only: bool,
+        /// Open the graph DB read-write.
+        #[arg(long, conflicts_with = "read_only")]
+        read_write: bool,
+        /// Bearer API key override.
+        #[arg(long = "api-key")]
+        api_key: Option<String>,
+        /// Allow the write tools on a keyless daemon.
+        #[arg(long = "allow-writes")]
+        allow_writes: bool,
+        /// Omit outputSchema and structuredContent duplication to save wire tokens.
+        #[arg(long)]
+        compact: bool,
     },
 }
 
@@ -425,81 +462,235 @@ pub fn run(command: SystemCommand) -> ExitCode {
             compact,
             command,
         } => {
-            let read_only_state = if read_only {
-                Some(true)
-            } else if read_write {
-                Some(false)
-            } else {
-                None
+            let outer = OuterServeFlags {
+                db,
+                port,
+                read_only: read_only_state(read_only, read_write),
+                transport,
+                host,
+                api_key,
+                allow_writes,
+                compact,
             };
-            if transport.is_some() {
-                return cmds_serve::refuse_removed_transport(port, Some(&host));
-            }
-            match command {
-                None => cmds_serve::run_foreground(cmds_serve::ServeForegroundArgs {
-                    db,
-                    port,
-                    read_only: read_only_state,
-                    host: Some(host),
-                    api_key,
-                    allow_writes,
-                    compact,
-                }),
-                Some(ServeGroup::Run {
-                    db,
-                    port,
-                    read_only,
-                    read_write,
-                    transport,
-                    host,
-                    api_key,
-                    allow_writes,
-                    compact,
-                }) => {
-                    if transport.is_some() {
-                        return cmds_serve::refuse_removed_transport(port, Some(&host));
-                    }
-                    cmds_serve::run_foreground(cmds_serve::ServeForegroundArgs {
-                        db,
-                        port,
-                        read_only: if read_only {
-                            Some(true)
-                        } else if read_write {
-                            Some(false)
-                        } else {
-                            None
-                        },
-                        host: Some(host),
-                        api_key,
-                        allow_writes,
-                        compact,
-                    })
-                }
-                Some(ServeGroup::Start {
-                    port,
-                    host,
-                    api_key,
-                    allow_writes,
-                }) => cmds_serve::run_start(cmds_serve::ServeStartArgs {
-                    port,
-                    host,
-                    api_key,
-                    allow_writes,
-                }),
-                Some(ServeGroup::Stop) => cmds_serve::run_stop(),
-                Some(ServeGroup::Status { port, host }) => {
-                    cmds_serve::run_status(cmds_serve::ServeStatusArgs { port, host })
-                }
-                Some(ServeGroup::Restart { port, host }) => {
-                    cmds_serve::run_restart(cmds_serve::ServeRestartArgs { port, host })
-                }
-            }
+            dispatch_serve(outer, command)
         }
         SystemCommand::Hooks { command } => match command {
             HooksGroup::Install { workspace } => run_hooks_install(workspace),
             HooksGroup::Uninstall { workspace } => run_hooks_uninstall(workspace),
             HooksGroup::Run { entrypoint } => crate::agent_hooks::run(&entrypoint),
         },
+    }
+}
+
+struct OuterServeFlags {
+    db: Option<String>,
+    port: Option<u16>,
+    read_only: Option<bool>,
+    transport: Option<String>,
+    host: Option<String>,
+    api_key: Option<String>,
+    allow_writes: bool,
+    compact: bool,
+}
+
+fn read_only_state(read_only: bool, read_write: bool) -> Option<bool> {
+    if read_only {
+        Some(true)
+    } else if read_write {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn usage_err(msg: &str) -> ExitCode {
+    eprintln!("cairn: error: {msg}");
+    ExitCode::from(2)
+}
+
+fn merge_opt<T>(flag: &str, outer: Option<T>, inner: Option<T>) -> Result<Option<T>, String> {
+    match (outer, inner) {
+        (Some(_), Some(_)) => Err(format!(
+            "{flag} cannot be specified both before and after the subcommand"
+        )),
+        (Some(v), None) | (None, Some(v)) => Ok(Some(v)),
+        (None, None) => Ok(None),
+    }
+}
+
+fn merge_bool(flag: &str, outer: bool, inner: bool) -> Result<bool, String> {
+    if outer && inner {
+        Err(format!(
+            "{flag} cannot be specified both before and after the subcommand"
+        ))
+    } else {
+        Ok(outer || inner)
+    }
+}
+
+fn reject_unsupported_outer(sub: &str, outer: &OuterServeFlags) -> Result<(), String> {
+    let disallowed = [
+        ("--db", outer.db.is_some()),
+        ("--read-only", outer.read_only == Some(true)),
+        ("--read-write", outer.read_only == Some(false)),
+        ("--api-key", outer.api_key.is_some()),
+        ("--allow-writes", outer.allow_writes),
+        ("--compact", outer.compact),
+    ];
+    for (flag, set) in disallowed {
+        if set {
+            return Err(format!("{flag} is not supported by `cairn serve {sub}`"));
+        }
+    }
+    Ok(())
+}
+
+/// Resolved subcommand dispatch target for `cairn serve`, factored for contract tests.
+enum ResolvedServe {
+    Foreground(cmds_serve::ServeForegroundArgs),
+    Start(cmds_serve::ServeStartArgs),
+    Stop {
+        port: Option<u16>,
+        host: Option<String>,
+    },
+    Status(cmds_serve::ServeStatusArgs),
+    Restart(cmds_serve::ServeRestartArgs),
+    RemovedTransport {
+        port: Option<u16>,
+        host: Option<String>,
+    },
+}
+
+fn resolve_serve(
+    outer: OuterServeFlags,
+    command: Option<ServeGroup>,
+) -> Result<ResolvedServe, String> {
+    if outer.transport.is_some() {
+        return Ok(ResolvedServe::RemovedTransport {
+            port: outer.port,
+            host: outer.host,
+        });
+    }
+    match command {
+        None => Ok(ResolvedServe::Foreground(cmds_serve::ServeForegroundArgs {
+            db: outer.db,
+            port: outer.port,
+            read_only: outer.read_only,
+            host: outer.host,
+            api_key: outer.api_key,
+            allow_writes: outer.allow_writes,
+            compact: outer.compact,
+        })),
+        Some(ServeGroup::Run {
+            db,
+            port,
+            read_only,
+            read_write,
+            transport,
+            host,
+            api_key,
+            allow_writes,
+            compact,
+        }) => {
+            let port = merge_opt("--port", outer.port, port)?;
+            let host = merge_opt("--host", outer.host, host)?;
+            if transport.is_some() {
+                return Ok(ResolvedServe::RemovedTransport { port, host });
+            }
+            Ok(ResolvedServe::Foreground(cmds_serve::ServeForegroundArgs {
+                db: merge_opt("--db", outer.db, db)?,
+                port,
+                read_only: merge_opt(
+                    "--read-only/--read-write",
+                    outer.read_only,
+                    read_only_state(read_only, read_write),
+                )?,
+                host,
+                api_key: merge_opt("--api-key", outer.api_key, api_key)?,
+                allow_writes: merge_bool("--allow-writes", outer.allow_writes, allow_writes)?,
+                compact: merge_bool("--compact", outer.compact, compact)?,
+            }))
+        }
+        Some(ServeGroup::Start {
+            db,
+            port,
+            host,
+            read_only,
+            read_write,
+            api_key,
+            allow_writes,
+            compact,
+        }) => Ok(ResolvedServe::Start(cmds_serve::ServeStartArgs {
+            db: merge_opt("--db", outer.db, db)?,
+            port: merge_opt("--port", outer.port, port)?,
+            host: merge_opt("--host", outer.host, host)?,
+            read_only: merge_opt(
+                "--read-only/--read-write",
+                outer.read_only,
+                read_only_state(read_only, read_write),
+            )?,
+            api_key: cmds_serve::StartApiKey::Resolve(merge_opt(
+                "--api-key",
+                outer.api_key,
+                api_key,
+            )?),
+            allow_writes: merge_bool("--allow-writes", outer.allow_writes, allow_writes)?,
+            compact: merge_bool("--compact", outer.compact, compact)?,
+        })),
+        Some(ServeGroup::Stop { port, host }) => {
+            reject_unsupported_outer("stop", &outer)?;
+            Ok(ResolvedServe::Stop {
+                port: merge_opt("--port", outer.port, port)?,
+                host: merge_opt("--host", outer.host, host)?,
+            })
+        }
+        Some(ServeGroup::Status { port, host }) => {
+            reject_unsupported_outer("status", &outer)?;
+            Ok(ResolvedServe::Status(cmds_serve::ServeStatusArgs {
+                port: merge_opt("--port", outer.port, port)?,
+                host: merge_opt("--host", outer.host, host)?,
+            }))
+        }
+        Some(ServeGroup::Restart {
+            db,
+            port,
+            host,
+            read_only,
+            read_write,
+            api_key,
+            allow_writes,
+            compact,
+        }) => {
+            let allow_writes = merge_bool("--allow-writes", outer.allow_writes, allow_writes)?;
+            let compact = merge_bool("--compact", outer.compact, compact)?;
+            Ok(ResolvedServe::Restart(cmds_serve::ServeRestartArgs {
+                db: merge_opt("--db", outer.db, db)?,
+                port: merge_opt("--port", outer.port, port)?,
+                host: merge_opt("--host", outer.host, host)?,
+                read_only: merge_opt(
+                    "--read-only/--read-write",
+                    outer.read_only,
+                    read_only_state(read_only, read_write),
+                )?,
+                api_key: merge_opt("--api-key", outer.api_key, api_key)?,
+                allow_writes: allow_writes.then_some(true),
+                compact: compact.then_some(true),
+            }))
+        }
+    }
+}
+
+fn dispatch_serve(outer: OuterServeFlags, command: Option<ServeGroup>) -> ExitCode {
+    match resolve_serve(outer, command) {
+        Err(msg) => usage_err(&msg),
+        Ok(ResolvedServe::RemovedTransport { port, host }) => {
+            cmds_serve::refuse_removed_transport(port, host.as_deref())
+        }
+        Ok(ResolvedServe::Foreground(args)) => cmds_serve::run_foreground(args),
+        Ok(ResolvedServe::Start(args)) => cmds_serve::run_start(args),
+        Ok(ResolvedServe::Stop { port, host }) => cmds_serve::run_stop_at(port, host),
+        Ok(ResolvedServe::Status(args)) => cmds_serve::run_status(args),
+        Ok(ResolvedServe::Restart(args)) => cmds_serve::run_restart(args),
     }
 }
 
@@ -526,8 +717,13 @@ pub(crate) fn run_hooks_install(workspace: Option<String>) -> ExitCode {
         }
         Ok(installed) => {
             println!(
-                "Installed post-commit and post-checkout hooks in {} repos: {}",
+                "Installed git hooks in {} {}: {}",
                 installed.len(),
+                if installed.len() == 1 {
+                    "repo"
+                } else {
+                    "repos"
+                },
                 installed.join(", ")
             );
             ExitCode::SUCCESS
@@ -647,5 +843,91 @@ mod tests {
         });
         assert_eq!(code, ExitCode::FAILURE, "no-repos guidance is an error");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn parse_serve(argv: &[&str]) -> Result<ResolvedServe, String> {
+        let cli = crate::cli::Cli::try_parse_from(argv).expect("argv must parse");
+        let crate::cli::Command::System(SystemCommand::Serve {
+            db,
+            port,
+            read_only,
+            read_write,
+            transport,
+            host,
+            api_key,
+            allow_writes,
+            compact,
+            command,
+        }) = cli.command
+        else {
+            panic!("expected serve");
+        };
+        resolve_serve(
+            OuterServeFlags {
+                db,
+                port,
+                read_only: read_only_state(read_only, read_write),
+                transport,
+                host,
+                api_key,
+                allow_writes,
+                compact,
+            },
+            command,
+        )
+    }
+
+    #[test]
+    fn serve_outer_flags_forward_or_reject_instead_of_dropping() {
+        let ResolvedServe::Status(status) =
+            parse_serve(&["cairn", "serve", "--port", "9001", "status"]).expect("forward status")
+        else {
+            panic!("expected status");
+        };
+        assert_eq!(status.port, Some(9001));
+
+        let ResolvedServe::Start(start) = parse_serve(&[
+            "cairn",
+            "serve",
+            "--read-only",
+            "--compact",
+            "--db",
+            "/tmp/x.kg",
+            "start",
+            "--port",
+            "9002",
+        ])
+        .expect("forward start") else {
+            panic!("expected start");
+        };
+        assert_eq!(start.port, Some(9002));
+        assert_eq!(start.read_only, Some(true));
+        assert!(start.compact);
+        assert_eq!(start.db.as_deref(), Some("/tmp/x.kg"));
+
+        let ResolvedServe::Stop { port, host } =
+            parse_serve(&["cairn", "serve", "--port", "9003", "--host", "::1", "stop"])
+                .expect("forward stop")
+        else {
+            panic!("expected stop");
+        };
+        assert_eq!(port, Some(9003));
+        assert_eq!(host.as_deref(), Some("::1"));
+
+        // Incompatible outer flags on status/stop must error instead of dropping silently.
+        let err = parse_serve(&["cairn", "serve", "--read-only", "status"])
+            .err()
+            .expect("unsupported flag on status");
+        assert!(err.contains("--read-only"), "{err}");
+        let err = parse_serve(&["cairn", "serve", "--db", "/tmp/x.kg", "stop"])
+            .err()
+            .expect("unsupported flag on stop");
+        assert!(err.contains("--db"), "{err}");
+
+        // Duplicate flag before and after subcommand must error.
+        let err = parse_serve(&["cairn", "serve", "--port", "1", "status", "--port", "2"])
+            .err()
+            .expect("duplicate port");
+        assert!(err.contains("--port"), "{err}");
     }
 }

@@ -1,8 +1,13 @@
 //! Embed pass parity against the committed golden.
 
+mod common;
+
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::PathBuf;
+
+use common::EmbedEnv;
 
 use cairn_build::embeddings::{current_model, embed_all, embed_symbols};
 use cairn_build::incremental::{incremental_update, recorded_embed_debt};
@@ -112,7 +117,7 @@ fn assert_rows_match_golden(golden_rows: &[Value], actual: &[Vec<String>], label
 
 #[test]
 fn embed_reproduces_the_embed_golden() {
-    let _backend = HashBackend::pin();
+    let _backend = EmbedEnv::hash();
     let golden = load_golden();
     let model = golden["model"].as_str().expect("model").to_string();
     let (dir, db, corpus) = stage("full");
@@ -160,6 +165,8 @@ fn embed_reproduces_the_embed_golden() {
                 .as_u64()
                 .map(|v| v as usize)
         );
+        // The committed corpus is fully readable: nothing skipped a signature.
+        assert_eq!(summary.failed_signature_reads, 0);
 
         // vec0 rebuild + per-model row counts.
         let base = vec0::rebuild_index(&conn, &model, VecSource::Embeddings).expect("rebuild");
@@ -267,7 +274,7 @@ fn embed_reproduces_the_embed_golden() {
 
 #[test]
 fn embed_limit_bounds_base_and_mv_passes() {
-    let _backend = HashBackend::pin();
+    let _backend = EmbedEnv::hash();
     let golden = load_golden();
     let total = golden["summary"]["total"].as_u64().unwrap() as usize;
     let (dir, db, corpus) = stage("limit");
@@ -295,9 +302,36 @@ fn embed_limit_bounds_base_and_mv_passes() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A source file deleted since the build counts the symbols whose declaration
+/// line could not be read instead of dropping them silently.
+#[test]
+fn embed_pass_counts_unreadable_signature_lines() {
+    let _backend = EmbedEnv::hash();
+    let (dir, db, corpus) = stage("unreadable");
+    // alpha.py carries indexed symbols; removing it makes every read fail.
+    fs::remove_file(corpus.join("alpha.py")).expect("remove alpha.py");
+    let (conn, pin) = StorePin::open(&db).expect("open pinned store");
+    let summary = embed_all(
+        &conn,
+        corpus.to_str().expect("ws"),
+        64,
+        None,
+        false,
+        false,
+        &pin,
+    )
+    .expect("embed");
+    assert!(
+        summary.failed_signature_reads > 0,
+        "the pass must count symbols whose signature could not be read: {summary:?}"
+    );
+    drop(conn);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn embed_symbols_resyncs_the_vec0_row_in_place() {
-    let _backend = HashBackend::pin();
+    let _backend = EmbedEnv::hash();
     let golden = load_golden();
     let model = golden["model"].as_str().expect("model").to_string();
     let target = golden["embeddings"][0][0]
@@ -392,14 +426,6 @@ fn embed_symbols_resyncs_the_vec0_row_in_place() {
 /// builds reject the name on both legs.
 #[test]
 fn native_config_stamps_both_legs_identically() {
-    let _guard = FILE_ENV_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let keys = ["CAIRN_EMBED_BACKEND", "FASTEMBED_CACHE_DIR", "HF_HOME"];
-    let saved: Vec<(&str, Option<String>)> = keys
-        .iter()
-        .map(|key| (*key, std::env::var(key).ok()))
-        .collect();
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("clock")
@@ -408,11 +434,11 @@ fn native_config_stamps_both_legs_identically() {
         "cairn-native-parity-{}-{nanos}",
         std::process::id()
     ));
-    unsafe {
-        std::env::set_var("CAIRN_EMBED_BACKEND", "native");
-        std::env::set_var("FASTEMBED_CACHE_DIR", &root);
-        std::env::remove_var("HF_HOME");
-    }
+    let _env = EmbedEnv::set_os(&[
+        ("CAIRN_EMBED_BACKEND", Some(OsStr::new("native"))),
+        ("FASTEMBED_CACHE_DIR", Some(root.as_os_str())),
+        ("HF_HOME", None),
+    ]);
 
     #[cfg(feature = "local-embed")]
     {
@@ -452,20 +478,12 @@ fn native_config_stamps_both_legs_identically() {
         assert!(err.contains("local-embed"), "{err}");
     }
 
-    unsafe {
-        for (key, value) in saved {
-            match value {
-                Some(previous) => std::env::set_var(key, previous),
-                None => std::env::remove_var(key),
-            }
-        }
-    }
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
 fn update_reembeds_or_reports_the_embed_debt() {
-    let _backend = HashBackend::pin();
+    let _backend = EmbedEnv::hash();
     let (dir, db, corpus) = stage("reembed");
     {
         let (conn, pin) = StorePin::open(&db).expect("open pinned store");
@@ -532,7 +550,7 @@ fn update_reembeds_or_reports_the_embed_debt() {
 
 #[test]
 fn full_build_carries_embeddings_across_the_swap() {
-    let _backend = HashBackend::pin();
+    let _backend = EmbedEnv::hash();
     let (dir, db, corpus) = stage("carry");
     let ws = corpus.to_str().expect("ws").to_string();
     let dbp = db.to_str().expect("db").to_string();
@@ -574,50 +592,9 @@ fn full_build_carries_embeddings_across_the_swap() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-static FILE_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Pins the hash backend for the test, whatever the shell or `~/.cairn/config.json` says.
-struct HashBackend {
-    _lock: std::sync::MutexGuard<'static, ()>,
-    previous: Option<std::ffi::OsString>,
-}
-
-impl HashBackend {
-    fn pin() -> Self {
-        let lock = FILE_ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        let previous = std::env::var_os("CAIRN_EMBED_BACKEND");
-        // SAFETY: FILE_ENV_LOCK serializes every test here that touches the backend env.
-        unsafe { std::env::set_var("CAIRN_EMBED_BACKEND", "hash") };
-        Self {
-            _lock: lock,
-            previous,
-        }
-    }
-}
-
-impl Drop for HashBackend {
-    fn drop(&mut self) {
-        // SAFETY: the guard still holds FILE_ENV_LOCK.
-        unsafe {
-            match &self.previous {
-                Some(value) => std::env::set_var("CAIRN_EMBED_BACKEND", value),
-                None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
-            }
-        }
-    }
-}
-
 #[test]
 fn unknown_backend_names_error_instead_of_degrading() {
-    let _guard = FILE_ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    let saved = std::env::var("CAIRN_EMBED_BACKEND").ok();
-    unsafe { std::env::set_var("CAIRN_EMBED_BACKEND", "hysh") };
+    let _env = EmbedEnv::set(&[("CAIRN_EMBED_BACKEND", Some("hysh"))]);
     let err = current_model().expect_err("unknown name must error");
     assert!(err.contains("unknown CAIRN_EMBED_BACKEND 'hysh'"), "{err}");
-    unsafe {
-        match saved {
-            Some(previous) => std::env::set_var("CAIRN_EMBED_BACKEND", previous),
-            None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
-        }
-    }
 }

@@ -57,6 +57,19 @@ fn env_value(key: &str) -> Option<String> {
     std::env::var_os(key).map(|v| v.to_string_lossy().into_owned())
 }
 
+/// The affirmative env values: 1/true/yes/on, case-insensitive and trimmed.
+pub fn env_flag_value(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
+}
+
+/// True when `key` is set to an affirmative value (see [`env_flag_value`]).
+pub fn env_flag(key: &str) -> bool {
+    env_value(key).is_some_and(|value| env_flag_value(&value))
+}
+
 /// Precedence: NO_COLOR (non-empty) > CLICOLOR_FORCE (non-empty, != 0) > CLICOLOR=0 > tty.
 fn color_auto(
     no_color: Option<String>,
@@ -96,12 +109,23 @@ pub(crate) fn paint_with(color: bool, style: &str, text: &str) -> String {
     }
 }
 
-/// Console width text wraps at (non-TTY default).
-pub const CONSOLE_WIDTH: usize = 80;
+/// Columns console text wraps at: a positive `COLUMNS`, else a positive
+/// terminal width, else 100.
+pub(crate) fn console_width() -> usize {
+    let positive = |width: Option<usize>| width.filter(|columns| *columns > 0);
+    let columns = std::env::var("COLUMNS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok());
+    let terminal = crossterm::terminal::size()
+        .ok()
+        .map(|(columns, _)| columns as usize);
+    positive(columns).or(positive(terminal)).unwrap_or(100)
+}
 
 /// Greedy word wrap at the console width, trailing whitespace kept at each break.
 pub fn console_print(line: &str) {
-    if line.chars().count() <= CONSOLE_WIDTH {
+    let width = console_width();
+    if line.chars().count() <= width {
         println!("{line}");
         return;
     }
@@ -110,12 +134,12 @@ pub fn console_print(line: &str) {
     for ch in line.chars() {
         chunk.push(ch);
         if ch == ' ' {
-            flush_chunk(&mut current, &chunk);
+            flush_chunk(&mut current, &chunk, width);
             chunk.clear();
         }
     }
     if !chunk.is_empty() {
-        flush_chunk(&mut current, &chunk);
+        flush_chunk(&mut current, &chunk, width);
     }
     if !current.is_empty() {
         println!("{current}");
@@ -123,19 +147,19 @@ pub fn console_print(line: &str) {
 }
 
 /// Greedy word placement; a word longer than the width hard-breaks at the boundary.
-fn flush_chunk(current: &mut String, chunk: &str) {
-    if current.chars().count() + chunk.chars().count() > CONSOLE_WIDTH && !current.is_empty() {
+fn flush_chunk(current: &mut String, chunk: &str, width: usize) {
+    if current.chars().count() + chunk.chars().count() > width && !current.is_empty() {
         println!("{current}");
         current.clear();
     }
-    if current.chars().count() + chunk.chars().count() <= CONSOLE_WIDTH {
+    if current.chars().count() + chunk.chars().count() <= width {
         current.push_str(chunk);
         return;
     }
     // The chunk alone exceeds the width: split it at the boundary.
     let mut rest = chunk;
-    while rest.chars().count() > CONSOLE_WIDTH - current.chars().count() {
-        let take = CONSOLE_WIDTH - current.chars().count();
+    while rest.chars().count() > width - current.chars().count() {
+        let take = width - current.chars().count();
         let head: String = rest.chars().take(take).collect();
         println!("{current}{head}");
         current.clear();
@@ -249,5 +273,31 @@ mod tests {
         assert_eq!(ColorMode::parse_value("Never"), Some(ColorMode::Never));
         assert_eq!(ColorMode::parse_value("bogus"), None);
         assert_eq!(ColorMode::parse_value(""), None);
+    }
+
+    #[test]
+    fn env_flag_value_accepts_the_affirmative_spellings() {
+        for value in ["1", "true", "TRUE", "Yes", " on ", "ON"] {
+            assert!(env_flag_value(value), "{value:?}");
+        }
+        for value in ["", " ", "0", "false", "no", "off", "y", "enabled"] {
+            assert!(!env_flag_value(value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn console_width_reads_a_positive_columns_before_the_terminal() {
+        let _env = crate::test_env::EnvScope::new("console-columns");
+        // SAFETY: EnvScope holds the env lock for the rest of this test.
+        unsafe { std::env::set_var("COLUMNS", "40") };
+        assert_eq!(console_width(), 40);
+        for blank in ["0", "-3", "wide", ""] {
+            // SAFETY: still holding the env lock.
+            unsafe { std::env::set_var("COLUMNS", blank) };
+            assert!(console_width() >= 1, "{blank:?}: {}", console_width());
+        }
+        // SAFETY: still holding the env lock.
+        unsafe { std::env::remove_var("COLUMNS") };
+        assert!(console_width() >= 1);
     }
 }

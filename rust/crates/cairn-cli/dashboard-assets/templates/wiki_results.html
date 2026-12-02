@@ -28,7 +28,7 @@
       {% for p in rows %}
       <tr>
         <td>
-          <a href="{{ links.url('/wiki/' ~ p.repo ~ '/' ~ p.page_id) }}">{{ p.title }}</a>
+          <a href="{{ links.url('/wiki/' ~ links.seg(p.repo) ~ '/' ~ links.seg(p.page_id)) }}">{{ p.title }}</a>
           {%- if p.description %} <span class="muted">— {{ p.description }}</span>{% endif %}
         </td>
         <td>

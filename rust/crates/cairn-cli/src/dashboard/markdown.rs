@@ -73,7 +73,7 @@ fn inline(escaped_text: &str, link_map: &HashMap<String, String>) -> String {
             InlineToken::Link { label, target } => {
                 if target.starts_with("http://")
                     || target.starts_with("https://")
-                    || target.starts_with('/')
+                    || site_path(target)
                     || target.starts_with('#')
                 {
                     out.push_str(&format!(
@@ -89,6 +89,18 @@ fn inline(escaped_text: &str, link_map: &HashMap<String, String>) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// A same-origin path: one leading `/`, with no second separator once `\`,
+/// whitespace, and control characters are normalized away.
+fn site_path(target: &str) -> bool {
+    target.strip_prefix('/').is_some_and(|rest| {
+        !rest
+            .chars()
+            .map(|c| if c == '\\' { '/' } else { c })
+            .find(|c| !c.is_ascii_whitespace() && !c.is_control())
+            .is_some_and(|c| c == '/')
+    })
 }
 
 pub fn html_escape(text: &str, quote: bool) -> String {
@@ -413,11 +425,6 @@ pub fn render_markdown_with_toc(
     (out.join("\n"), toc)
 }
 
-/// Render a markdown body to HTML: escape first, whitelist blocks.
-pub fn render_markdown(text: &str, link_map: &HashMap<String, String>) -> String {
-    render_markdown_with_toc(text, link_map).0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -455,7 +462,8 @@ mod tests {
         let mut map = HashMap::new();
         map.insert("explore".to_string(), "/graph?scope=symbol".to_string());
         let (html, _) = render_markdown_with_toc(
-            "See `explore` and [docs](https://x.io) and [bad](javascript:x) and `[y](/z)`.\n",
+            "See `explore` and [docs](https://x.io) and [bad](javascript:x) and [proto](//evil.io/x) \
+             and [bs](/\\evil.io) and [tab](/\t/evil.io) and `[y](/z)`.\n",
             &map,
         );
         assert!(
@@ -466,7 +474,11 @@ mod tests {
         );
         assert!(html.contains("<a href=\"https://x.io\">docs</a>"), "{html}");
         assert!(html.contains("[bad](javascript:x)"), "{html}");
+        assert!(html.contains("[proto](//evil.io/x)"), "{html}");
+        assert!(html.contains("[bs](/\\evil.io)"), "{html}");
+        assert!(html.contains("[tab](/\t/evil.io)"), "{html}");
         assert!(html.contains("<code>[y](/z)</code>"), "{html}");
+        assert!(!html.contains("evil.io\">"), "{html}");
     }
 
     #[test]

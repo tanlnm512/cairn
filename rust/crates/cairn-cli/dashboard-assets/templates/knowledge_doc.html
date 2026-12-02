@@ -27,7 +27,7 @@
     <ol class="supersede-chain">
       {% for member in doc.chain %}
       <li class="chain-member{% if member.concept_id == doc.id %} chain-current{% endif %}">
-        <a href="{{ links.url('/knowledge/' ~ member.family ~ '/' ~ member.slug) }}">{{ member.title }}</a>
+        <a href="{{ links.url('/knowledge/' ~ links.seg(member.family) ~ '/' ~ links.seg(member.slug)) }}">{{ member.title }}</a>
         <span class="chain-id">{{ member.concept_id }}</span>
         {% if member.relation %}
         <span class="chain-hop"><span class="chain-relation">{{ member.relation }}</span><span class="chain-arrow" aria-hidden="true">→</span></span>
@@ -50,7 +50,7 @@
         <ul class="rel-list">
           {% for n in group.rows %}
           <li>
-            <a href="{{ links.url('/knowledge/' ~ n.family ~ '/' ~ n.slug) }}">{{ n.title }}</a>
+            <a href="{{ links.url('/knowledge/' ~ links.seg(n.family) ~ '/' ~ links.seg(n.slug)) }}">{{ n.title }}</a>
             <span class="badge badge-kind-{{ n.kind }}">{{ n.kind }}</span>
             <span class="rel-direction">{{ n.direction }}</span>
           </li>

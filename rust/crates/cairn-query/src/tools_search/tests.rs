@@ -12,7 +12,7 @@ use super::{
     embed_query, exact_name_hit, floats_to_blob, fused_margin, hash_vec, install_hint,
     is_fts_prefix_pattern, netloc_of, pattern_to_fts, render_search_symbols,
     render_semantic_search, resolve_backend, round4, rrf_fuse, semantic_search, server_model,
-    take_dense_error, vec_table_name,
+    take_dense_error,
 };
 
 fn env_hash() -> SemanticEnv {
@@ -292,12 +292,14 @@ fn match_at(id: &str, provenance: &str, score: f64) -> SemanticMatch {
 
 #[test]
 fn vec_table_sanitizes_model_stamps() {
-    assert_eq!(vec_table_name("hash-256-v1"), "vec_hash_256_v1");
+    let table =
+        |m: &str| cairn_store::vec0::table_name(m, cairn_store::vec0::VecSource::Embeddings);
+    assert_eq!(table("hash-256-v1"), "vec_hash_256_v1");
     assert_eq!(
-        vec_table_name("server/127.0.0.1:8000/bge-m3"),
+        table("server/127.0.0.1:8000/bge-m3"),
         "vec_server_127_0_0_1_8000_bge_m3"
     );
-    assert_eq!(vec_table_name(NATIVE_MODEL), "vec_native_BAAI_bge_m3");
+    assert_eq!(table(NATIVE_MODEL), "vec_native_BAAI_bge_m3");
 }
 
 #[test]
@@ -734,4 +736,211 @@ fn rerank_passage_carries_identity_and_capped_chunk() {
     assert!(passage.chars().count() <= 1100, "chunk head capped at 1000");
     let bare = super::rerank_passage(&rerank_candidate("fn_y", ""));
     assert!(bare.contains("src/fn_y.rs") && bare.contains("[cairn]"));
+}
+
+#[test]
+fn punctuated_prefix_and_leading_wildcard_search_consistently() {
+    assert!(!is_fts_prefix_pattern("foo.bar*"));
+    assert_eq!(pattern_to_fts("foo.bar*").as_deref(), Some("\"foo bar\"*"));
+
+    let dir = std::env::temp_dir().join(format!(
+        "cairn-search-wild-{}-{}",
+        std::process::id(),
+        Instant::now().elapsed().as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("store");
+    conn.execute(
+        "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', '.')",
+        [],
+    )
+    .expect("repo");
+    conn.execute(
+        "INSERT INTO files (id, repo_id, path, language) VALUES ('f1', 'r1', 'src/h.py', 'python')",
+        [],
+    )
+    .expect("file");
+    conn.execute(
+        "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+         VALUES ('s1', 'f1', 'RequestHandlerFactory', 'RequestHandlerFactory', 'class', 1, 5)",
+        [],
+    )
+    .expect("symbol");
+    let rows = super::search_symbols(&conn, "*Handler", None, 20).expect("search");
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, "RequestHandlerFactory");
+}
+
+#[test]
+fn server_embed_reports_redirects_distinctly() {
+    let base = serve_once(
+        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9999/v1/embeddings\r\n\
+         Content-Length: 14\r\n\r\n<html>redirect"
+            .to_string(),
+    );
+    let err = super::server_embed(&["a".into()], &base, "bge-m3", None).expect_err("redirect");
+    assert!(err.contains("redirect") && err.contains("302"), "{err}");
+}
+
+#[test]
+fn ann_query_filters_by_model_and_falls_back_to_brute_when_empty() {
+    let dir = std::env::temp_dir().join(format!(
+        "cairn-ann-fallback-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("store");
+    conn.execute(
+        "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', '.')",
+        [],
+    )
+    .expect("repo");
+    conn.execute(
+        "INSERT INTO files (id, repo_id, path, language) VALUES ('f1', 'r1', 'src/a.py', 'python')",
+        [],
+    )
+    .expect("file");
+    conn.execute(
+        "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+         VALUES ('sa', 'f1', 'alpha_fn', 'alpha_fn', 'function', 1, 5), \
+                ('sb', 'f1', 'beta_fn', 'beta_fn', 'function', 6, 10)",
+        [],
+    )
+    .expect("symbols");
+
+    let q_floats: Vec<f32> = hash_vec("alpha_fn").iter().map(|v| *v as f32).collect();
+    let q_blob = floats_to_blob(&q_floats);
+    conn.execute(
+        "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk, content_hash) \
+         VALUES ('sa', 'a-b', 256, ?1, 'chunk-a', 'h1'), \
+                ('sb', 'a_b', 256, ?1, 'chunk-b', 'h2'), \
+                ('sa', 'other-model', 256, ?1, 'stale-other', 'h3'), \
+                ('sa', 'hash-256-v1', 256, ?1, 'chunk-hash', 'h4')",
+        rusqlite::params![q_blob],
+    )
+    .expect("embeddings");
+
+    // Colliding table populated only for a_b; querying a-b must not return sb and must fall back to sa.
+    cairn_store::vec0::rebuild_index(&conn, "a_b", cairn_store::vec0::VecSource::Embeddings)
+        .expect("rebuild a_b");
+    let env_a = SemanticEnv {
+        fusion_enabled: false,
+        model: "a-b".to_string(),
+        ann_enabled: true,
+        ..env_hash()
+    };
+    let hits_a = semantic_search(&conn, "alpha_fn", 5, 0.0, &env_a);
+    assert_eq!(hits_a.len(), 1);
+    assert_eq!(hits_a[0].id, "sa");
+    assert_eq!(hits_a[0].chunk, "chunk-a");
+
+    // Empty vec0 table for hash-256-v1 must fall back to brute scan.
+    conn.execute_batch(
+        "CREATE VIRTUAL TABLE vec_hash_256_v1 USING vec0(embedding float[256] distance_metric=cosine);",
+    )
+    .expect("empty vec0");
+    let env_h = SemanticEnv {
+        fusion_enabled: false,
+        ann_enabled: true,
+        ..env_hash()
+    };
+    let hits_h = semantic_search(&conn, "alpha_fn", 5, 0.0, &env_h);
+    assert_eq!(hits_h.len(), 1);
+    assert_eq!(hits_h[0].id, "sa");
+    assert_eq!(hits_h[0].chunk, "chunk-hash");
+
+    // Populated vec0 table must still pick hash-256-v1's chunk, not other-model's chunk.
+    cairn_store::vec0::rebuild_index(&conn, HASH_MODEL, cairn_store::vec0::VecSource::Embeddings)
+        .expect("rebuild hash");
+    let hits_ann = semantic_search(&conn, "alpha_fn", 5, 0.0, &env_h);
+    assert_eq!(hits_ann.len(), 1);
+    assert_eq!(hits_ann[0].chunk, "chunk-hash");
+
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ann_metadata_lookup_chunks_above_batch_boundary() {
+    let dir = std::env::temp_dir().join(format!(
+        "cairn-ann-chunk-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("store");
+    conn.execute(
+        "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', '.')",
+        [],
+    )
+    .expect("repo");
+    conn.execute(
+        "INSERT INTO files (id, repo_id, path, language) VALUES ('f1', 'r1', 'src/a.py', 'python')",
+        [],
+    )
+    .expect("file");
+    let q_blob = floats_to_blob(&[1.0, 0.0]);
+    let mut hits = Vec::with_capacity(950);
+    let tx = conn.unchecked_transaction().expect("tx");
+    for i in 0..950 {
+        let id = format!("sym_{i}");
+        tx.execute(
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+             VALUES (?1, 'f1', ?1, ?1, 'function', 1, 2)",
+            [&id],
+        )
+        .expect("sym");
+        tx.execute(
+            "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk, content_hash) \
+             VALUES (?1, ?2, 2, ?3, ?4, ?1)",
+            rusqlite::params![&id, HASH_MODEL, &q_blob, format!("chunk_{i}")],
+        )
+        .expect("emb");
+        hits.push((id, 0.9));
+    }
+    tx.commit().expect("commit");
+
+    let out = super::candidates_from_ann_hits(&conn, HASH_MODEL, &hits, 0.5);
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(out.len(), 950);
+    assert_eq!(out[949].chunk, "chunk_949");
+}
+
+#[test]
+fn offline_semantic_env_skips_server_probes() {
+    let _guard = crate::EMBED_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let saved_backend = std::env::var("CAIRN_EMBED_BACKEND").ok();
+    let saved_url = std::env::var("CAIRN_EMBED_BASE_URL").ok();
+    // SAFETY: serialized by EMBED_ENV_LOCK; restored below.
+    unsafe {
+        std::env::set_var("CAIRN_EMBED_BACKEND", "server");
+        std::env::set_var("CAIRN_EMBED_BASE_URL", "http://127.0.0.1:1/v1");
+    }
+    let env = super::offline_semantic_env(Some(false));
+    // SAFETY: restoring saved values under EMBED_ENV_LOCK.
+    unsafe {
+        match saved_backend {
+            Some(v) => std::env::set_var("CAIRN_EMBED_BACKEND", v),
+            None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
+        }
+        match saved_url {
+            Some(v) => std::env::set_var("CAIRN_EMBED_BASE_URL", v),
+            None => std::env::remove_var("CAIRN_EMBED_BASE_URL"),
+        }
+    }
+    assert_eq!(env.backend, EffectiveBackend::Hash);
+    assert_eq!(env.model, HASH_MODEL);
+    assert!(env.server_base_url.is_none());
 }

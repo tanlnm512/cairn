@@ -53,9 +53,9 @@ pub fn index_exists(conn: &Connection, model: &str, source: VecSource) -> rusqli
     Ok(found.is_some())
 }
 
-/// ANN cosine search against the vec0 table for `model` over `source`;
-/// `Ok(None)` means no index is built and the caller falls back to the
-/// brute-force scan.
+/// ANN cosine search against the vec0 table for `model` over `source`; only
+/// rows embedded under `model` are returned, and `Ok(None)` means no index
+/// is built, so the caller falls back to the brute-force scan.
 pub fn ann_query(
     conn: &Connection,
     model: &str,
@@ -70,12 +70,12 @@ pub fn ann_query(
     let sql = format!(
         "SELECT e.symbol_id AS symbol_id, v.distance AS distance \
          FROM {table} v JOIN {} e ON e.rowid = v.rowid \
-         WHERE v.embedding MATCH ?1 AND v.k = ?2 \
+         WHERE v.embedding MATCH ?1 AND v.k = ?2 AND e.model = ?3 \
          ORDER BY v.distance",
         source_table_ident(source)
     );
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params![q_blob, k], |row| {
+    let rows = stmt.query_map(rusqlite::params![q_blob, k, model], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
     })?;
     let mut hits = Vec::new();
@@ -108,7 +108,9 @@ pub enum RebuildOutcome {
     },
 }
 
-/// Wholesale rebuild of the vec0 table for `model` from `source` (no commit).
+/// Wholesale rebuild of the vec0 table for `model` from `source`; the drop,
+/// create, and copy are one savepoint, so a failed rebuild leaves the
+/// previous index in place and returns the error.
 pub fn rebuild_index(
     conn: &Connection,
     model: &str,
@@ -140,17 +142,26 @@ pub fn rebuild_index(
         });
     };
 
-    conn.execute_batch(&format!(
-        "DROP TABLE IF EXISTS {table};
-         CREATE VIRTUAL TABLE {table} USING vec0(embedding float[{dim}] distance_metric=cosine);"
-    ))?;
-    conn.execute(
-        &format!(
-            "INSERT INTO {table}(rowid, embedding) SELECT rowid, vec FROM {} WHERE model = ?1",
-            source_table_ident(source)
-        ),
-        [model],
-    )?;
+    conn.execute_batch("SAVEPOINT vec0_rebuild")?;
+    let built = conn
+        .execute_batch(&format!(
+            "DROP TABLE IF EXISTS {table};
+             CREATE VIRTUAL TABLE {table} USING vec0(embedding float[{dim}] distance_metric=cosine);"
+        ))
+        .and_then(|()| {
+            conn.execute(
+                &format!(
+                    "INSERT INTO {table}(rowid, embedding) SELECT rowid, vec FROM {} WHERE model = ?1",
+                    source_table_ident(source)
+                ),
+                [model],
+            )
+        });
+    if let Err(e) = built {
+        let _ = conn.execute_batch("ROLLBACK TO vec0_rebuild; RELEASE vec0_rebuild;");
+        return Err(e);
+    }
+    conn.execute_batch("RELEASE vec0_rebuild")?;
     let indexed: i64 =
         conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?;
     Ok(RebuildOutcome::Built {
@@ -246,6 +257,56 @@ mod tests {
         );
     }
 
+    /// Two stamps that differ only in punctuation share one table; a query
+    /// under one stamp never ranks the other's vectors.
+    #[test]
+    fn ann_query_never_returns_another_models_rows() {
+        crate::conn::register_vec0();
+        let (conn, path) = temp_conn();
+        conn.execute_batch(
+            "CREATE TABLE embeddings (symbol_id TEXT, model TEXT, dim INTEGER, vec BLOB);
+             CREATE TABLE embeddings_mv (symbol_id TEXT, model TEXT, dim INTEGER, vec BLOB);",
+        )
+        .expect("source tables");
+        for (rowid, symbol, model) in [(1i64, "under_a", "a-b"), (2, "under_b", "a_b")] {
+            for table in ["embeddings", "embeddings_mv"] {
+                conn.execute(
+                    &format!(
+                        "INSERT INTO {table} (rowid, symbol_id, model, dim, vec) \
+                         VALUES (?1, ?2, ?3, 2, ?4)"
+                    ),
+                    rusqlite::params![rowid, symbol, model, f32_blob(&[1.0, 0.0])],
+                )
+                .expect("insert");
+            }
+        }
+        assert_eq!(
+            table_name("a-b", VecSource::Embeddings),
+            table_name("a_b", VecSource::Embeddings),
+            "the stamps share one table"
+        );
+
+        // The later rebuild fills the shared table with model B's rowids.
+        let query = f32_blob(&[1.0, 0.0]);
+        for source in [VecSource::Embeddings, VecSource::EmbeddingsMv] {
+            rebuild_index(&conn, "a_b", source).expect("rebuild b");
+            assert_eq!(
+                ann_query(&conn, "a-b", &query, 5, source).expect("query a"),
+                Some(Vec::new()),
+                "a query under model A must not rank model B's vectors ({source:?})"
+            );
+            let hits = ann_query(&conn, "a_b", &query, 5, source)
+                .expect("query b")
+                .expect("index present");
+            assert_eq!(hits.len(), 1, "{source:?}");
+            assert_eq!(hits[0].0, "under_b");
+            assert!((hits[0].1 - 1.0).abs() < 1e-6, "self similarity {hits:?}");
+        }
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir(path.parent().expect("parent"));
+    }
+
     fn temp_conn() -> (Connection, std::path::PathBuf) {
         // A process-unique counter keeps concurrent test threads off the same
         // directory even when their nanosecond stamps collide.
@@ -323,6 +384,42 @@ mod tests {
                 reason: "no embeddings_mv rows for model".into()
             }
         );
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir(path.parent().expect("parent"));
+    }
+
+    /// A copy that fails partway must not leave an empty index behind.
+    #[test]
+    fn rebuild_failure_keeps_the_previous_index() {
+        let (conn, path) = embedded_conn();
+        rebuild_index(&conn, "m", VecSource::Embeddings).expect("rebuild");
+        // A three-float row cannot enter the two-dimensional index.
+        conn.execute(
+            "INSERT INTO embeddings (rowid, symbol_id, model, dim, vec) VALUES
+               (3, 'bad', 'm', 3, x'0000803f0000803f0000803f')",
+            [],
+        )
+        .expect("mixed-dimension row");
+
+        assert!(rebuild_index(&conn, "m", VecSource::Embeddings).is_err());
+        assert_eq!(
+            index_row_count(&conn, "m").expect("count"),
+            Some(2),
+            "the previous index survives a failed rebuild"
+        );
+        let hits = ann_query(&conn, "m", &f32_blob(&[1.0, 0.0]), 2, VecSource::Embeddings)
+            .expect("query")
+            .expect("index present");
+        assert_eq!(hits.len(), 2, "the surviving index still answers");
+
+        // Removing the bad row lets the next rebuild complete.
+        conn.execute("DELETE FROM embeddings WHERE symbol_id = 'bad'", [])
+            .expect("drop bad row");
+        assert!(matches!(
+            rebuild_index(&conn, "m", VecSource::Embeddings).expect("rebuild"),
+            RebuildOutcome::Built { indexed: 2, .. }
+        ));
         drop(conn);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_dir(path.parent().expect("parent"));

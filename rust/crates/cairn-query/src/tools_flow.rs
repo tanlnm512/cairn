@@ -493,10 +493,18 @@ pub fn explore_text_with_options(
         Vec::new()
     };
     let tribal: Vec<_> = tribal.into_iter().take(3).collect();
-    if !read_only && let Some(session_id) = session_id {
+    if !read_only
+        && let Some(bundle) = bundle
+        && let Some(session_id) = session_id
+    {
         let refs: Vec<(String, String)> = tribal
             .iter()
-            .map(|c| (c.concept_id.clone(), query.to_string()))
+            .map(|c| {
+                (
+                    crate::tools_km::rel_cid(bundle, &c.concept_id),
+                    query.to_string(),
+                )
+            })
             .collect();
         // Ref counting is analytics: a lock collision degrades to an
         // uncredited surface, never a failed tool call.
@@ -507,7 +515,12 @@ pub fn explore_text_with_options(
         out.push("  (none)".to_string());
     } else {
         for c in &tribal {
-            let mut title = c.title.clone().unwrap_or_else(|| c.concept_id.clone());
+            let mut title = c.title.clone().unwrap_or_else(|| {
+                bundle.map_or_else(
+                    || c.concept_id.clone(),
+                    |b| crate::tools_km::rel_cid(b, &c.concept_id),
+                )
+            });
             let stance = c.ext_str("memory_stance").unwrap_or("");
             if !stance.is_empty() {
                 title.push_str(&format!(", stance={stance}"));
@@ -835,4 +848,66 @@ pub fn cross_repo_deps_text(
         out.push("  (none)".to_string());
     }
     Ok(out.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explore_records_relative_memory_ref_paths() {
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-explore-relcid-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(dir.join("knowledge/memory/tribal")).expect("dirs");
+        let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("db");
+        conn.execute(
+            "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.')",
+            [],
+        )
+        .expect("repo");
+        conn.execute(
+            "INSERT INTO files (id, repo_id, path, language) VALUES ('f', 'r', 'a.py', 'python')",
+            [],
+        )
+        .expect("file");
+        conn.execute(
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+             VALUES ('s1', 'f', 'needle_sym', 'needle_sym', 'function', 1, 2)",
+            [],
+        )
+        .expect("sym");
+        std::fs::write(
+            dir.join("knowledge/memory/tribal/note.md"),
+            "---\ntitle: needle_sym quirk\ndescription: remember needle_sym\nmemory_tier: tribal\n---\n\nHow to apply: check needle_sym\n",
+        )
+        .expect("memory");
+
+        let bundle = crate::tools_km::Bundle::new(dir.join("knowledge"));
+        let out = explore_text_with_options(
+            &conn,
+            Some(&bundle),
+            &dir,
+            "needle_sym",
+            false,
+            Some("sess-1"),
+            ExploreOptions::default(),
+        )
+        .expect("explore");
+        assert!(out.contains("needle_sym quirk"), "{out}");
+
+        let recorded: String = conn
+            .query_row("SELECT memory_path FROM memory_refs LIMIT 1", [], |r| {
+                r.get(0)
+            })
+            .expect("memory_ref row");
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(recorded, "memory/tribal/note");
+    }
 }

@@ -11,6 +11,7 @@
 {%- set q = {'window': preset} %}
 {%- if tool %}{% set q = q | merge({'tool': tool}) %}{% endif %}
 {%- if session %}{% set q = q | merge({'session': session}) %}{% endif %}
+{%- if source %}{% set q = q | merge({'source': source}) %}{% endif %}
 {%- if before %}{% set q = q | merge({'before': before}) %}{% endif %}
 {%- if after %}{% set q = q | merge({'after': after}) %}{% endif %}
 {{- links.url(request.url.path, q) }}

@@ -3,9 +3,11 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use rusqlite::OptionalExtension;
+
 use crate::tools_search::{
-    EffectiveBackend, SemanticMatch, SymbolRow, cairn_home, rrf_fuse, search_symbols, semantic_env,
-    semantic_search,
+    EffectiveBackend, SemanticEnv, SemanticMatch, SymbolRow, cairn_home, embed_query, rrf_fuse,
+    search_symbols, semantic_env, semantic_search_with_vec,
 };
 
 /// One aggregated federated outcome.
@@ -14,6 +16,8 @@ pub struct FederatedResult {
     pub hits: Vec<(SemanticMatch, String)>,
     pub dropped: Vec<String>,
     pub states: Vec<(String, String)>,
+    /// Per-store error messages for dropped stores whose failure carried detail.
+    pub errors: Vec<(String, String)>,
 }
 
 /// `(workspace_path, store_key)` pairs, workspace-sorted; the shared loader
@@ -49,23 +53,50 @@ fn lexical_hit(row: &SymbolRow) -> SemanticMatch {
     }
 }
 
-/// One store's ranked hits: semantic search, or BM25-only when the store has
-/// no embedding rows for the current model.
-fn search_store(db: &Path, query: &str, limit: usize) -> Result<Vec<SemanticMatch>, String> {
+/// One store's ranked hits: semantic when it carries embeddings, else BM25-only.
+fn search_store(
+    db: &Path,
+    query: &str,
+    limit: usize,
+    env: &SemanticEnv,
+    cached_vec: &mut Option<Result<(Vec<u8>, usize), String>>,
+) -> Result<Vec<SemanticMatch>, String> {
     let conn = cairn_store::conn::open_read_only(db).map_err(|e| e.to_string())?;
-    let env = semantic_env(None);
-    if env.backend == EffectiveBackend::Unavailable {
-        return Err("embedding backend unavailable".to_string());
-    }
-    let has_embeddings: bool = conn
-        .query_row(
+    let has_embeddings = match if env.backend == EffectiveBackend::Unavailable {
+        conn.query_row("SELECT 1 FROM embeddings LIMIT 1", [], |_| Ok(()))
+            .optional()
+    } else {
+        conn.query_row(
             "SELECT 1 FROM embeddings WHERE model = ? LIMIT 1",
             [&env.model],
             |_| Ok(()),
         )
-        .is_ok();
+        .optional()
+    } {
+        Ok(row) => row.is_some(),
+        // Minimal graph stores without an embeddings table still answer BM25.
+        Err(e) if e.to_string().contains("no such table: embeddings") => false,
+        Err(e) => return Err(e.to_string()),
+    };
     if has_embeddings {
-        return Ok(semantic_search(&conn, query, limit, 0.3, &env));
+        if env.backend == EffectiveBackend::Unavailable {
+            return Err("embedding backend unavailable".to_string());
+        }
+        let embedded = cached_vec
+            .get_or_insert_with(|| embed_query(env, query))
+            .clone();
+        let q_vec = match embedded {
+            Ok(q_vec) => q_vec,
+            Err(reason) => return Err(format!("embedding query failed: {reason}")),
+        };
+        return Ok(semantic_search_with_vec(
+            &conn,
+            query,
+            limit,
+            0.3,
+            env,
+            Ok(q_vec),
+        ));
     }
     let rows = search_symbols(&conn, query, None, limit as i64).map_err(|e| e.to_string())?;
     Ok(rows.iter().map(lexical_hit).collect())
@@ -79,6 +110,7 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
             hits: vec![],
             dropped: vec![],
             states: vec![],
+            errors: vec![],
         });
     };
     let mut rankings: Vec<Vec<String>> = Vec::new();
@@ -87,7 +119,10 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
         hits: vec![],
         dropped: vec![],
         states: vec![],
+        errors: vec![],
     };
+    let mut resolved_env: Option<SemanticEnv> = None;
+    let mut cached_vec: Option<Result<(Vec<u8>, usize), String>> = None;
     for (ws_path, key) in iter_stores() {
         let store_home: PathBuf = home.join(&key);
         let db = store_home.join(".kg");
@@ -97,7 +132,8 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
             result.dropped.push(ws_path);
             continue;
         }
-        let store_hits = match search_store(&db, query, limit) {
+        let env = resolved_env.get_or_insert_with(|| semantic_env(None));
+        let store_hits = match search_store(&db, query, limit, env, &mut cached_vec) {
             Ok(hits) => hits,
             Err(message) => {
                 let state = if message.contains("no such table") || message.contains("schema") {
@@ -108,6 +144,7 @@ pub fn federated_search_data(query: &str, limit: usize) -> Result<FederatedResul
                     "error"
                 };
                 result.states.push((ws_path.clone(), state.to_string()));
+                result.errors.push((ws_path.clone(), message));
                 result.dropped.push(ws_path);
                 continue;
             }
@@ -190,7 +227,15 @@ pub fn federated_search_text(query: &str, limit: i64) -> Result<String, String> 
                     .find(|(w, _)| w == ws)
                     .map(|(_, s)| s.as_str())
                     .unwrap_or("unknown");
-                out.push(format!("  {ws} ({state})"));
+                let detail = result
+                    .errors
+                    .iter()
+                    .find(|(w, _)| w == ws)
+                    .map(|(_, msg)| msg.as_str());
+                match detail {
+                    Some(msg) if !msg.is_empty() => out.push(format!("  {ws} ({state}): {msg}")),
+                    _ => out.push(format!("  {ws} ({state})")),
+                }
             }
         }
         if result.hits.is_empty() {

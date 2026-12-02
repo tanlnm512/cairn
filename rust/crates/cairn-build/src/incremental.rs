@@ -9,6 +9,7 @@ use rusqlite::{Connection, params};
 use crate::builder::{IdGen, RepoEdges, insert_parse_error, insert_parsed_file};
 use crate::parse_dispatch;
 use crate::scanner;
+use crate::scanner::FileClassifier;
 use crate::timefmt::mtime_f64;
 
 /// Counts and failures of one reindex pass.
@@ -16,11 +17,19 @@ use crate::timefmt::mtime_f64;
 pub struct ReindexResult {
     pub reindexed: usize,
     pub deleted: usize,
+    /// Per-file failures (unreadable or unparseable files), one per path.
     pub errors: Vec<String>,
+    /// Store-level faults (transaction, commit, resolver, imports, vec0).
+    pub fatal: Vec<String>,
+    /// Existing files the scan refuses that the graph never held.
+    pub skipped_excluded: Vec<String>,
     /// Ids of the symbols inserted by the reindexed files (post-commit).
     pub reindexed_symbol_ids: Vec<String>,
     /// Model stamps of the embedding rows the delete legs removed.
     pub dropped_embedding_models: Vec<String>,
+    /// Reindexed symbols still lacking a current-model vector once the
+    /// debt step ran (`reindex_with_embeddings`, `repair_drift`).
+    pub symbols_awaiting_embed: usize,
 }
 
 /// Summary of one `incremental_update` pass.
@@ -29,7 +38,12 @@ pub struct UpdateSummary {
     pub repos_scanned: usize,
     pub files_reindexed: usize,
     pub files_deleted: usize,
+    /// Detection failures and per-file reindex failures.
     pub errors: Vec<String>,
+    /// Store-level faults of the reindex.
+    pub fatal: Vec<String>,
+    /// Existing files the scan refuses that the graph never held.
+    pub skipped_excluded: Vec<String>,
     /// Symbols whose embeddings the reindex dropped and that still lack a
     /// current-model row (0 when a real backend re-embedded them).
     pub symbols_awaiting_embed: usize,
@@ -41,7 +55,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
     let mut ids = match IdGen::continuing(conn) {
         Ok(ids) => ids,
         Err(e) => {
-            result.errors.push(e);
+            result.fatal.push(e);
             return result;
         }
     };
@@ -56,230 +70,293 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
     // (model, rowid) of embedding rows deleted by committed legs; their vec0
     // mirrors must go with them.
     let mut doomed_vec_rows: Vec<(String, i64)> = Vec::new();
+    // Repositories with a re-grafted file; the SCIP overlay is re-applied for them.
+    let mut reindexed_repos: Vec<String> = Vec::new();
+    // Repository roots, each resolved once per pass.
+    let mut roots: HashMap<String, PathBuf> = HashMap::new();
+    // The scan's eligibility rules, each repository's filters loaded once per pass.
+    let mut classifier = FileClassifier::default();
+    let mut seen_excluded: HashSet<String> = HashSet::new();
 
     for abs_path in paths {
         let Some((repo, rel_to_repo)) = repo_relative_path(workspace, abs_path) else {
             continue;
         };
         let counted = (result.reindexed, result.deleted);
-        for repo in stored_repo_ids(conn, workspace, &repo) {
-            let tracked = find_tracked_file_row(conn, abs_path, &repo, &rel_to_repo);
-            let (stored_repo, stored_path, file_id) = match &tracked {
-                Some(row) => (row.1.clone(), row.2.clone(), Some(row.0.clone())),
-                None => (repo, rel_to_repo.clone(), None),
-            };
+        // A path gone from disk may still be filed under a nested repository
+        // that discovery no longer lists.
+        let mut placements = vec![(repo.clone(), rel_to_repo.clone())];
+        if !Path::new(abs_path).exists() {
+            placements.extend(nested_placements(conn, &repo, &rel_to_repo));
+        }
+        for (placement, rel) in placements {
+            for repo in stored_repo_ids(conn, workspace, &placement) {
+                let tracked = find_tracked_file_row(conn, abs_path, &repo, &rel);
+                let (stored_repo, stored_path, file_id, stored_hash) = match &tracked {
+                    Some(row) => (
+                        row.1.clone(),
+                        row.2.clone(),
+                        Some(row.0.clone()),
+                        row.3.as_deref(),
+                    ),
+                    None => (repo.clone(), rel.clone(), None, None),
+                };
 
-            let mut deleted_names: HashSet<String> = HashSet::new();
-            if let Some(fid) = &file_id
-                && let Ok(mut stmt) =
-                    conn.prepare("SELECT name FROM symbols WHERE file_id = ? AND name IS NOT NULL")
-            {
-                let rows = stmt.query_map([fid], |r| r.get::<_, String>(0));
-                if let Ok(rows) = rows {
-                    for name in rows.flatten() {
-                        deleted_names.insert(name);
+                // The scan's eligibility rules apply to every candidate: a file
+                // the scan would not index never enters the graph.
+                let mut indexable = true;
+                if source_suffix(abs_path).is_some() && Path::new(abs_path).exists() {
+                    let root = roots
+                        .entry(repo.clone())
+                        .or_insert_with(|| {
+                            scanner::resolve_repo_path(workspace, &repo)
+                                .unwrap_or_else(|_| Path::new(workspace).join(&repo))
+                        })
+                        .clone();
+                    match classifier.decide(Path::new(abs_path), &root) {
+                        Ok(Some((ok, _))) => indexable = ok,
+                        // Outside the repository root the scan has no say.
+                        Ok(None) => {}
+                        Err(e) => {
+                            record_failure(
+                                conn,
+                                &mut ids,
+                                &stored_repo,
+                                &rel,
+                                abs_path,
+                                &e,
+                                &mut result,
+                            );
+                            continue;
+                        }
                     }
                 }
-            }
 
-            let tx = match conn.transaction() {
-                Ok(tx) => tx,
-                Err(e) => {
-                    result.errors.push(format!("{abs_path}: {e}"));
+                // An unchanged tracked file keeps its rows, ids, and embeddings.
+                if indexable
+                    && let (Some(fid), Some(stored_hash)) =
+                        (file_id.as_deref(), stored_hash.filter(|h| !h.is_empty()))
+                    && Path::new(abs_path).exists()
+                    && scanner::file_sha256(Path::new(abs_path))
+                        .is_ok_and(|current| current == stored_hash)
+                    && let Ok(st) = std::fs::metadata(abs_path)
+                {
+                    refresh_stat_row(conn, fid, &st);
                     continue;
                 }
-            };
 
-            // Keep each file replacement atomic: the whole delete leg plus the
-            // re-parse insert commit together or roll back together.
-            if let Some(fid) = &file_id {
-                // Must run before the backfill nulls target_id: it decides which
-                // consumer repos join the imports refresh below.
-                if let Ok(mut stmt) = tx.prepare(
-                    "SELECT DISTINCT f.repo_id FROM edges e \
+                let mut deleted_names: HashSet<String> = HashSet::new();
+                if let Some(fid) = &file_id
+                    && let Ok(mut stmt) = conn
+                        .prepare("SELECT name FROM symbols WHERE file_id = ? AND name IS NOT NULL")
+                {
+                    let rows = stmt.query_map([fid], |r| r.get::<_, String>(0));
+                    if let Ok(rows) = rows {
+                        for name in rows.flatten() {
+                            deleted_names.insert(name);
+                        }
+                    }
+                }
+
+                let tx = match conn.transaction() {
+                    Ok(tx) => tx,
+                    Err(e) => {
+                        result.fatal.push(format!("{abs_path}: {e}"));
+                        continue;
+                    }
+                };
+
+                // Keep each file replacement atomic: the whole delete leg plus the
+                // re-parse insert commit together or roll back together.
+                if let Some(fid) = &file_id {
+                    // Must run before the backfill nulls target_id: it decides which
+                    // consumer repos join the imports refresh below.
+                    if let Ok(mut stmt) = tx.prepare(
+                        "SELECT DISTINCT f.repo_id FROM edges e \
                  JOIN symbols s ON s.id = e.source_id \
                  JOIN files f ON f.id = s.file_id \
                  WHERE e.kind = 'imports' \
                    AND e.target_id IN (SELECT id FROM symbols WHERE file_id = ?)",
-                ) && let Ok(rows) = stmt.query_map([fid], |r| r.get::<_, String>(0))
-                {
-                    for repo in rows.flatten() {
-                        if !imports_refresh_repos.contains(&repo) {
-                            imports_refresh_repos.push(repo);
+                    ) && let Ok(rows) = stmt.query_map([fid], |r| r.get::<_, String>(0))
+                    {
+                        for repo in rows.flatten() {
+                            if !imports_refresh_repos.contains(&repo) {
+                                imports_refresh_repos.push(repo);
+                            }
                         }
                     }
-                }
-                let legs: [(&str, &str); 4] = [
-                    (
-                        "DELETE FROM edges WHERE source_id IN (SELECT id FROM symbols WHERE file_id = ?)",
-                        fid,
-                    ),
-                    (
-                        "UPDATE imports SET resolved_symbol_id = NULL WHERE resolved_symbol_id IN (SELECT id FROM symbols WHERE file_id = ?)",
-                        fid,
-                    ),
-                    ("DELETE FROM imports WHERE file_id = ?", fid),
-                    ("DELETE FROM rationale WHERE file_id = ?", fid),
-                ];
-                let mut failed: Option<String> = None;
-                let mut doomed: Vec<(String, i64)> = Vec::new();
-                for (sql, param) in legs {
-                    if let Err(e) = tx.execute(sql, [param]) {
-                        failed = Some(e.to_string());
-                        break;
-                    }
-                }
-                // Backfill names before nulling targets so repair can find them.
-                if failed.is_none() {
-                    let backfill = "UPDATE edges SET \
-                  target_name = COALESCE(target_name, \
-                    (SELECT name FROM symbols WHERE id = edges.target_id)), \
-                  target_id = NULL, resolution = 'unresolved' \
-                  WHERE target_id IN (SELECT id FROM symbols WHERE file_id = ?)";
-                    if let Err(e) = tx.execute(backfill, [fid]) {
-                        failed = Some(e.to_string());
-                    }
-                }
-                // Embedding rows FK-reference symbols(id); clear them BEFORE the
-                // symbol delete or the FK blocks it. Their rowids are collected
-                // first so the vec0 mirrors can follow them out.
-                if failed.is_none() {
-                    match embedding_rowids(&tx, fid) {
-                        Ok(rowids) => doomed = rowids,
-                        Err(e) => failed = Some(e),
-                    }
-                }
-                if failed.is_none() {
-                    for table in ["embeddings", "embeddings_mv"] {
-                        let sql = format!(
-                            "DELETE FROM {table} WHERE symbol_id IN \
-                         (SELECT id FROM symbols WHERE file_id = ?)"
-                        );
-                        if let Err(e) = tx.execute(&sql, [fid]) {
+                    let legs: [(&str, &str); 4] = [
+                        (
+                            "DELETE FROM edges WHERE source_id IN (SELECT id FROM symbols WHERE file_id = ?)",
+                            fid,
+                        ),
+                        (
+                            "UPDATE imports SET resolved_symbol_id = NULL WHERE resolved_symbol_id IN (SELECT id FROM symbols WHERE file_id = ?)",
+                            fid,
+                        ),
+                        ("DELETE FROM imports WHERE file_id = ?", fid),
+                        ("DELETE FROM rationale WHERE file_id = ?", fid),
+                    ];
+                    let mut failed: Option<String> = None;
+                    let mut doomed: Vec<(String, i64)> = Vec::new();
+                    for (sql, param) in legs {
+                        if let Err(e) = tx.execute(sql, [param]) {
                             failed = Some(e.to_string());
                             break;
                         }
                     }
-                }
-                for (sql, param) in [
-                    ("DELETE FROM symbols WHERE file_id = ?", fid),
-                    ("DELETE FROM parse_errors WHERE file_path = ?", &stored_path),
-                    ("DELETE FROM files WHERE id = ?", fid),
-                ] {
-                    if failed.is_none()
-                        && let Err(e) = tx.execute(sql, [param])
-                    {
-                        failed = Some(e.to_string());
+                    // Backfill names before nulling targets so repair can find them.
+                    if failed.is_none() {
+                        let backfill = "UPDATE edges SET \
+                  target_name = COALESCE(target_name, \
+                    (SELECT name FROM symbols WHERE id = edges.target_id)), \
+                  target_id = NULL, resolution = 'unresolved' \
+                  WHERE target_id IN (SELECT id FROM symbols WHERE file_id = ?)";
+                        if let Err(e) = tx.execute(backfill, [fid]) {
+                            failed = Some(e.to_string());
+                        }
                     }
-                }
-                if let Some(e) = failed {
-                    drop(tx);
-                    record_failure(
-                        conn,
-                        &mut ids,
-                        &stored_repo,
-                        &rel_to_repo,
-                        abs_path,
-                        &e,
-                        &mut result,
-                    );
-                    continue;
-                }
-                doomed_vec_rows.append(&mut doomed);
-            }
-
-            // Check if file still exists on disk.
-            if !Path::new(abs_path).exists() {
-                // Only a tracked file counts as deleted; a ghost path never in the
-                // DB is a no-op.
-                if file_id.is_some() {
-                    result.deleted += 1;
-                    changed_target_names.extend(deleted_names);
-                }
-                if let Err(e) = tx.commit() {
-                    result.errors.push(format!("{abs_path}: {e}"));
-                }
-                continue;
-            }
-
-            let Some(suffix) = Path::new(abs_path)
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| format!(".{e}"))
-            else {
-                let _ = tx.commit();
-                continue;
-            };
-            if scanner::extension_language(&suffix).is_none() {
-                let _ = tx.commit();
-                continue;
-            }
-            let language = scanner::resolve_file_language(&suffix, Path::new(abs_path));
-            if !parse_dispatch::is_language_available(&language) {
-                // Fresh builds skip unavailable parsers; strict refresh converges.
-                let committed = tx.commit();
-                result.deleted += 1;
-                if file_id.is_some() {
-                    changed_target_names.extend(deleted_names);
-                }
-                if let Err(e) = committed {
-                    result.errors.push(format!("{abs_path}: {e}"));
-                }
-                continue;
-            }
-
-            let outcome = run_graft_leg(
-                &tx,
-                &mut ids,
-                &stored_repo,
-                &rel_to_repo,
-                abs_path,
-                &language,
-                &mut repo_edges,
-            );
-            match outcome {
-                Ok(new_file_id) => {
-                    result.reindexed += 1;
-                    let mut changed_names = deleted_names;
-                    if let Some(new_fid) = &new_file_id
-                        && let Ok(mut stmt) =
-                            tx.prepare("SELECT DISTINCT name FROM symbols WHERE file_id = ?")
-                    {
-                        let rows = stmt.query_map([new_fid], |r| r.get::<_, String>(0));
-                        if let Ok(rows) = rows {
-                            for name in rows.flatten() {
-                                changed_names.insert(name);
+                    // Embedding rows FK-reference symbols(id); clear them BEFORE the
+                    // symbol delete or the FK blocks it. Their rowids are collected
+                    // first so the vec0 mirrors can follow them out.
+                    if failed.is_none() {
+                        match embedding_rowids(&tx, fid) {
+                            Ok(rowids) => doomed = rowids,
+                            Err(e) => failed = Some(e),
+                        }
+                    }
+                    if failed.is_none() {
+                        for table in ["embeddings", "embeddings_mv"] {
+                            let sql = format!(
+                                "DELETE FROM {table} WHERE symbol_id IN \
+                         (SELECT id FROM symbols WHERE file_id = ?)"
+                            );
+                            if let Err(e) = tx.execute(&sql, [fid]) {
+                                failed = Some(e.to_string());
+                                break;
                             }
                         }
                     }
+                    // Parse errors are filed per repository: the same relative
+                    // path in another repo keeps its rows.
+                    let fid = fid.as_str();
+                    for (sql, params) in [
+                        ("DELETE FROM symbols WHERE file_id = ?", vec![fid]),
+                        (
+                            "DELETE FROM parse_errors WHERE file_path = ? AND repo_id = ?",
+                            vec![stored_path.as_str(), stored_repo.as_str()],
+                        ),
+                        ("DELETE FROM files WHERE id = ?", vec![fid]),
+                    ] {
+                        if failed.is_none()
+                            && let Err(e) = tx.execute(sql, rusqlite::params_from_iter(params))
+                        {
+                            failed = Some(e.to_string());
+                        }
+                    }
+                    if let Some(e) = failed {
+                        drop(tx);
+                        result.fatal.push(format!("{abs_path}: {e}"));
+                        continue;
+                    }
+                    doomed_vec_rows.append(&mut doomed);
+                }
+
+                // Check if file still exists on disk.
+                if !Path::new(abs_path).exists() {
+                    // Only a tracked file counts as deleted; a ghost path never in the
+                    // DB is a no-op.
+                    if file_id.is_some() {
+                        result.deleted += 1;
+                        changed_target_names.extend(deleted_names);
+                    }
+                    if let Err(e) = tx.commit() {
+                        result.fatal.push(format!("{abs_path}: {e}"));
+                    }
+                    continue;
+                }
+
+                let Some(suffix) = source_suffix(abs_path) else {
+                    let _ = tx.commit();
+                    continue;
+                };
+                // A file the scan refuses leaves the graph when tracked and is
+                // only named when the graph never held it.
+                let language = scanner::resolve_file_language(&suffix, Path::new(abs_path));
+                if !indexable || !parse_dispatch::is_language_available(&language) {
                     let committed = tx.commit();
-                    changed_target_names.extend(changed_names);
-                    match committed {
-                        Ok(()) => {
-                            if let Some(new_fid) = &new_file_id
-                                && let Ok(mut stmt) =
-                                    conn.prepare("SELECT id FROM symbols WHERE file_id = ?")
-                            {
-                                let rows = stmt.query_map([new_fid], |r| r.get::<_, String>(0));
-                                if let Ok(rows) = rows {
-                                    result.reindexed_symbol_ids.extend(rows.flatten());
+                    if file_id.is_some() {
+                        result.deleted += 1;
+                        changed_target_names.extend(deleted_names);
+                    } else {
+                        report_once(
+                            &mut result.skipped_excluded,
+                            &mut seen_excluded,
+                            abs_path.to_string(),
+                        );
+                    }
+                    if let Err(e) = committed {
+                        result.fatal.push(format!("{abs_path}: {e}"));
+                    }
+                    continue;
+                }
+
+                let outcome = run_graft_leg(
+                    &tx,
+                    &mut ids,
+                    &stored_repo,
+                    &rel,
+                    abs_path,
+                    &language,
+                    &mut repo_edges,
+                );
+                match outcome {
+                    Ok(new_file_id) => {
+                        result.reindexed += 1;
+                        let mut changed_names = deleted_names;
+                        if let Some(new_fid) = &new_file_id
+                            && let Ok(mut stmt) =
+                                tx.prepare("SELECT DISTINCT name FROM symbols WHERE file_id = ?")
+                        {
+                            let rows = stmt.query_map([new_fid], |r| r.get::<_, String>(0));
+                            if let Ok(rows) = rows {
+                                for name in rows.flatten() {
+                                    changed_names.insert(name);
                                 }
                             }
                         }
-                        Err(e) => result.errors.push(format!("{abs_path}: {e}")),
+                        let committed = tx.commit();
+                        changed_target_names.extend(changed_names);
+                        match committed {
+                            Ok(()) => {
+                                if !reindexed_repos.contains(&stored_repo) {
+                                    reindexed_repos.push(stored_repo.clone());
+                                }
+                                if let Some(new_fid) = &new_file_id
+                                    && let Ok(mut stmt) =
+                                        conn.prepare("SELECT id FROM symbols WHERE file_id = ?")
+                                {
+                                    let rows = stmt.query_map([new_fid], |r| r.get::<_, String>(0));
+                                    if let Ok(rows) = rows {
+                                        result.reindexed_symbol_ids.extend(rows.flatten());
+                                    }
+                                }
+                            }
+                            Err(e) => result.fatal.push(format!("{abs_path}: {e}")),
+                        }
                     }
-                }
-                Err(e) => {
-                    drop(tx);
-                    record_failure(
-                        conn,
-                        &mut ids,
-                        &stored_repo,
-                        &rel_to_repo,
-                        abs_path,
-                        &e,
-                        &mut result,
-                    );
+                    Err(e) => {
+                        drop(tx);
+                        record_failure(
+                            conn,
+                            &mut ids,
+                            &stored_repo,
+                            &rel,
+                            abs_path,
+                            &e,
+                            &mut result,
+                        );
+                    }
                 }
             }
         }
@@ -291,7 +368,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
     // Batched resolver re-run for every re-parsed file.
     for (repo, edges_by_file) in &repo_edges {
         if let Err(e) = crate::resolver::resolve_repo_edges(conn, repo, edges_by_file) {
-            result.errors.push(format!("resolver/{repo}: {e}"));
+            result.fatal.push(format!("resolver/{repo}: {e}"));
         }
     }
 
@@ -300,7 +377,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
     if !changed_target_names.is_empty() {
         let sorted: Vec<&str> = changed_target_names.iter().map(|s| s.as_str()).collect();
         if let Err(e) = crate::resolver::repair_incoming_edges(conn, &sorted) {
-            result.errors.push(format!("repair: {e}"));
+            result.fatal.push(format!("repair: {e}"));
         }
     }
 
@@ -315,8 +392,15 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
     }
     for repo in repos {
         if let Err(e) = crate::builder::materialize_import_edges(conn, &mut ids, Some(&repo)) {
-            result.errors.push(format!("imports-edges/{repo}: {e}"));
+            result.fatal.push(format!("imports-edges/{repo}: {e}"));
         }
+    }
+
+    // The delete leg removed the re-grafted files' overlay edges and demoted
+    // the overlay edges into them; the configured indexes are re-applied over
+    // the rebuilt symbols, never regenerated.
+    if !reindexed_repos.is_empty() {
+        crate::builder::apply_scip_overlay(conn, workspace, &reindexed_repos, false, &mut |_| {});
     }
 
     // Stale vec0 rows would pair a reused embeddings rowid with an
@@ -327,7 +411,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
     }
     for (model, rowids) in by_model {
         if let Err(e) = cairn_store::vec0::delete_index_rows(conn, model, &rowids) {
-            result.errors.push(format!("vec0/{model}: {e}"));
+            result.fatal.push(format!("vec0/{model}: {e}"));
         }
     }
     result.dropped_embedding_models = doomed_vec_rows
@@ -335,14 +419,51 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
         .map(|(model, _)| model.clone())
         .collect();
     if result.reindexed > 0 || result.deleted > 0 {
-        let _ = conn.execute(
-            "INSERT INTO closure_state (key, value) VALUES ('stale', '1') \
-             ON CONFLICT(key) DO UPDATE SET value = '1'",
-            [],
-        );
+        crate::closure::mark_closure_stale(conn);
+        mark_derived_stale(conn);
     }
 
     result
+}
+
+/// Reindex, then re-embed the reindexed symbols or record the embed debt;
+/// the entry point of `update` and `sync`, which hold the build lock while
+/// the embedding backend is contacted.
+pub fn reindex_with_embeddings(
+    conn: &mut Connection,
+    workspace: &str,
+    paths: &[String],
+) -> ReindexResult {
+    let mut result = reindex_paths(conn, workspace, paths);
+    let owed = crate::embeddings::reembed_updated_symbols(
+        conn,
+        workspace,
+        &result.reindexed_symbol_ids,
+        &result.dropped_embedding_models,
+    );
+    settle_debt(conn, &mut result, owed);
+    result
+}
+
+/// Reindex drifted paths and record the embed debt with no backend contact;
+/// the read path's repair, which holds the build lock and must stay offline.
+pub fn repair_drift(conn: &mut Connection, workspace: &str, drifted: &[String]) -> ReindexResult {
+    let mut result = reindex_paths(conn, workspace, drifted);
+    let owed = crate::embeddings::embed_debt(
+        conn,
+        &result.reindexed_symbol_ids,
+        &result.dropped_embedding_models,
+    );
+    settle_debt(conn, &mut result, owed);
+    result
+}
+
+/// Record `owed` as the pass's embed debt and carry it on the result.
+fn settle_debt(conn: &Connection, result: &mut ReindexResult, owed: usize) {
+    if owed > 0 {
+        record_embed_debt(conn, owed);
+    }
+    result.symbols_awaiting_embed = owed;
 }
 
 /// Best-effort embed-debt event so doctor can report a fully dropped index.
@@ -363,6 +484,23 @@ pub fn recorded_embed_debt(conn: &Connection) -> usize {
     .ok()
     .and_then(|s| s.trim().parse().ok())
     .unwrap_or(0)
+}
+
+/// Mark the dataflow and community indexes stale after symbols changed.
+pub(crate) fn mark_derived_stale(conn: &Connection) {
+    for (table, key) in [
+        ("dataflow", "dataflow_stale"),
+        ("communities", "communities_stale"),
+    ] {
+        let holds_rows: bool = conn
+            .query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |r| {
+                r.get(0)
+            })
+            .unwrap_or(false);
+        if holds_rows {
+            let _ = crate::dataflow::set_closure_flag(conn, key, "1");
+        }
+    }
 }
 
 /// (model, rowid) of a file's embedding rows ahead of their delete.
@@ -415,7 +553,8 @@ fn run_graft_leg(
     Ok(file_id)
 }
 
-/// Roll the whole file leg back (caller dropped the tx) and record why.
+/// Roll the whole file leg back (caller dropped the tx) and record why; a
+/// path is reported once however many ids the store files it under.
 fn record_failure(
     conn: &Connection,
     ids: &mut IdGen,
@@ -425,8 +564,28 @@ fn record_failure(
     err: &str,
     result: &mut ReindexResult,
 ) {
-    result.errors.push(format!("{abs_path}: {err}"));
     let _ = insert_parse_error(conn, ids, stored_repo, rel_to_repo, err, None);
+    let reported = format!("{abs_path}: ");
+    if !result.errors.iter().any(|e| e.starts_with(&reported)) {
+        result.errors.push(format!("{reported}{err}"));
+    }
+}
+
+/// Best-effort copy of a file's current size and mtime onto its stat row.
+fn refresh_stat_row(conn: &Connection, file_id: &str, st: &std::fs::Metadata) {
+    let _ = conn.execute(
+        "UPDATE files SET size = ?, mtime = ? WHERE id = ?",
+        params![st.len() as i64, mtime_f64(st).unwrap_or(0.0), file_id],
+    );
+}
+
+/// The path's language-mapped suffix (`.py`, `.rs`, …) when it is a source file.
+fn source_suffix(abs_path: &str) -> Option<String> {
+    let suffix = Path::new(abs_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| format!(".{e}"))?;
+    scanner::extension_language(&suffix).map(|_| suffix)
 }
 
 /// An absolute path's repository and repo-relative path (lexical, /-separated).
@@ -467,25 +626,50 @@ pub(crate) fn normalize_lexical(path: &Path) -> PathBuf {
     out.iter().collect()
 }
 
-/// The tracked row for an absolute path: `(id, repo_id, path)`, or None.
+/// The tracked row for an absolute path: `(id, repo_id, path, hash)`, or None.
 fn find_tracked_file_row(
     conn: &Connection,
     abs_path: &str,
     repo: &str,
     rel_to_repo: &str,
-) -> Option<(String, String, String)> {
-    let row = |path: &str, repo_id: &str| -> Option<(String, String, String)> {
+) -> Option<(String, String, String, Option<String>)> {
+    let row = |path: &str, repo_id: &str| -> Option<(String, String, String, Option<String>)> {
         conn.query_row(
-            "SELECT id, repo_id, path FROM files WHERE path = ? AND repo_id = ?",
+            "SELECT id, repo_id, path, hash FROM files WHERE path = ? AND repo_id = ?",
             params![path, repo_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .ok()
     };
     row(rel_to_repo, repo).or_else(|| row(abs_path, repo))
 }
 
-/// Reindex changed files; the entry the CLI update command drives.
+/// Stored repositories nested under `repo` (ids of the shape `<repo>/…`),
+/// each as `(repo id, path relative to it)`, for a path under one of them.
+fn nested_placements(conn: &Connection, repo: &str, rel_to_repo: &str) -> Vec<(String, String)> {
+    let prefix = format!("{repo}/");
+    stored_repo_ids_all(conn)
+        .into_iter()
+        .filter_map(|id| {
+            let nested = id.strip_prefix(&prefix)?;
+            let rel = rel_to_repo.strip_prefix(&format!("{nested}/"))?;
+            Some((id, rel.to_string()))
+        })
+        .collect()
+}
+
+/// Every repository id the files table is filed under.
+fn stored_repo_ids_all(conn: &Connection) -> Vec<String> {
+    let Ok(mut stmt) = conn.prepare("SELECT DISTINCT repo_id FROM files") else {
+        return Vec::new();
+    };
+    stmt.query_map([], |r| r.get(0))
+        .map(|rows| rows.flatten().collect())
+        .unwrap_or_default()
+}
+
+/// Reindex the changed files of every discovered repository, or of `repo` only;
+/// the entry the CLI update command drives.
 pub fn incremental_update(
     workspace: &str,
     db_path: &str,
@@ -499,10 +683,20 @@ pub fn incremental_update(
             .map(|r| r.repo_id)
             .collect(),
     };
+    incremental_update_repos(workspace, db_path, &repos, diff_ref)
+}
+
+/// Reindex the changed files of exactly `repos` under the store's build lock.
+pub fn incremental_update_repos(
+    workspace: &str,
+    db_path: &str,
+    repos: &[String],
+    diff_ref: Option<&str>,
+) -> Result<UpdateSummary, String> {
     let (_lock, mut conn) = cairn_store::swap::open_locked(Path::new(db_path))?;
     let mut all_paths: Vec<String> = Vec::new();
     let mut detect_errors: Vec<String> = Vec::new();
-    for r in &repos {
+    for r in repos {
         let repo_path = scanner::resolve_repo_path(workspace, r)?;
         match changed_source_files(workspace, &repo_path, Some(&conn), diff_ref) {
             Ok(changed) => {
@@ -520,23 +714,16 @@ pub fn incremental_update(
         }
     }
 
-    let result = reindex_paths(&mut conn, workspace, &all_paths);
+    let result = reindex_with_embeddings(&mut conn, workspace, &all_paths);
     detect_errors.extend(result.errors);
-    let symbols_awaiting_embed = crate::embeddings::reembed_updated_symbols(
-        &conn,
-        workspace,
-        &result.reindexed_symbol_ids,
-        &result.dropped_embedding_models,
-    );
-    if symbols_awaiting_embed > 0 {
-        record_embed_debt(&conn, symbols_awaiting_embed);
-    }
     Ok(UpdateSummary {
         repos_scanned: repos.len(),
         files_reindexed: result.reindexed,
         files_deleted: result.deleted,
         errors: detect_errors,
-        symbols_awaiting_embed,
+        fatal: result.fatal,
+        skipped_excluded: result.skipped_excluded,
+        symbols_awaiting_embed: result.symbols_awaiting_embed,
     })
 }
 
@@ -592,12 +779,7 @@ fn filter_source_paths(paths: Vec<String>) -> Vec<String> {
     paths
         .into_iter()
         .filter(|path| {
-            let mapped = Path::new(path)
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| format!(".{e}"))
-                .and_then(|s| scanner::extension_language(&s));
-            !path.is_empty() && mapped.is_some() && seen.insert(path.clone())
+            !path.is_empty() && source_suffix(path).is_some() && seen.insert(path.clone())
         })
         .collect()
 }
@@ -626,24 +808,24 @@ fn git_paths(args: &[&str], cwd: &Path) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// Size-equal mtime drift only: content-unchanged (and the stored stat
-/// refreshed so the drift does not re-flag every pass) when the hash matches.
+/// Size-equal mtime drift only: content-unchanged when the hash matches; only
+/// a repairing caller (`refresh_stat`) converges the stored stat row to disk.
 fn unchanged_by_hash(
     conn: &Connection,
     file_id: &str,
     path: &Path,
     stored_hash: Option<&str>,
     st: &std::fs::Metadata,
+    refresh_stat: bool,
 ) -> bool {
     let Some(stored) = stored_hash.filter(|h| !h.is_empty()) else {
         return false;
     };
     match scanner::file_sha256(path) {
         Ok(current) if current == stored => {
-            let _ = conn.execute(
-                "UPDATE files SET size = ?, mtime = ? WHERE id = ?",
-                params![st.len() as i64, mtime_f64(st).unwrap_or(0.0), file_id],
-            );
+            if refresh_stat {
+                refresh_stat_row(conn, file_id, st);
+            }
             true
         }
         _ => false,
@@ -743,7 +925,7 @@ fn changed_via_stat(workspace: &str, repo_path: &Path, conn: &Connection) -> Vec
                 (mtime_f64(&st).unwrap_or(0.0) - row.mtime.unwrap_or(0.0)).abs() > 0.5;
             if size_changed
                 || (mtime_drifted
-                    && !unchanged_by_hash(conn, &row.id, &p, row.hash.as_deref(), &st))
+                    && !unchanged_by_hash(conn, &row.id, &p, row.hash.as_deref(), &st, true))
             {
                 changed.push(row.path);
             }
@@ -799,12 +981,30 @@ fn probe_stamp_path(db: &Path) -> PathBuf {
 /// Files-table-vs-disk drift across every repo (the freshness probe); a path
 /// is reported once however many ids the store files it under.
 pub fn detect_changed(conn: &Connection, workspace: &str) -> Vec<String> {
+    detect_changed_with(conn, workspace, true).unwrap_or_default()
+}
+
+/// `detect_changed` that surfaces a failed workspace discovery (a malformed
+/// `cairn.json`) instead of reporting no drift.
+pub fn detect_changed_result(conn: &Connection, workspace: &str) -> Result<Vec<String>, String> {
+    detect_changed_with(conn, workspace, true)
+}
+
+/// `detect_changed_result` for a caller that will not repair what it reports:
+/// the store is only read.
+pub fn probe_changed(conn: &Connection, workspace: &str) -> Result<Vec<String>, String> {
+    detect_changed_with(conn, workspace, false)
+}
+
+fn detect_changed_with(
+    conn: &Connection,
+    workspace: &str,
+    refresh_stats: bool,
+) -> Result<Vec<String>, String> {
+    let records = scanner::discover_repo_records(workspace)?;
     let mut changed: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    let Ok(records) = scanner::discover_repo_records(workspace) else {
-        return changed;
-    };
-    for record in records {
+    for record in &records {
         for repo_name in stored_repo_ids(conn, workspace, &record.repo_id) {
             // An unknown repo scope never falls back to every repo's rows.
             let Some(file_rows) = file_stat_rows(conn, &repo_name) else {
@@ -822,7 +1022,14 @@ pub fn detect_changed(conn: &Connection, workspace: &str) -> Vec<String> {
                     (mtime_f64(&st).unwrap_or(0.0) - row.mtime.unwrap_or(0.0)).abs() > 0.5;
                 if size_changed
                     || (mtime_drifted
-                        && !unchanged_by_hash(conn, &row.id, &p, row.hash.as_deref(), &st))
+                        && !unchanged_by_hash(
+                            conn,
+                            &row.id,
+                            &p,
+                            row.hash.as_deref(),
+                            &st,
+                            refresh_stats,
+                        ))
                 {
                     report_once(&mut changed, &mut seen, p.to_string_lossy().into_owned());
                 }
@@ -841,7 +1048,36 @@ pub fn detect_changed(conn: &Connection, workspace: &str) -> Vec<String> {
             }
         }
     }
-    changed
+
+    // A nested repository discovery no longer lists is drift once its files
+    // are gone from disk.
+    let discovered: HashSet<&str> = records.iter().map(|r| r.repo_id.as_str()).collect();
+    let stored_ids = stored_repo_ids_all(conn);
+    for record in &records {
+        let prefix = format!("{}/", record.repo_id);
+        for repo_id in &stored_ids {
+            if discovered.contains(repo_id.as_str()) || !repo_id.starts_with(&prefix) {
+                continue;
+            }
+            let root = record
+                .path
+                .join(repo_id.strip_prefix(&prefix).unwrap_or(""));
+            let Some(file_rows) = file_stat_rows(conn, repo_id) else {
+                continue;
+            };
+            for row in file_rows {
+                let p = if Path::new(&row.path).is_absolute() {
+                    PathBuf::from(&row.path)
+                } else {
+                    root.join(&row.path)
+                };
+                if !p.exists() {
+                    report_once(&mut changed, &mut seen, p.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    Ok(changed)
 }
 
 /// Add `path` to `changed` unless it is already listed.
@@ -851,22 +1087,24 @@ fn report_once(changed: &mut Vec<String>, seen: &mut HashSet<String>, path: Stri
     }
 }
 
-/// Reindex drifted paths; strict mode demands every path repaired or removed.
+/// Reindex drifted paths and record the embed debt; a store-level fault (or,
+/// in strict mode, a shortfall no per-file failure explains) is an error and
+/// a per-file failure stays in the caller's drift.
 pub fn repair_changed(
     conn: &mut Connection,
     workspace: &str,
     drifted: &[String],
     strict: bool,
 ) -> Result<usize, String> {
-    let result = reindex_paths(conn, workspace, drifted);
-    if !result.errors.is_empty() {
-        return Err(format!(
-            "graph refresh failed: {}",
-            result.errors.join("; ")
-        ));
+    let result = repair_drift(conn, workspace, drifted);
+    if !result.fatal.is_empty() {
+        return Err(format!("graph refresh failed: {}", result.fatal.join("; ")));
     }
     let repaired = result.reindexed + result.deleted;
-    if strict && repaired != drifted.len() {
+    // A per-file failure leaves its path in the caller's drift; a refused one
+    // needs no repair.
+    let settled = repaired + result.skipped_excluded.len() + result.errors.len();
+    if strict && settled != drifted.len() {
         return Err(format!(
             "graph refresh incomplete: {repaired}/{} file(s)",
             drifted.len()

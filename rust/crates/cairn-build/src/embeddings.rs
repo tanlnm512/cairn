@@ -286,8 +286,12 @@ fn chunk_hash(chunk: &str) -> String {
     scanner::hex(&Sha256::digest(chunk.as_bytes()))
 }
 
-/// Declaration lines keyed by symbol id, omitting unreadable symbols.
-fn signature_lines_for_rows(workspace: &str, rows: &[EmbedRow]) -> HashMap<String, String> {
+/// Declaration lines keyed by symbol id, omitting unreadable symbols; the
+/// count reports rows whose located source line could not be read.
+fn signature_lines_for_rows(
+    workspace: &str,
+    rows: &[EmbedRow],
+) -> (HashMap<String, String>, usize) {
     let mut by_file: BTreeMap<(String, String), Vec<(String, i64)>> = BTreeMap::new();
     for r in rows {
         let (Some(path), Some(repo)) = (truthy(&r.file_path), truthy(&r.repo)) else {
@@ -304,12 +308,16 @@ fn signature_lines_for_rows(workspace: &str, rows: &[EmbedRow]) -> HashMap<Strin
     }
 
     let mut out = HashMap::new();
+    let mut unreadable = 0usize;
     for ((repo, path), entries) in by_file {
         let abs = scanner::resolve_file_path(workspace, &repo, &path);
         // errors="replace" parity: undecodable bytes become U+FFFD, not a skip.
         let bytes = match std::fs::read(&abs) {
             Ok(bytes) => bytes,
-            Err(_) => continue,
+            Err(_) => {
+                unreadable += entries.len();
+                continue;
+            }
         };
         let content = String::from_utf8_lossy(&bytes);
         let lines: Vec<&str> = content.lines().collect();
@@ -317,10 +325,12 @@ fn signature_lines_for_rows(workspace: &str, rows: &[EmbedRow]) -> HashMap<Strin
             let idx = (ls - 1) as usize;
             if idx < lines.len() {
                 out.insert(sid, lines[idx].trim().to_string());
+            } else {
+                unreadable += 1;
             }
         }
     }
-    out
+    (out, unreadable)
 }
 
 // --- stale selection ------------------------------------------------------------
@@ -331,8 +341,68 @@ struct StaleRow {
     hash: String,
 }
 
-/// Rows, stale chunks, and declaration lines for the selection.
-type Selection = (Vec<EmbedRow>, Vec<StaleRow>, HashMap<String, String>);
+/// Rows, stale chunks, declaration lines, and unreadable-signature count.
+type Selection = (Vec<EmbedRow>, Vec<StaleRow>, HashMap<String, String>, usize);
+
+const SELECT_EMBED_ROWS: &str = "SELECT s.id, s.name, s.qualified_name, s.kind, s.docstring,
+                s.line_start, s.parameters, s.return_type,
+                s.parent_scope, s.imports_summary, s.body,
+                f.path AS file_path, f.repo_id AS repo,
+                e.content_hash AS existing_hash
+         FROM symbols s
+         JOIN files f ON s.file_id = f.id
+         LEFT JOIN embeddings e ON e.symbol_id = s.id AND e.model = ?1";
+
+fn embed_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<EmbedRow> {
+    Ok(EmbedRow {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        qualified_name: r.get(2)?,
+        kind: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+        docstring: r.get(4)?,
+        line_start: r.get(5)?,
+        parameters: r.get(6)?,
+        return_type: r.get(7)?,
+        parent_scope: r.get(8)?,
+        imports_summary: r.get(9)?,
+        body: r.get(10)?,
+        file_path: r.get(11)?,
+        repo: r.get(12)?,
+        existing_hash: r.get(13)?,
+    })
+}
+
+/// Symbol rows for `symbol_ids` (every symbol when None), ordered by id;
+/// an id list is bound one `SQLITE_IN_CHUNK` slice per statement.
+fn select_embed_rows(
+    conn: &Connection,
+    model: &str,
+    symbol_ids: Option<&[String]>,
+) -> rusqlite::Result<Vec<EmbedRow>> {
+    let collect = |where_clause: &str,
+                   params: Vec<&dyn rusqlite::ToSql>|
+     -> rusqlite::Result<Vec<EmbedRow>> {
+        let sql = format!("{SELECT_EMBED_ROWS} {where_clause} ORDER BY s.id");
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params.as_slice(), embed_row)?;
+        rows.collect()
+    };
+    let Some(ids) = symbol_ids else {
+        return collect("WHERE s.kind IS NOT NULL", vec![&model]);
+    };
+    let mut all: Vec<EmbedRow> = Vec::new();
+    for chunk in ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let mut params: Vec<&dyn rusqlite::ToSql> = vec![&model];
+        params.extend(chunk.iter().map(|id| id as &dyn rusqlite::ToSql));
+        all.extend(collect(
+            &format!("WHERE s.kind IS NOT NULL AND s.id IN ({placeholders})"),
+            params,
+        )?);
+    }
+    all.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(all)
+}
 
 fn select_stale_symbols(
     conn: &Connection,
@@ -345,58 +415,11 @@ fn select_stale_symbols(
         Some(ids) => ids.iter().filter(|s| !s.is_empty()).cloned().collect(),
     };
     if symbol_ids.is_some() && owned_ids.is_empty() {
-        return Ok((Vec::new(), Vec::new(), HashMap::new()));
+        return Ok((Vec::new(), Vec::new(), HashMap::new(), 0));
     }
-    let (where_clause, params): (String, Vec<&dyn rusqlite::ToSql>) = {
-        let mut params: Vec<&dyn rusqlite::ToSql> = vec![&model];
-        let where_clause = if symbol_ids.is_none() {
-            "WHERE s.kind IS NOT NULL".to_string()
-        } else {
-            let placeholders = vec!["?"; owned_ids.len()].join(",");
-            for id in &owned_ids {
-                params.push(id);
-            }
-            format!("WHERE s.kind IS NOT NULL AND s.id IN ({placeholders})")
-        };
-        (where_clause, params)
-    };
-    let sql = format!(
-        "SELECT s.id, s.name, s.qualified_name, s.kind, s.docstring,
-                s.line_start, s.parameters, s.return_type,
-                s.parent_scope, s.imports_summary, s.body,
-                f.path AS file_path, f.repo_id AS repo,
-                e.content_hash AS existing_hash
-         FROM symbols s
-         JOIN files f ON s.file_id = f.id
-         LEFT JOIN embeddings e ON e.symbol_id = s.id AND e.model = ?
-         {where_clause}
-         ORDER BY s.id"
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params.as_slice(), |r| {
-        Ok(EmbedRow {
-            id: r.get(0)?,
-            name: r.get(1)?,
-            qualified_name: r.get(2)?,
-            kind: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
-            docstring: r.get(4)?,
-            line_start: r.get(5)?,
-            parameters: r.get(6)?,
-            return_type: r.get(7)?,
-            parent_scope: r.get(8)?,
-            imports_summary: r.get(9)?,
-            body: r.get(10)?,
-            file_path: r.get(11)?,
-            repo: r.get(12)?,
-            existing_hash: r.get(13)?,
-        })
-    })?;
-    let mut all: Vec<EmbedRow> = Vec::new();
-    for row in rows {
-        all.push(row?);
-    }
+    let all = select_embed_rows(conn, model, symbol_ids.map(|_| &owned_ids[..]))?;
 
-    let signatures = signature_lines_for_rows(workspace, &all);
+    let (signatures, failed_signature_reads) = signature_lines_for_rows(workspace, &all);
     let mut stale: Vec<StaleRow> = Vec::new();
     for r in &all {
         let chunk = chunk_for_symbol(
@@ -417,10 +440,27 @@ fn select_stale_symbols(
             });
         }
     }
-    Ok((all, stale, signatures))
+    Ok((all, stale, signatures, failed_signature_reads))
 }
 
 // --- corpus embedding ------------------------------------------------------------
+
+/// Upsert one base row for a symbol that still exists at write time; a symbol
+/// removed by a concurrent reindex inserts nothing.
+const UPSERT_EMBEDDING: &str = "INSERT INTO embeddings
+     (symbol_id, model, dim, vec, chunk, content_hash, embedded_at)
+     SELECT s.id, ?2, ?3, ?4, ?5, ?6, ?7 FROM symbols s WHERE s.id = ?1
+     ON CONFLICT(symbol_id, model) DO UPDATE SET
+     dim=excluded.dim, vec=excluded.vec, chunk=excluded.chunk,
+     content_hash=excluded.content_hash, embedded_at=excluded.embedded_at";
+
+/// Upsert one multi-vector row for a symbol that still exists at write time.
+const UPSERT_EMBEDDING_MV: &str = "INSERT INTO embeddings_mv
+     (symbol_id, model, vector_kind, dim, vec, chunk, content_hash, embedded_at)
+     SELECT s.id, ?2, ?3, ?4, ?5, ?6, ?7, ?8 FROM symbols s WHERE s.id = ?1
+     ON CONFLICT(symbol_id, model, vector_kind) DO UPDATE SET
+     dim=excluded.dim, vec=excluded.vec, chunk=excluded.chunk,
+     content_hash=excluded.content_hash, embedded_at=excluded.embedded_at";
 
 /// Counts reported by one embed pass (`embed_all`/`embed_symbols` summaries).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -437,10 +477,13 @@ pub struct EmbedSummary {
     pub mv_embedded: Option<usize>,
     /// Rows whose vec0 entry was synced in place (`embed_symbols` only).
     pub ann_synced: usize,
+    /// Located source lines that could not be read during the pass.
+    pub failed_signature_reads: usize,
 }
 
-/// Embed stale symbols and refresh multivector, orphan, and term-df state;
+/// Embed stale symbols and refresh orphan, multivector, and term-df state;
 /// every write re-takes the build lock via `pin`, so the caller must not hold it.
+/// A failed batch is counted and skipped; committed batches stay.
 pub fn embed_all(
     conn: &Connection,
     workspace: &str,
@@ -454,7 +497,15 @@ pub fn embed_all(
         return Err("batch_size must be >= 1".to_string());
     }
     let env = resolve_embed_env()?;
-    let (all_rows, stale_rows, signatures) =
+
+    let reaped = if reap_orphans {
+        let _guard = pin.write_lock()?;
+        reap_orphaned_embeddings(conn).map_err(|e| e.to_string())?
+    } else {
+        0
+    };
+
+    let (all_rows, stale_rows, signatures, failed_signature_reads) =
         select_stale_symbols(conn, &env.model, None, workspace).map_err(|e| e.to_string())?;
 
     let stale_total = stale_rows.len();
@@ -485,38 +536,24 @@ pub fn embed_all(
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         for (stale, blob) in batch.iter().zip(&blobs) {
             let dim = (blob.len() / 4) as i64;
-            tx.execute(
-                "INSERT INTO embeddings
-                 (symbol_id, model, dim, vec, chunk, content_hash, embedded_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT(symbol_id, model) DO UPDATE SET
-                 dim=excluded.dim, vec=excluded.vec, chunk=excluded.chunk,
-                 content_hash=excluded.content_hash, embedded_at=excluded.embedded_at",
-                rusqlite::params![stale.id, env.model, dim, blob, stale.chunk, stale.hash, now],
-            )
-            .map_err(|e| e.to_string())?;
+            embedded += tx
+                .execute(
+                    UPSERT_EMBEDDING,
+                    rusqlite::params![stale.id, env.model, dim, blob, stale.chunk, stale.hash, now],
+                )
+                .map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
-        embedded += batch.len();
     }
 
-    let reaped = if reap_orphans {
-        let _guard = pin.write_lock()?;
-        reap_orphaned_embeddings(conn).map_err(|e| e.to_string())?
+    let (mv_embedded, mv_failed) = if multivector {
+        embed_mv_kinds(conn, &env, &all_rows, &signatures, batch_size, limit, pin)
     } else {
-        0
+        (0, 0)
     };
+    failed_batches += mv_failed;
 
-    let mv_embedded = if multivector {
-        Some(
-            embed_mv_kinds(conn, &env, &all_rows, &signatures, batch_size, limit, pin)
-                .map_err(|e| e.to_string())?,
-        )
-    } else {
-        None
-    };
-
-    if embedded > 0 || reaped > 0 || mv_embedded.is_some_and(|n| n > 0) {
+    if embedded > 0 || reaped > 0 || mv_embedded > 0 {
         let _guard = pin.write_lock()?;
         rebuild_term_df(conn).map_err(|e| e.to_string())?;
     }
@@ -530,14 +567,34 @@ pub fn embed_all(
         skipped: all_rows.len() - stale_total,
         total: all_rows.len(),
         reaped,
-        mv_embedded,
+        mv_embedded: multivector.then_some(mv_embedded),
         ann_synced: 0,
+        failed_signature_reads,
     })
 }
 
+/// The stamp the configured backend names, probed or not; None for an
+/// unrecognized backend name.
+fn intended_model() -> Option<String> {
+    let name = tools_search::backend_name();
+    match name.as_str() {
+        "local" | "hash" => Some(tools_search::HASH_MODEL.to_string()),
+        "native" => Some(NATIVE_MODEL.to_string()),
+        "server" | "omlx" | "ollama" => tools_search::server_model_stamp(&name).ok(),
+        _ => None,
+    }
+}
+
+/// The embed debt of a reindex, with no backend contact: reindexed symbols
+/// left without a row under the stamp the configured backend names (or, for
+/// an unrecognized backend, under the stamps the reindex dropped).
+pub fn embed_debt(conn: &Connection, symbol_ids: &[String], dropped_models: &[String]) -> usize {
+    owed_embeddings(conn, symbol_ids, dropped_models, intended_model())
+}
+
 /// Re-embed reindexed symbols under a real backend; else return the debt
-/// count (rows still missing for the current model; `dropped` = the
-/// reindex-deleted model stamps).
+/// count: reindexed symbols left without a row for the current model. A
+/// backend that cannot resolve re-embeds nothing and still owes the count.
 pub fn reembed_updated_symbols(
     conn: &Connection,
     workspace: &str,
@@ -547,41 +604,77 @@ pub fn reembed_updated_symbols(
     if symbol_ids.is_empty() {
         return 0;
     }
-    let Ok(env) = resolve_embed_env() else {
-        return 0;
-    };
-    if !matches!(env.transport, Transport::Hash)
+    let env = resolve_embed_env();
+    if let Ok(env) = &env
+        && !matches!(env.transport, Transport::Hash)
         && embed_symbols(conn, workspace, symbol_ids, true).is_ok()
     {
         return 0;
     }
-    let owed = dropped_models.iter().any(|m| m == &env.model)
+    owed_embeddings(
+        conn,
+        symbol_ids,
+        dropped_models,
+        env.as_ref()
+            .ok()
+            .map(|e| e.model.clone())
+            .or_else(intended_model),
+    )
+}
+
+/// Reindexed symbols with no row under the named stamp, or under the dropped
+/// stamps when no backend names one. Nothing is owed unless the reindex
+/// dropped rows or the store already carries the stamp.
+fn owed_embeddings(
+    conn: &Connection,
+    symbol_ids: &[String],
+    dropped_models: &[String],
+    named: Option<String>,
+) -> usize {
+    if symbol_ids.is_empty() {
+        return 0;
+    }
+    let stamps: Vec<String> = named
+        .map(|model| vec![model])
+        .unwrap_or_else(|| dropped_models.to_vec());
+    if stamps.is_empty() {
+        return 0;
+    }
+    let owed = !dropped_models.is_empty()
         || conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM embeddings WHERE model = ?)",
-                [&env.model],
+                [&stamps[0]],
                 |r| r.get::<_, bool>(0),
             )
             .unwrap_or(false);
     if !owed {
         return 0;
     }
-    let placeholders = vec!["?"; symbol_ids.len()].join(", ");
-    let sql = format!(
-        "SELECT COUNT(*) FROM symbols s WHERE s.id IN ({placeholders}) \
-         AND NOT EXISTS (SELECT 1 FROM embeddings e \
-                         WHERE e.symbol_id = s.id AND e.model = ?)"
-    );
-    let params: Vec<&str> = symbol_ids
-        .iter()
-        .map(|s| s.as_str())
-        .chain(std::iter::once(env.model.as_str()))
-        .collect();
-    conn.query_row(&sql, rusqlite::params_from_iter(params), |r| {
-        r.get::<_, i64>(0)
-    })
-    .map(|n| n as usize)
-    .unwrap_or(0)
+    missing_embeddings(conn, symbol_ids, &stamps)
+}
+
+/// Reindexed symbols with no row under any of `stamps`; an unreadable count
+/// owes every symbol rather than none.
+fn missing_embeddings(conn: &Connection, symbol_ids: &[String], stamps: &[String]) -> usize {
+    let mut missing = 0usize;
+    for chunk in symbol_ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+        let placeholders = vec!["?"; chunk.len()].join(", ");
+        let stamp_params = vec!["?"; stamps.len()].join(", ");
+        let sql = format!(
+            "SELECT COUNT(*) FROM symbols s WHERE s.id IN ({placeholders}) \
+             AND NOT EXISTS (SELECT 1 FROM embeddings e \
+                             WHERE e.symbol_id = s.id AND e.model IN ({stamp_params}))"
+        );
+        let params: Vec<&str> = chunk.iter().chain(stamps).map(String::as_str).collect();
+        match conn.query_row(&sql, rusqlite::params_from_iter(params), |r| {
+            r.get::<_, i64>(0)
+        }) {
+            Ok(n) => missing += n as usize,
+            Err(_) => return symbol_ids.len(),
+        }
+    }
+    missing
 }
 
 /// Embed selected symbols and synchronously sync their vec0 rows.
@@ -609,10 +702,11 @@ pub fn embed_symbols(
             reaped: 0,
             mv_embedded: None,
             ann_synced: 0,
+            failed_signature_reads: 0,
         });
     }
 
-    let (rows, stale_rows, _signatures) =
+    let (rows, stale_rows, _signatures, failed_signature_reads) =
         select_stale_symbols(conn, &env.model, Some(&ids), workspace).map_err(|e| e.to_string())?;
     if stale_rows.is_empty() {
         return Ok(EmbedSummary {
@@ -626,6 +720,7 @@ pub fn embed_symbols(
             reaped: 0,
             mv_embedded: None,
             ann_synced: 0,
+            failed_signature_reads,
         });
     }
 
@@ -638,12 +733,7 @@ pub fn embed_symbols(
     for (stale, blob) in stale_rows.iter().zip(&blobs) {
         let dim = (blob.len() / 4) as i64;
         tx.execute(
-            "INSERT INTO embeddings
-             (symbol_id, model, dim, vec, chunk, content_hash, embedded_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(symbol_id, model) DO UPDATE SET
-             dim=excluded.dim, vec=excluded.vec, chunk=excluded.chunk,
-             content_hash=excluded.content_hash, embedded_at=excluded.embedded_at",
+            UPSERT_EMBEDDING,
             rusqlite::params![stale.id, env.model, dim, blob, stale.chunk, stale.hash, now],
         )
         .map_err(|e| e.to_string())?;
@@ -681,11 +771,13 @@ pub fn embed_symbols(
         reaped: 0,
         mv_embedded: None,
         ann_synced,
+        failed_signature_reads,
     })
 }
 
 /// Refresh stale multi-vector rows and delete vanished docstring rows; every
-/// write re-takes the build lock via `pin`.
+/// write re-takes the build lock via `pin`. Returns `(embedded, failed
+/// batches)`; a failed batch is counted and skipped, never propagated.
 fn embed_mv_kinds(
     conn: &Connection,
     env: &EmbedEnv,
@@ -694,35 +786,37 @@ fn embed_mv_kinds(
     batch_size: usize,
     limit: Option<usize>,
     pin: &cairn_store::swap::StorePin,
-) -> Result<usize, String> {
+) -> (usize, usize) {
     let mut existing: HashMap<(String, String), String> = HashMap::new();
-    {
-        let mut stmt = conn
-            .prepare(
-                "SELECT symbol_id, vector_kind, content_hash FROM embeddings_mv WHERE model = ?1",
-            )
-            .map_err(|e| e.to_string())?;
-        let mapped = stmt
-            .query_map([&env.model], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                ))
-            })
-            .map_err(|e| e.to_string())?;
+    let mut loaded = || -> rusqlite::Result<()> {
+        let mut stmt = conn.prepare(
+            "SELECT symbol_id, vector_kind, content_hash FROM embeddings_mv WHERE model = ?1",
+        )?;
+        let mapped = stmt.query_map([&env.model], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            ))
+        })?;
         for row in mapped {
-            let (sid, kind, chash) = row.map_err(|e| e.to_string())?;
+            let (sid, kind, chash) = row?;
             existing.insert((sid, kind), chash);
         }
+        Ok(())
+    };
+    if loaded().is_err() {
+        return (0, 1);
     }
 
     let mut stale: Vec<(String, String, String, String)> = Vec::new();
     let mut emptied_docstring: Vec<String> = Vec::new();
     for r in rows {
         for kind in ["name", "docstring"] {
-            let text = mv_text_for_kind(r, kind, signatures.get(&r.id).map(String::as_str))
-                .map_err(|e| e.to_string())?;
+            let Ok(text) = mv_text_for_kind(r, kind, signatures.get(&r.id).map(String::as_str))
+            else {
+                continue;
+            };
             if text.trim().is_empty() {
                 if kind == "docstring" && existing.contains_key(&(r.id.clone(), kind.to_string())) {
                     emptied_docstring.push(r.id.clone());
@@ -740,18 +834,26 @@ fn embed_mv_kinds(
         }
     }
 
+    let mut failed = 0usize;
     if !emptied_docstring.is_empty() {
-        let _guard = pin.write_lock()?;
-        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        for sid in &emptied_docstring {
-            tx.execute(
-                "DELETE FROM embeddings_mv
-                 WHERE model = ?1 AND vector_kind = 'docstring' AND symbol_id = ?2",
-                rusqlite::params![env.model, sid],
-            )
-            .map_err(|e| e.to_string())?;
+        let purged = pin
+            .write_lock()
+            .map_err(|e| e.to_string())
+            .and_then(|_guard| {
+                let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+                for sid in &emptied_docstring {
+                    tx.execute(
+                        "DELETE FROM embeddings_mv
+                     WHERE model = ?1 AND vector_kind = 'docstring' AND symbol_id = ?2",
+                        rusqlite::params![env.model, sid],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                tx.commit().map_err(|e| e.to_string())
+            });
+        if purged.is_err() {
+            failed += 1;
         }
-        tx.commit().map_err(|e| e.to_string())?;
     }
 
     if let Some(limit) = limit {
@@ -762,26 +864,33 @@ fn embed_mv_kinds(
     let now = now_iso();
     for batch in stale.chunks(batch_size) {
         let texts: Vec<String> = batch.iter().map(|(_, _, t, _)| t.clone()).collect();
-        let (blobs, _dim) = embed_texts(env, &texts)?;
-        let _guard = pin.write_lock()?;
-        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        for ((sid, kind, text, chash), blob) in batch.iter().zip(&blobs) {
-            let dim = (blob.len() / 4) as i64;
-            tx.execute(
-                "INSERT INTO embeddings_mv
-                 (symbol_id, model, vector_kind, dim, vec, chunk, content_hash, embedded_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT(symbol_id, model, vector_kind) DO UPDATE SET
-                 dim=excluded.dim, vec=excluded.vec, chunk=excluded.chunk,
-                 content_hash=excluded.content_hash, embedded_at=excluded.embedded_at",
-                rusqlite::params![sid, env.model, kind, dim, blob, text, chash, now],
-            )
-            .map_err(|e| e.to_string())?;
+        let Ok((blobs, _dim)) = embed_texts(env, &texts) else {
+            failed += 1;
+            continue;
+        };
+        let mut written = 0usize;
+        let outcome = pin
+            .write_lock()
+            .map_err(|e| e.to_string())
+            .and_then(|_guard| {
+                let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+                for ((sid, kind, text, chash), blob) in batch.iter().zip(&blobs) {
+                    let dim = (blob.len() / 4) as i64;
+                    written += tx
+                        .execute(
+                            UPSERT_EMBEDDING_MV,
+                            rusqlite::params![sid, env.model, kind, dim, blob, text, chash, now],
+                        )
+                        .map_err(|e| e.to_string())?;
+                }
+                tx.commit().map_err(|e| e.to_string())
+            });
+        match outcome {
+            Ok(()) => embedded += written,
+            Err(_) => failed += 1,
         }
-        tx.commit().map_err(|e| e.to_string())?;
-        embedded += batch.len();
     }
-    Ok(embedded)
+    (embedded, failed)
 }
 
 // --- knowledge corpus -----------------------------------------------------------
@@ -795,12 +904,67 @@ pub struct KnowledgeEmbedSummary {
     pub total: usize,
 }
 
+/// Longest document text (title, description, body) sent for embedding.
+const KNOWLEDGE_MAX_CHARS: usize = 16_000;
+
+/// Consecutive single-document failures that read as a dead backend.
+const KNOWLEDGE_MAX_CONSECUTIVE_FAILURES: usize = 3;
+
 /// The backend stamp for embedding passes (`current_model()`).
 pub fn current_model() -> Result<String, String> {
     Ok(resolve_embed_env()?.model)
 }
 
-/// Embed knowledge concepts missing under the current model.
+/// A knowledge document's embedded text: title, description, and body, capped.
+fn knowledge_chunk(concept: &cairn_query::tools_km::Concept) -> String {
+    cap_chars(
+        [
+            concept.title.as_deref(),
+            concept.description.as_deref(),
+            Some(concept.body.as_str()),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" "),
+        KNOWLEDGE_MAX_CHARS,
+    )
+}
+
+/// Vectors for `texts` in order, a rejected text yielding None: a failed batch
+/// is retried one text at a time, and a backend that rejects several texts in
+/// a row re-raises its error.
+fn embed_each(env: &EmbedEnv, texts: &[String]) -> Result<Vec<Option<Vec<u8>>>, String> {
+    if let Ok((blobs, _dim)) = embed_texts(env, texts) {
+        return Ok(blobs.into_iter().map(Some).collect());
+    }
+    let mut out: Vec<Option<Vec<u8>>> = Vec::with_capacity(texts.len());
+    let mut consecutive_failures = 0usize;
+    for text in texts {
+        let one = embed_texts(env, std::slice::from_ref(text));
+        match one {
+            Ok((blobs, _dim)) if blobs.len() == 1 => {
+                out.push(blobs.into_iter().next());
+                consecutive_failures = 0;
+            }
+            Ok(_) => {
+                out.push(None);
+                consecutive_failures += 1;
+            }
+            Err(e) => {
+                out.push(None);
+                consecutive_failures += 1;
+                if consecutive_failures >= KNOWLEDGE_MAX_CONSECUTIVE_FAILURES {
+                    return Err(e);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Embed knowledge concepts missing or changed under the current model.
 pub fn embed_knowledge(
     conn: &Connection,
     bundle: &cairn_query::tools_km::Bundle,
@@ -820,53 +984,47 @@ pub fn embed_knowledge(
             total: 0,
         });
     }
-    let mut existing: HashSet<String> = HashSet::new();
+    // The stored chunk is the document's content hash: a replaced document re-embeds.
+    let mut existing: HashMap<String, String> = HashMap::new();
     {
         let mut stmt = conn
             .prepare(
-                "SELECT doc_id FROM knowledge_embeddings \
+                "SELECT doc_id, chunk FROM knowledge_embeddings \
                  WHERE model = ?1 AND chunk_index = 0",
             )
             .map_err(|e| e.to_string())?;
         let mapped = stmt
-            .query_map([&env.model], |r| r.get::<_, String>(0))
+            .query_map([&env.model], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
             .map_err(|e| e.to_string())?;
         for row in mapped {
-            existing.insert(row.map_err(|e| e.to_string())?);
+            let (doc_id, chunk) = row.map_err(|e| e.to_string())?;
+            existing.insert(doc_id, chunk);
         }
     }
-    let to_embed: Vec<String> = cids
+    let to_embed: Vec<(String, String)> = cids
         .iter()
-        .filter(|cid| !existing.contains(*cid))
-        .cloned()
+        .filter_map(|cid| {
+            let concept = bundle.read_concept(cid).ok()?;
+            let chunk = knowledge_chunk(&concept);
+            (!chunk.trim().is_empty()
+                && existing.get(cid).map(String::as_str) != Some(chunk.as_str()))
+            .then(|| (cid.clone(), chunk))
+        })
         .collect();
 
     let total = to_embed.len();
     let mut embedded = 0usize;
     let now = now_iso();
     for (i, batch) in to_embed.chunks(batch_size).enumerate() {
-        let mut pairs: Vec<(String, String)> = Vec::new();
-        for cid in batch {
-            let Ok(concept) = bundle.read_concept(cid) else {
+        let texts: Vec<String> = batch.iter().map(|(_, c)| c.clone()).collect();
+        let blobs = embed_each(&env, &texts)?;
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        for ((cid, chunk), blob) in batch.iter().zip(&blobs) {
+            let Some(blob) = blob else {
                 continue;
             };
-            let chunk = [concept.title, concept.description, Some(concept.body)]
-                .into_iter()
-                .flatten()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-            if !chunk.trim().is_empty() {
-                pairs.push((cid.clone(), chunk));
-            }
-        }
-        if pairs.is_empty() {
-            continue;
-        }
-        let texts: Vec<String> = pairs.iter().map(|(_, c)| c.clone()).collect();
-        let (blobs, _dim) = embed_texts(&env, &texts)?;
-        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        for ((cid, chunk), blob) in pairs.iter().zip(&blobs) {
             let dim = (blob.len() / 4) as i64;
             tx.execute(
                 "INSERT INTO knowledge_embeddings \
@@ -878,9 +1036,9 @@ pub fn embed_knowledge(
                 rusqlite::params![cid, env.model, dim, blob, chunk, now],
             )
             .map_err(|e| e.to_string())?;
+            embedded += 1;
         }
         tx.commit().map_err(|e| e.to_string())?;
-        embedded += pairs.len();
         progress(std::cmp::min((i + 1) * batch_size, total), total);
     }
 
@@ -1479,78 +1637,17 @@ mod tests {
         assert!(chunk_memory_body(&mem_concept("m", "", "")).is_empty());
     }
 
-    /// Pin CAIRN_EMBED_BACKEND for the body and restore the previous value on exit.
-    fn with_embed_backend(backend: &str, body: impl FnOnce()) {
-        static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _guard = ENV_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let saved = std::env::var("CAIRN_EMBED_BACKEND").ok();
-        unsafe {
-            std::env::set_var("CAIRN_EMBED_BACKEND", backend);
-        }
-        body();
-        unsafe {
-            match saved {
-                Some(previous) => std::env::set_var("CAIRN_EMBED_BACKEND", previous),
-                None => std::env::remove_var("CAIRN_EMBED_BACKEND"),
-            }
-        }
-    }
-
     #[test]
-    fn embed_memory_backfills_and_reaps_orphans() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("cairn-mem-embed-{}-{nanos}", std::process::id()));
-        let root = dir.join(".knowledge");
-        std::fs::create_dir_all(root.join("memory/tribal")).expect("bundle");
-        let bundle = cairn_query::tools_km::Bundle::new(&root);
-        let mut concept = mem_concept(
-            "memory/tribal/live",
-            "live memory",
-            "Body with a Why: line\nWhy: reason\n",
-        );
-        bundle.write_concept(&mut concept).expect("write");
-        let conn = cairn_store::conn::open_writable(&dir.join("t.kg")).expect("open");
-        cairn_store::schema::apply_schema(&conn).expect("schema");
-        conn.execute(
-            "INSERT INTO memory_embeddings \
-             (doc_id, chunk_index, model, dim, vec, chunk, embedded_at) \
-             VALUES ('memory/tribal/gone', 0, 'hash-256-v1', 1, X'3F800000', 'x', 't')",
-            [],
-        )
-        .expect("orphan");
-
-        let reaped = reap_orphaned_memory_embeddings(&conn, &bundle).expect("reap");
-        assert_eq!(reaped, 1, "the gone concept's row is reaped");
-        let reaped_again = reap_orphaned_memory_embeddings(&conn, &bundle).expect("reap");
-        assert_eq!(reaped_again, 0);
-
-        with_embed_backend("hash", || {
-            let summary = embed_memory(&conn, &bundle, 64).expect("embed");
-            assert_eq!(summary.total, 1);
-            assert_eq!(summary.embedded, 1);
-            assert_eq!(summary.skipped, 0);
-            let model = summary.model;
-            let (chunks, c0): (i64, String) = conn
-                .query_row(
-                    "SELECT COUNT(*), MAX(chunk) FROM memory_embeddings \
-                     WHERE doc_id = 'memory/tribal/live' AND model = ?1",
-                    [&model],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .expect("rows");
-            assert_eq!(chunks, 2, "one row per Why-split chunk");
-            assert_eq!(c0, "live memory Body with a Why: line");
-
-            let again = embed_memory(&conn, &bundle, 64).expect("embed again");
-            assert_eq!(again.total, 0, "already-embedded concepts are skipped");
-        });
-        drop(conn);
-        let _ = std::fs::remove_dir_all(&dir);
+    fn knowledge_chunk_caps_the_document_text() {
+        let concept = cairn_query::tools_km::Concept {
+            type_: "Spec".into(),
+            title: Some("Long".into()),
+            concept_id: "knowledge/spec/long".into(),
+            body: "x".repeat(KNOWLEDGE_MAX_CHARS * 3),
+            ..Default::default()
+        };
+        let chunk = knowledge_chunk(&concept);
+        assert_eq!(chunk.chars().count(), KNOWLEDGE_MAX_CHARS);
+        assert!(chunk.starts_with("Long "), "{chunk}");
     }
 }

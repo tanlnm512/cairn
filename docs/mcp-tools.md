@@ -57,7 +57,7 @@ agent session loads it.
 
 | Tool | Purpose |
 |---|---|
-| `federated_search` | one query across every registered workspace store: merged ranking, per-workspace attribution, lexical fallback for embedding-less stores, dropped stores named; `shared_embed=true` opt-in serves stamp-compatible stores from one embedding backend |
+| `federated_search` | one query across every registered workspace store: merged ranking, per-workspace attribution, BM25 answers for embedding-less stores (even when the embed server is down), dropped stores named with their per-store error |
 
 **L2/L3 — Knowledge base + Compass** (`tools_km.rs`, `tools_flow.rs`; 5):
 

@@ -9,6 +9,8 @@ use rusqlite::{Connection, params};
 pub const CLOSURE_MAX_DEPTH: i64 = 4;
 pub const DEFAULT_MAX_SYMBOLS: usize = 2000;
 pub const MAX_SYMBOLS_ENV: &str = "CAIRN_DATAFLOW_MAX_SYMBOLS";
+const DATAFLOW_STALE_KEY: &str = "dataflow_stale";
+const DATAFLOW_TRUNCATED_KEY: &str = "dataflow_truncated";
 
 pub struct DataflowRow {
     pub symbol: String,
@@ -18,6 +20,49 @@ pub struct DataflowRow {
     pub updated: f64,
     pub analysis_errors: Vec<String>,
     pub ambiguous: bool,
+    pub stale: bool,
+    pub truncated: bool,
+}
+
+/// True when `closure_state` holds `'1'` for `key`.
+pub(crate) fn closure_flag(conn: &Connection, key: &str) -> bool {
+    conn.query_row(
+        "SELECT value FROM closure_state WHERE key = ?1",
+        [key],
+        |r| r.get::<_, String>(0),
+    )
+    .map(|v| v == "1")
+    .unwrap_or(false)
+}
+
+/// Upsert a `closure_state` flag when the table exists.
+pub(crate) fn set_closure_flag(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+    let has_table: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'closure_state')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if has_table {
+        conn.execute(
+            "INSERT INTO closure_state (key, value) VALUES (?1, ?2) \
+             ON CONFLICT(key) DO UPDATE SET value = ?2",
+            params![key, value],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// True when the graph changed since the last dataflow index build.
+pub fn is_dataflow_stale(conn: &Connection) -> bool {
+    closure_flag(conn, DATAFLOW_STALE_KEY)
+}
+
+/// True when the last dataflow build was capped below the public symbol count.
+pub fn is_dataflow_truncated(conn: &Connection) -> bool {
+    closure_flag(conn, DATAFLOW_TRUNCATED_KEY)
 }
 
 /// Resolve the explicit, environment, or default symbol cap; non-positive or
@@ -149,26 +194,6 @@ fn compute_dataflow_row(
     }
 }
 
-fn purge_non_public_rows(conn: &Connection, live_names: &BTreeSet<String>) -> Result<(), String> {
-    conn.execute_batch(
-        "CREATE TEMP TABLE IF NOT EXISTS dataflow_live_names (symbol TEXT PRIMARY KEY); \
-         DELETE FROM dataflow_live_names;",
-    )
-    .map_err(|e| e.to_string())?;
-    let mut stmt = conn
-        .prepare("INSERT OR IGNORE INTO dataflow_live_names (symbol) VALUES (?1)")
-        .map_err(|e| e.to_string())?;
-    for name in live_names {
-        stmt.execute(params![name]).map_err(|e| e.to_string())?;
-    }
-    conn.execute(
-        "DELETE FROM dataflow WHERE symbol NOT IN (SELECT symbol FROM dataflow_live_names)",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 fn now_epoch() -> f64 {
     std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -177,24 +202,20 @@ fn now_epoch() -> f64 {
 }
 
 fn insert_row(
-    conn: &Connection,
+    stmt: &mut rusqlite::Statement<'_>,
     name: &str,
     repo: &str,
     payload: &DataflowPayload,
     now: f64,
 ) -> Result<(), String> {
-    conn.execute(
-        "INSERT OR REPLACE INTO dataflow (symbol, repo, within_repo, cross_repo, analysis_errors, updated) \
-         VALUES (?, ?, ?, ?, ?, ?)",
-        params![
-            name,
-            repo,
-            serde_json::to_string(&payload.within).unwrap_or_else(|_| "[]".into()),
-            serde_json::to_string(&payload.cross).unwrap_or_else(|_| "[]".into()),
-            serde_json::to_string(&payload.errors).unwrap_or_else(|_| "[]".into()),
-            now,
-        ],
-    )
+    stmt.execute(params![
+        name,
+        repo,
+        serde_json::to_string(&payload.within).unwrap_or_else(|_| "[]".into()),
+        serde_json::to_string(&payload.cross).unwrap_or_else(|_| "[]".into()),
+        serde_json::to_string(&payload.errors).unwrap_or_else(|_| "[]".into()),
+        now,
+    ])
     .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -210,7 +231,8 @@ pub fn build_dataflow_index(
         .canonicalize()
         .unwrap_or_else(|_| std::path::PathBuf::from(workspace));
     let mut symbols = public_symbols(conn)?;
-    if symbols.len() > max_symbols {
+    let truncated = symbols.len() > max_symbols;
+    if truncated {
         eprintln!(
             "warning: dataflow index is partial -- {} public symbols found, capping at {}. \
              Set {MAX_SYMBOLS_ENV} (or --max-symbols on `cairn dataflow build`) above {} \
@@ -219,29 +241,41 @@ pub fn build_dataflow_index(
             max_symbols,
             symbols.len(),
         );
-        // A capped build keeps rows of still-public symbols beyond the cap,
-        // so only names the graph no longer declares public are stale.
-        let live: BTreeSet<String> = symbols.iter().map(|(name, _)| name.clone()).collect();
-        purge_non_public_rows(conn, &live)?;
         symbols.truncate(max_symbols);
-    } else {
-        conn.execute("DELETE FROM dataflow", [])
-            .map_err(|e| e.to_string())?;
     }
-    let mut count = 0usize;
-    let now = now_epoch();
+
     let mut cross_cache: std::collections::HashMap<String, Vec<String>> =
         std::collections::HashMap::new();
+    let mut computed: Vec<(String, String, DataflowPayload)> = Vec::with_capacity(symbols.len());
+    for (name, repo) in symbols {
+        let payload = compute_dataflow_row(conn, &workspace, &name, &repo, &mut cross_cache);
+        computed.push((name, repo, payload));
+    }
+
+    let now = now_epoch();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM dataflow", [])
+        .map_err(|e| e.to_string())?;
     {
-        for (name, repo) in &symbols {
-            let payload = compute_dataflow_row(&tx, &workspace, name, repo, &mut cross_cache);
-            insert_row(&tx, name, repo, &payload, now)?;
-            count += 1;
+        let mut stmt = tx
+            .prepare(
+                "INSERT OR REPLACE INTO dataflow \
+                 (symbol, repo, within_repo, cross_repo, analysis_errors, updated) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .map_err(|e| e.to_string())?;
+        for (name, repo, payload) in &computed {
+            insert_row(&mut stmt, name, repo, payload, now)?;
         }
     }
+    set_closure_flag(&tx, DATAFLOW_STALE_KEY, "0")?;
+    set_closure_flag(
+        &tx,
+        DATAFLOW_TRUNCATED_KEY,
+        if truncated { "1" } else { "0" },
+    )?;
     tx.commit().map_err(|e| e.to_string())?;
-    Ok(count)
+    Ok(computed.len())
 }
 
 /// One symbol's precomputed dataflow row or None.
@@ -279,6 +313,8 @@ pub fn get_dataflow(conn: &Connection, symbol: &str) -> Result<Option<DataflowRo
         updated: first.4,
         analysis_errors: parse(&first.3),
         ambiguous: rows.len() > 1,
+        stale: is_dataflow_stale(conn),
+        truncated: is_dataflow_truncated(conn),
     }))
 }
 
@@ -296,11 +332,164 @@ pub fn symbol_exists(conn: &Connection, symbol: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn test_store() -> Connection {
+        let conn = Connection::open_in_memory().expect("in-memory db");
+        cairn_store::schema::apply_schema(&conn).expect("schema");
+        conn
+    }
+
+    fn seed_repo_and_file(conn: &Connection, repo: &str, file_id: &str, path: &str) {
+        conn.execute(
+            "INSERT OR IGNORE INTO repos (id, name, path, language) VALUES (?1, ?1, ?1, 'python')",
+            [repo],
+        )
+        .expect("repo");
+        conn.execute(
+            "INSERT INTO files (id, repo_id, path, language, hash) VALUES (?1, ?2, ?3, 'python', 'h')",
+            params![file_id, repo, path],
+        )
+        .expect("file");
+    }
+
+    fn seed_symbol(conn: &Connection, id: &str, file_id: &str, name: &str) {
+        conn.execute(
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) \
+             VALUES (?1, ?2, ?3, ?3, 'function', 1, 2)",
+            params![id, file_id, name],
+        )
+        .expect("symbol");
+    }
+
+    fn seed_call(conn: &Connection, id: &str, source_id: &str, target_id: &str, target_name: &str) {
+        conn.execute(
+            "INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution) \
+             VALUES (?1, ?2, ?3, ?4, 'calls', 'exact')",
+            params![id, source_id, target_id, target_name],
+        )
+        .expect("edge");
+    }
+
     #[test]
     fn resolve_max_symbols_rejects_non_positive_explicit_values() {
         assert_eq!(resolve_max_symbols(None), DEFAULT_MAX_SYMBOLS);
         assert_eq!(resolve_max_symbols(Some(7)), 7);
         assert_eq!(resolve_max_symbols(Some(0)), DEFAULT_MAX_SYMBOLS);
         assert_eq!(resolve_max_symbols(Some(-1)), DEFAULT_MAX_SYMBOLS);
+    }
+
+    #[test]
+    fn build_clears_stale_flag_and_lookup_reports_staleness() {
+        let mut conn = test_store();
+        seed_repo_and_file(&conn, "repo_a", "f1", "a.py");
+        seed_symbol(&conn, "s1", "f1", "alpha");
+        seed_symbol(&conn, "s2", "f1", "beta");
+        seed_call(&conn, "e1", "s2", "s1", "alpha");
+
+        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        assert!(!is_dataflow_stale(&conn));
+        let row = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
+        assert!(!row.stale);
+        assert!(!row.truncated);
+        assert_eq!(row.within_repo, vec!["beta".to_string()]);
+
+        crate::incremental::mark_derived_stale(&conn);
+        assert!(is_dataflow_stale(&conn));
+        let stale_row = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
+        assert!(stale_row.stale);
+
+        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        assert!(!is_dataflow_stale(&conn));
+        let refreshed = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
+        assert!(!refreshed.stale);
+    }
+
+    #[test]
+    fn capped_build_drops_beyond_cap_and_orphaned_repo_rows() {
+        let mut conn = test_store();
+        seed_repo_and_file(&conn, "repo_a", "fa", "a.py");
+        seed_repo_and_file(&conn, "repo_b", "fb", "b.py");
+        seed_symbol(&conn, "sa1", "fa", "alpha");
+        seed_symbol(&conn, "sa2", "fa", "shared");
+        seed_symbol(&conn, "sb1", "fb", "shared");
+        seed_symbol(&conn, "sb2", "fb", "zeta");
+
+        assert_eq!(build_dataflow_index(&mut conn, ".", Some(10)).unwrap(), 4);
+        assert!(!is_dataflow_truncated(&conn));
+        let before = get_dataflow(&conn, "shared").unwrap().expect("shared row");
+        assert!(before.ambiguous);
+        assert_eq!(before.repo, "repo_a");
+
+        // Remove shared from repo_a while keeping it in repo_b, then run a capped build.
+        conn.execute("DELETE FROM symbols WHERE id = 'sa2'", [])
+            .unwrap();
+        crate::incremental::mark_derived_stale(&conn);
+
+        assert_eq!(build_dataflow_index(&mut conn, ".", Some(2)).unwrap(), 2);
+        assert!(is_dataflow_truncated(&conn));
+        assert!(!is_dataflow_stale(&conn));
+        assert!(
+            get_dataflow(&conn, "zeta").unwrap().is_none(),
+            "rows beyond the cap must be deleted"
+        );
+        let shared = get_dataflow(&conn, "shared").unwrap().expect("shared row");
+        assert_eq!(shared.repo, "repo_b");
+        assert!(
+            !shared.ambiguous,
+            "orphaned (symbol, repo) row must be purged"
+        );
+        assert!(shared.truncated);
+        assert!(!shared.stale);
+
+        // Full uncapped build restores coverage and clears the truncated flag.
+        assert_eq!(build_dataflow_index(&mut conn, ".", Some(10)).unwrap(), 3);
+        assert!(!is_dataflow_truncated(&conn));
+        let zeta = get_dataflow(&conn, "zeta").unwrap().expect("zeta row");
+        assert!(!zeta.truncated);
+    }
+
+    #[test]
+    fn failed_build_preserves_prior_rows_and_computes_before_delete() {
+        let mut conn = test_store();
+        seed_repo_and_file(&conn, "repo_a", "f1", "a.py");
+        seed_symbol(&conn, "s1", "f1", "alpha");
+        seed_symbol(&conn, "s2", "f1", "beta");
+        seed_call(&conn, "e1", "s2", "s1", "alpha");
+
+        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        crate::incremental::mark_derived_stale(&conn);
+
+        // Abort mid-insert: DELETE FROM dataflow must roll back with the failed tx.
+        conn.execute_batch(
+            "CREATE TRIGGER refuse_beta BEFORE INSERT ON dataflow \
+             WHEN NEW.symbol = 'beta' \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+        let err = build_dataflow_index(&mut conn, ".", None)
+            .expect_err("mid-insert abort must fail build");
+        assert!(err.contains("refused"), "{err}");
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM dataflow", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 2, "prior rows must survive a failed rebuild");
+        assert!(
+            is_dataflow_stale(&conn),
+            "stale flag must stay set when rebuild rolls back"
+        );
+        conn.execute("DROP TRIGGER refuse_beta", []).unwrap();
+
+        // Wipe edges on DELETE FROM dataflow: payloads computed beforehand still see the edge.
+        conn.execute_batch(
+            "CREATE TRIGGER wipe_edges_on_delete BEFORE DELETE ON dataflow \
+             BEGIN DELETE FROM edges; END;",
+        )
+        .unwrap();
+        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        let row = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
+        assert_eq!(
+            row.within_repo,
+            vec!["beta".to_string()],
+            "impact payloads must be computed before the write transaction deletes rows"
+        );
     }
 }

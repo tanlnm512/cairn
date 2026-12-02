@@ -272,24 +272,23 @@ pub fn read_result(bundle: &Bundle, task_id: &str) -> Option<String> {
 
 static TASK_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// A 12-hex task id (uuid4().hex[:12] shape) from time/pid/counter entropy.
+/// A 12-hex task id (48 bits) from time, pid, and sequence entropy.
 fn new_task_id() -> String {
     use std::sync::atomic::Ordering;
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    let mut x = nanos
-        ^ ((std::process::id() as u64) << 32)
+    let mut z = nanos
+        ^ (std::process::id() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)
         ^ TASK_SEQ
             .fetch_add(1, Ordering::Relaxed)
-            .wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    for _ in 0..4 {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-    }
-    format!("{:012x}", x & 0x0000_ffff_ffff)
+            .wrapping_add(1)
+            .wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    format!("{:012x}", z & 0x0000_ffff_ffff_ffff)
 }
 
 // --- queue operations ---------------------------------------------------------
@@ -318,8 +317,16 @@ pub fn create_task(
     } else {
         facts
     };
+    let _lock = bundle.lock()?;
+    let id = (0..16)
+        .find_map(|_| {
+            let candidate = new_task_id();
+            let path = bundle.root.join(format!("{TASK_DIR}/{candidate}.md"));
+            (!path.exists()).then_some(candidate)
+        })
+        .ok_or_else(|| ToolError("failed to allocate a unique task id".into()))?;
     let task = Task {
-        id: new_task_id(),
+        id,
         task_kind: task_kind.to_string(),
         resource: resource.to_string(),
         attempt: parent_attempt + 1,
@@ -330,6 +337,22 @@ pub fn create_task(
     let mut concept = task_to_concept(&task);
     bundle.write_concept(&mut concept)?;
     Ok(task)
+}
+
+/// Apply an in-place update to a task record under the bundle lock.
+pub(crate) fn update_task(
+    bundle: &Bundle,
+    task_id: &str,
+    mutate: impl FnOnce(&mut Task),
+) -> Result<bool, ToolError> {
+    let _lock = bundle.lock()?;
+    let Some(mut task) = read(bundle, task_id)? else {
+        return Ok(false);
+    };
+    mutate(&mut task);
+    let mut concept = task_to_concept(&task);
+    bundle.write_concept(&mut concept)?;
+    Ok(true)
 }
 
 /// List tasks, optionally filtered by status, exact kind, or kind prefix.
@@ -515,25 +538,81 @@ impl CompleteOutcome {
     }
 }
 
-/// Persist a terminal status iff the task is still in-progress; false when
-/// another writer finished it first. The claim marker is removed only here,
-/// after the transition commits.
-fn finish_terminal(bundle: &Bundle, task: &Task, status: &str) -> Result<bool, ToolError> {
-    let _lock = bundle.lock()?;
-    match read(bundle, &task.id)? {
-        Some(current) if current.status == "in-progress" => {
-            let mut finished = task.clone();
-            finished.status = status.to_string();
-            finished.completed_at = iso_utc_now();
-            let mut concept = task_to_concept(&finished);
-            bundle.write_concept(&mut concept)?;
-            if let Some(marker) = claim_marker_path(bundle, &task.id) {
-                let _ = std::fs::remove_file(&marker);
-            }
-            Ok(true)
-        }
-        _ => Ok(false),
+fn ownership_error(task: &Task, claimer: Option<&str>) -> Option<String> {
+    let claimer = claimer?;
+    if !task.assigned_to.is_empty() && claimer != task.assigned_to {
+        Some(format!(
+            "ownership mismatch: task owned by '{}' but complete called by '{claimer}'",
+            task.assigned_to
+        ))
+    } else {
+        None
     }
+}
+
+/// Re-read and verify status and ownership while holding the bundle lock.
+fn verify_claim_locked(
+    bundle: &Bundle,
+    task_id: &str,
+    claimer: Option<&str>,
+) -> Result<Result<Task, CompleteOutcome>, ToolError> {
+    let Some(current) = read(bundle, task_id)? else {
+        return Ok(Err(CompleteOutcome::refused(
+            task_id,
+            vec![RACE_LOST.into()],
+        )));
+    };
+    if current.status != "in-progress" {
+        return Ok(Err(CompleteOutcome::refused(
+            task_id,
+            vec![RACE_LOST.into()],
+        )));
+    }
+    if let Some(err) = ownership_error(&current, claimer) {
+        return Ok(Err(CompleteOutcome::refused(task_id, vec![err])));
+    }
+    Ok(Ok(current))
+}
+
+fn write_result_concept(
+    bundle: &Bundle,
+    task_id: &str,
+    task: &Task,
+    result: &str,
+    critic_status: Option<&str>,
+) -> Result<(), ToolError> {
+    let mut extensions = Vec::new();
+    if let Some(status) = critic_status {
+        extensions.push(("critic_status".into(), ys(status)));
+    }
+    let mut result_concept = Concept {
+        type_: "Task-Result".into(),
+        title: Some(format!("Result for {task_id}")),
+        description: None,
+        resource: Some(task.resource.clone()),
+        tags: Vec::new(),
+        timestamp: Some(iso_utc_now()),
+        generated_by: None,
+        status: None,
+        stale_after: None,
+        concept_id: task.result_concept_id(),
+        body: result.to_string(),
+        extensions,
+    };
+    bundle.write_concept(&mut result_concept)
+}
+
+/// Persist a terminal task status and remove its claim marker under the bundle lock.
+fn write_terminal_locked(bundle: &Bundle, task: &Task, status: &str) -> Result<(), ToolError> {
+    let mut finished = task.clone();
+    finished.status = status.to_string();
+    finished.completed_at = iso_utc_now();
+    let mut concept = task_to_concept(&finished);
+    bundle.write_concept(&mut concept)?;
+    if let Some(marker) = claim_marker_path(bundle, &task.id) {
+        let _ = std::fs::remove_file(&marker);
+    }
+    Ok(())
 }
 
 /// The enriched Wiki-Article: the promoted page's body read at completion
@@ -669,25 +748,93 @@ pub fn repo_head(
     (!sha.is_empty()).then_some(sha)
 }
 
-fn parse_sources_footer(body: &str) -> Vec<String> {
+/// Open fence: its character and the run length a closing fence must reach.
+type Fence = (char, usize);
+
+/// Content of `line` past an indentation of at most three columns, else None.
+fn unindented(line: &str) -> Option<&str> {
+    let mut cols = 0;
+    for (idx, ch) in line.char_indices() {
+        match ch {
+            ' ' => cols += 1,
+            '\t' => cols += 4 - cols % 4,
+            _ => return (cols <= 3).then_some(&line[idx..]),
+        }
+        if cols > 3 {
+            return None;
+        }
+    }
+    None
+}
+
+/// Opening fence of `line`, else None.
+fn fence_open(line: &str) -> Option<Fence> {
+    let rest = unindented(line)?;
+    let ch = rest.chars().next()?;
+    if !matches!(ch, '`' | '~') {
+        return None;
+    }
+    let len = rest.chars().take_while(|&c| c == ch).count();
+    (len >= 3 && (ch != '`' || !rest[len..].contains('`'))).then_some((ch, len))
+}
+
+/// True when `line` closes `fence`: same character, at least as long, whitespace only after.
+fn fence_closes(line: &str, fence: Fence) -> bool {
+    let Some(rest) = unindented(line) else {
+        return false;
+    };
+    let run = rest.chars().take_while(|&c| c == fence.0).count();
+    run >= fence.1 && rest[run..].trim().is_empty()
+}
+
+/// True when `line` is fenced code: content of the open `fence`, or a line opening or closing one.
+fn fenced(fence: &mut Option<Fence>, line: &str) -> bool {
+    if let Some(open) = *fence {
+        if fence_closes(line, open) {
+            *fence = None;
+        }
+        return true;
+    }
+    *fence = fence_open(line);
+    fence.is_some()
+}
+
+/// Heading text of `line` (indented at most three columns), else None.
+fn heading_text(line: &str) -> Option<&str> {
+    let rest = unindented(line)?;
+    rest.starts_with('#').then_some(rest.trim_end())
+}
+
+fn find_sources_heading(lines: &[&str]) -> Option<usize> {
+    let mut fence: Option<Fence> = None;
+    for (i, line) in lines.iter().enumerate() {
+        if fenced(&mut fence, line) {
+            continue;
+        }
+        if heading_text(line) == Some("## Sources") {
+            return Some(i);
+        }
+    }
+    None
+}
+
+fn parse_sources_footer(body: &str) -> Option<Vec<String>> {
     static LINK_RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let link_re =
         LINK_RE.get_or_init(|| Regex::new(r"\[[^\]]*\]\(([^)\s]+)\)").expect("link regex"));
     let lines: Vec<&str> = body.lines().collect();
-    let Some(start) = lines
-        .iter()
-        .position(|l| l.trim() == "## Sources")
-        .map(|i| i + 1)
-    else {
-        return Vec::new();
-    };
+    let start = find_sources_heading(&lines)? + 1;
     let mut entries = Vec::new();
+    let mut fence: Option<Fence> = None;
     for line in &lines[start..] {
         let stripped = line.trim();
+        if fenced(&mut fence, line) {
+            continue;
+        }
         if stripped.is_empty() {
             continue;
         }
-        if stripped.starts_with('#') {
+        if heading_text(line).is_some() {
             break;
         }
         let targets: Vec<&str> = link_re
@@ -704,7 +851,7 @@ fn parse_sources_footer(body: &str) -> Vec<String> {
         }
         entries.extend(extract_file_refs(stripped));
     }
-    entries
+    Some(entries)
 }
 
 /// (resolved entries, errors) for footer entries against the graph.
@@ -745,17 +892,8 @@ pub fn complete_task(
             vec!["task not in-progress or not found".into()],
         ));
     }
-    if let Some(claimer) = claimer
-        && !task.assigned_to.is_empty()
-        && claimer != task.assigned_to
-    {
-        return Ok(CompleteOutcome::refused(
-            task_id,
-            vec![format!(
-                "ownership mismatch: task owned by '{}' but complete called by '{claimer}'",
-                task.assigned_to
-            )],
-        ));
+    if let Some(err) = ownership_error(&task, claimer) {
+        return Ok(CompleteOutcome::refused(task_id, vec![err]));
     }
     // Task results derive from user session content: scrub before persist
     let result = strip_private_data(result);
@@ -799,28 +937,14 @@ pub fn complete_task(
             return Ok(CompleteOutcome::held(task_id, errors));
         }
     }
-    let mut result_concept = Concept {
-        type_: "Task-Result".into(),
-        title: Some(format!("Result for {task_id}")),
-        description: None,
-        resource: Some(task.resource.clone()),
-        tags: Vec::new(),
-        timestamp: Some(iso_utc_now()),
-        generated_by: None,
-        status: None,
-        stale_after: None,
-        concept_id: task.result_concept_id(),
-        body: result.clone(),
-        extensions: Vec::new(),
-    };
-    bundle.write_concept(&mut result_concept)?;
-    // the claim marker survives until the terminal transition: a critic
-    // failure leaves the task in-progress with its marker, claimable again
-    // once stale
     let Some(conn) = conn else {
-        if !finish_terminal(bundle, &task, "done")? {
-            return Ok(CompleteOutcome::refused(task_id, vec![RACE_LOST.into()]));
-        }
+        let _lock = bundle.lock()?;
+        let current = match verify_claim_locked(bundle, task_id, claimer)? {
+            Ok(t) => t,
+            Err(refused) => return Ok(refused),
+        };
+        write_result_concept(bundle, task_id, &current, &result, None)?;
+        write_terminal_locked(bundle, &current, "done")?;
         return Ok(CompleteOutcome::held(task_id, Vec::new()));
     };
     // any failure past this point leaves the task
@@ -831,18 +955,23 @@ pub fn complete_task(
         task_id,
         &task,
         &result,
+        claimer,
         workspace,
         &doc_link_edges,
     )
-    .unwrap_or_else(|_| CompleteOutcome::held(task_id, vec!["critic execution failed".into()])))
+    .unwrap_or_else(|e| {
+        CompleteOutcome::held(task_id, vec![format!("critic execution failed: {}", e.0)])
+    }))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn complete_with_critic(
     bundle: &Bundle,
     conn: &Connection,
     task_id: &str,
     task: &Task,
     result: &str,
+    claimer: Option<&str>,
     workspace: Option<&Path>,
     doc_link_edges: &[(String, String, String)],
 ) -> Result<CompleteOutcome, ToolError> {
@@ -850,86 +979,84 @@ fn complete_with_critic(
     let wiki_page = task.task_kind.starts_with("wiki-page");
     let mut wiki_sources: Option<Vec<Yaml>> = None;
     if wiki_page {
-        let (resolved, source_errors) = resolve_sources(conn, &parse_sources_footer(result));
-        let body_unresolved: Vec<String> = extract_file_refs(result)
-            .into_iter()
-            .filter(|r| !file_exists(conn, r).unwrap_or(false))
-            .collect();
-        let filtered: Vec<String> = source_errors
-            .into_iter()
-            .filter(|e| {
-                !body_unresolved
+        match parse_sources_footer(result) {
+            None => {
+                if !critic_result
+                    .errors
                     .iter()
-                    .any(|r| e.ends_with(&format!(": {r}")))
-            })
-            .collect();
-        if !filtered.is_empty() {
-            critic_result = CriticResult {
-                errors: [critic_result.errors, filtered].concat(),
-                warnings: critic_result.warnings,
-                quality_score: critic_result.quality_score,
-                passed: false,
-            };
-        } else {
-            wiki_sources = Some(
-                resolved
+                    .any(|e| e.contains("## Sources"))
+                {
+                    critic_result
+                        .errors
+                        .push("Missing required `## Sources` footer heading".into());
+                }
+                critic_result.passed = false;
+            }
+            Some(entries) if entries.is_empty() => {
+                critic_result
+                    .errors
+                    .push("Sources footer must list at least one verified file or symbol".into());
+                critic_result.passed = false;
+            }
+            Some(entries) => {
+                let (resolved, source_errors) = resolve_sources(conn, &entries);
+                let body_unresolved: Vec<String> = extract_file_refs(result)
                     .into_iter()
-                    .map(|e| {
-                        if file_exists(conn, &e).unwrap_or(false) {
-                            Yaml::Hash({
-                                let mut h = Hash::new();
-                                h.insert(ys("path"), ys(&e));
-                                h
-                            })
-                        } else {
-                            Yaml::Hash({
-                                let mut h = Hash::new();
-                                h.insert(ys("symbol"), ys(&e));
-                                h
-                            })
-                        }
+                    .filter(|r| !file_exists(conn, r).unwrap_or(false))
+                    .collect();
+                let filtered: Vec<String> = source_errors
+                    .into_iter()
+                    .filter(|e| {
+                        !body_unresolved
+                            .iter()
+                            .any(|r| e.ends_with(&format!(": {r}")))
                     })
-                    .collect(),
-            );
+                    .collect();
+                if !filtered.is_empty() {
+                    critic_result.errors.extend(filtered);
+                    critic_result.passed = false;
+                } else if resolved.is_empty() {
+                    if critic_result.errors.is_empty() {
+                        critic_result.errors.push(
+                            "Sources footer must list at least one verified file or symbol".into(),
+                        );
+                    }
+                    critic_result.passed = false;
+                } else {
+                    wiki_sources = Some(
+                        resolved
+                            .into_iter()
+                            .map(|e| {
+                                if file_exists(conn, &e).unwrap_or(false) {
+                                    Yaml::Hash({
+                                        let mut h = Hash::new();
+                                        h.insert(ys("path"), ys(&e));
+                                        h
+                                    })
+                                } else {
+                                    Yaml::Hash({
+                                        let mut h = Hash::new();
+                                        h.insert(ys("symbol"), ys(&e));
+                                        h
+                                    })
+                                }
+                            })
+                            .collect(),
+                    );
+                }
+            }
         }
     }
-    // the result concept written before the marker removal, re-stamped
-    let mut result_concept = bundle.read_concept(&task.result_concept_id())?;
-    set_ext(
-        &mut result_concept.extensions,
-        "critic_status",
-        ys(if critic_result.passed {
-            "passed"
-        } else {
-            "failed"
-        }),
-    );
-    bundle.write_concept(&mut result_concept)?;
+    let _lock = bundle.lock()?;
+    let current = match verify_claim_locked(bundle, task_id, claimer)? {
+        Ok(t) => t,
+        Err(refused) => return Ok(refused),
+    };
     if !critic_result.passed {
-        if task.attempt < MAX_REVISE_CYCLES {
-            // Terminal transition first (the CAS): a lost race must not leave
-            // an orphaned revise child behind.
-            if !finish_terminal(bundle, task, "done")? {
-                return Ok(CompleteOutcome::refused(task_id, vec![RACE_LOST.into()]));
-            }
-            let revise_kind = if let Some(base) = task.task_kind.strip_suffix("-synthesize") {
-                format!("{base}-revise")
-            } else {
-                format!("{}-revise", task.task_kind)
-            };
-            let mut revise_facts = task.facts.clone();
-            revise_facts.insert(
-                ys("errors"),
-                Yaml::Array(critic_result.errors.iter().map(ys).collect()),
-            );
-            revise_facts.insert(ys("parent_task_id"), ys(task_id));
-            create_task(
-                bundle,
-                &revise_kind,
-                &task.resource,
-                revise_facts,
-                task.attempt,
-            )?;
+        write_result_concept(bundle, task_id, &current, result, Some("failed"))?;
+        if current.attempt <= MAX_REVISE_CYCLES {
+            write_terminal_locked(bundle, &current, "done")?;
+            create_revise_child(bundle, &current, task_id, &critic_result.errors)?;
             return Ok(CompleteOutcome {
                 task_id: task_id.to_string(),
                 promoted: false,
@@ -940,9 +1067,7 @@ fn complete_with_critic(
                 quality: critic_result.quality_score,
             });
         }
-        if !finish_terminal(bundle, task, "failed")? {
-            return Ok(CompleteOutcome::refused(task_id, vec![RACE_LOST.into()]));
-        }
+        write_terminal_locked(bundle, &current, "failed")?;
         return Ok(CompleteOutcome {
             task_id: task_id.to_string(),
             promoted: false,
@@ -954,139 +1079,132 @@ fn complete_with_critic(
         });
     }
     let mut promoted = false;
-    {
-        let _lock = bundle.lock()?;
-        match read(bundle, task_id)? {
-            Some(current) if current.status == "in-progress" => {}
-            _ => return Ok(CompleteOutcome::refused(task_id, vec![RACE_LOST.into()])),
+    let warning_marker = || -> String {
+        if critic_result.warnings.is_empty() {
+            result.to_string()
+        } else {
+            format!(
+                "> [critic-warning] {}\n\n{result}",
+                critic_result.warnings.join("; ")
+            )
         }
-        let warning_marker = || -> String {
-            if critic_result.warnings.is_empty() {
-                result.to_string()
-            } else {
-                format!(
-                    "> [critic-warning] {}\n\n{result}",
-                    critic_result.warnings.join("; ")
-                )
+    };
+    if matches!(
+        current.task_kind.as_str(),
+        "compass-synthesize" | "compass-revise"
+    ) {
+        let module_path = current.resource.clone();
+        let mut compass_concept = Concept {
+            type_: "Compass".into(),
+            title: Some(derive_title(&module_path)),
+            description: Some(format!("Navigation guide for {module_path}")),
+            resource: Some(module_path.clone()),
+            tags: module_path
+                .trim_matches('/')
+                .split('/')
+                .filter(|t| !t.is_empty())
+                .take(6)
+                .map(String::from)
+                .collect(),
+            timestamp: Some(iso_utc_now()),
+            generated_by: None,
+            status: None,
+            stale_after: None,
+            concept_id: format!(
+                "compass/{}",
+                module_path.trim_matches('/').replace('/', "-")
+            ),
+            body: warning_marker(),
+            extensions: Vec::new(),
+        };
+        bundle.write_concept(&mut compass_concept)?;
+        promoted = true;
+    }
+    if matches!(
+        current.task_kind.as_str(),
+        "flow-synthesize" | "flow-revise"
+    ) {
+        let entry = current.resource.clone();
+        let safe_id = entry.replace(['/', '.', '#'], "-");
+        let mut flow_concept = Concept {
+            type_: "Compass".into(),
+            title: Some(format!("Flow: {entry}")),
+            description: Some(format!("Execution flow traced from `{entry}`")),
+            resource: Some(entry.clone()),
+            tags: vec![
+                "flow".into(),
+                entry.split('.').next_back().unwrap_or(&entry).to_string(),
+            ],
+            timestamp: Some(iso_utc_now()),
+            generated_by: None,
+            status: None,
+            stale_after: None,
+            concept_id: format!("compass/flow-{safe_id}"),
+            body: warning_marker(),
+            extensions: Vec::new(),
+        };
+        bundle.write_concept(&mut flow_concept)?;
+        promoted = true;
+    }
+    if wiki_page {
+        let repo = current.fact_str("repo");
+        let raw_page_id = match current.resource.split_once('/') {
+            Some((_, after)) => after.to_string(),
+            None => current.resource.clone(),
+        };
+        let page_id = raw_page_id.replace(['.', '#'], "-");
+        let commit_sha = repo_head(Some(conn), workspace, &repo);
+        let mut wiki_concept = if current.task_kind.starts_with("wiki-page-enrich") {
+            enriched_article(
+                bundle,
+                &current,
+                task_id,
+                &repo,
+                &page_id,
+                result,
+                wiki_sources.as_deref(),
+                commit_sha.as_deref(),
+            )?
+        } else {
+            let mut extensions = vec![
+                ("page_id".into(), ys(&page_id)),
+                ("repo".into(), ys(&repo)),
+                (
+                    "input_hash".into(),
+                    current.fact("input_hash").cloned().unwrap_or(Yaml::Null),
+                ),
+                ("task_id".into(), ys(task_id)),
+            ];
+            if let Some(sha) = commit_sha.as_deref() {
+                extensions.push(("commit_sha".into(), ys(sha)));
+            }
+            if let Some(sources) = wiki_sources.clone() {
+                extensions.push(("sources".into(), Yaml::Array(sources)));
+            }
+            Concept {
+                type_: "Wiki-Article".into(),
+                title: Some(format!("Wiki: {page_id}")),
+                description: Some(format!("Wiki article for {repo}/{page_id}")),
+                resource: Some(page_id.clone()),
+                tags: vec![repo.clone(), "wiki".into()],
+                timestamp: Some(iso_utc_now()),
+                generated_by: None,
+                status: None,
+                stale_after: None,
+                concept_id: format!("wiki/pages/{repo}/{page_id}"),
+                body: warning_marker(),
+                extensions,
             }
         };
-        if matches!(
-            task.task_kind.as_str(),
-            "compass-synthesize" | "compass-revise"
-        ) {
-            let module_path = task.resource.clone();
-            let compass_concept = Concept {
-                type_: "Compass".into(),
-                title: Some(derive_title(&module_path)),
-                description: Some(format!("Navigation guide for {module_path}")),
-                resource: Some(module_path.clone()),
-                tags: module_path
-                    .trim_matches('/')
-                    .split('/')
-                    .filter(|t| !t.is_empty())
-                    .take(6)
-                    .map(String::from)
-                    .collect(),
-                timestamp: Some(iso_utc_now()),
-                generated_by: None,
-                status: None,
-                stale_after: None,
-                concept_id: format!(
-                    "compass/{}",
-                    module_path.trim_matches('/').replace('/', "-")
-                ),
-                body: warning_marker(),
-                extensions: Vec::new(),
-            };
-            let mut compass_concept = compass_concept;
-            bundle.write_concept(&mut compass_concept)?;
-            promoted = true;
-        }
-        if matches!(task.task_kind.as_str(), "flow-synthesize" | "flow-revise") {
-            let entry = task.resource.clone();
-            let safe_id = entry.replace(['/', '.', '#'], "-");
-            let flow_concept = Concept {
-                type_: "Compass".into(),
-                title: Some(format!("Flow: {entry}")),
-                description: Some(format!("Execution flow traced from `{entry}`")),
-                resource: Some(entry.clone()),
-                tags: vec![
-                    "flow".into(),
-                    entry.split('.').next_back().unwrap_or(&entry).to_string(),
-                ],
-                timestamp: Some(iso_utc_now()),
-                generated_by: None,
-                status: None,
-                stale_after: None,
-                concept_id: format!("compass/flow-{safe_id}"),
-                body: warning_marker(),
-                extensions: Vec::new(),
-            };
-            let mut flow_concept = flow_concept;
-            bundle.write_concept(&mut flow_concept)?;
-            promoted = true;
-        }
-        if wiki_page {
-            let repo = task.fact_str("repo");
-            let raw_page_id = match task.resource.split_once('/') {
-                Some((_, after)) => after.to_string(),
-                None => task.resource.clone(),
-            };
-            let page_id = raw_page_id.replace(['.', '#'], "-");
-            let commit_sha = repo_head(Some(conn), workspace, &repo);
-            let mut wiki_concept = if task.task_kind.starts_with("wiki-page-enrich") {
-                enriched_article(
-                    bundle,
-                    task,
-                    task_id,
-                    &repo,
-                    &page_id,
-                    result,
-                    wiki_sources.as_deref(),
-                    commit_sha.as_deref(),
-                )?
-            } else {
-                let mut extensions = vec![
-                    ("page_id".into(), ys(&page_id)),
-                    ("repo".into(), ys(&repo)),
-                    (
-                        "input_hash".into(),
-                        task.fact("input_hash").cloned().unwrap_or(Yaml::Null),
-                    ),
-                    ("task_id".into(), ys(task_id)),
-                ];
-                if let Some(sha) = commit_sha.as_deref() {
-                    extensions.push(("commit_sha".into(), ys(sha)));
-                }
-                if let Some(sources) = wiki_sources.clone() {
-                    extensions.push(("sources".into(), Yaml::Array(sources)));
-                }
-                Concept {
-                    type_: "Wiki-Article".into(),
-                    title: Some(format!("Wiki: {page_id}")),
-                    description: Some(format!("Wiki article for {repo}/{page_id}")),
-                    resource: Some(page_id.clone()),
-                    tags: vec![repo.clone(), "wiki".into()],
-                    timestamp: Some(iso_utc_now()),
-                    generated_by: None,
-                    status: None,
-                    stale_after: None,
-                    concept_id: format!("wiki/pages/{repo}/{page_id}"),
-                    body: warning_marker(),
-                    extensions,
-                }
-            };
-            bundle.write_concept(&mut wiki_concept)?;
-            promoted = true;
-        }
-        if task.task_kind == "doc-link" {
-            apply_doc_link_edges(bundle, conn, doc_link_edges)?;
-            promoted = true;
-        }
-        if !finish_terminal(bundle, task, "done")? {
-            return Ok(CompleteOutcome::refused(task_id, vec![RACE_LOST.into()]));
-        }
+        bundle.write_concept(&mut wiki_concept)?;
+        promoted = true;
     }
+    if current.task_kind == "doc-link" {
+        apply_doc_link_edges(bundle, conn, doc_link_edges)?;
+        promoted = true;
+    }
+    write_result_concept(bundle, task_id, &current, result, Some("passed"))?;
+    write_terminal_locked(bundle, &current, "done")?;
     Ok(CompleteOutcome {
         task_id: task_id.to_string(),
         promoted,
@@ -1096,6 +1214,39 @@ fn complete_with_critic(
         errors: critic_result.errors,
         quality: critic_result.quality_score,
     })
+}
+
+/// Queue the revise child for a critic-failed task. Called after the done
+/// transition committed, so a failure leaves the task done with no child:
+/// the error is labeled to say a retry cannot repair it.
+fn create_revise_child(
+    bundle: &Bundle,
+    current: &Task,
+    task_id: &str,
+    errors: &[String],
+) -> Result<(), ToolError> {
+    let revise_kind = if let Some(base) = current.task_kind.strip_suffix("-synthesize") {
+        format!("{base}-revise")
+    } else {
+        format!("{}-revise", current.task_kind)
+    };
+    let mut revise_facts = current.facts.clone();
+    revise_facts.insert(ys("errors"), Yaml::Array(errors.iter().map(ys).collect()));
+    revise_facts.insert(ys("parent_task_id"), ys(task_id));
+    create_task(
+        bundle,
+        &revise_kind,
+        &current.resource,
+        revise_facts,
+        current.attempt,
+    )
+    .map_err(|e| {
+        ToolError(format!(
+            "task updated, but result could not be stored: {}",
+            e.0
+        ))
+    })?;
+    Ok(())
 }
 
 fn run_critic(conn: &Connection, task: &Task, result: &str) -> Result<CriticResult, ToolError> {
@@ -1240,6 +1391,14 @@ pub fn output_spec(task_kind: &str, facts: &Hash) -> String {
             "The previous wiki draft had factual errors (listed in facts.errors). Rewrite the article fixing ONLY those errors; keep correct content. Only reference files/symbols from the facts seeds; never reference anything outside the graph. End with a `## Sources` footer.",
         ),
         (
+            "wiki-page-enrich",
+            "Write ONLY new markdown sections to append to the existing wiki page described in the facts; do not repeat existing sections. Only reference files/symbols from the facts (the seeds); never reference anything outside the graph. Use backticks for code. End with a `## Sources` footer listing the files you cited.",
+        ),
+        (
+            "wiki-page-enrich-revise",
+            "The previous enrichment draft had factual errors (listed in facts.errors). Rewrite ONLY the new sections to append, fixing ONLY those errors; keep correct content. Only reference files/symbols from the facts seeds; never reference anything outside the graph. End with a `## Sources` footer.",
+        ),
+        (
             "wiki-catalog",
             "Refine the deterministic wiki outline provided in the facts: you may reorder, retitle, or merge entries, but every entry must name a module that exists in the graph. Output the refined outline as JSON with the same fields as the input.",
         ),
@@ -1256,10 +1415,6 @@ pub fn output_spec(task_kind: &str, facts: &Hash) -> String {
             "From the session transcript in facts.transcript, extract candidate memories. Output one JSON line per candidate: {type: decision|pattern|mistake|workaround, title, body, confidence}.",
         ),
         ("doc-link", DOC_LINK_OUTPUT_SPEC),
-        (
-            "doc-link-revise",
-            "The previous doc-link proposal was rejected (facts.errors name the invalid references). Rewrite the proposal fixing ONLY those lines; keep valid edges. Same one-edge-per-line format.",
-        ),
     ];
     let mut spec = specs
         .iter()
@@ -1582,63 +1737,78 @@ pub fn rebuild_knowledge_index(
         }
     }
     // overlap edges not already declared in either direction
-    let declared: HashSet<(String, String)> = edges
+    let declared: HashSet<(&str, &str)> = edges
         .iter()
-        .map(|e| (e.doc_id.clone(), e.related_id.clone()))
+        .map(|e| (e.doc_id.as_str(), e.related_id.as_str()))
         .collect();
-    let tags_of = |c: &Concept| -> HashSet<String> { c.tags.iter().cloned().collect() };
-    let mods_of = |c: &Concept| -> HashSet<String> {
-        match c.ext("affects_modules") {
-            Some(Yaml::Array(items)) => items
-                .iter()
-                .filter_map(|i| match i {
-                    Yaml::String(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .collect(),
-            _ => HashSet::new(),
+    let mut tag_docs: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut mod_docs: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (idx, doc) in docs.iter().enumerate() {
+        let mut seen_tags: HashSet<&str> = HashSet::new();
+        for tag in &doc.concept.tags {
+            if seen_tags.insert(tag.as_str()) {
+                tag_docs.entry(tag.as_str()).or_default().push(idx);
+            }
         }
-    };
+        if let Some(Yaml::Array(items)) = doc.concept.ext("affects_modules") {
+            let mut seen_mods: HashSet<&str> = HashSet::new();
+            for item in items {
+                if let Yaml::String(m) = item
+                    && seen_mods.insert(m.as_str())
+                {
+                    mod_docs.entry(m.as_str()).or_default().push(idx);
+                }
+            }
+        }
+    }
+    let mut pair_hits: HashMap<(usize, usize), (bool, bool)> = HashMap::new();
+    for indices in tag_docs.values() {
+        for a in 0..indices.len() {
+            for b in (a + 1)..indices.len() {
+                pair_hits.entry((indices[a], indices[b])).or_default().0 = true;
+            }
+        }
+    }
+    for indices in mod_docs.values() {
+        for a in 0..indices.len() {
+            for b in (a + 1)..indices.len() {
+                pair_hits.entry((indices[a], indices[b])).or_default().1 = true;
+            }
+        }
+    }
+    let mut ordered_pairs: Vec<((usize, usize), (bool, bool))> = pair_hits.into_iter().collect();
+    ordered_pairs.sort_by_key(|(pair, _)| *pair);
     let mut derived: Vec<EdgeRow> = Vec::new();
-    for i in 0..docs.len() {
-        for j in (i + 1)..docs.len() {
-            let (a, b) = (&docs[i], &docs[j]);
-            if declared.contains(&(a.doc_id.clone(), b.doc_id.clone()))
-                || declared.contains(&(b.doc_id.clone(), a.doc_id.clone()))
-            {
-                continue;
-            }
-            let tag_hit = tags_of(&a.concept)
-                .intersection(&tags_of(&b.concept))
-                .next()
-                .is_some();
-            let mod_hit = mods_of(&a.concept)
-                .intersection(&mods_of(&b.concept))
-                .next()
-                .is_some();
-            if !tag_hit && !mod_hit {
-                continue;
-            }
-            let provenance = match (tag_hit, mod_hit) {
-                (true, true) => "tag+module-overlap",
-                (true, false) => "tag-overlap",
-                _ => "module-overlap",
-            };
-            for (src, dst) in [(&a.doc_id, &b.doc_id), (&b.doc_id, &a.doc_id)] {
-                derived.push(EdgeRow {
-                    doc_id: src.clone(),
-                    related_id: dst.clone(),
-                    relation: "relates-to".into(),
-                    kind: "derived".into(),
-                    provenance: provenance.into(),
-                });
-            }
+    for ((i, j), (tag_hit, mod_hit)) in ordered_pairs {
+        let (a, b) = (&docs[i], &docs[j]);
+        if declared.contains(&(a.doc_id.as_str(), b.doc_id.as_str()))
+            || declared.contains(&(b.doc_id.as_str(), a.doc_id.as_str()))
+        {
+            continue;
+        }
+        let provenance = match (tag_hit, mod_hit) {
+            (true, true) => "tag+module-overlap",
+            (true, false) => "tag-overlap",
+            _ => "module-overlap",
+        };
+        for (src, dst) in [(&a.doc_id, &b.doc_id), (&b.doc_id, &a.doc_id)] {
+            derived.push(EdgeRow {
+                doc_id: src.clone(),
+                related_id: dst.clone(),
+                relation: "relates-to".into(),
+                kind: "derived".into(),
+                provenance: provenance.into(),
+            });
         }
     }
     let derived_count = derived.len();
     edges.extend(derived);
-    let written = write_edges(conn, &edges)?;
-    let refs = write_refs(conn, &docs)?;
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| ToolError(e.to_string()))?;
+    let written = write_edges(&tx, &edges)?;
+    let refs = write_refs(&tx, &docs)?;
+    tx.commit().map_err(|e| ToolError(e.to_string()))?;
     Ok(KnowledgeIndexReport {
         docs: docs.len(),
         edges: written,
@@ -1738,17 +1908,32 @@ pub fn extract_relationships(extensions: &Hash) -> Vec<Yaml> {
         .collect()
 }
 
-/// Queue one doc-link task per uncovered island pair.
+/// Queue one doc-link task per uncovered island pair of two or more docs.
 pub fn queue_doc_link_tasks(conn: &Connection, bundle: &Bundle) -> usize {
+    let _lock = match bundle.lock() {
+        Ok(guard) => guard,
+        Err(e) => {
+            eprintln!(
+                "Warning: could not lock bundle to queue doc-link tasks: {}",
+                e.0
+            );
+            return 0;
+        }
+    };
     let covering: HashSet<Vec<String>> = tools_km::doc_link_tasks(bundle)
         .into_iter()
-        .filter(|(_, status, _)| matches!(status.as_str(), "pending" | "in-progress" | "done"))
+        .filter(|(_, status, _)| {
+            matches!(
+                status.as_str(),
+                "pending" | "in-progress" | "done" | "failed" | "dropped"
+            )
+        })
         .map(|(_, _, members)| members)
         .collect();
     let mut covered = covering;
     let mut queued = 0usize;
     for members in tools_km::doc_islands(conn, bundle) {
-        if covered.contains(&members) {
+        if members.len() < 2 || covered.contains(&members) {
             continue;
         }
         let mut titles = Hash::new();
@@ -1763,8 +1948,9 @@ pub fn queue_doc_link_tasks(conn: &Connection, bundle: &Bundle) -> usize {
         let mut facts = Hash::new();
         facts.insert(ys("members"), Yaml::Array(members.iter().map(ys).collect()));
         facts.insert(ys("member_titles"), Yaml::Hash(titles));
-        if create_task(bundle, "doc-link", "knowledge-island", facts, 0).is_ok() {
-            queued += 1;
+        match create_task(bundle, "doc-link", "knowledge-island", facts, 0) {
+            Ok(_) => queued += 1,
+            Err(e) => eprintln!("Warning: could not queue doc-link task: {}", e.0),
         }
         covered.insert(members);
     }
@@ -1903,13 +2089,16 @@ fn write_edges(conn: &Connection, edges: &[EdgeRow]) -> Result<usize, ToolError>
             created_at,
         ));
     }
-    for row in &rows {
-        conn.execute(
+    let mut insert = conn
+        .prepare(
             "INSERT INTO knowledge_edges (doc_id, related_id, relation, kind, provenance, created_at) \
              VALUES (?, ?, ?, ?, ?, ?)",
-            rusqlite::params![row.0, row.1, row.2, row.3, row.4, row.5],
         )
         .map_err(|e| ToolError(e.to_string()))?;
+    for row in &rows {
+        insert
+            .execute(rusqlite::params![row.0, row.1, row.2, row.3, row.4, row.5])
+            .map_err(|e| ToolError(e.to_string()))?;
     }
     Ok(rows.len())
 }
@@ -1948,12 +2137,15 @@ fn write_refs(conn: &Connection, docs: &[DocRec]) -> Result<usize, ToolError> {
         .map_err(|e| ToolError(e.to_string()))?;
     let mut unique: Vec<(&(String, String, String), &i64)> = verified_by_key.iter().collect();
     unique.sort_by(|a, b| a.0.cmp(b.0));
-    for ((doc_id, ref_, kind), verified) in unique {
-        conn.execute(
+    let mut insert = conn
+        .prepare(
             "INSERT INTO knowledge_doc_refs (doc_id, ref, ref_kind, verified) VALUES (?, ?, ?, ?)",
-            rusqlite::params![doc_id, ref_, kind, verified],
         )
         .map_err(|e| ToolError(e.to_string()))?;
+    for ((doc_id, ref_, kind), verified) in unique {
+        insert
+            .execute(rusqlite::params![doc_id, ref_, kind, verified])
+            .map_err(|e| ToolError(e.to_string()))?;
     }
     Ok(verified_by_key.len())
 }
@@ -2129,6 +2321,47 @@ mod tests {
             .expect("reclaim")
             .expect("reclaimed after staleness");
         assert_eq!(reclaimed.assigned_to, "other");
+    }
+
+    /// A revise-child creation failure after the done transition carries the
+    /// post-transition label; a pre-transition lock failure does not.
+    #[test]
+    fn revise_child_failures_are_labeled_post_transition() {
+        let bundle = scratch_bundle("post-transition");
+        let task = create_task(&bundle, "memory-decision", "m", facts(&[]), 0).expect("create");
+        claim_task(&bundle, &task.id, "agent")
+            .expect("claim")
+            .expect("claimed");
+        // A dead bundle lock file makes any further create_task fail.
+        let lock = bundle.root.join(".okf.lock");
+        std::fs::remove_file(&lock).expect("lock file exists after the first lock");
+        std::fs::create_dir(&lock).expect("lock path becomes a directory");
+        let err = create_revise_child(&bundle, &task, &task.id, &["e".to_string()])
+            .expect_err("create must fail against a dead lock");
+        assert!(
+            err.0
+                .starts_with("task updated, but result could not be stored: "),
+            "post-transition failures must be labeled: {}",
+            err.0
+        );
+        // A pre-transition lock failure (task unchanged) stays unlabeled.
+        let pre = complete_task(
+            &bundle,
+            &task.id,
+            "",
+            Some(&seeded_conn()),
+            Some("agent"),
+            None,
+        )
+        .expect("complete returns a held outcome");
+        let message = pre.errors.join(" ");
+        assert!(
+            message.contains("critic execution failed: ")
+                && !message.contains("task updated, but result could not be stored: "),
+            "pre-transition failures must stay unlabeled: {message}"
+        );
+        let reread = get_task(&bundle, &task.id).expect("read").expect("found");
+        assert_eq!(reread.status, "in-progress", "the task must be unchanged");
     }
 
     #[test]
@@ -2633,7 +2866,13 @@ Write an architectural wiki article in markdown for the page described in the fa
         let result = "More content.\n\n## Sources\n- `src/graph/queries.py`\n";
         let outcome = complete_task(&bundle, &task.id, result, Some(&conn), None, None)
             .expect("held outcome, not an error");
-        assert_eq!(outcome.errors, vec!["critic execution failed"]);
+        assert_eq!(outcome.errors.len(), 1, "{:?}", outcome.errors);
+        assert!(
+            outcome.errors[0].starts_with("critic execution failed: ")
+                && outcome.errors[0].len() > "critic execution failed: ".len(),
+            "expected underlying error detail: {:?}",
+            outcome.errors
+        );
         assert!(!outcome.promoted && !outcome.revised && !outcome.dropped && !outcome.refused);
         assert_eq!(
             get_task(&bundle, &task.id).expect("g").expect("t").status,
@@ -2672,5 +2911,494 @@ Write an architectural wiki article in markdown for the page described in the fa
             .filter_map(|e| hash_str(e, "concept_id"))
             .collect();
         assert_eq!(ids, vec!["knowledge/a", "knowledge/b"]);
+    }
+
+    #[test]
+    fn task_ids_use_full_48_bit_entropy() {
+        let ids: Vec<String> = (0..32).map(|_| new_task_id()).collect();
+        for id in &ids {
+            assert_eq!(id.len(), 12, "expected 12 hex chars: {id}");
+            assert!(id.chars().all(|c| c.is_ascii_hexdigit()), "non-hex: {id}");
+        }
+        assert!(
+            ids.iter().any(|id| !id.starts_with("0000")),
+            "top 16 bits must not always be zero: {ids:?}"
+        );
+    }
+
+    #[test]
+    fn wiki_page_rejects_empty_or_fenced_sources_footer() {
+        let bundle = scratch_bundle("sources-gate");
+        let conn = seeded_conn();
+
+        let t1 = create_task(
+            &bundle,
+            "wiki-page",
+            "r1/bare",
+            facts(&[("repo", ys("r1"))]),
+            0,
+        )
+        .expect("t1");
+        claim_task(&bundle, &t1.id, "agent")
+            .expect("claim1")
+            .expect("ok");
+        let bare = "# Overview\n\nProse.\n\n## Sources\n";
+        let o1 = complete_task(&bundle, &t1.id, bare, Some(&conn), Some("agent"), None)
+            .expect("complete1");
+        assert!(!o1.promoted, "bare Sources footer must not promote: {o1:?}");
+        assert!(o1.revised, "expected revise child: {o1:?}");
+        assert!(!o1.errors.is_empty(), "expected footer error: {o1:?}");
+
+        let t2 = create_task(
+            &bundle,
+            "wiki-page",
+            "r1/fenced",
+            facts(&[("repo", ys("r1"))]),
+            0,
+        )
+        .expect("t2");
+        claim_task(&bundle, &t2.id, "agent")
+            .expect("claim2")
+            .expect("ok");
+        let fenced = "# Overview\n\n```markdown\n## Sources\n- `src/graph/queries.py`\n```\n";
+        let o2 = complete_task(&bundle, &t2.id, fenced, Some(&conn), Some("agent"), None)
+            .expect("complete2");
+        assert!(
+            !o2.promoted,
+            "fenced Sources heading must not promote: {o2:?}"
+        );
+        assert!(o2.revised, "expected revise child: {o2:?}");
+    }
+
+    #[test]
+    fn losing_completer_does_not_clobber_stored_result() {
+        let bundle = scratch_bundle("result-race");
+        let task = create_task(&bundle, "wiki-catalog", "r1", facts(&[]), 0).expect("create");
+        claim_task(&bundle, &task.id, "")
+            .expect("claim")
+            .expect("ok");
+
+        let mut winner = Concept {
+            type_: "Task-Result".into(),
+            title: Some(format!("Result for {}", task.id)),
+            concept_id: task.result_concept_id(),
+            body: "winner body\n".into(),
+            ..Default::default()
+        };
+        bundle.write_concept(&mut winner).expect("winner result");
+
+        let lock = bundle.lock().expect("hold lock");
+        let bundle_dir = bundle.root.clone();
+        let tid = task.id.clone();
+        let handle = std::thread::spawn(move || {
+            let b = Bundle::new(bundle_dir);
+            complete_task(&b, &tid, "loser body", None, None, None).expect("loser complete")
+        });
+
+        // Give the racing thread time to reach the lock boundary before the
+        // winner commits the terminal transition.
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let mut finished = task.clone();
+        finished.status = "done".into();
+        let mut concept = task_to_concept(&finished);
+        bundle.write_concept(&mut concept).expect("winner done");
+        drop(lock);
+
+        let loser_outcome = handle.join().expect("join");
+        assert!(
+            loser_outcome.refused,
+            "loser must be refused: {loser_outcome:?}"
+        );
+        let stored = read_result(&bundle, &task.id).expect("stored result");
+        assert!(
+            stored.contains("winner body"),
+            "loser overwrote winner result: {stored:?}"
+        );
+
+        // Ownership change while waiting on the lock must also be refused.
+        let t2 = create_task(&bundle, "wiki-catalog", "r1", facts(&[]), 0).expect("t2");
+        claim_task(&bundle, &t2.id, "alice")
+            .expect("claim2")
+            .expect("ok");
+        let lock2 = bundle.lock().expect("hold lock2");
+        let bundle_dir2 = bundle.root.clone();
+        let tid2 = t2.id.clone();
+        let h2 = std::thread::spawn(move || {
+            let b = Bundle::new(bundle_dir2);
+            complete_task(&b, &tid2, "alice result", None, Some("alice"), None)
+                .expect("alice complete")
+        });
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        update_task(&bundle, &t2.id, |t| t.assigned_to = "bob".into()).expect("reassign");
+        drop(lock2);
+        let o2 = h2.join().expect("join2");
+        assert!(
+            o2.refused,
+            "reassigned task must refuse prior owner: {o2:?}"
+        );
+        assert!(
+            read_result(&bundle, &t2.id).is_none(),
+            "refused owner must not write result"
+        );
+    }
+
+    #[test]
+    fn revise_chain_allows_three_revise_cycles_before_failing() {
+        let bundle = scratch_bundle("revise-bound");
+        let conn = seeded_conn();
+        let mut current =
+            create_task(&bundle, "compass-synthesize", "src/x", Hash::new(), 0).expect("create");
+        for attempt in 1..=MAX_REVISE_CYCLES {
+            assert_eq!(current.attempt, attempt);
+            claim_task(&bundle, &current.id, "agent")
+                .expect("claim")
+                .expect("ok");
+            let outcome = complete_task(
+                &bundle,
+                &current.id,
+                "See `no/such/file.py`.",
+                Some(&conn),
+                Some("agent"),
+                None,
+            )
+            .expect("complete");
+            assert!(
+                outcome.revised && !outcome.dropped,
+                "attempt {attempt} should spawn revise child: {outcome:?}"
+            );
+            let pending =
+                list_tasks(&bundle, Some("pending"), None, Some("compass-revise")).expect("list");
+            assert_eq!(pending.len(), 1, "expected one pending revise task");
+            current = pending.into_iter().next().expect("child");
+        }
+        assert_eq!(current.attempt, MAX_REVISE_CYCLES + 1);
+        claim_task(&bundle, &current.id, "agent")
+            .expect("claim final")
+            .expect("ok");
+        let final_outcome = complete_task(
+            &bundle,
+            &current.id,
+            "See `no/such/file.py`.",
+            Some(&conn),
+            Some("agent"),
+            None,
+        )
+        .expect("complete final");
+        assert!(
+            final_outcome.dropped && !final_outcome.revised,
+            "final attempt should fail: {final_outcome:?}"
+        );
+        assert_eq!(
+            get_task(&bundle, &current.id)
+                .expect("read")
+                .expect("task")
+                .status,
+            "failed"
+        );
+    }
+
+    #[test]
+    fn wiki_page_enrich_has_append_only_output_spec() {
+        let spec = output_spec("wiki-page-enrich", &Hash::new());
+        assert!(
+            spec.to_lowercase().contains("append") || spec.to_lowercase().contains("new"),
+            "enrich spec must describe append-only new sections: {spec}"
+        );
+        assert_ne!(spec, output_spec("wiki-page", &Hash::new()));
+    }
+
+    #[test]
+    fn doc_link_revise_output_spec_is_removed() {
+        assert_eq!(
+            output_spec("doc-link-revise", &Hash::new()),
+            "Process per the cairn skill."
+        );
+    }
+
+    #[test]
+    fn rebuild_knowledge_index_rolls_back_on_write_failure() {
+        let bundle = scratch_bundle("rebuild-tx");
+        let conn = seeded_conn();
+        for (id, tag) in [
+            ("knowledge/spec/a", "shared"),
+            ("knowledge/spec/b", "shared"),
+        ] {
+            let mut doc = Concept {
+                type_: "Knowledge-Spec".into(),
+                title: Some(id.into()),
+                tags: vec![tag.into()],
+                concept_id: id.into(),
+                body: "Body.\n".into(),
+                ..Default::default()
+            };
+            bundle.write_concept(&mut doc).expect("doc");
+        }
+        conn.execute(
+            "INSERT INTO knowledge_edges (doc_id, related_id, relation, kind, provenance, created_at) \
+             VALUES ('knowledge/spec/keep', 'knowledge/spec/other', 'relates-to', 'extracted', 'seed', 1.0)",
+            [],
+        )
+        .expect("seed edge");
+        // Fail on the second inserted derived edge so a non-transactional rebuild
+        // leaves the table wiped/partial while a transactional rebuild rolls back.
+        conn.execute_batch(
+            "CREATE TRIGGER fail_second_edge BEFORE INSERT ON knowledge_edges \
+             WHEN NEW.doc_id = 'knowledge/spec/b' \
+             BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
+        )
+        .expect("trigger");
+
+        let err = rebuild_knowledge_index(&conn, &bundle).expect_err("must fail");
+        assert!(err.0.contains("simulated write failure"), "{err:?}");
+        let kept: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_edges WHERE doc_id = 'knowledge/spec/keep'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("count");
+        assert_eq!(kept, 1, "failed rebuild must roll back prior edges");
+
+        // Drop the trigger and verify derived overlap provenances commit cleanly.
+        conn.execute("DROP TRIGGER fail_second_edge", [])
+            .expect("drop trigger");
+        let mut c = Concept {
+            type_: "Knowledge-Spec".into(),
+            title: Some("knowledge/spec/c".into()),
+            tags: vec!["shared".into()],
+            concept_id: "knowledge/spec/c".into(),
+            body: "Body.\n".into(),
+            extensions: vec![("affects_modules".into(), Yaml::Array(vec![ys("mod/x")]))],
+            ..Default::default()
+        };
+        bundle.write_concept(&mut c).expect("doc c");
+        let mut b = bundle.read_concept("knowledge/spec/b").expect("read b");
+        set_ext(
+            &mut b.extensions,
+            "affects_modules",
+            Yaml::Array(vec![ys("mod/x")]),
+        );
+        bundle.write_concept(&mut b).expect("update b");
+
+        let report = rebuild_knowledge_index(&conn, &bundle).expect("rebuild ok");
+        assert_eq!(report.docs, 3);
+        let prov_bc: String = conn
+            .query_row(
+                "SELECT provenance FROM knowledge_edges \
+                 WHERE doc_id = 'knowledge/spec/b' AND related_id = 'knowledge/spec/c'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("bc edge");
+        assert_eq!(prov_bc, "tag+module-overlap");
+        let prov_ab: String = conn
+            .query_row(
+                "SELECT provenance FROM knowledge_edges \
+                 WHERE doc_id = 'knowledge/spec/a' AND related_id = 'knowledge/spec/b'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("ab edge");
+        assert_eq!(prov_ab, "tag-overlap");
+    }
+
+    fn write_isolated_doc(bundle: &Bundle, id: &str) {
+        let mut doc = Concept {
+            type_: "Knowledge-Spec".into(),
+            title: Some(id.into()),
+            concept_id: id.into(),
+            body: "Isolated doc.\n".into(),
+            ..Default::default()
+        };
+        bundle.write_concept(&mut doc).expect("doc");
+    }
+
+    fn members_of(task: &Task) -> Vec<String> {
+        match task.fact("members") {
+            Some(Yaml::Array(items)) => items
+                .iter()
+                .filter_map(|i| match i {
+                    Yaml::String(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Pending doc-link tasks, ordered by member list.
+    fn pending_doc_link_tasks(bundle: &Bundle) -> Vec<Task> {
+        let mut tasks = list_tasks(bundle, Some("pending"), Some("doc-link"), None).expect("list");
+        tasks.sort_by_key(members_of);
+        tasks
+    }
+
+    #[test]
+    fn queue_doc_link_tasks_does_not_resurrect_dropped_or_failed_pairs() {
+        let bundle = scratch_bundle("doclink-cover");
+        let conn = seeded_conn();
+        for id in ["knowledge/spec/a", "knowledge/spec/b"] {
+            write_isolated_doc(&bundle, id);
+        }
+        assert_eq!(queue_doc_link_tasks(&conn, &bundle), 1);
+        let tasks = pending_doc_link_tasks(&bundle);
+        assert_eq!(tasks.len(), 1);
+        assert!(
+            drop_task(&bundle, &tasks[0].id, None, true)
+                .expect("drop")
+                .dropped
+        );
+        assert_eq!(
+            queue_doc_link_tasks(&conn, &bundle),
+            0,
+            "dropped doc-link pair must not be re-queued"
+        );
+        update_task(&bundle, &tasks[0].id, |t| t.status = "failed".into()).expect("mark failed");
+        assert_eq!(
+            queue_doc_link_tasks(&conn, &bundle),
+            0,
+            "failed doc-link pair must not be re-queued"
+        );
+    }
+
+    #[test]
+    fn queue_doc_link_tasks_queues_only_two_member_units_covering_every_island() {
+        let bundle = scratch_bundle("doclink-units");
+        let conn = seeded_conn();
+        for id in ["knowledge/spec/a", "knowledge/spec/b", "knowledge/spec/c"] {
+            write_isolated_doc(&bundle, id);
+        }
+        assert_eq!(queue_doc_link_tasks(&conn, &bundle), 2);
+        let units: Vec<Vec<String>> = pending_doc_link_tasks(&bundle)
+            .iter()
+            .map(members_of)
+            .collect();
+        assert_eq!(
+            units,
+            vec![
+                vec!["knowledge/spec/a", "knowledge/spec/b"],
+                vec!["knowledge/spec/a", "knowledge/spec/c"],
+            ],
+            "every unit pairs two docs: a one-member task can never be completed"
+        );
+        assert_eq!(
+            queue_doc_link_tasks(&conn, &bundle),
+            0,
+            "covered units are not re-queued"
+        );
+    }
+
+    #[test]
+    fn queue_doc_link_tasks_bridges_disconnected_clusters() {
+        let bundle = scratch_bundle("doclink-bridge");
+        let conn = seeded_conn();
+        let id = |name: &str| format!("knowledge/spec/{name}");
+        for name in ["a1", "a2", "a3", "b1", "b2", "b3"] {
+            write_isolated_doc(&bundle, &id(name));
+        }
+        for (from, to) in [("a1", "a2"), ("a2", "a3"), ("b1", "b2"), ("b2", "b3")] {
+            conn.execute(
+                "INSERT INTO knowledge_edges VALUES (?1, ?2, 'relates-to', 'derived', 't', 1.0)",
+                rusqlite::params![id(from), id(to)],
+            )
+            .expect("edge");
+        }
+        assert_eq!(queue_doc_link_tasks(&conn, &bundle), 1);
+        let tasks = pending_doc_link_tasks(&bundle);
+        assert_eq!(tasks.len(), 1, "one unit per pair of clusters");
+        assert_eq!(
+            members_of(&tasks[0]),
+            vec![id("a1"), id("b1")],
+            "the unit must span both clusters"
+        );
+
+        // the unit is completable: a cross-cluster edge lies inside its members
+        claim_task(&bundle, &tasks[0].id, "")
+            .expect("claim")
+            .expect("ok");
+        let outcome = complete_task(
+            &bundle,
+            &tasks[0].id,
+            &format!("{} relates-to {}", id("a1"), id("b1")),
+            Some(&conn),
+            None,
+            None,
+        )
+        .expect("complete");
+        assert!(outcome.promoted, "errors: {:?}", outcome.errors);
+        let bridged: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_edges WHERE doc_id = ?1 AND related_id = ?2",
+                rusqlite::params![id("a1"), id("b1")],
+                |r| r.get(0),
+            )
+            .expect("bridge edge");
+        assert!(bridged >= 1, "the bridge edge must land in the index");
+    }
+
+    #[test]
+    fn sources_heading_skips_fenced_and_indented_lookalikes() {
+        // (body, the line that follows the heading that must be found)
+        let cases = [
+            // a four-backtick fence holds three-backtick lines and a lookalike footer
+            (
+                "# Page\n\n````markdown\n## Sources\n- `src/outer.py`\n```\n## Sources\n- `src/inner.py`\n```\n````\n\n## Sources\n- `src/real.py`\n",
+                Some("- `src/real.py`"),
+            ),
+            // a lookalike footer inside a fence opened with info text
+            (
+                "# Page\n\n```markdown\n## Sources\n- `src/fake.py`\n```\n",
+                None,
+            ),
+            // a fence line carrying info text is content, never a closing fence
+            (
+                "# Page\n\n```text\n## Sources\n- `src/fake.py`\n```rust\nfn main() {}\n```\n\n## Sources\n- `src/real.py`\n",
+                Some("- `src/real.py`"),
+            ),
+            // tilde fences hold backtick lines and close on tildes only
+            (
+                "# Page\n\n~~~text\n## Sources\n```\n~~~\n\n## Sources\n- `src/real.py`\n",
+                Some("- `src/real.py`"),
+            ),
+            // an indented heading is code, not a footer
+            (
+                "# Page\n\n    ## Sources\n    - `src/indented.py`\n\n## Sources\n- `src/real.py`\n",
+                Some("- `src/real.py`"),
+            ),
+            ("# Page\n\n    ## Sources\n    - `src/indented.py`\n", None),
+            // an indented fence line opens or closes no fence
+            (
+                "# Page\n\n    ```\n## Sources\n- `src/real.py`",
+                Some("- `src/real.py`"),
+            ),
+            ("```\n    ```\n## Sources\n- `src/fake.py`\n", None),
+            // a backtick inside the info string opens no fence
+            (
+                "# Page\n\n``` a ` b\n## Sources\n- `src/real.py`\n",
+                Some("- `src/real.py`"),
+            ),
+        ];
+        for (body, next) in cases {
+            let lines: Vec<&str> = body.lines().collect();
+            assert_eq!(
+                find_sources_heading(&lines).and_then(|i| lines.get(i + 1).copied()),
+                next,
+                "{body:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn sources_footer_reads_past_fenced_and_indented_lookalikes() {
+        let quad = "# Page\n\n````markdown\n## Sources\n- `src/outer.py`\n```\n## Sources\n- `src/inner.py`\n```\n````\n\n## Sources\n- `src/real.py`\n";
+        assert_eq!(
+            parse_sources_footer(quad),
+            Some(vec!["src/real.py".to_string()])
+        );
+        let indented = "# Page\n\n## Sources\n- `src/a.rs`\n    # not a heading\n- `src/b.rs`\n";
+        assert_eq!(
+            parse_sources_footer(indented),
+            Some(vec!["src/a.rs".to_string(), "src/b.rs".to_string()])
+        );
     }
 }

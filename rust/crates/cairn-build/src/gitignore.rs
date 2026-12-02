@@ -31,6 +31,12 @@ impl GitIgnoreSpec {
     /// `GitIgnoreSpec.match_file`: true when the final decision is a plain
     /// (ignoring) pattern; a `!pattern` decision re-includes the file.
     pub fn is_ignored(&self, file: &str) -> bool {
+        self.decision(file) == Some(true)
+    }
+
+    /// The final decision of the matching patterns: true ignores, false
+    /// re-includes, None when no pattern matches.
+    pub(crate) fn decision(&self, file: &str) -> Option<bool> {
         let mut out_include: Option<bool> = None;
         let mut out_priority: u8 = 0;
         for pattern in &self.patterns {
@@ -50,7 +56,7 @@ impl GitIgnoreSpec {
                 out_priority = priority;
             }
         }
-        out_include == Some(true)
+        out_include
     }
 }
 

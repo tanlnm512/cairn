@@ -71,42 +71,42 @@ pub fn find_definition_by_id_row(conn: &Connection, sym_id: &str) -> Option<PyRo
     query_rows(conn, &sql, &[&sym_id]).ok()?.into_iter().next()
 }
 
-/// `bm25`-ranked FTS rows; LIKE rows carry no `rank` key.
-pub fn search_symbol_rows(
+/// `bm25`-ranked FTS rows; LIKE rows carry no `rank` key. SQL and IO errors
+/// propagate; only a failed FTS `MATCH` degrades to the LIKE scan.
+pub fn try_search_symbol_rows(
     conn: &Connection,
     pattern: &str,
     kind: Option<&str>,
     limit: i64,
-) -> Vec<PyRow> {
+) -> rusqlite::Result<Vec<PyRow>> {
     let Some(fts_query) = cairn_query::graph::pattern_to_fts(pattern) else {
-        return like_symbol_rows(conn, pattern, kind, limit).unwrap_or_default();
+        return like_symbol_rows(conn, pattern, kind, limit);
     };
     let mut rows = match fts_symbol_rows(conn, &fts_query, kind, limit) {
         Ok(rows) => rows,
-        Err(_) => return like_symbol_rows(conn, pattern, kind, limit).unwrap_or_default(),
+        Err(_) => return like_symbol_rows(conn, pattern, kind, limit),
     };
     if !cairn_query::graph::is_fts_prefix_pattern(pattern) && (rows.len() as i64) < limit {
         let mut seen: std::collections::HashSet<String> = rows
             .iter()
             .filter_map(|r| r.get("id").and_then(Value::as_str).map(String::from))
             .collect();
-        if let Ok(extra) = like_symbol_rows(conn, pattern, kind, limit) {
-            for row in extra {
-                let id = row
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                if seen.insert(id) {
-                    rows.push(row);
-                    if rows.len() as i64 >= limit {
-                        break;
-                    }
+        let extra = like_symbol_rows(conn, pattern, kind, limit)?;
+        for row in extra {
+            let id = row
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            if seen.insert(id) {
+                rows.push(row);
+                if rows.len() as i64 >= limit {
+                    break;
                 }
             }
         }
     }
-    rows
+    Ok(rows)
 }
 
 fn fts_symbol_rows(
@@ -134,7 +134,8 @@ fn fts_symbol_rows(
     query_rows(conn, &sql, &params)
 }
 
-/// LIKE scan; `*` splits wildcard segments, else a contains-match.
+/// LIKE scan; `*` splits wildcard segments, else a contains-match. A pattern
+/// with `*` anywhere but the trailing position is a contains-match too.
 pub fn like_symbol_rows(
     conn: &Connection,
     pattern: &str,
@@ -153,6 +154,13 @@ pub fn like_symbol_rows(
     let mut sql_pattern = escaped.join("%");
     if !pattern.contains('*') {
         sql_pattern = format!("%{sql_pattern}%");
+    } else if !trailing_wildcard_only(pattern) {
+        if !sql_pattern.starts_with('%') {
+            sql_pattern.insert(0, '%');
+        }
+        if !sql_pattern.ends_with('%') {
+            sql_pattern.push('%');
+        }
     }
     let mut sql = format!("{SYMBOL_STAR} WHERE s.name LIKE ? ESCAPE '\\'");
     let kind_buf: Option<String> = kind.map(String::from);
@@ -164,6 +172,13 @@ pub fn like_symbol_rows(
     sql.push_str(" ORDER BY s.name LIMIT ?");
     params.push(&limit);
     query_rows(conn, &sql, &params)
+}
+
+/// True when the pattern's only `*` is its last character (`"Api*"`).
+fn trailing_wildcard_only(pattern: &str) -> bool {
+    let p = pattern.trim();
+    p.strip_suffix('*')
+        .is_some_and(|rest| !rest.is_empty() && !rest.contains('*'))
 }
 
 /// OR-combined per-term prefix search (`search_symbols_terms`): FTS only,
@@ -424,4 +439,40 @@ pub fn get_stats(conn: &Connection) -> GraphStats {
         "SELECT reason, COUNT(*) FROM skipped_files GROUP BY reason ORDER BY COUNT(*) DESC",
     );
     stats
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_scan_returns_the_error_instead_of_an_empty_page() {
+        let conn = Connection::open_in_memory().expect("memory db");
+        let err = try_search_symbol_rows(&conn, "one", None, 10).expect_err("no schema");
+        assert!(err.to_string().contains("no such table"), "{err}");
+    }
+
+    #[test]
+    fn a_leading_or_interior_wildcard_matches_anywhere_in_the_name() {
+        let conn = Connection::open_in_memory().expect("memory db");
+        cairn_store::schema::apply_schema(&conn).expect("schema");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES ('f', 'r', 'a.rs', 'rust');
+             INSERT INTO symbols (id, file_id, name, kind) VALUES ('s', 'f', 'RequestHandlerFactory', 'class');",
+        )
+        .expect("seed");
+
+        for pattern in ["*Handler", "Re*tory", "Request*Handler"] {
+            let rows = like_symbol_rows(&conn, pattern, None, 10).expect("like scan");
+            assert_eq!(rows.len(), 1, "{pattern} must match: {rows:?}");
+        }
+        // A trailing wildcard stays an anchored prefix match.
+        for pattern in ["Handler*", "Factory*"] {
+            let rows = like_symbol_rows(&conn, pattern, None, 10).expect("like scan");
+            assert!(rows.is_empty(), "{pattern} must stay anchored: {rows:?}");
+        }
+        let anchored = like_symbol_rows(&conn, "Request*", None, 10).expect("like scan");
+        assert_eq!(anchored.len(), 1, "{anchored:?}");
+    }
 }

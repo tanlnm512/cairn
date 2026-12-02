@@ -62,27 +62,52 @@ struct DocxParts {
     document: String,
 }
 
-fn zip_part(zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, name: &str) -> Option<String> {
-    let mut entry = zip.by_name(name).ok()?;
-    let mut text = String::new();
-    entry.read_to_string(&mut text).ok()?;
-    Some(text)
+const MAX_DOCX_PART_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_DOCX_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
+
+fn zip_part(
+    zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>,
+    name: &str,
+    budget: &mut u64,
+) -> Result<Option<String>, String> {
+    let entry = match zip.by_name(name) {
+        Ok(entry) => entry,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(e) => return Err(format!("conversion failed: {e}")),
+    };
+    let limit = (*budget).min(MAX_DOCX_PART_BYTES);
+    let mut buf = Vec::new();
+    entry
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("conversion failed: {e}"))?;
+    if buf.len() as u64 > limit {
+        return Err(format!(
+            "conversion failed: {name} exceeds decompressed size limit ({limit} bytes)"
+        ));
+    }
+    *budget = budget.saturating_sub(buf.len() as u64);
+    let text = String::from_utf8(buf)
+        .map_err(|e| format!("conversion failed: {name} is not valid UTF-8: {e}"))?;
+    Ok(Some(text))
 }
 
 /// docx to markdown: headings, paragraphs, emphasis, lists, hyperlinks, tables.
 fn docx_to_markdown(bytes: &[u8]) -> Result<String, String> {
     let cursor = std::io::Cursor::new(bytes);
     let mut zip = zip::ZipArchive::new(cursor).map_err(|e| format!("conversion failed: {e}"))?;
-    let styles = zip_part(&mut zip, "word/styles.xml")
+    let mut budget = MAX_DOCX_TOTAL_BYTES;
+    let styles = zip_part(&mut zip, "word/styles.xml", &mut budget)?
         .map(|xml| parse_styles(&xml))
         .unwrap_or_default();
-    let (num_to_abstract, abstract_formats) = zip_part(&mut zip, "word/numbering.xml")
-        .map(|xml| parse_numbering(&xml))
-        .unwrap_or_default();
-    let rels = zip_part(&mut zip, "word/_rels/document.xml.rels")
+    let (num_to_abstract, abstract_formats) =
+        zip_part(&mut zip, "word/numbering.xml", &mut budget)?
+            .map(|xml| parse_numbering(&xml))
+            .unwrap_or_default();
+    let rels = zip_part(&mut zip, "word/_rels/document.xml.rels", &mut budget)?
         .map(|xml| parse_rels(&xml))
         .unwrap_or_default();
-    let document = zip_part(&mut zip, "word/document.xml")
+    let document = zip_part(&mut zip, "word/document.xml", &mut budget)?
         .ok_or_else(|| "conversion failed: word/document.xml missing".to_string())?;
     let blocks = scan_document(&DocxParts {
         styles,
@@ -660,5 +685,41 @@ mod tests {
         assert_eq!(heading_level("Heading 2"), Some(2));
         assert_eq!(heading_level("Title"), None);
         assert_eq!(heading_level("heading 9"), None);
+    }
+
+    #[test]
+    fn docx_decompression_is_bounded() {
+        use std::io::Write;
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            writer
+                .start_file("word/document.xml", options)
+                .expect("start entry");
+            writer
+                .write_all(b"<w:document><w:body><w:p><w:r><w:t>")
+                .expect("header");
+            let chunk = vec![b'a'; 64 * 1024];
+            for _ in 0..272 {
+                writer.write_all(&chunk).expect("payload");
+            }
+            writer
+                .write_all(b"</w:t></w:r></w:p></w:body></w:document>")
+                .expect("footer");
+            writer.finish().expect("finish zip");
+        }
+        let zip_bytes = cursor.into_inner();
+        assert!(
+            zip_bytes.len() < 100 * 1024,
+            "compressed fixture stays tiny"
+        );
+        let err = convert_document(".docx", &zip_bytes)
+            .expect_err("oversized decompressed docx XML must be rejected");
+        assert!(
+            err.contains("exceeds decompressed size limit"),
+            "unexpected error: {err}"
+        );
     }
 }

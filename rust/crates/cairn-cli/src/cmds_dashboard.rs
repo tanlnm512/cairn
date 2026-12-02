@@ -1,4 +1,4 @@
-//! `cairn dashboard`: loopback-only read-only web dashboard.
+//! `cairn dashboard`: loopback-only web dashboard.
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -12,27 +12,50 @@ pub struct DashboardArgs {
 
 /// True when `host` is a loopback name or address (the dashboard is localhost-only).
 pub fn is_loopback_host(host: &str) -> bool {
-    if host == "localhost" {
+    if host.eq_ignore_ascii_case("localhost") {
         return true;
     }
-    host.parse::<IpAddr>()
+    host.trim_matches(['[', ']'])
+        .parse::<IpAddr>()
         .map(|ip| ip.is_loopback())
         .unwrap_or(false)
 }
 
-fn resolve_db(db: Option<&str>) -> PathBuf {
-    db.map(PathBuf::from)
-        .unwrap_or_else(|| crate::store_paths::resolve_store(None).db)
+/// Resolve `(db, knowledge)` for the dashboard, deriving `.knowledge` beside an explicit `--db`.
+fn resolve_store_paths(db: Option<&str>) -> (PathBuf, PathBuf) {
+    match db {
+        Some(explicit) => {
+            let db_path = PathBuf::from(explicit);
+            let knowledge = std::env::var_os("CAIRN_KNOWLEDGE")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    db_path
+                        .parent()
+                        .filter(|p| !p.as_os_str().is_empty())
+                        .map(|p| p.join(".knowledge"))
+                        .unwrap_or_else(|| PathBuf::from(".knowledge"))
+                });
+            (db_path, knowledge)
+        }
+        None => {
+            let store = crate::store_paths::resolve_store(None);
+            (store.db, store.knowledge)
+        }
+    }
 }
 
-/// Dashboard CLI contract test hook: the banner lines for a resolved db.
-fn banner_lines(host: &str, port: u16, db: &Path) -> Vec<String> {
+/// Dashboard CLI contract test hook: the banner lines for a bound address and resolved db.
+fn banner_lines(host: &str, port: u16, db: &Path, read_only: bool) -> Vec<String> {
+    let url = cairn_daemon::lifecycle::format_host_port(host, port);
+    let mode_line = if read_only {
+        "  read-only (CAIRN_READ_ONLY); Ctrl-C to stop".to_string()
+    } else {
+        "  localhost-only; Ctrl-C to stop".to_string()
+    };
     let mut lines = vec![
-        format!(
-            "cairn dashboard: http://{host}:{port}  (db: {})",
-            db.display()
-        ),
-        "  read-only; Ctrl-C to stop".to_string(),
+        format!("cairn dashboard: http://{url}  (db: {})", db.display()),
+        mode_line,
     ];
     if !db.exists() {
         lines.push(format!(
@@ -44,7 +67,7 @@ fn banner_lines(host: &str, port: u16, db: &Path) -> Vec<String> {
     lines
 }
 
-/// Start the loopback-only read-only web dashboard; blocks until interrupted.
+/// Start the loopback-only web dashboard; blocks until interrupted.
 pub fn run(args: DashboardArgs) -> ExitCode {
     if !is_loopback_host(&args.host) {
         // Usage errors exit 2.
@@ -58,12 +81,10 @@ pub fn run(args: DashboardArgs) -> ExitCode {
         );
         error.exit();
     }
-    let db = resolve_db(args.db.as_deref());
-    for line in banner_lines(&args.host, args.port, &db) {
-        println!("{line}");
-    }
+    let (db, knowledge) = resolve_store_paths(args.db.as_deref());
     let bind: SocketAddr = SocketAddr::new(
         args.host
+            .trim_matches(['[', ']'])
             .parse::<IpAddr>()
             .unwrap_or(IpAddr::from([127, 0, 0, 1])),
         args.port,
@@ -75,8 +96,10 @@ pub fn run(args: DashboardArgs) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let db_path = db.to_string_lossy().into_owned();
-    let serving = runtime.block_on(serve(bind, db_path));
+    let read_only = crate::display::env_flag("CAIRN_READ_ONLY");
+    let serving = runtime.block_on(serve_with_banner(
+        bind, &args.host, &db, &knowledge, read_only,
+    ));
     match serving {
         Err(e) => {
             eprintln!("cairn: error: {e}");
@@ -90,13 +113,22 @@ pub fn run(args: DashboardArgs) -> ExitCode {
     }
 }
 
-async fn serve(bind: SocketAddr, db_path: String) -> std::io::Result<()> {
-    let knowledge = crate::store_paths::resolve_store(None).knowledge;
+async fn serve_with_banner(
+    bind: SocketAddr,
+    display_host: &str,
+    db: &Path,
+    knowledge: &Path,
+    read_only: bool,
+) -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind(bind).await?;
+    let actual_port = listener.local_addr()?.port();
+    for line in banner_lines(display_host, actual_port, db, read_only) {
+        println!("{line}");
+    }
     let app = crate::dashboard::router(crate::dashboard::AppState::new(
-        Some(db_path),
+        Some(db.to_string_lossy().into_owned()),
         Some(knowledge.to_string_lossy().into_owned()),
     ));
-    let listener = tokio::net::TcpListener::bind(bind).await?;
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
@@ -111,8 +143,10 @@ mod tests {
     #[test]
     fn loopback_guard_accepts_only_localhost_binds() {
         assert!(is_loopback_host("localhost"));
+        assert!(is_loopback_host("LOCALHOST"));
         assert!(is_loopback_host("127.0.0.1"));
         assert!(is_loopback_host("::1"));
+        assert!(is_loopback_host("[::1]"));
         assert!(!is_loopback_host("0.0.0.0"));
         assert!(!is_loopback_host("192.168.1.10"));
         assert!(!is_loopback_host("example.com"));
@@ -120,31 +154,48 @@ mod tests {
 
     #[test]
     fn banner_carries_the_missing_db_note() {
-        let lines = banner_lines("127.0.0.1", 8501, Path::new("/nonexistent/store.kg"));
+        let lines = banner_lines("127.0.0.1", 8501, Path::new("/nonexistent/store.kg"), false);
         assert_eq!(
             lines[0],
             "cairn dashboard: http://127.0.0.1:8501  (db: /nonexistent/store.kg)"
         );
-        assert_eq!(lines[1], "  read-only; Ctrl-C to stop");
+        assert_eq!(lines[1], "  localhost-only; Ctrl-C to stop");
         assert!(lines[2].contains("db not found at /nonexistent/store.kg"));
-        let lines = banner_lines(
+        let ro_lines = banner_lines(
             "127.0.0.1",
             8501,
             Path::new(std::env::temp_dir().to_string_lossy().as_ref()),
+            true,
         );
-        assert_eq!(lines.len(), 2, "no note when the db path exists: {lines:?}");
+        assert_eq!(
+            ro_lines.len(),
+            2,
+            "no note when the db path exists: {ro_lines:?}"
+        );
+        assert!(ro_lines[1].contains("read-only"), "{}", ro_lines[1]);
+    }
+
+    #[test]
+    fn explicit_db_derives_sibling_knowledge_dir() {
+        let _env = crate::test_env::EnvScope::new("dashboard-db-knowledge");
+        let (db, knowledge) = resolve_store_paths(Some("/tmp/other-store/custom.kg"));
+        assert_eq!(db, PathBuf::from("/tmp/other-store/custom.kg"));
+        assert_eq!(knowledge, PathBuf::from("/tmp/other-store/.knowledge"));
     }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn dashboard_serves_the_overview_over_http() {
-        let db_path =
-            std::env::temp_dir().join(format!("cairn-dashboard-{}.kg", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cairn-dashboard-{}", std::process::id()));
+        let db_path = dir.join("store.kg");
+        let knowledge = dir.join(".knowledge");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind");
         let addr = listener.local_addr().expect("addr");
         drop(listener);
-        let server = tokio::spawn(serve(addr, db_path.to_string_lossy().into_owned()));
+        let server = tokio::spawn(async move {
+            serve_with_banner(addr, "127.0.0.1", &db_path, &knowledge, false).await
+        });
         // Bounded retry until the listener is live.
         let mut body = None;
         for _ in 0..50 {
@@ -166,5 +217,20 @@ mod tests {
             "asset version rides the css href"
         );
         server.abort();
+    }
+
+    #[test]
+    fn banner_brackets_ipv6_and_omits_false_read_only_claim() {
+        let lines = banner_lines("::1", 8765, Path::new("/nonexistent/store.kg"), false);
+        assert_eq!(
+            lines[0],
+            "cairn dashboard: http://[::1]:8765  (db: /nonexistent/store.kg)"
+        );
+        assert!(
+            !lines[1].contains("read-only"),
+            "default writable settings dashboard must not claim read-only: {}",
+            lines[1]
+        );
+        assert!(is_loopback_host("[::1]"));
     }
 }

@@ -122,7 +122,7 @@ rust/crates/
   cairn-query/                 tools_{nav,search,flow,repo,federation,km,wiki}.rs · graph.rs · blast.rs
                                tasks.rs · ingest.rs · review.rs · skillgen.rs
   cairn-build/                 scanner.rs · builder.rs · resolver.rs · incremental.rs · closure.rs
-                               embeddings.rs · communities.rs · dataflow.rs · routes.rs · service_calls.rs · scip/
+                               embeddings.rs · communities.rs · dataflow.rs · scip/
   cairn-daemon/                server.rs · tools.rs · lifecycle.rs · auth.rs · conn_pool.rs · healthz.rs
   cairn-cli/                   cli.rs · help.rs · cmds_{core,knowledge,system,lifecycle,doctor,serve,connect,agents,dashboard}.rs
                                dashboard/ · agent_install.rs · agent_hooks.rs · pack.rs
@@ -221,7 +221,7 @@ flowchart TD
     D --> E["Write everything into a staging store  .kg.tmp"]
     E --> F["Pass 1 · register<br/>upsert repos · record skipped_files"]
     F --> G["Pass 2 · parse<br/>rayon pool sized by CAIRN_WORKERS · results re-sorted to scan order"]
-    G --> H["Pass 3 · insert (one transaction)<br/>files · symbols · imports · contains + reference edges · rationale<br/>plus route and service-call edges"]
+    G --> H["Pass 3 · insert (one transaction)<br/>files · symbols · imports · contains + reference edges · rationale"]
     H --> I["Pass 4 · resolve<br/>resolver.rs per repo → exact · ambiguous · unresolved"]
     I --> J["Pass 5 · derive (one transaction)<br/>imports edges → SCIP overlay (best-effort)"]
     J --> K["--staging only: before-swap hook<br/>closure with --with-closure · checkpoint · refuse an empty build"]
@@ -317,7 +317,7 @@ flowchart LR
     KEEP & INS --> OUT["Edges-only overlay<br/>symbols stay tree-sitter's"]
 ```
 
-Any failure along the way (missing index, generation error, corrupt protobuf, join anomaly) is recorded as a `skipped_files` reason and the build keeps the tree-sitter edges — SCIP can improve a graph, never break one.
+Any failure along the way (missing index, generation error, corrupt protobuf, join anomaly) is recorded as a `skipped_files` reason and the build keeps the tree-sitter edges — SCIP can improve a graph, never break one. Occurrence attribution falls back to the file's `module` symbol when no declared symbol contains the position, and reference occurrences on callable-kind symbols become `calls` edges; the rest are `references`.
 
 Source: `rust/crates/cairn-build/src/scip/{mod,importer,indexers}.rs`, `rust/crates/cairn-build/src/{builder,config}.rs`.
 
@@ -326,16 +326,16 @@ Source: `rust/crates/cairn-build/src/scip/{mod,importer,indexers}.rs`, `rust/cra
 ```mermaid
 flowchart LR
     E[("edges · symbols")] --> C["closure.rs<br/>level-BFS over call · calls · extends · implements<br/>to depth 4"]
-    C --> TE[("transitive_edges<br/>source → target, distance")]
+    C --> TE[("transitive_edges<br/>PK source_id · target_id · distance")]
     E --> CM["communities.rs<br/>seeded Louvain<br/>weights calls = 1, extends/implements = 2"]
     CM --> CT[("communities<br/>symbol_communities")]
     E --> DF["dataflow.rs<br/>per-public-symbol impact<br/>capped at 2000 symbols"]
     DF --> DT[("dataflow<br/>within_repo · cross_repo")]
-    TE -- "O(1) multi-hop fast path" --> IMP["impact_analysis"]
+    TE -- "O(1) multi-hop fast path<br/>(fresh marker + recorded depth)" --> IMP["impact_analysis"]
     DT -- "CLI collision-guard fallback" --> IMP
 ```
 
-None of these is produced by a plain build. The closure lands only through the `--staging` before-swap hook (with `--with-closure`) or `cairn closure`; communities via `cairn communities`; dataflow via `cairn dataflow build`.
+None of these is produced by a plain build. The closure lands only through the `--staging` before-swap hook (with `--with-closure`) or `cairn closure`; communities via `cairn communities`; dataflow via `cairn dataflow build`. Every derived index keeps its staleness in `closure_state`, and its readers refuse the fast path while the marker reads stale.
 
 Source: `rust/crates/cairn-build/src/{closure,communities,dataflow}.rs`, `docs/indexing.md`.
 
@@ -482,7 +482,7 @@ erDiagram
     }
 ```
 
-Not drawn as entities because they are single-row or standalone bookkeeping: `SCHEMA_META` (applied migrations), `CLOSURE_STATE` (`stale` flag), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`), `TERM_DF` (BM25 document frequencies).
+Not drawn as entities because they are single-row or standalone bookkeeping: `SCHEMA_META` (applied migrations, mirrored in `PRAGMA user_version`), `CLOSURE_STATE` (`stale` and `depth` markers for the derived indexes), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`), `TERM_DF` (BM25 document frequencies).
 
 A rule that explains several of these: **the frontmatter is the durable record, the `knowledge_*` and memory tables are rebuildable indexes**. `cairn knowledge rebuild` regenerates them from the bundle; `memory_refs` and `tool_metrics` / `events` / `build_runs` are local, best-effort telemetry that survives a rebuild's atomic swap.
 
@@ -612,7 +612,7 @@ flowchart LR
     GREP --> T
 ```
 
-`impact_analysis` is the one that changes shape with the store: with precise, structural-only, depth under 4 and a fresh closure it answers from `transitive_edges` in O(1) per hop; otherwise it walks callers depth-first with memoization, marking cycles, then appends cross-repo dependents. `cairn blast` seeds the same radius from a `git diff` (deleted files → all their symbols; hunks → the smallest enclosing symbol) at depth 10.
+`impact_analysis` is the one that changes shape with the store: with precise, structural-only traversal whose depth is under the closure's *recorded* built depth (a closure recording no depth counts as built to the default) and a fresh `closure_state` marker it answers from `transitive_edges` in O(1) per hop; otherwise it walks callers depth-first with memoization, marking cycles, then appends cross-repo dependents. `cairn blast` seeds the same radius from a `git diff` (deleted files → all their symbols; hunks → the smallest enclosing symbol) at depth 10.
 
 Source: `rust/crates/cairn-query/src/{tools_nav,tools_flow,tools_search,tools_repo,tools_federation,blast,grep,graph}.rs`.
 
@@ -643,9 +643,9 @@ flowchart TD
     G -- yes --> C{"embeddings rows<br/>exist for this model?"}
     C -- "none" --> H2["empty-index hint → run cairn embed"]
     C -- yes --> EM["embed the query<br/>hash 256-d · server POST /embeddings · native bge-m3"]
-    EM --> ANN{"CAIRN_ANN_BACKEND on<br/>and vec_&lt;model&gt; exists?"}
+    EM --> ANN{"CAIRN_ANN_BACKEND on<br/>and vec_&lt;model&gt; non-empty<br/>for this model?"}
     ANN -- yes --> A1["ANN k-NN over the sqlite-vec vec0 table<br/>similarity = 1 − distance"]
-    ANN -- "no" --> A2["brute cosine scan over embeddings<br/>capped at 50 000 rows"]
+    ANN -- "no" --> A2["brute cosine scan over embeddings<br/>of this model · capped at 50 000 rows"]
     A1 & A2 --> F["Fuse — rrf_fuse, k = 60  (CAIRN_FUSION=0 disables)<br/>dense candidates + BM25 top-30 over symbols_fts<br/>score(d) = Σ 1 / (60 + rank + 1)"]
     F --> RG{"Rerank?<br/>requested, built in, and not waived by the confidence gate<br/>(margin ≥ 0.45 · exact name hit · non-hash vectors)"}
     RG -- yes --> RR["bge-reranker-v2-m3 in-process<br/>sigmoid scores · prune the tail below best − margin"]
@@ -868,7 +868,7 @@ Three families are flattened into one top level (`cli.rs` → `Command::{Core, K
 | **Knowledge & memory** | `knowledge` `memory` `wiki` `compass` `skill` `task` `validate` `validate-paths` `verify` |
 | **System** | `config` `doctor` `status` `metrics` `report` `connect` `dashboard` `serve` `hooks` `install-agents` `uninstall-agents` `uninstall` `upgrade` `version` |
 
-Global flags: `-v/--verbose` (DEBUG logging, overrides `CAIRN_LOG_LEVEL`) and `--color auto|always|never`. A bare `cairn` prints help and exits 2.
+Global flags: `--color auto|always|never`. A bare `cairn` prints help and exits 2.
 
 Subcommand families:
 
@@ -899,7 +899,7 @@ flowchart TD
     C --> C6["OpenCode · Kilo · omp<br/>opencode.json · kilo.json · .omp/mcp.json"]
     C --> C7["Claude Desktop<br/>never written — a documented no-op"]
     C1 & C2 & C3 & C4 & C5 & C6 & C7 --> V["Verify — re-read each JSON,<br/>find the cairn entry, probe /healthz"]
-    V --> G["Git hooks: post-commit · post-checkout →<br/>cairn update --repo R --diff-ref RANGE<br/>cairn validate-paths --mark"]
+    V --> G["Git hooks: post-commit · post-checkout →<br/>cairn update --repo R --diff-ref RANGE"]
 ```
 
 Skill files and agents live once in the hub; clients that can symlink into it do, the rest get copies. `cairn doctor --fix` repoints registrations that still point at the removed stdio or SSE transports.
@@ -908,10 +908,12 @@ Agent hook entrypoints (`cairn hooks run <entrypoint>`):
 
 | Entrypoint | Runs | Purpose |
 |---|---|---|
-| `post_edit` | `cairn update [--file P]` then `cairn validate-paths --mark` | keep the graph fresh while the agent edits |
+| `post_edit` | `cairn update [--file P]` | keep the graph fresh while the agent edits |
 | `session_start` | `cairn memory digest --limit 5` → printed as context | recall recent memory at the start of a session |
 | `session_end` | transcript → `cairn memory capture --session-transcript-stdin --session-id S` | capture what the session learned |
 | `post_tool_failure` | `cairn memory record mistake … --confidence 0.3 --recurrence-key K` | record a mistake, gated against repeats |
+
+Every cairn child a hook runner spawns carries `CAIRN_HOOK_CHILD=1`, and `hooks run` exits 0 without work when that variable is set — a hook can never recurse into itself.
 
 Source: `rust/crates/cairn-cli/src/{cmds_agents,agent_install,agent_hooks,agent_templates}.rs`.
 
@@ -932,7 +934,7 @@ flowchart TD
     V5 -- "POST /settings/save<br/>cross-site guard · refused under CAIRN_READ_ONLY" --> CFG["~/.cairn/config.json<br/>8 embedding and telemetry keys — the only write"]
 ```
 
-`cairn dashboard [--db] [--host 127.0.0.1] [--port 8765]` rejects a non-loopback host outright. Every view opens the store itself with a read-only connection and renders through minijinja with assets embedded in the binary at build time; nothing is fetched at runtime. Settings writes are guarded against cross-site requests, and a base-URL change must be confirmed.
+`cairn dashboard [--db] [--host 127.0.0.1] [--port 8765]` rejects a non-loopback host outright, and the Host allowlist middleware covers every route — a foreign Host header gets a 403 regardless of the path. Every view opens the store itself with a read-only connection and renders through minijinja with assets embedded in the binary at build time; nothing is fetched at runtime. Markdown rendering allowlists link targets (`http(s)://`, site-relative, `#` fragments), CSV export neutralizes formula-leading cells, a store that is not a cairn SQLite database renders an "unreadable" page, and Settings writes are guarded against cross-site requests, validate the base URL against the engine's loopback rule, and require confirming a base-URL change. The startup banner prints after the bind, so `--port 0` reports the port actually bound.
 
 The VS Code extension contributes **no commands**. On startup it probes `/editor/status`: if a dashboard already answers it adopts it, otherwise it spawns `cairn dashboard` for that workspace root and polls for up to 15 s. Hovers (depth 2), code lenses (depth 1) and the compass panel are all reads of those three frozen endpoints, and the extension never kills a server it did not start.
 
@@ -1283,13 +1285,14 @@ flowchart LR
 | `CAIRN_SCIP_COMMANDS` | unset | non-empty permits running repo-committed `scip.commands` argv |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | 2000 | cap on the precomputed impact index |
 | `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path |
-| `CAIRN_LLM_BACKEND` | unset | `droid`, `opencode` or `claude`: the agent CLI that `cairn memory capture` and `compass generate --llm` drive; any other value queues a task |
+| `CAIRN_LLM_BACKEND` | unset | `droid`, `opencode` or `claude`: the agent CLI that `cairn memory capture` and `compass generate --use-llm` drive; any other value queues a task |
 | `CAIRN_MCP_API_KEY` | none | bearer key; mandatory on non-loopback binds |
 | `CAIRN_MAX_RESULT_CHARS` | 60 000 | cap on one MCP tool result |
 | `CAIRN_TELEMETRY` | on | `off` stops local `tool_metrics` / `events` writes |
 | `CAIRN_TOOL_METRICS_MAX_ROWS` · `CAIRN_TOOL_METRICS_MAX_AGE_SECONDS` | — | retention of the tool-health table |
-| `CAIRN_LOG_LEVEL` | — | logging level (`-v` forces DEBUG) |
 | `CAIRN_BIN` | the running binary | the executable `cairn connect` starts the daemon from |
+| `CAIRN_HOOK_CHILD` | unset | `1` on cairn children the hooks spawn; set, `hooks run` exits 0 without work |
+| `HF_HOME` · `FASTEMBED_CACHE_DIR` | `<CAIRN_HOME>/fastembed-cache` | cache root of the native bge-m3 weights; `HF_HOME` wins over `FASTEMBED_CACHE_DIR` |
 
 The README's environment table carries the same knobs with fuller effect text.
 

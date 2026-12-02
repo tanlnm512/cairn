@@ -31,14 +31,23 @@ impl Slot {
         open: impl FnOnce(&Path) -> Result<Connection, rusqlite::Error>,
     ) -> Result<ConnLease, String> {
         let current = store_id(db);
-        let mut idle = idle_lock(&self.idle);
-        while let Some(parked) = idle.pop() {
-            if Some(parked.id) == current {
-                return Ok(ConnLease::new(parked.conn, self, current));
+        {
+            let mut idle = idle_lock(&self.idle);
+            while let Some(parked) = idle.pop() {
+                if Some(parked.id) == current {
+                    return Ok(ConnLease::new(parked.conn, self, current));
+                }
             }
         }
+        let pre_open = store_id(db);
         let conn = open(db).map_err(|e| format!("store open failed: {e}"))?;
-        Ok(ConnLease::new(conn, self, store_id(db)))
+        let post_open = store_id(db);
+        let lease_id = if pre_open.is_some() && pre_open == post_open {
+            pre_open
+        } else {
+            None
+        };
+        Ok(ConnLease::new(conn, self, lease_id))
     }
 }
 
@@ -169,5 +178,67 @@ mod tests {
             "the read-only flavor must not create the store file"
         );
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    fn write_marker_db(path: &Path, marker: &str) {
+        let conn = cairn_store::conn::open_writable(path).expect("create db");
+        conn.execute_batch(&format!(
+            "CREATE TABLE marker (v TEXT); INSERT INTO marker VALUES ('{marker}');"
+        ))
+        .expect("seed marker");
+    }
+
+    /// Move `staged` onto `db` the way a build swap does: rename, or copy into
+    /// place where the open store cannot be renamed over.
+    fn replace_store(staged: &Path, db: &Path) {
+        if std::fs::rename(staged, db).is_err() {
+            std::fs::copy(staged, db).expect("copy the replacement into place");
+            let _ = std::fs::remove_file(staged);
+        }
+    }
+
+    fn read_marker(conn: &Connection) -> String {
+        conn.query_row("SELECT v FROM marker", [], |r| r.get(0))
+            .expect("read marker")
+    }
+
+    #[test]
+    fn swap_racing_with_open_is_never_parked_under_the_new_identity() {
+        let db = temp_db("swap-race");
+        let dir = db.parent().expect("parent");
+        let staged = dir.join("staged.kg");
+        write_marker_db(&db, "v1");
+        write_marker_db(&staged, "v2");
+
+        let slot = Arc::new(Slot::default());
+        {
+            let lease = slot
+                .acquire(&db, |path| {
+                    let conn = cairn_store::conn::open_read_only(path)?;
+                    // A build swaps the replacement store over `db` after SQLite
+                    // has opened the old file; Windows refuses a rename over an
+                    // open file, so the replacement is copied into place there.
+                    replace_store(&staged, path);
+                    Ok(conn)
+                })
+                .expect("initial acquire");
+            // A rename leaves the open handle on the old file; a copy into place
+            // rewrites what the handle reads, so only the rename carries the premise.
+            #[cfg(not(windows))]
+            assert_eq!(read_marker(&lease), "v1");
+            #[cfg(windows)]
+            let _ = &lease;
+        }
+
+        let next = slot
+            .acquire(&db, cairn_store::conn::open_read_only)
+            .expect("next acquire");
+        assert_eq!(
+            read_marker(&next),
+            "v2",
+            "a handle opened before a racing swap must not be reused for the new store"
+        );
+        drop(next);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

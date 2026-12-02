@@ -14,7 +14,7 @@
   {% call tables.table(['Title', 'Family', 'Status', 'Links', 'Tags', 'Updated']) %}
       {% for doc in docs %}
       <tr>
-        <td><a href="{{ links.url('/knowledge/' ~ doc.family ~ '/' ~ doc.slug) }}">{{ doc.title }}</a></td>
+        <td><a href="{{ links.url('/knowledge/' ~ links.seg(doc.family) ~ '/' ~ links.seg(doc.slug)) }}">{{ doc.title }}</a></td>
         <td>{% if doc.family %}<span class="badge badge-{{ doc.family }}">{{ doc.family }}</span>{% else %}—{% endif %}</td>
         <td><span class="badge badge-{{ doc.status }}">{{ doc.status }}</span></td>
         <td class="num">{{ doc.links }}</td>

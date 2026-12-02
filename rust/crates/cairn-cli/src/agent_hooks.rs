@@ -14,6 +14,8 @@ use cairn_query::tools_km::{failure_signature, strip_private_data};
 const TRANSCRIPT_TAIL: usize = 80;
 /// Per-field cap on captured failure text, applied after redaction.
 const FAILURE_FIELD_CHARS: usize = 4000;
+/// Env marker of a hook-spawned process tree; `hooks run` is a no-op inside it.
+const HOOK_CHILD_ENV: &str = "CAIRN_HOOK_CHILD";
 
 /// Run one hook entrypoint over the JSON payload on stdin.
 pub fn run(entrypoint: &str) -> ExitCode {
@@ -23,6 +25,9 @@ pub fn run(entrypoint: &str) -> ExitCode {
     ) {
         eprintln!("unknown hook: {entrypoint}");
         return ExitCode::FAILURE;
+    }
+    if hook_child() {
+        return ExitCode::SUCCESS;
     }
     if !store_initialized() {
         return ExitCode::SUCCESS;
@@ -35,6 +40,14 @@ pub fn run(entrypoint: &str) -> ExitCode {
         _ => unreachable!(),
     }
     ExitCode::SUCCESS
+}
+
+fn hook_child() -> bool {
+    std::env::var_os(HOOK_CHILD_ENV).is_some_and(|value| value.to_str().is_some_and(is_set))
+}
+
+fn is_set(value: &str) -> bool {
+    value.trim().eq_ignore_ascii_case("1") || value.trim().eq_ignore_ascii_case("true")
 }
 
 fn read_stdin_payload() -> Map<String, Value> {
@@ -60,9 +73,17 @@ fn cairn_exe() -> String {
         .unwrap_or_else(|_| "cairn".to_string())
 }
 
+/// A `cairn` child marked as hook-spawned, so any hook its own process tree
+/// runs is a no-op.
+fn child_cairn() -> std::process::Command {
+    let mut command = std::process::Command::new(cairn_exe());
+    command.env(HOOK_CHILD_ENV, "1");
+    command
+}
+
 /// Run a cairn command: its stdout on success, else one `error: ...` line.
 fn run_cairn(args: &[&str], timeout: Duration, stdin: Option<&str>) -> String {
-    let mut command = std::process::Command::new(cairn_exe());
+    let mut command = child_cairn();
     command.args(args);
     match spawn_with_timeout(&mut command, timeout, stdin) {
         Ok(out) if out.code == Some(0) => out.stdout,
@@ -92,20 +113,17 @@ fn log_human(message: &str) {
 
 // --- post_edit -----------------------------------------------------------------
 
+/// Reindex the edited file quietly; a pathless payload does nothing, and only
+/// failures are logged to stderr.
 fn post_edit(data: &Map<String, Value>) {
     if !store_initialized() {
         return;
     }
-    let file_path = edited_file_path(data);
-    let mut args = vec!["update"];
-    if let Some(path) = file_path.as_deref() {
-        args.extend(["--file", path]);
-    }
-    let out = run_cairn(&args, Duration::from_secs(30), None);
-    if file_path.is_some() {
-        run_cairn(&["validate-paths", "--mark"], Duration::from_secs(30), None);
-    }
-    if !out.is_empty() {
+    let Some(path) = edited_file_path(data) else {
+        return;
+    };
+    let out = run_cairn(&["update", "--file", &path], Duration::from_secs(30), None);
+    if out.starts_with("error: ") {
         log_human(&out);
     }
 }
@@ -255,7 +273,7 @@ fn post_tool_failure(data: &Map<String, Value>) {
     let Some(args) = failure_record_args(data) else {
         return;
     };
-    let mut command = std::process::Command::new(cairn_exe());
+    let mut command = child_cairn();
     command
         .args(&args)
         .stdin(Stdio::null())
@@ -293,9 +311,10 @@ fn failure_record_args(data: &Map<String, Value>) -> Option<Vec<String>> {
         .find_map(|key| data.get(*key).filter(|v| truthy(Some(v))))
         .cloned()
         .unwrap_or_else(|| json!({}));
-    let error = data
-        .get("error")
-        .filter(|v| truthy(Some(v)))
+    // `error` and `tool_error` are the failure-event spellings across hosts.
+    let error = ["error", "tool_error"]
+        .iter()
+        .find_map(|key| data.get(*key).filter(|v| truthy(Some(v))))
         .map(scalar_text)?;
 
     let cap = |text: String| text.chars().take(FAILURE_FIELD_CHARS).collect::<String>();
@@ -472,6 +491,22 @@ mod tests {
         let camel_ok = json!({"toolName": "Read", "toolArgs": {"p": 1}, "error": "nope"});
         let args = failure_record_args(camel_ok.as_object().expect("object")).expect("args");
         assert_eq!(args[3], "Tool failure: Read");
+    }
+
+    #[test]
+    fn failure_record_accepts_either_failure_field() {
+        for field in ["error", "tool_error"] {
+            let payload = json!({"tool_name": "Bash", field: "command not found"});
+            let args = failure_record_args(payload.as_object().expect("object"))
+                .unwrap_or_else(|| panic!("{field} payload must be captured"));
+            let body = &args[args.iter().position(|a| a == "--body").expect("body") + 1];
+            assert!(body.contains("Error: command not found"), "{field}: {body}");
+        }
+        // `error` wins when a host sends both.
+        let both = json!({"tool_name": "Bash", "error": "first", "tool_error": "second"});
+        let args = failure_record_args(both.as_object().expect("object")).expect("args");
+        let body = &args[args.iter().position(|a| a == "--body").expect("body") + 1];
+        assert!(body.contains("Error: first"), "{body}");
     }
 
     #[test]

@@ -507,15 +507,30 @@ fn first_heading(body: &str, re: &ParserRegexes) -> Option<String> {
 
 // --- classification ----------------------------------
 
-const SKIP_STATUSES: [&str; 5] = ["draft", "proposed", "review", "superseded", "deprecated"];
+const DRAFT_STATUSES: [&str; 3] = ["draft", "proposed", "review"];
 const DECISION_DIR_TOKENS: [&str; 4] = ["decisions", "decision", "adr", "adrs"];
 
-/// doc_type, extra tags, and skip reason for one source document.
+/// doc_type, doc_status, extra tags, and skip reason for one source document.
 #[derive(Debug, Clone)]
 pub struct Classification {
     pub doc_type: String,
+    pub doc_status: String,
     pub extra_tags: Vec<String>,
     pub skip_reason: Option<String>,
+}
+
+/// Map a source status string onto an OKF `doc_status` value.
+fn map_doc_status(raw: Option<&str>) -> String {
+    let status = raw.unwrap_or_default().trim().to_lowercase();
+    let head = status
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .next()
+        .unwrap_or("");
+    match head {
+        "superseded" => "superseded".to_string(),
+        "deprecated" | "archived" => "archived".to_string(),
+        _ => "active".to_string(),
+    }
 }
 
 /// fnmatch-style shell pattern match (the `fnmatch` subset SKIP_LIST uses).
@@ -663,15 +678,17 @@ pub fn classify_doc(
         .unwrap_or_default()
         .trim()
         .to_lowercase();
-    if SKIP_STATUSES.contains(&status.as_str()) {
+    if DRAFT_STATUSES.contains(&status.as_str()) {
         if include_drafts {
             extra_tags.push("draft".to_string());
         } else {
             skip_reason = Some(format!("status: {status}"));
         }
     }
+    let doc_status = map_doc_status(parsed.status.as_deref());
     Classification {
         doc_type,
+        doc_status,
         extra_tags,
         skip_reason,
     }
@@ -739,6 +756,13 @@ pub fn build_identity(
     let stable_id = stable_id(repo, relpath);
     let title = display_title(&stable_id, parsed.title.as_deref());
     let mut slug = slugify(&title);
+    if slug.is_empty() || matches!(slug.as_str(), "index" | "log") {
+        slug = tools_km::doc_concept_id(&title, "spec", None)
+            .rsplit('/')
+            .next()
+            .unwrap_or("doc")
+            .to_string();
+    }
     if let Some(seen) = seen_slugs {
         if seen.contains(&slug) {
             slug = unique_slug(&slug, repo, seen);
@@ -971,8 +995,67 @@ fn read_utf8(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
+/// Path-independent relative identifier for a single fed file.
+fn fed_file_relpath(path: &Path, workspace: Option<&Path>) -> String {
+    if let Some(ws) = workspace
+        && let (Ok(canon_file), Ok(canon_ws)) = (path.canonicalize(), ws.canonicalize())
+        && let Ok(rel) = canon_file.strip_prefix(&canon_ws)
+    {
+        let s = rel.to_string_lossy().replace('\\', "/");
+        if !s.is_empty() {
+            return s;
+        }
+    }
+    if !path.is_absolute() {
+        let mut cleaned: Vec<String> = Vec::new();
+        let mut valid = true;
+        for comp in path.components() {
+            match comp {
+                std::path::Component::Normal(os) => {
+                    cleaned.push(os.to_string_lossy().to_string());
+                }
+                std::path::Component::CurDir => {}
+                _ => {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        if valid && !cleaned.is_empty() {
+            return cleaned.join("/");
+        }
+    }
+    path.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| path.to_string_lossy().replace('\\', "/"))
+}
+
+fn unsupported_type_reason(path: &Path, dir_scan: bool) -> String {
+    let suffix = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    if suffix.is_empty() {
+        return "unsupported type: no suffix".to_string();
+    }
+    if dir_scan && CONVERT_SUFFIXES.contains(&suffix.to_lowercase().as_str()) {
+        return format!("unsupported type: {suffix} (pass via --file)");
+    }
+    format!("unsupported type: {suffix}")
+}
+
+fn dedupe_file(path: &Path, seen_files: &mut HashSet<PathBuf>) -> bool {
+    let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    seen_files.insert(key)
+}
+
 /// Fed markdown and directory documents; skips are returned alongside.
-fn fed_markdown_docs(paths: &[PathBuf]) -> Result<(Vec<SourcedDoc>, AdapterSkips), String> {
+fn fed_markdown_docs(
+    paths: &[PathBuf],
+    workspace: Option<&Path>,
+    seen_files: &mut HashSet<PathBuf>,
+) -> Result<(Vec<SourcedDoc>, AdapterSkips), String> {
     let mut docs = Vec::new();
     let mut skipped = Vec::new();
     for path in paths {
@@ -980,36 +1063,46 @@ fn fed_markdown_docs(paths: &[PathBuf]) -> Result<(Vec<SourcedDoc>, AdapterSkips
             return Err(format!("Fed path does not exist: {}", path.display()));
         }
         if path.is_dir() {
-            let mut md_files: Vec<PathBuf> = walk_md_files(path);
-            md_files.sort();
+            let (md_files, other_files) = walk_dir_files(path);
             for md_file in md_files {
+                if !dedupe_file(&md_file, seen_files) {
+                    continue;
+                }
                 let relpath = md_file
                     .strip_prefix(path)
                     .map(|p| p.to_string_lossy().replace('\\', "/"))
-                    .unwrap_or_else(|_| md_file.to_string_lossy().to_string());
+                    .unwrap_or_else(|_| fed_file_relpath(&md_file, workspace));
                 if let Some(doc) = yield_document(&md_file, &relpath, &mut skipped) {
                     docs.push(doc);
                 }
+            }
+            for other in other_files {
+                if !dedupe_file(&other, seen_files) {
+                    continue;
+                }
+                let relpath = other
+                    .strip_prefix(path)
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_else(|_| fed_file_relpath(&other, workspace));
+                skipped.push((relpath, unsupported_type_reason(&other, true)));
             }
         } else if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("md"))
         {
-            let relpath = path.to_string_lossy().replace('\\', "/");
+            if !dedupe_file(path, seen_files) {
+                continue;
+            }
+            let relpath = fed_file_relpath(path, workspace);
             if let Some(doc) = yield_document(path, &relpath, &mut skipped) {
                 docs.push(doc);
             }
         } else {
-            let suffix = path
-                .extension()
-                .map(|e| format!(".{}", e.to_string_lossy()))
-                .unwrap_or_default();
-            let reason = if suffix.is_empty() {
-                "unsupported type: no suffix".to_string()
-            } else {
-                format!("unsupported type: {suffix}")
-            };
-            skipped.push((path.to_string_lossy().to_string(), reason));
+            if !dedupe_file(path, seen_files) {
+                continue;
+            }
+            let relpath = fed_file_relpath(path, workspace);
+            skipped.push((relpath, unsupported_type_reason(path, false)));
         }
     }
     Ok((docs, skipped))
@@ -1038,23 +1131,48 @@ fn yield_document(
     }
 }
 
-fn walk_md_files(root: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
+/// Walk regular non-hidden files under `root`, skipping symlinks and revisited dirs.
+fn walk_dir_files(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let mut md_files = Vec::new();
+    let mut other_files = Vec::new();
+    let mut visited: HashSet<PathBuf> = HashSet::new();
+    if let Ok(canon) = root.canonicalize() {
+        visited.insert(canon);
+    }
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
         for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() {
+                continue;
+            }
             let p = entry.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) {
-                out.push(p);
+            if ft.is_dir() {
+                if let Ok(canon) = p.canonicalize()
+                    && visited.insert(canon)
+                {
+                    stack.push(p);
+                }
+            } else if ft.is_file() {
+                if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+                    md_files.push(p);
+                } else {
+                    other_files.push(p);
+                }
             }
         }
     }
-    out
+    md_files.sort();
+    other_files.sort();
+    (md_files, other_files)
 }
 
 /// The lowercased ".ext" suffix of `path`, or "".
@@ -1065,7 +1183,11 @@ fn convert_suffix(path: &Path) -> String {
 }
 
 /// Native docx/PDF conversion of the fed binary documents.
-fn fed_binary_docs(paths: &[PathBuf]) -> Result<(Vec<SourcedDoc>, AdapterSkips), String> {
+fn fed_binary_docs(
+    paths: &[PathBuf],
+    workspace: Option<&Path>,
+    seen_files: &mut HashSet<PathBuf>,
+) -> Result<(Vec<SourcedDoc>, AdapterSkips), String> {
     let mut docs = Vec::new();
     let mut skipped = Vec::new();
     for path in paths {
@@ -1076,7 +1198,10 @@ fn fed_binary_docs(paths: &[PathBuf]) -> Result<(Vec<SourcedDoc>, AdapterSkips),
         if !CONVERT_SUFFIXES.contains(&suffix.as_str()) {
             continue;
         }
-        let relpath = path.to_string_lossy().replace('\\', "/");
+        if !dedupe_file(path, seen_files) {
+            continue;
+        }
+        let relpath = fed_file_relpath(path, workspace);
         match convert_natively(path, &suffix) {
             Ok(markdown) => docs.push((
                 FED_REPO.to_string(),
@@ -1209,31 +1334,49 @@ fn dir_rule_matches(parts: &[&str], pattern: &str) -> bool {
     (2..=segments.len()).any(|i| fnmatch_name(&segments[..i].join("/"), pattern))
 }
 
+/// Canonicalize a repo directory and return its canonical path and directory name.
+fn resolve_repo_root(repo_root: &Path) -> Result<(PathBuf, String), String> {
+    if !repo_root.is_dir() {
+        return Err(format!("Repo root does not exist: {}", repo_root.display()));
+    }
+    let canonical = repo_root
+        .canonicalize()
+        .map_err(|e| format!("Could not resolve repo root {}: {e}", repo_root.display()))?;
+    let repo = canonical
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "Repo root '{}' has no directory name; pass a named repository directory",
+                repo_root.display()
+            )
+        })?;
+    Ok((canonical, repo))
+}
+
 fn repo_scan_docs(
     repo_root: &Path,
     add: &[String],
     disable: &[String],
-) -> Result<(Vec<SourcedDoc>, AdapterSkips), String> {
-    if !repo_root.is_dir() {
-        return Err(format!("Repo root does not exist: {}", repo_root.display()));
-    }
+    seen_files: &mut HashSet<PathBuf>,
+) -> Result<(String, Vec<SourcedDoc>, AdapterSkips), String> {
+    let (canonical_root, repo) = resolve_repo_root(repo_root)?;
     let rules = skip_rules(add, disable);
-    let repo = repo_root
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
     let mut docs = Vec::new();
     let mut skipped = Vec::new();
     for doc_dir in DEFAULT_DOC_DIRS {
-        let root = repo_root.join(doc_dir);
+        let root = canonical_root.join(doc_dir);
         if !root.is_dir() {
             continue;
         }
-        let mut md_files = walk_md_files(&root);
-        md_files.sort();
+        let (md_files, other_files) = walk_dir_files(&root);
         for md_file in md_files {
+            if !dedupe_file(&md_file, seen_files) {
+                continue;
+            }
             let rel = md_file
-                .strip_prefix(repo_root)
+                .strip_prefix(&canonical_root)
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                 .unwrap_or_default();
             let mut reason = skip_reason(&rel, &rules);
@@ -1249,8 +1392,20 @@ fn repo_scan_docs(
                 Err(e) => skipped.push((rel, format!("unreadable: {e}"))),
             }
         }
+        for other in other_files {
+            if !dedupe_file(&other, seen_files) {
+                continue;
+            }
+            let rel = other
+                .strip_prefix(&canonical_root)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default();
+            let reason =
+                skip_reason(&rel, &rules).unwrap_or_else(|| unsupported_type_reason(&other, true));
+            skipped.push((rel, reason));
+        }
     }
-    Ok((docs, skipped))
+    Ok((repo, docs, skipped))
 }
 
 // --- ADR supersede detection --------------------------------
@@ -1276,38 +1431,28 @@ fn dir_of(relpath: &str) -> String {
 }
 
 fn staged_concept_id(entry: &StagedEntry) -> String {
-    format!(
-        "knowledge/{}/{}",
-        doc_type_slug(&entry.classification.doc_type),
-        entry.identity.slug
-    )
+    let doc_type = doc_type_slug(&entry.classification.doc_type);
+    let title = strip_private_data(&entry.identity.title);
+    tools_km::doc_concept_id(&title, &doc_type, Some(&entry.identity.slug))
+}
+
+fn staged_slug(concept_id: &str) -> Option<&str> {
+    concept_id.rsplit('/').next().filter(|s| !s.is_empty())
 }
 
 fn marker_text(parsed: &ParsedDoc) -> String {
-    let mut lines: Vec<String> = Vec::new();
-    let mut fence = "";
-    for line in parsed.body.lines() {
-        let stripped = line.trim();
-        if !fence.is_empty() {
-            if stripped.starts_with(fence) {
-                fence = "";
-            }
-            continue;
-        }
-        if stripped.starts_with("```") || stripped.starts_with("~~~") {
-            fence = &stripped[..3];
-            continue;
-        }
-        lines.push(line.to_string());
-    }
+    let mut lines: Vec<String> = unfenced_lines(&parsed.body)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     if let Some(status) = &parsed.status {
         lines.push(status.clone());
     }
     lines.join("\n")
 }
 
-fn adr_number(entry: &StagedEntry) -> Option<String> {
-    let normalized_path = entry.relpath.replace('\\', "/");
+fn adr_number_from_relpath(relpath: &str) -> Option<String> {
+    let normalized_path = relpath.replace('\\', "/");
     let segments: Vec<&str> = normalized_path
         .split('/')
         .filter(|s| !s.is_empty())
@@ -1334,9 +1479,89 @@ fn adr_number(entry: &StagedEntry) -> Option<String> {
     Some(number)
 }
 
-/// Accepted bidirectional supersede entries keyed by (repo, relpath).
-fn detect_supersede_relationships(entries: &[StagedEntry]) -> HashMap<(String, String), Vec<Yaml>> {
+fn adr_number(entry: &StagedEntry) -> Option<String> {
+    adr_number_from_relpath(&entry.relpath)
+}
+
+/// Index existing bundle knowledge docs by `(repo, dir, adr_number) -> concept_id`.
+fn existing_adr_numbers(bundle: &Bundle) -> HashMap<(String, String, String), String> {
+    let mut numbers = HashMap::new();
+    if !bundle.root.exists() {
+        return numbers;
+    }
+    for cid in bundle.list_concepts(Some("knowledge/")) {
+        let Ok(concept) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        let Some(resource) = concept.resource.as_deref() else {
+            continue;
+        };
+        let Some((repo, relpath)) = resource.split_once('/') else {
+            continue;
+        };
+        if let Some(number) = adr_number_from_relpath(relpath) {
+            let norm_id = normalize_doc_id(bundle, &cid);
+            numbers
+                .entry((repo.to_string(), dir_of(relpath), number))
+                .or_insert(norm_id);
+        }
+    }
+    numbers
+}
+
+/// Look up an ADR target id by `(repo, dir, number)`, falling back to a unique repo match.
+fn lookup_adr_number(
+    numbers: &HashMap<(String, String, String), String>,
+    repo: &str,
+    dir: &str,
+    target: &str,
+) -> Result<Option<String>, Vec<String>> {
+    if let Some(id) = numbers.get(&(repo.to_string(), dir.to_string(), target.to_string())) {
+        return Ok(Some(id.clone()));
+    }
+    let mut matches: Vec<String> = numbers
+        .iter()
+        .filter(|((r, _, n), _)| r == repo && n == target)
+        .map(|(_, id)| id.clone())
+        .collect();
+    matches.sort();
+    matches.dedup();
+    match matches.len() {
+        0 => Ok(None),
+        1 => Ok(Some(matches.remove(0))),
+        _ => Err(matches),
+    }
+}
+
+fn extract_adr_refs(text: &str) -> Vec<(String, bool)> {
     let (supersedes_re, superseded_by_re, _) = adr_regexes();
+    let unfenced = unfenced_lines(text).join("\n");
+    let mut refs: Vec<(String, bool)> = Vec::new();
+    let mut seen: HashSet<(String, bool)> = HashSet::new();
+    for (pattern, forward) in [(supersedes_re, true), (superseded_by_re, false)] {
+        for caps in pattern.captures_iter(&unfenced) {
+            let target = caps.get(1).unwrap().as_str().to_string();
+            if seen.insert((target.clone(), forward)) {
+                refs.push((target, forward));
+            }
+        }
+    }
+    refs
+}
+
+fn rel_entry(other: &str, relation: &str) -> Yaml {
+    let mut h = Hash::new();
+    h.insert(ys("concept_id"), ys(other));
+    h.insert(ys("relation"), ys(relation));
+    h.insert(ys("kind"), ys("extracted"));
+    Yaml::Hash(h)
+}
+
+/// Accepted bidirectional supersede entries keyed by (repo, relpath).
+fn detect_supersede_relationships(
+    entries: &[StagedEntry],
+    existing_bundle: Option<&Bundle>,
+) -> HashMap<(String, String), Vec<Yaml>> {
     let accepted: Vec<&StagedEntry> = entries
         .iter()
         .filter(|e| e.classification.skip_reason.is_none())
@@ -1349,6 +1574,11 @@ fn detect_supersede_relationships(entries: &[StagedEntry]) -> HashMap<(String, S
             numbers
                 .entry((entry.repo.clone(), dir_of(&entry.relpath), number))
                 .or_insert_with(|| staged_concept_id(entry));
+        }
+    }
+    if let Some(bundle) = existing_bundle {
+        for (key, cid) in existing_adr_numbers(bundle) {
+            numbers.entry(key).or_insert(cid);
         }
     }
     let ids: HashMap<(String, String), String> = accepted
@@ -1368,51 +1598,38 @@ fn detect_supersede_relationships(entries: &[StagedEntry]) -> HashMap<(String, S
         let Some(doc_id) = ids.get(&(entry.repo.clone(), entry.relpath.clone())) else {
             continue;
         };
-        let family = (entry.repo.clone(), dir_of(&entry.relpath));
+        let dir = dir_of(&entry.relpath);
         let text = marker_text(&entry.parsed);
-        for (pattern, forward) in [(supersedes_re, true), (superseded_by_re, false)] {
-            for caps in pattern.captures_iter(&text) {
-                let target = caps.get(1).unwrap().as_str();
-                let Some(target_id) =
-                    numbers.get(&(family.0.clone(), family.1.clone(), target.to_string()))
-                else {
-                    continue;
-                };
-                if target_id == doc_id {
-                    continue;
-                }
-                edges.insert(if forward {
-                    (doc_id.clone(), target_id.clone())
-                } else {
-                    (target_id.clone(), doc_id.clone())
-                });
+        for (target, forward) in extract_adr_refs(&text) {
+            let Ok(Some(target_id)) = lookup_adr_number(&numbers, &entry.repo, &dir, &target)
+            else {
+                continue;
+            };
+            if target_id == *doc_id {
+                continue;
             }
+            edges.insert(if forward {
+                (doc_id.clone(), target_id)
+            } else {
+                (target_id, doc_id.clone())
+            });
         }
     }
     let mut sorted_edges: Vec<(String, String)> = edges.into_iter().collect();
     sorted_edges.sort();
     let mut detected: HashMap<(String, String), Vec<Yaml>> = HashMap::new();
-    let entry_for = |_id: &str, other: &str, relation: &str| -> Yaml {
-        let mut h = Hash::new();
-        h.insert(ys("concept_id"), ys(other));
-        h.insert(ys("relation"), ys(relation));
-        h.insert(ys("kind"), ys("extracted"));
-        Yaml::Hash(h)
-    };
     for (new_id, old_id) in sorted_edges {
         if let Some(key) = keys_by_id.get(&new_id) {
-            detected.entry(key.clone()).or_default().push(entry_for(
-                &new_id,
-                &old_id,
-                "supersedes",
-            ));
+            detected
+                .entry(key.clone())
+                .or_default()
+                .push(rel_entry(&old_id, "supersedes"));
         }
         if let Some(key) = keys_by_id.get(&old_id) {
-            detected.entry(key.clone()).or_default().push(entry_for(
-                &old_id,
-                &new_id,
-                "superseded-by",
-            ));
+            detected
+                .entry(key.clone())
+                .or_default()
+                .push(rel_entry(&new_id, "superseded-by"));
         }
     }
     detected
@@ -1436,6 +1653,7 @@ pub struct StagedRow {
     pub concept_id: String,
     pub title: String,
     pub doc_type: String,
+    pub doc_status: String,
     pub tags: Vec<String>,
     pub description: String,
     pub resource: String,
@@ -1492,13 +1710,146 @@ fn merged_tags(base: &[String], extra: &[String]) -> Vec<String> {
     merged
 }
 
+/// Absolute lenient resolution: a relative `path` is anchored at the current directory first.
+fn absolute_resolve_lenient(path: &Path) -> PathBuf {
+    tools_km::resolve_lenient(&cairn_store::paths::resolve_path(path))
+}
+
+fn paths_overlap(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+fn validate_outbox_path(
+    outbox_dir: &Path,
+    workspace: &Path,
+    files: &[PathBuf],
+    dirs: &[PathBuf],
+    repos: &[PathBuf],
+) -> Result<(), String> {
+    let outbox_abs = absolute_resolve_lenient(outbox_dir);
+    if outbox_abs
+        .file_name()
+        .is_some_and(|n| n == std::ffi::OsStr::new(".knowledge"))
+        || outbox_abs.join(".okf.lock").exists()
+        || paths_overlap(
+            &outbox_abs,
+            &absolute_resolve_lenient(&workspace.join(".knowledge")),
+        )
+    {
+        return Err(format!(
+            "Outbox path '{}' overlaps a live knowledge bundle",
+            outbox_dir.display()
+        ));
+    }
+    if let Some(env_knowledge) = std::env::var_os("CAIRN_KNOWLEDGE").filter(|v| !v.is_empty())
+        && paths_overlap(
+            &outbox_abs,
+            &absolute_resolve_lenient(Path::new(&env_knowledge)),
+        )
+    {
+        return Err(format!(
+            "Outbox path '{}' overlaps CAIRN_KNOWLEDGE",
+            outbox_dir.display()
+        ));
+    }
+    for dir in dirs {
+        if paths_overlap(&outbox_abs, &absolute_resolve_lenient(dir)) {
+            return Err(format!(
+                "Outbox path '{}' overlaps source directory '{}'",
+                outbox_dir.display(),
+                dir.display()
+            ));
+        }
+    }
+    for file in files {
+        let file_abs = absolute_resolve_lenient(file);
+        if paths_overlap(&outbox_abs, &file_abs) {
+            return Err(format!(
+                "Outbox path '{}' overlaps source file '{}'",
+                outbox_dir.display(),
+                file.display()
+            ));
+        }
+    }
+    for repo in repos {
+        let repo_abs = absolute_resolve_lenient(repo);
+        let overlaps_doc_dir = DEFAULT_DOC_DIRS
+            .iter()
+            .any(|doc_dir| paths_overlap(&outbox_abs, &repo_abs.join(doc_dir)));
+        if outbox_abs == repo_abs || repo_abs.starts_with(&outbox_abs) || overlaps_doc_dir {
+            return Err(format!(
+                "Outbox path '{}' overlaps repository source '{}'",
+                outbox_dir.display(),
+                repo.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Remove stale `.md` files and empty directories under a previously staged
+/// outbox's `knowledge/`; an outbox without a manifest is left alone.
+fn prune_stale_outbox(outbox_dir: &Path, keep: &HashSet<PathBuf>) {
+    if !outbox_dir.join(MANIFEST_NAME).is_file() {
+        return;
+    }
+    let knowledge_dir = outbox_dir.join("knowledge");
+    if !knowledge_dir.is_dir() {
+        return;
+    }
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut stack = vec![knowledge_dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() {
+                continue;
+            }
+            let p = entry.path();
+            if ft.is_dir() {
+                dirs.push(p.clone());
+                stack.push(p);
+            } else if ft.is_file() && p.extension().is_some_and(|e| e == "md") {
+                let norm = absolute_resolve_lenient(&p);
+                if !keep.contains(&norm) {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+    }
+    dirs.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
+    for dir in dirs {
+        let _ = std::fs::remove_dir(&dir);
+    }
+}
+
+fn discover_existing_bundle(workspace: &Path) -> Option<Bundle> {
+    if let Some(env_path) = std::env::var_os("CAIRN_KNOWLEDGE").filter(|v| !v.is_empty()) {
+        let path = PathBuf::from(env_path);
+        if path.is_dir() {
+            return Some(Bundle::new(path));
+        }
+    }
+    let local = workspace.join(".knowledge");
+    if local.is_dir() {
+        return Some(Bundle::new(local));
+    }
+    None
+}
+
 /// Stage a deterministic OKF outbox and return its manifest.
-pub fn stage_outbox(
+fn stage_outbox_with_bundle(
     entries: Vec<StagedEntry>,
     outbox_dir: &Path,
+    existing_bundle: Option<&Bundle>,
 ) -> Result<IngestManifest, String> {
     std::fs::create_dir_all(outbox_dir).map_err(|e| e.to_string())?;
-    let detected = detect_supersede_relationships(&entries);
+    let detected = detect_supersede_relationships(&entries, existing_bundle);
     let mut sorted = entries;
     sorted.sort_by(|a, b| (&a.repo, &a.relpath).cmp(&(&b.repo, &b.relpath)));
 
@@ -1507,6 +1858,7 @@ pub fn stage_outbox(
     let mut by_repo: Vec<(String, usize)> = Vec::new();
     let mut accepted = 0usize;
     let mut skipped = 0usize;
+    let mut staged_files: HashSet<PathBuf> = HashSet::new();
     for entry in &sorted {
         let source_path = source_path_of(entry);
         if entry.classification.skip_reason.is_some() {
@@ -1522,11 +1874,15 @@ pub fn stage_outbox(
             .cloned()
             .unwrap_or_default();
         let staged = stage_document(entry, &source_path, outbox_dir, &detected_rels)?;
+        staged_files.insert(absolute_resolve_lenient(
+            &outbox_dir.join(&staged.staged_path),
+        ));
         bump_count(&mut by_type, &staged.doc_type);
         bump_count(&mut by_repo, &staged.repo);
         rows.push(ManifestRow::Staged(Box::new(staged)));
         accepted += 1;
     }
+    prune_stale_outbox(outbox_dir, &staged_files);
 
     let count_object = |counts: &[(String, usize)]| -> serde_json::Map<String, Value> {
         counts.iter().map(|(k, v)| (k.clone(), json!(v))).collect()
@@ -1543,14 +1899,12 @@ pub fn stage_outbox(
         },
         "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
     });
-    std::fs::write(
-        outbox_dir.join(MANIFEST_NAME),
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?
-        ),
-    )
-    .map_err(|e| e.to_string())?;
+    let serialized = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?
+    );
+    tools_km::write_file_atomic(&outbox_dir.join(MANIFEST_NAME), serialized.as_bytes())
+        .map_err(|e| e.to_string())?;
     Ok(IngestManifest {
         workspace: outbox_dir.to_path_buf(),
         accepted,
@@ -1570,6 +1924,7 @@ fn row_json(row: &ManifestRow) -> Value {
             obj.insert("concept_id".into(), json!(s.concept_id));
             obj.insert("title".into(), json!(s.title));
             obj.insert("doc_type".into(), json!(s.doc_type));
+            obj.insert("doc_status".into(), json!(s.doc_status));
             obj.insert("tags".into(), json!(s.tags));
             obj.insert("description".into(), json!(s.description));
             obj.insert("resource".into(), json!(s.resource));
@@ -1632,10 +1987,11 @@ fn stage_document(
     detected: &[Yaml],
 ) -> Result<StagedRow, String> {
     let doc_type = doc_type_slug(&entry.classification.doc_type);
+    let doc_status = entry.classification.doc_status.clone();
     let identity = &entry.identity;
-    let concept_id = format!("knowledge/{}/{}", doc_type, identity.slug);
-    let staged_path = format!("{concept_id}.md");
     let title = strip_private_data(&identity.title);
+    let concept_id = tools_km::doc_concept_id(&title, &doc_type, Some(&identity.slug));
+    let staged_path = format!("{concept_id}.md");
     let description = strip_private_data(&identity.description);
     let stripped_body = entry.parsed.body.trim_end();
     let body = if stripped_body.is_empty() {
@@ -1653,7 +2009,7 @@ fn stage_document(
     )));
     let mut extensions: Vec<(String, Yaml)> = vec![
         ("tier".into(), ys("asserted")),
-        ("doc_status".into(), ys("active")),
+        ("doc_status".into(), ys(&doc_status)),
         ("doc_source".into(), ys("imported")),
         (
             "affects_modules".into(),
@@ -1696,6 +2052,7 @@ fn stage_document(
         concept_id,
         title,
         doc_type,
+        doc_status,
         tags,
         description,
         resource: source_path.to_string(),
@@ -1716,7 +2073,8 @@ fn str_list_yaml(items: &[String]) -> Yaml {
 
 // --- run_ingest ----------------------------------------
 
-/// Stage fed and scanned documents without touching the knowledge store.
+/// Stage fed and scanned documents without touching the knowledge store; resolves ADR pointers
+/// against the bundle the caller names, else one found from the environment or the workspace.
 pub fn run_ingest(
     workspace: &Path,
     files: &[PathBuf],
@@ -1725,11 +2083,34 @@ pub fn run_ingest(
     outbox: Option<&Path>,
     include_drafts: bool,
 ) -> Result<IngestManifest, String> {
+    let existing_bundle = discover_existing_bundle(workspace);
+    run_ingest_with_bundle(
+        workspace,
+        files,
+        dirs,
+        repos,
+        outbox,
+        include_drafts,
+        existing_bundle.as_ref(),
+    )
+}
+
+/// `run_ingest` with the existing bundle given by the caller; `None` resolves ADR pointers against nothing.
+pub fn run_ingest_with_bundle(
+    workspace: &Path,
+    files: &[PathBuf],
+    dirs: &[PathBuf],
+    repos: &[PathBuf],
+    outbox: Option<&Path>,
+    include_drafts: bool,
+    existing_bundle: Option<&Bundle>,
+) -> Result<IngestManifest, String> {
     let overrides = load_ingest_config(workspace);
     let outbox_dir = outbox
         .map(Path::to_path_buf)
         .unwrap_or_else(|| workspace.join(".cairn").join("ingest-outbox"));
-    let (docs, scan_skips) = sourced(files, dirs, repos, &overrides)?;
+    validate_outbox_path(&outbox_dir, workspace, files, dirs, repos)?;
+    let (docs, scan_skips) = sourced(workspace, files, dirs, repos, &overrides)?;
     let mut seen_slugs: HashSet<String> = HashSet::new();
     let mut entries: Vec<StagedEntry> = Vec::new();
     let mut sorted_docs = docs;
@@ -1756,6 +2137,7 @@ pub fn run_ingest(
             parsed: ParsedDoc::default(),
             classification: Classification {
                 doc_type: "spec".to_string(),
+                doc_status: "active".to_string(),
                 extra_tags: Vec::new(),
                 skip_reason: Some(reason),
             },
@@ -1763,13 +2145,14 @@ pub fn run_ingest(
             repo,
         });
     }
-    stage_outbox(entries, &outbox_dir)
+    stage_outbox_with_bundle(entries, &outbox_dir, existing_bundle)
 }
 
 /// Scan-level skips as (repo, relpath, reason) triples.
 type ScanSkip = (String, String, String);
 
 fn sourced(
+    workspace: &Path,
     files: &[PathBuf],
     dirs: &[PathBuf],
     repos: &[PathBuf],
@@ -1790,13 +2173,18 @@ fn sourced(
         .cloned()
         .collect();
 
-    let (mut docs, skips) = fed_markdown_docs(&[markdown, dirs.to_vec()].concat())?;
+    let mut seen_files: HashSet<PathBuf> = HashSet::new();
+    let (mut docs, skips) = fed_markdown_docs(
+        &[markdown, dirs.to_vec()].concat(),
+        Some(workspace),
+        &mut seen_files,
+    )?;
     let mut scan_skips: Vec<ScanSkip> = skips
         .into_iter()
         .map(|(relpath, reason)| (FED_REPO.to_string(), relpath, reason))
         .collect();
     if !binary.is_empty() {
-        let (bin_docs, bin_skips) = fed_binary_docs(&binary)?;
+        let (bin_docs, bin_skips) = fed_binary_docs(&binary, Some(workspace), &mut seen_files)?;
         docs.extend(bin_docs);
         scan_skips.extend(
             bin_skips
@@ -1805,13 +2193,13 @@ fn sourced(
         );
     }
     for repo_root in repos {
-        let (repo_docs, repo_skips) =
-            repo_scan_docs(repo_root, &overrides.skip_add, &overrides.skip_disable)?;
+        let (repo_name, repo_docs, repo_skips) = repo_scan_docs(
+            repo_root,
+            &overrides.skip_add,
+            &overrides.skip_disable,
+            &mut seen_files,
+        )?;
         docs.extend(repo_docs);
-        let repo_name = repo_root
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
         scan_skips.extend(
             repo_skips
                 .into_iter()
@@ -1887,6 +2275,158 @@ pub struct ExecutorReport {
 /// One knowledge-embed pass over the bundle (CLI-supplied backend).
 pub type EmbedPass = dyn Fn(&Connection, &Bundle) -> Result<usize, String>;
 
+fn adr_numbers_for_manifest(
+    bundle: &Bundle,
+    accepted: &[&StagedRow],
+) -> HashMap<(String, String, String), String> {
+    let mut numbers: HashMap<(String, String, String), String> = HashMap::new();
+    let mut sorted: Vec<&StagedRow> = accepted.to_vec();
+    sorted.sort_by(|a, b| (&a.repo, &a.source_path).cmp(&(&b.repo, &b.source_path)));
+    for row in sorted {
+        let relpath = row
+            .source_path
+            .split_once('/')
+            .map(|(_, r)| r)
+            .unwrap_or(&row.source_path);
+        if let Some(num) = adr_number_from_relpath(relpath) {
+            numbers
+                .entry((row.repo.clone(), dir_of(relpath), num))
+                .or_insert_with(|| row.concept_id.clone());
+        }
+    }
+    for (key, cid) in existing_adr_numbers(bundle) {
+        numbers.entry(key).or_insert(cid);
+    }
+    numbers
+}
+
+/// Resolve ADR supersede refs in `row` against `numbers`; return added edges and dangling pointers.
+fn resolve_row_adr_refs(
+    row: &StagedRow,
+    self_id: &str,
+    numbers: &HashMap<(String, String, String), String>,
+) -> (Vec<Yaml>, Vec<DanglingPointer>) {
+    let relpath = row
+        .source_path
+        .split_once('/')
+        .map(|(_, r)| r)
+        .unwrap_or(&row.source_path);
+    let dir = dir_of(relpath);
+    let mut resolved = Vec::new();
+    let mut dangling = Vec::new();
+    for (target, forward) in extract_adr_refs(&row.body) {
+        match lookup_adr_number(numbers, &row.repo, &dir, &target) {
+            Ok(Some(target_id)) if target_id != self_id => {
+                let relation = if forward {
+                    "supersedes"
+                } else {
+                    "superseded-by"
+                };
+                resolved.push(rel_entry(&target_id, relation));
+            }
+            Ok(Some(_)) => {}
+            Ok(None) => dangling.push(DanglingPointer {
+                doc_id: self_id.to_string(),
+                concept_id: format!("adr-{target}"),
+                candidates: None,
+            }),
+            Err(candidates) => dangling.push(DanglingPointer {
+                doc_id: self_id.to_string(),
+                concept_id: format!("adr-{target}"),
+                candidates: Some(candidates),
+            }),
+        }
+    }
+    (resolved, dangling)
+}
+
+/// A file's current bytes for rollback: `None` when absent, any other read failure is an error.
+fn read_for_backup(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot back up '{}': {e}", path.display())),
+    }
+}
+
+/// Queue `path` for rollback with its current bytes; `None` records an absent file.
+fn record_backup(
+    backups: &mut Vec<(PathBuf, Option<Vec<u8>>)>,
+    seen_paths: &mut HashSet<PathBuf>,
+    path: PathBuf,
+) -> Result<(), String> {
+    if seen_paths.insert(path.clone()) {
+        let prev = read_for_backup(&path)?;
+        backups.push((path, prev));
+    }
+    Ok(())
+}
+
+/// Restore every backed-up path and the bundle log to their recorded state.
+fn rollback_writes(
+    backups: &[(PathBuf, Option<Vec<u8>>)],
+    log_path: &Path,
+    log_backup: &Option<Vec<u8>>,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for (path, prev) in backups.iter().rev() {
+        match prev {
+            Some(bytes) => {
+                if let Err(e) = std::fs::write(path, bytes) {
+                    errors.push(format!("restore {}: {e}", path.display()));
+                }
+            }
+            None => {
+                if let Err(e) = std::fs::remove_file(path)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    errors.push(format!("remove {}: {e}", path.display()));
+                }
+            }
+        }
+    }
+    match log_backup {
+        Some(bytes) => {
+            if let Err(e) = std::fs::write(log_path, bytes) {
+                errors.push(format!("restore {}: {e}", log_path.display()));
+            }
+        }
+        None => {
+            if let Err(e) = std::fs::remove_file(log_path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                errors.push(format!("remove {}: {e}", log_path.display()));
+            }
+        }
+    }
+    errors
+}
+
+/// Roll back the write phase after `e`; a rollback that itself fails reports
+/// `e` with `(committed, total)` and the rollback errors.
+fn abort_write_phase(
+    conn: &Connection,
+    bundle: &Bundle,
+    backups: &[(PathBuf, Option<Vec<u8>>)],
+    log_path: &Path,
+    log_backup: &Option<Vec<u8>>,
+    progress: (usize, usize),
+    e: ToolError,
+) -> ToolError {
+    let rb_errs = rollback_writes(backups, log_path, log_backup);
+    if rb_errs.is_empty() {
+        return e;
+    }
+    let _ = rebuild_knowledge_index(conn, bundle);
+    ToolError(format!(
+        "{} (committed {} of {} document(s); rollback incomplete: {})",
+        e.0,
+        progress.0,
+        progress.1,
+        rb_errs.join("; ")
+    ))
+}
+
 /// Write approved rows, embed when available, and refresh derived knowledge.
 pub fn execute_manifest(
     manifest: &IngestManifest,
@@ -1903,41 +2443,167 @@ pub fn execute_manifest(
         })
         .collect();
     let pre_ids = pre_existing_docs(bundle);
-    let mut written: Vec<String> = Vec::new();
-    let mut overwritten = 0usize;
-    let mut verified_refs_total = 0usize;
+    if accepted.is_empty() {
+        let store_count = pre_ids.len();
+        return Ok(ExecutorReport {
+            written: Vec::new(),
+            embedded: None,
+            accepted: 0,
+            skipped: manifest.skipped,
+            index_edges: 0,
+            index_doc_refs: 0,
+            verified_refs: 0,
+            doc_link_tasks: 0,
+            dangling_pointers: Vec::new(),
+            embed_error: None,
+            count_ok: true,
+            smoke_search_hit: true,
+            validate_ok: true,
+            validate_errors: 0,
+            validate_message: String::new(),
+            expected_count: store_count,
+            store_count,
+        });
+    }
+
     let mut sorted: Vec<&StagedRow> = accepted.clone();
     sorted.sort_by(|a, b| (&a.repo, &a.source_path).cmp(&(&b.repo, &b.source_path)));
-    for row in sorted {
-        if pre_ids.contains(&row.concept_id) {
-            overwritten += 1;
+    let adr_numbers = adr_numbers_for_manifest(bundle, &sorted);
+
+    let mut written: Vec<String> = Vec::new();
+    let mut overwritten = 0usize;
+    let mut seen_overwritten: HashSet<String> = HashSet::new();
+    let mut verified_refs_total = 0usize;
+    let mut unresolved_adr_pointers: Vec<DanglingPointer> = Vec::new();
+
+    {
+        let _lock = bundle.lock()?;
+        let log_path = bundle.root.join("log.md");
+        let log_backup = read_for_backup(&log_path).map_err(ToolError)?;
+        let mut backups: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
+        let mut backed_up_paths: HashSet<PathBuf> = HashSet::new();
+
+        for row in &sorted {
+            let slug = staged_slug(&row.concept_id);
+            let stripped_title = strip_private_data(&row.title);
+            let predicted_id = match tools_km::resolve_doc_concept_id(
+                bundle,
+                &stripped_title,
+                &row.doc_type,
+                slug,
+            ) {
+                Ok(id) => id,
+                Err(e) => {
+                    return Err(abort_write_phase(
+                        conn,
+                        bundle,
+                        &backups,
+                        &log_path,
+                        &log_backup,
+                        (written.len(), sorted.len()),
+                        e,
+                    ));
+                }
+            };
+            let predicted_path = match bundle.concept_file(&predicted_id) {
+                Ok(path) => path,
+                Err(e) => {
+                    return Err(abort_write_phase(
+                        conn,
+                        bundle,
+                        &backups,
+                        &log_path,
+                        &log_backup,
+                        (written.len(), sorted.len()),
+                        e,
+                    ));
+                }
+            };
+            if let Err(e) = record_backup(&mut backups, &mut backed_up_paths, predicted_path) {
+                return Err(abort_write_phase(
+                    conn,
+                    bundle,
+                    &backups,
+                    &log_path,
+                    &log_backup,
+                    (written.len(), sorted.len()),
+                    ToolError(e),
+                ));
+            }
+
+            let verified_refs = resolve_doc_refs(conn, &row.body);
+            verified_refs_total += verified_refs.len();
+            let (resolved_adr, row_dangling) =
+                resolve_row_adr_refs(row, &predicted_id, &adr_numbers);
+            unresolved_adr_pointers.extend(row_dangling);
+            let declared: Vec<Yaml> = row
+                .relationships
+                .iter()
+                .cloned()
+                .chain(resolved_adr)
+                .collect();
+            let relationships = merge_existing_inferred(bundle, &predicted_id, &declared);
+            let description = if row.description.is_empty() {
+                None
+            } else {
+                Some(row.description.as_str())
+            };
+            let stored_id = match tools_km::add_document_with_slug(
+                bundle,
+                &row.title,
+                &row.body,
+                &row.doc_type,
+                row.tags.clone(),
+                row.affects_modules.clone(),
+                row.affects_repos.clone(),
+                Some(&row.resource),
+                None,
+                None,
+                None,
+                description,
+                "imported",
+                slug,
+                Some(&relationships),
+                Some(&verified_refs),
+            ) {
+                Ok(id) => id,
+                Err(e) => {
+                    return Err(abort_write_phase(
+                        conn,
+                        bundle,
+                        &backups,
+                        &log_path,
+                        &log_backup,
+                        (written.len(), sorted.len()),
+                        e,
+                    ));
+                }
+            };
+            if stored_id != predicted_id
+                && let Ok(actual_path) = bundle.concept_file(&stored_id)
+                && backed_up_paths.insert(actual_path.clone())
+            {
+                backups.push((actual_path, None));
+            }
+            if row.doc_status != "active"
+                && let Err(e) = tools_km::update_status(bundle, &stored_id, &row.doc_status)
+            {
+                return Err(abort_write_phase(
+                    conn,
+                    bundle,
+                    &backups,
+                    &log_path,
+                    &log_backup,
+                    (written.len(), sorted.len()),
+                    e,
+                ));
+            }
+            let norm_id = normalize_doc_id(bundle, &stored_id);
+            if pre_ids.contains(&norm_id) && seen_overwritten.insert(norm_id) {
+                overwritten += 1;
+            }
+            written.push(stored_id);
         }
-        let verified_refs = resolve_doc_refs(conn, &row.body);
-        verified_refs_total += verified_refs.len();
-        let relationships = merge_existing_inferred(bundle, &row.concept_id, &row.relationships);
-        let description = if row.description.is_empty() {
-            None
-        } else {
-            Some(row.description.as_str())
-        };
-        written.push(tools_km::add_document_with_slug(
-            bundle,
-            &row.title,
-            &row.body,
-            &row.doc_type,
-            row.tags.clone(),
-            row.affects_modules.clone(),
-            row.affects_repos.clone(),
-            Some(&row.resource),
-            None,
-            None,
-            None,
-            description,
-            "imported",
-            None,
-            Some(&relationships),
-            Some(&verified_refs),
-        )?);
     }
 
     let mut embedded: Option<usize> = None;
@@ -1951,6 +2617,8 @@ pub fn execute_manifest(
 
     let index: KnowledgeIndexReport = rebuild_knowledge_index(conn, bundle)?;
     let doc_link_tasks = queue_doc_link_tasks(conn, bundle);
+    let mut dangling_pointers = index.dangling;
+    dangling_pointers.extend(unresolved_adr_pointers);
 
     let expected = pre_ids.len() + accepted.len() - overwritten;
     let store_count = if bundle.root.exists() {
@@ -1959,18 +2627,52 @@ pub fn execute_manifest(
         0
     };
     let mut smoke_search_hit = false;
-    if let Some(first) = accepted.first() {
-        let probe = first
+    if let Some(first_active) = accepted.iter().find(|r| r.doc_status != "archived") {
+        let probe = first_active
             .title
             .rsplit(" — ")
             .next()
-            .unwrap_or(&first.title)
+            .unwrap_or(&first_active.title)
             .to_string();
         smoke_search_hit = search_knowledge_docs(conn, bundle, &probe, 5)
             .map(|rows| !rows.is_empty())
             .unwrap_or(false);
+    } else if let Some(first_id) = written.first() {
+        smoke_search_hit = tools_km::get_document(bundle, first_id)
+            .ok()
+            .flatten()
+            .is_some();
     }
-    let validate_errors = check_bundle(&bundle.root);
+
+    let written_prefixes: HashSet<String> = written
+        .iter()
+        .map(|cid| format!("{}.md:", normalize_doc_id(bundle, cid)))
+        .collect();
+    let all_validate_errors = check_bundle(&bundle.root);
+    let (mut validate_errors, unrelated_errors): (Vec<String>, Vec<String>) =
+        if !bundle.root.is_dir() {
+            (all_validate_errors, Vec::new())
+        } else {
+            all_validate_errors
+                .into_iter()
+                .partition(|err| written_prefixes.iter().any(|pre| err.starts_with(pre)))
+        };
+    for cid in &written {
+        let missing = bundle
+            .concept_file(cid)
+            .map(|p| !p.exists())
+            .unwrap_or(true);
+        if missing {
+            validate_errors.push(format!("{cid}.md: File not found"));
+        }
+    }
+    if !unrelated_errors.is_empty() {
+        eprintln!(
+            "warning: {} unrelated bundle concept(s) failed validation: {}",
+            unrelated_errors.len(),
+            unrelated_errors[0]
+        );
+    }
     let validate_message = validate_errors.first().cloned().unwrap_or_default();
 
     Ok(ExecutorReport {
@@ -1982,7 +2684,7 @@ pub fn execute_manifest(
         index_doc_refs: index.doc_refs,
         verified_refs: verified_refs_total,
         doc_link_tasks,
-        dangling_pointers: index.dangling,
+        dangling_pointers,
         embed_error,
         // Strict equality against the whole-store expectation.
         count_ok: store_count == expected,
@@ -2028,19 +2730,29 @@ fn merge_existing_inferred(bundle: &Bundle, concept_id: &str, declared: &[Yaml])
 
 /// Staged relates_to pointers that would not index (dry-run prediction).
 pub fn predict_dangling(bundle: &Bundle, manifest: &IngestManifest) -> Vec<DanglingPointer> {
-    let rows: Vec<StagedPointerRow<'_>> = manifest
+    let accepted: Vec<&StagedRow> = manifest
         .rows
         .iter()
         .filter_map(|r| match r {
-            ManifestRow::Staged(row) => Some(StagedPointerRow {
-                source_path: Some(&row.source_path),
-                concept_id: Some(&row.concept_id),
-                relationships: &row.relationships,
-            }),
+            ManifestRow::Staged(row) => Some(row.as_ref()),
             ManifestRow::Skipped(_) => None,
         })
         .collect();
-    dangling_manifest_pointers(bundle, &rows)
+    let rows: Vec<StagedPointerRow<'_>> = accepted
+        .iter()
+        .map(|row| StagedPointerRow {
+            source_path: Some(&row.source_path),
+            concept_id: Some(&row.concept_id),
+            relationships: &row.relationships,
+        })
+        .collect();
+    let mut dangling = dangling_manifest_pointers(bundle, &rows);
+    let adr_numbers = adr_numbers_for_manifest(bundle, &accepted);
+    for row in accepted {
+        let (_, row_dangling) = resolve_row_adr_refs(row, &row.source_path, &adr_numbers);
+        dangling.extend(row_dangling);
+    }
+    dangling
 }
 
 #[cfg(test)]
@@ -2067,7 +2779,9 @@ mod tests {
     fn docx_converts_natively() {
         let docx = convert_fixture("sample.docx");
         let golden = std::fs::read_to_string(convert_fixture("sample.docx.md")).expect("golden");
-        let (docs, skipped) = fed_binary_docs(std::slice::from_ref(&docx)).expect("adapter");
+        let (docs, skipped) =
+            fed_binary_docs(std::slice::from_ref(&docx), None, &mut HashSet::new())
+                .expect("adapter");
         assert!(skipped.is_empty(), "{skipped:?}");
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0].2, golden.trim_end());
@@ -2077,7 +2791,9 @@ mod tests {
     #[test]
     fn pdf_extracts_text_natively() {
         let pdf = convert_fixture("gateway.pdf");
-        let (docs, skipped) = fed_binary_docs(std::slice::from_ref(&pdf)).expect("adapter");
+        let (docs, skipped) =
+            fed_binary_docs(std::slice::from_ref(&pdf), None, &mut HashSet::new())
+                .expect("adapter");
         assert!(skipped.is_empty(), "{skipped:?}");
         assert_eq!(docs.len(), 1);
         assert!(docs[0].2.contains("Deploy the gateway"));
@@ -2093,7 +2809,8 @@ mod tests {
         std::fs::write(&pdf, b"%PDF-1.4 not a real document").expect("pdf");
         let blank = convert_fixture("blank.pdf");
 
-        let (docs, skipped) = fed_binary_docs(&[docx, pdf, blank]).expect("adapter");
+        let (docs, skipped) =
+            fed_binary_docs(&[docx, pdf, blank], None, &mut HashSet::new()).expect("adapter");
         assert!(docs.is_empty());
         let reasons: Vec<&str> = skipped.iter().map(|(_, r)| r.as_str()).collect();
         assert_eq!(reasons.len(), 3, "{reasons:?}");
@@ -2426,6 +3143,614 @@ mod tests {
             by_type,
             vec!["workflow", "decision"],
             "counts keep first-seen order, not sorted order"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn mem_db() -> Connection {
+        let conn = Connection::open_in_memory().expect("mem db");
+        cairn_store::schema::apply_schema(&conn).expect("schema");
+        conn
+    }
+
+    #[test]
+    fn execute_manifest_preserves_collision_slugs() {
+        let dir = scratch("ingest-collision");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(docs.join("foo_bar.md"), "# Same Heading\n\nBody one.\n").expect("a");
+        std::fs::write(docs.join("foo-bar.md"), "# Same Heading\n\nBody two.\n").expect("b");
+
+        let manifest =
+            run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("stage");
+        assert_eq!(manifest.accepted, 2);
+
+        let conn = mem_db();
+        let bundle = Bundle::new(dir.join("knowledge"));
+        let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+        assert!(report.count_ok, "expected count_ok: {report:?}");
+        assert_eq!(report.store_count, 2);
+        let unique: HashSet<&String> = report.written.iter().collect();
+        assert_eq!(unique.len(), 2, "colliding docs must keep distinct ids");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn execute_manifest_uses_returned_disambiguated_id() {
+        let dir = scratch("ingest-disambig");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(
+            docs.join("spec.md"),
+            "# Incoming Spec Title\n\nIncoming body.\n",
+        )
+        .expect("spec");
+
+        let manifest =
+            run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("stage");
+        let staged = match &manifest.rows[0] {
+            ManifestRow::Staged(row) => row,
+            ManifestRow::Skipped(_) => panic!("expected staged row"),
+        };
+        let staged_slug = staged.concept_id.rsplit('/').next().expect("slug");
+
+        let conn = mem_db();
+        let bundle = Bundle::new(dir.join("knowledge"));
+        // Pre-occupy the exact base slug with a different title so storage disambiguates.
+        let existing_id = tools_km::add_document_with_slug(
+            &bundle,
+            "Different Existing Title",
+            "Existing body.",
+            &staged.doc_type,
+            vec![],
+            vec![],
+            vec![],
+            None,
+            None,
+            None,
+            None,
+            None,
+            "manual",
+            Some(staged_slug),
+            None,
+            None,
+        )
+        .expect("seed existing");
+        assert_eq!(existing_id, staged.concept_id);
+
+        let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+        assert_eq!(report.written.len(), 1);
+        assert_ne!(
+            report.written[0], existing_id,
+            "must keep disambiguated id returned by storage"
+        );
+        assert!(
+            report.count_ok,
+            "accounting must use returned id: {report:?}"
+        );
+        assert_eq!(report.store_count, 2);
+        assert!(report.validate_ok, "validation must pass: {report:?}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn status_maps_to_doc_status_and_draft_gate_is_scoped() {
+        let dir = scratch("ingest-status");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(
+            docs.join("01-superseded.md"),
+            "---\ntitle: Old Decision\nstatus: superseded\n---\n\nReplaced.\n",
+        )
+        .expect("superseded");
+        std::fs::write(
+            docs.join("02-deprecated.md"),
+            "---\ntitle: Legacy API\nstatus: deprecated\n---\n\nDeprecated.\n",
+        )
+        .expect("deprecated");
+        std::fs::write(
+            docs.join("03-archived.md"),
+            "---\ntitle: Retired Spec\nstatus: archived\n---\n\nArchived.\n",
+        )
+        .expect("archived");
+        std::fs::write(
+            docs.join("04-draft.md"),
+            "---\ntitle: Draft Spec\nstatus: draft\n---\n\nWork in progress.\n",
+        )
+        .expect("draft");
+
+        let manifest = run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false)
+            .expect("stage without drafts");
+        assert_eq!(manifest.accepted, 3);
+        assert_eq!(manifest.skipped, 1);
+
+        let conn = mem_db();
+        let bundle = Bundle::new(dir.join("knowledge"));
+        let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+        assert!(report.count_ok, "{report:?}");
+        let read_status = |needle: &str| -> (Option<String>, Vec<String>) {
+            let cid = report
+                .written
+                .iter()
+                .find(|id| id.contains(needle))
+                .expect("written id");
+            let c = bundle.read_concept(cid).expect("concept");
+            (c.ext_str("doc_status").map(str::to_string), c.tags)
+        };
+        let (sup_status, sup_tags) = read_status("old-decision");
+        assert_eq!(sup_status.as_deref(), Some("superseded"));
+        assert!(!sup_tags.iter().any(|t| t == "draft"));
+        let (dep_status, dep_tags) = read_status("legacy-api");
+        assert_eq!(dep_status.as_deref(), Some("archived"));
+        assert!(!dep_tags.iter().any(|t| t == "draft"));
+        let (arc_status, arc_tags) = read_status("retired-spec");
+        assert_eq!(arc_status.as_deref(), Some("archived"));
+        assert!(!arc_tags.iter().any(|t| t == "draft"));
+
+        let with_drafts = run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, true)
+            .expect("stage with drafts");
+        assert_eq!(with_drafts.accepted, 4);
+        assert_eq!(with_drafts.skipped, 0);
+        let staged_draft = with_drafts
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                ManifestRow::Staged(s) if s.concept_id.contains("draft-spec") => Some(s),
+                _ => None,
+            })
+            .next()
+            .expect("staged draft");
+        assert!(staged_draft.tags.iter().any(|t| t == "draft"));
+        let staged_sup = with_drafts
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                ManifestRow::Staged(s) if s.concept_id.contains("old-decision") => Some(s),
+                _ => None,
+            })
+            .next()
+            .expect("staged superseded");
+        assert!(!staged_sup.tags.iter().any(|t| t == "draft"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn execute_manifest_rolls_back_on_mid_batch_failure() {
+        let dir = scratch("ingest-rollback");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(docs.join("a.md"), "# Alpha\n\nVersion two.\n").expect("a");
+        std::fs::write(docs.join("b.md"), "# Beta\n\nBrand new.\n").expect("b");
+        std::fs::write(docs.join("c.md"), "# Gamma\n\nWill fail.\n").expect("c");
+
+        let manifest =
+            run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("stage");
+        assert_eq!(manifest.accepted, 3);
+        let staged_rows: Vec<&StagedRow> = manifest
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                ManifestRow::Staged(s) => Some(s.as_ref()),
+                ManifestRow::Skipped(_) => None,
+            })
+            .collect();
+        let a_slug = staged_rows[0]
+            .concept_id
+            .rsplit('/')
+            .next()
+            .expect("a slug");
+        let b_cid = staged_rows[1].concept_id.clone();
+        let c_cid = staged_rows[2].concept_id.clone();
+
+        let conn = mem_db();
+        let bundle = Bundle::new(dir.join("knowledge"));
+        // Seed Alpha v1 so rollback must restore its prior content.
+        let a_id = tools_km::add_document_with_slug(
+            &bundle,
+            &staged_rows[0].title,
+            "Version one.",
+            &staged_rows[0].doc_type,
+            vec![],
+            vec![],
+            vec![],
+            None,
+            None,
+            None,
+            None,
+            None,
+            "imported",
+            Some(a_slug),
+            None,
+            None,
+        )
+        .expect("seed alpha v1");
+        // Block the third target path with a directory: it cannot be read for backup.
+        let blocker = bundle.root.join(format!("{c_cid}.md"));
+        std::fs::create_dir_all(&blocker).expect("blocker dir");
+        std::fs::write(blocker.join("keep.txt"), "untouched").expect("marker");
+
+        let err = execute_manifest(&manifest, &conn, &bundle, None)
+            .expect_err("mid-batch failure must return Err");
+        // The read failure aborts the write phase: no rollback reaches the blocker.
+        let read_err = std::fs::read(&blocker)
+            .expect_err("a directory cannot be read")
+            .to_string();
+        assert!(err.0.contains(&read_err), "{err}");
+        assert!(!err.0.contains("rollback incomplete"), "{err}");
+        assert!(
+            blocker.is_dir() && blocker.join("keep.txt").is_file(),
+            "the unreadable path must be neither written nor removed"
+        );
+
+        let after_a = bundle.read_concept(&a_id).expect("alpha restored");
+        assert!(
+            after_a.body.contains("Version one."),
+            "prior document must be restored on rollback, got: {}",
+            after_a.body
+        );
+        assert!(
+            !bundle.root.join(format!("{b_cid}.md")).exists(),
+            "newly written document must be removed on rollback"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn execute_manifest_refuses_to_write_when_the_log_cannot_be_backed_up() {
+        let dir = scratch("ingest-unreadable-log");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(docs.join("spec.md"), "# Valid Spec\n\nGood body.\n").expect("spec");
+
+        let manifest =
+            run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("stage");
+        let staged_cid = match &manifest.rows[0] {
+            ManifestRow::Staged(row) => row.concept_id.clone(),
+            ManifestRow::Skipped(_) => panic!("expected staged row"),
+        };
+        let conn = mem_db();
+        let bundle = Bundle::new(dir.join("knowledge"));
+        // A directory where log.md belongs cannot be read for backup.
+        let log_blocker = bundle.root.join("log.md");
+        std::fs::create_dir_all(&log_blocker).expect("log blocker");
+
+        let read_err = std::fs::read(&log_blocker)
+            .expect_err("a directory cannot be read")
+            .to_string();
+        let err = execute_manifest(&manifest, &conn, &bundle, None)
+            .expect_err("an unreadable log must refuse the write phase");
+        assert!(err.0.contains(&read_err), "{err}");
+        assert!(
+            !bundle.root.join(format!("{staged_cid}.md")).exists(),
+            "no document may be written"
+        );
+        assert!(
+            log_blocker.is_dir(),
+            "the unreadable log must not be removed"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn validate_ok_ignores_unrelated_malformed_bundle_concepts() {
+        let dir = scratch("ingest-validate-scope");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(docs.join("spec.md"), "# Valid Spec\n\nGood body.\n").expect("spec");
+
+        let manifest =
+            run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("stage");
+        let conn = mem_db();
+        let bundle = Bundle::new(dir.join("knowledge"));
+        std::fs::create_dir_all(bundle.root.join("notes")).expect("notes");
+        std::fs::write(
+            bundle.root.join("notes/handwritten.md"),
+            "Plain note without OKF frontmatter.\n",
+        )
+        .expect("broken note");
+
+        let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+        assert!(
+            report.validate_ok,
+            "unrelated malformed concept must not fail ingest validation: {report:?}"
+        );
+        assert_eq!(report.validate_errors, 0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn repo_scan_resolves_dot_and_rejects_filesystem_root() {
+        let dir = scratch("ingest-repo-dot");
+        let repo = dir.join("my-service");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(repo.join("docs")).expect("repo docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(
+            repo.join("docs/spec.md"),
+            "# Service Spec\n\nService details.\n",
+        )
+        .expect("spec");
+
+        let dotdot_repo = repo.join("docs/..");
+        assert!(dotdot_repo.file_name().is_none());
+        let manifest = run_ingest(
+            &ws,
+            &[],
+            &[],
+            std::slice::from_ref(&dotdot_repo),
+            None,
+            false,
+        )
+        .expect("stage parent-relative repo");
+        assert_eq!(manifest.accepted, 1);
+        let staged = match &manifest.rows[0] {
+            ManifestRow::Staged(s) => s,
+            ManifestRow::Skipped(_) => panic!("expected staged"),
+        };
+        assert_eq!(staged.repo, "my-service");
+        assert_eq!(staged.affects_repos, vec!["my-service"]);
+        assert_eq!(staged.resource, "my-service/docs/spec.md");
+
+        // Workspace-as-repo with default .cairn/ingest-outbox is allowed.
+        let self_ws = run_ingest(&repo, &[], &[], std::slice::from_ref(&repo), None, false)
+            .expect("repo root as workspace with default outbox");
+        assert_eq!(self_ws.accepted, 1);
+
+        let root_err = run_ingest(&ws, &[], &[], &[PathBuf::from("/")], None, false)
+            .expect_err("filesystem root has no repo name");
+        assert!(
+            root_err.contains("no directory name"),
+            "unexpected error: {root_err}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn absolute_fed_file_does_not_leak_host_path() {
+        let dir = scratch("ingest-abs-file");
+        let ext_a = dir.join("folder-one");
+        let ext_b = dir.join("folder-two");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&ext_a).expect("ext_a");
+        std::fs::create_dir_all(&ext_b).expect("ext_b");
+        std::fs::create_dir_all(ws.join("notes")).expect("ws notes");
+
+        let file_a = ext_a.join("architecture.md");
+        let file_b = ext_b.join("architecture.md");
+        let content = "# Gateway Architecture\n\nEdge routing details.\n";
+        std::fs::write(&file_a, content).expect("file_a");
+        std::fs::write(&file_b, content).expect("file_b");
+
+        let m_a =
+            run_ingest(&ws, std::slice::from_ref(&file_a), &[], &[], None, false).expect("stage a");
+        let m_b =
+            run_ingest(&ws, std::slice::from_ref(&file_b), &[], &[], None, false).expect("stage b");
+        let row_a = match &m_a.rows[0] {
+            ManifestRow::Staged(s) => s,
+            ManifestRow::Skipped(_) => panic!("expected staged a"),
+        };
+        let row_b = match &m_b.rows[0] {
+            ManifestRow::Staged(s) => s,
+            ManifestRow::Skipped(_) => panic!("expected staged b"),
+        };
+        assert_eq!(row_a.resource, "workspace/architecture.md");
+        assert!(!row_a.title.contains("folder-one"));
+        assert!(!row_a.body.contains("folder-one"));
+        assert!(row_a.body.contains("Source: workspace/architecture.md"));
+        assert_eq!(
+            row_a.concept_id, row_b.concept_id,
+            "moving an external file must preserve concept identity"
+        );
+
+        let inside_ws = ws.join("notes/plan.md");
+        std::fs::write(&inside_ws, "# Release Plan\n\nSteps.\n").expect("inside");
+        let m_ws = run_ingest(&ws, std::slice::from_ref(&inside_ws), &[], &[], None, false)
+            .expect("stage inside");
+        let row_ws = match &m_ws.rows[0] {
+            ManifestRow::Staged(s) => s,
+            ManifestRow::Skipped(_) => panic!("expected staged inside"),
+        };
+        assert_eq!(row_ws.resource, "workspace/notes/plan.md");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn outbox_prunes_stale_files_dedupes_inputs_skips_non_md_and_rejects_overlap() {
+        let dir = scratch("ingest-hygiene");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(docs.join("keep.md"), "# Keep Spec\n\nBody.\n").expect("keep");
+        std::fs::write(docs.join("drop.md"), "# Drop Spec\n\nBody.\n").expect("drop");
+        std::fs::write(docs.join("design.pdf"), b"%PDF-1.4 stub").expect("pdf");
+
+        // Duplicate directory + overlapping single file deduplicate; non-md emits a skip row.
+        let m1 = run_ingest(
+            &ws,
+            &[docs.join("keep.md")],
+            &[docs.clone(), docs.clone()],
+            &[],
+            None,
+            false,
+        )
+        .expect("run 1");
+        assert_eq!(m1.accepted, 2, "duplicate inputs must dedupe");
+        assert_eq!(m1.skipped, 1, "non-md binary in dir must emit skip row");
+        let dropped_staged = m1
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                ManifestRow::Staged(s) if s.concept_id.contains("drop-spec") => {
+                    Some(m1.workspace.join(&s.staged_path))
+                }
+                _ => None,
+            })
+            .next()
+            .expect("drop staged path");
+        assert!(dropped_staged.exists());
+
+        // Removing drop.md prunes its stale staged file from the outbox on the next run.
+        std::fs::remove_file(docs.join("drop.md")).expect("rm drop");
+        let m2 =
+            run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("run 2");
+        assert_eq!(m2.accepted, 1);
+        assert!(!dropped_staged.exists(), "stale outbox file must be pruned");
+
+        // An outbox that never held a manifest is not cairn's to prune.
+        let foreign = dir.join("foreign-outbox");
+        std::fs::create_dir_all(foreign.join("knowledge")).expect("foreign outbox");
+        let note = foreign.join("knowledge").join("notes.md");
+        std::fs::write(&note, "# Notes\n\nHand-written.\n").expect("note");
+        run_ingest(
+            &ws,
+            &[],
+            std::slice::from_ref(&docs),
+            &[],
+            Some(&foreign),
+            false,
+        )
+        .expect("stage into a foreign outbox");
+        assert!(
+            note.exists(),
+            "a pre-existing file must survive the first staging run"
+        );
+        assert!(foreign.join("manifest.json").exists());
+
+        // Overlapping outbox inside scanned dir or .knowledge is rejected.
+        let inside_docs = docs.join("outbox");
+        assert!(
+            run_ingest(
+                &ws,
+                &[],
+                std::slice::from_ref(&docs),
+                &[],
+                Some(&inside_docs),
+                false
+            )
+            .is_err(),
+            "outbox overlapping scanned dir must be refused"
+        );
+        let live_bundle = ws.join(".knowledge");
+        std::fs::create_dir_all(&live_bundle).expect("bundle dir");
+        assert!(
+            run_ingest(
+                &ws,
+                &[],
+                std::slice::from_ref(&docs),
+                &[],
+                Some(&live_bundle),
+                false
+            )
+            .is_err(),
+            "outbox overlapping .knowledge bundle must be refused"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dir_walk_skips_symlink_loops() {
+        let dir = scratch("ingest-symlink");
+        let docs = dir.join("docs");
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&docs).expect("docs");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::write(docs.join("only.md"), "# Only Doc\n\nBody.\n").expect("only");
+        std::os::unix::fs::symlink(".", docs.join("loop")).expect("symlink");
+
+        let manifest =
+            run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("stage");
+        assert_eq!(
+            manifest.accepted, 1,
+            "symlink loop must not duplicate files"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn adr_supersede_resolves_against_existing_store() {
+        let dir = scratch("ingest-adr-store");
+        let ws = dir.join("ws");
+        let adr_dir = ws.join("docs/adr");
+        std::fs::create_dir_all(&adr_dir).expect("adr dir");
+        let adr1 = adr_dir.join("001-auth.md");
+        let adr2 = adr_dir.join("002-session.md");
+        let adr3 = adr_dir.join("003-missing-ref.md");
+        std::fs::write(&adr1, "# ADR 001 Auth\n\nInitial auth.\n").expect("adr1");
+        std::fs::write(
+            &adr2,
+            "# ADR 002 Session\n\nSupersedes ADR-001 with rotating sessions.\n",
+        )
+        .expect("adr2");
+        std::fs::write(
+            &adr3,
+            "# ADR 003 Orphan\n\nSupersedes ADR-999 which does not exist.\n",
+        )
+        .expect("adr3");
+
+        let conn = mem_db();
+        let bundle = Bundle::new(dir.join("knowledge"));
+
+        // Run 1: ingest only ADR 001.
+        let m1 =
+            run_ingest(&ws, std::slice::from_ref(&adr1), &[], &[], None, false).expect("stage 1");
+        let r1 = execute_manifest(&m1, &conn, &bundle, None).expect("exec 1");
+        assert_eq!(r1.written.len(), 1);
+        let adr1_id = r1.written[0].clone();
+
+        // Run 2: ingest only ADR 002, which supersedes ADR 001 already in the store.
+        let m2 =
+            run_ingest(&ws, std::slice::from_ref(&adr2), &[], &[], None, false).expect("stage 2");
+        let r2 = execute_manifest(&m2, &conn, &bundle, None).expect("exec 2");
+        assert_eq!(r2.written.len(), 1);
+        let adr2_id = r2.written[0].clone();
+        let stored_adr2 = bundle.read_concept(&adr2_id).expect("read adr2");
+        let rels = crate::tasks::normalize_relationships(stored_adr2.ext("relates_to"));
+        let has_supersedes = rels.iter().any(|entry| {
+            matches!(
+                entry,
+                Yaml::Hash(h)
+                    if h.get(&ys("concept_id")) == Some(&ys(adr1_id.clone()))
+                        && h.get(&ys("relation")) == Some(&ys("supersedes"))
+            )
+        });
+        assert!(
+            has_supersedes,
+            "ADR 002 must resolve supersedes edge against existing ADR 001 ({adr1_id}); got {rels:?}"
+        );
+        assert!(
+            r2.index_edges >= 1,
+            "index must record resolved supersede edge"
+        );
+
+        // Run 3: ADR 003 references non-existent ADR-999 -> dangling pointer predicted & reported.
+        let m3 =
+            run_ingest(&ws, std::slice::from_ref(&adr3), &[], &[], None, false).expect("stage 3");
+        let predicted = predict_dangling(&bundle, &m3);
+        assert!(
+            predicted.iter().any(|p| p.concept_id.contains("999")),
+            "dry-run dangling forecast must warn on missing ADR-999: {predicted:?}"
+        );
+        let r3 = execute_manifest(&m3, &conn, &bundle, None).expect("exec 3");
+        assert!(
+            r3.dangling_pointers
+                .iter()
+                .any(|p| p.concept_id.contains("999")),
+            "execute report must warn on missing ADR-999: {:?}",
+            r3.dangling_pointers
         );
         std::fs::remove_dir_all(&dir).ok();
     }

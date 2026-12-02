@@ -154,6 +154,25 @@ fn visible(sc: &Command) -> bool {
     !sc.is_hide_set() && sc.get_name() != "help"
 }
 
+/// `about` wrapped to `width` columns, every continuation line indented by `indent`.
+fn wrap_about(about: &str, width: usize, indent: usize) -> String {
+    let width = width.max(1);
+    let pad = " ".repeat(indent);
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in about.split(' ').filter(|word| !word.is_empty()) {
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    lines.push(line);
+    lines.join(&format!("\n{pad}"))
+}
+
 /// Grouped command sections for the root help; unlisted commands fall into "Other".
 pub fn root_after_help(cmd: &Command, color: bool) -> String {
     let listed: HashSet<&str> = SECTIONS
@@ -173,6 +192,8 @@ pub fn root_after_help(cmd: &Command, color: bool) -> String {
         .map(|sc| sc.get_name().len())
         .max()
         .unwrap_or(0);
+    let indent = 2 + width + 2;
+    let about_width = crate::display::console_width().saturating_sub(indent);
 
     let mut out = String::new();
     let mut render = |title: &str, names: &[&str]| {
@@ -189,8 +210,9 @@ pub fn root_after_help(cmd: &Command, color: bool) -> String {
                     .map(|about| about.to_string())
                     .unwrap_or_default();
                 out.push_str(&format!(
-                    "  {}  {about}\n",
-                    paint_with(color, LABEL, &format!("{name:<width$}"))
+                    "  {}  {}\n",
+                    paint_with(color, LABEL, &format!("{name:<width$}")),
+                    wrap_about(&about, about_width, indent)
                 ));
             }
         }
@@ -235,6 +257,11 @@ mod tests {
             .collect()
     }
 
+    /// `text` with every run of whitespace collapsed to one space.
+    fn single_spaced(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
     #[test]
     fn sections_cover_every_visible_top_level_command() {
         let listed: HashSet<&str> = SECTIONS
@@ -264,19 +291,50 @@ mod tests {
     fn root_after_help_renders_every_command_with_its_about() {
         let cmd = Cli::command();
         let text = root_after_help(&cmd, false);
+        let collapsed = single_spaced(&text);
         for name in visible_commands() {
             assert!(text.contains(name.as_str()), "after_help missing {name}");
         }
         for sc in cmd.get_subcommands().filter(|sc| visible(sc)) {
             if let Some(about) = sc.get_about() {
                 assert!(
-                    text.contains(&about.to_string()),
+                    collapsed.contains(&single_spaced(&about.to_string())),
                     "after_help about drift for {}",
                     sc.get_name()
                 );
             }
         }
         assert!(!text.contains("Other"), "a command fell out of SECTIONS");
+    }
+
+    #[test]
+    fn a_long_about_wraps_with_a_hanging_indent() {
+        let _env = crate::test_env::EnvScope::new("help-width");
+        // SAFETY: EnvScope holds the env lock for the rest of this test.
+        unsafe { std::env::set_var("COLUMNS", "60") };
+        let text = root_after_help(&Cli::command(), false);
+        // SAFETY: still holding the env lock.
+        unsafe { std::env::remove_var("COLUMNS") };
+
+        let rows: Vec<&str> = text.lines().collect();
+        let start = rows
+            .iter()
+            .position(|line| line.starts_with("  metrics "))
+            .expect("metrics row");
+        let wrapped: Vec<&&str> = rows[start + 1..]
+            .iter()
+            .take_while(|line| line.starts_with("   "))
+            .collect();
+        assert!(!wrapped.is_empty(), "the metrics about must wrap: {text}");
+        let width = visible_commands().iter().map(String::len).max().unwrap();
+        let column = " ".repeat(2 + width + 2);
+        for line in wrapped {
+            assert_eq!(
+                &line[..line.len() - line.trim_start().len()],
+                column,
+                "a wrapped about must align with its column, not read as a command: {line:?}"
+            );
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    cairn_cli::cli::restore_sigpipe(&args);
     // Hidden gate and bench subcommands keep their own flag parsing, outside
     // the clap tree.
     match args.first().map(String::as_str) {

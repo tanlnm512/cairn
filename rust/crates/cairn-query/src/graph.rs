@@ -4,16 +4,17 @@ use rusqlite::Connection;
 
 pub use cross_repo::{RepoDep, cross_repo_deps, repo_namespaces_env_raw, resolve_namespaces};
 pub use impact::{
-    CLOSURE_MAX_DEPTH, ImpactEntry, ImpactResult, closure_ready, impact_analysis,
-    impact_analysis_seeded,
+    CALLERS_LIMIT, CLOSURE_MAX_DEPTH, ImpactEntry, ImpactResult, closure_ready_for,
+    impact_analysis, impact_analysis_seeded,
 };
 pub use lexical::{is_fts_prefix_pattern, lexical_search_symbols, pattern_to_fts};
 pub use taint::{
-    PathHop, SymbolPath, TaintHop, TaintPath, TaintRegistryTables, find_paths, find_paths_registry,
-    find_symbol_paths, format_taint_warning, intersect_seeds, intersect_seeds_registry,
-    merged_registry, resolve_pattern_symbols,
+    PATTERN_CAP, PathHop, SymbolPath, TaintHop, TaintPath, TaintRegistryTables, find_paths,
+    find_paths_registry, find_paths_registry_limited, find_symbol_paths, find_symbol_paths_limited,
+    format_taint_warning, intersect_seeds, intersect_seeds_registry, merged_registry,
+    resolve_pattern_symbols, resolve_pattern_symbols_capped,
 };
-pub use trace::{FlowNode, trace_flow, trace_flow_opts};
+pub use trace::{CALLEES_LIMIT, FlowNode, trace_flow, trace_flow_opts};
 pub use viz::{
     Graph, get_deps_graph, get_impact_graph, get_module_graph, get_repo_graph, get_symbol_graph,
     get_symbol_neighbors, get_symbol_overview, to_dot, to_html, to_json, to_mermaid, viz_embed,
@@ -110,7 +111,7 @@ pub struct CallerRow {
     pub resolution: Option<String>,
 }
 
-/// One callee edge row; `resolved` mirrors the target id (NULL = unresolved).
+/// One callee edge row; `resolved` carries the target id (NULL = unresolved).
 #[derive(Clone, Debug)]
 pub struct CalleeRow {
     pub edge_line: Option<i64>,
@@ -123,78 +124,121 @@ pub struct CalleeRow {
     pub repo: String,
 }
 
-/// Edges whose target is a symbol named `name` (precise by id, fuzzy by name).
-pub fn get_callers(
+/// Symbols an edge query selects: one id, a slice of ids (none if empty), or a name.
+pub(crate) enum SymbolSet<'a> {
+    Id(&'a str),
+    Ids(&'a [String]),
+    Named(&'a str),
+}
+
+impl SymbolSet<'_> {
+    /// The `{column}` predicate for the set, pushing its bind values onto `params`.
+    fn clause(&self, column: &str, params: &mut Vec<String>) -> String {
+        match self {
+            Self::Id(id) => {
+                params.push((*id).to_string());
+                format!("{column} = ?")
+            }
+            Self::Ids([]) => "0".to_string(),
+            Self::Ids(ids) => {
+                params.extend(ids.iter().cloned());
+                format!("{column} IN ({})", vec!["?"; ids.len()].join(","))
+            }
+            Self::Named(name) => {
+                params.push((*name).to_string());
+                format!("{column} IN (SELECT id FROM symbols WHERE name = ?)")
+            }
+        }
+    }
+}
+
+/// Edges of `kinds` (any kind when empty) whose target is in `target` and,
+/// when `fuzzy_name` is set, also edges whose `target_name` equals it.
+/// Reads `edges."column"` into the paired option only when `include_column` is set.
+pub(crate) fn caller_edges(
     conn: &Connection,
-    name: &str,
-    fuzzy: bool,
+    target: SymbolSet<'_>,
+    fuzzy_name: Option<&str>,
+    kinds: &[&str],
     limit: i64,
-    symbol_id: Option<&str>,
-) -> Result<Vec<CallerRow>, rusqlite::Error> {
-    let (target_clause, params): (&str, Vec<String>) = match (fuzzy, symbol_id) {
-        (false, Some(id)) => ("e.target_id = ?", vec![id.to_string()]),
-        (true, Some(id)) => (
-            "(e.target_name = ? OR e.target_id = ?)",
-            vec![name.to_string(), id.to_string()],
-        ),
-        (true, None) => (
-            "(e.target_name = ? OR e.target_id IN (SELECT id FROM symbols WHERE name = ?))",
-            vec![name.to_string(), name.to_string()],
-        ),
-        (false, None) => (
-            "e.target_id IN (SELECT id FROM symbols WHERE name = ?)",
-            vec![name.to_string()],
-        ),
+    include_column: bool,
+) -> Result<Vec<(CallerRow, Option<i64>)>, rusqlite::Error> {
+    let mut params: Vec<String> = Vec::new();
+    let target_clause = match fuzzy_name {
+        Some(name) => {
+            params.push(name.to_string());
+            format!(
+                "(e.target_name = ? OR {})",
+                target.clause("e.target_id", &mut params)
+            )
+        }
+        None => target.clause("e.target_id", &mut params),
+    };
+    let col = if include_column {
+        "e.\"column\""
+    } else {
+        "NULL"
     };
     let sql = format!(
-        "SELECT e.line AS edge_line, e.kind AS edge_kind, \
+        "SELECT e.line AS edge_line, {col} AS edge_column, e.kind AS edge_kind, \
          s.name AS caller_name, s.kind AS caller_kind, s.id AS caller_id, \
          f.path AS file_path, f.repo_id AS repo, e.resolution AS resolution \
          FROM edges e \
          JOIN symbols s ON e.source_id = s.id \
          JOIN files f ON s.file_id = f.id \
-         WHERE {target_clause} \
+         WHERE {target_clause}{} \
          ORDER BY f.repo_id, f.path, e.line, s.name \
-         LIMIT ?"
+         LIMIT ?",
+        kind_clause(kinds)
     );
     let mut refs: Vec<&dyn rusqlite::ToSql> =
         params.iter().map(|p| p as &dyn rusqlite::ToSql).collect();
+    refs.extend(kinds.iter().map(|k| k as &dyn rusqlite::ToSql));
     refs.push(&limit);
     conn.prepare(&sql)?
         .query_map(refs.as_slice(), |row| {
-            Ok(CallerRow {
-                edge_line: row.get(0)?,
-                edge_kind: row.get(1)?,
-                caller_name: row.get(2)?,
-                caller_kind: row.get(3)?,
-                caller_id: row.get(4)?,
-                file_path: row.get(5)?,
-                repo: row.get(6)?,
-                resolution: row.get(7)?,
-            })
+            Ok((
+                CallerRow {
+                    edge_line: row.get(0)?,
+                    edge_kind: row.get(2)?,
+                    caller_name: row.get(3)?,
+                    caller_kind: row.get(4)?,
+                    caller_id: row.get(5)?,
+                    file_path: row.get(6)?,
+                    repo: row.get(7)?,
+                    resolution: row.get(8)?,
+                },
+                row.get(1)?,
+            ))
         })?
         .collect()
 }
 
-/// Edges whose source is a symbol named `name` (precise omits unresolved targets).
-pub fn get_callees(
+/// Edges of `kinds` (any kind when empty) whose source is in `source`; precise
+/// edges keep a resolved target only, fuzzy edges keep every target.
+/// Reads `edges."column"` into the paired option only when `include_column` is set.
+pub(crate) fn callee_edges(
     conn: &Connection,
-    name: &str,
+    source: SymbolSet<'_>,
     fuzzy: bool,
+    kinds: &[&str],
     limit: i64,
-    symbol_id: Option<&str>,
-) -> Result<Vec<CalleeRow>, rusqlite::Error> {
+    include_column: bool,
+) -> Result<Vec<(CalleeRow, Option<i64>)>, rusqlite::Error> {
+    let mut params: Vec<String> = Vec::new();
+    let source_clause = source.clause("s.id", &mut params);
     let target_clause = if fuzzy {
         ""
     } else {
-        "AND e.target_id IS NOT NULL"
+        " AND e.target_id IS NOT NULL"
     };
-    let (source_clause, param): (&str, String) = match symbol_id {
-        Some(id) => ("s.id = ?", id.to_string()),
-        None => ("s.name = ?", name.to_string()),
+    let col = if include_column {
+        "e.\"column\""
+    } else {
+        "NULL"
     };
     let sql = format!(
-        "SELECT e.line AS edge_line, e.kind AS edge_kind, \
+        "SELECT e.line AS edge_line, {col} AS edge_column, e.kind AS edge_kind, \
          COALESCE(t.name, e.target_name) AS callee_name, \
          COALESCE(t.kind, 'unknown') AS callee_kind, \
          e.target_id AS resolved, e.resolution AS resolution, \
@@ -203,26 +247,98 @@ pub fn get_callees(
          JOIN symbols s ON e.source_id = s.id \
          JOIN files f ON s.file_id = f.id \
          LEFT JOIN symbols t ON e.target_id = t.id \
-         WHERE {source_clause} {target_clause} \
+         WHERE {source_clause}{target_clause}{} \
          ORDER BY f.repo_id, f.path, e.line, COALESCE(t.name, e.target_name) \
-         LIMIT ?"
+         LIMIT ?",
+        kind_clause(kinds)
     );
+    let mut refs: Vec<&dyn rusqlite::ToSql> =
+        params.iter().map(|p| p as &dyn rusqlite::ToSql).collect();
+    refs.extend(kinds.iter().map(|k| k as &dyn rusqlite::ToSql));
+    refs.push(&limit);
     conn.prepare(&sql)?
-        .query_map(rusqlite::params![param, limit], |row| {
-            Ok(CalleeRow {
-                edge_line: row.get(0)?,
-                edge_kind: row.get(1)?,
-                callee_name: row.get(2)?,
-                callee_kind: row.get(3)?,
-                resolved: row.get(4)?,
-                resolution: row.get(5)?,
-                file_path: row.get(6)?,
-                repo: row.get(7)?,
-            })
+        .query_map(refs.as_slice(), |row| {
+            Ok((
+                CalleeRow {
+                    edge_line: row.get(0)?,
+                    edge_kind: row.get(2)?,
+                    callee_name: row.get(3)?,
+                    callee_kind: row.get(4)?,
+                    resolved: row.get(5)?,
+                    resolution: row.get(6)?,
+                    file_path: row.get(7)?,
+                    repo: row.get(8)?,
+                },
+                row.get(1)?,
+            ))
         })?
         .collect()
 }
 
+/// ` AND e.kind IN (...)` for a non-empty kind list; empty matches every kind.
+fn kind_clause(kinds: &[&str]) -> String {
+    if kinds.is_empty() {
+        String::new()
+    } else {
+        format!(" AND e.kind IN ({})", vec!["?"; kinds.len()].join(","))
+    }
+}
+
+/// Edges of any kind whose target is a symbol named `name` (precise by id, fuzzy by name).
+pub fn get_callers(
+    conn: &Connection,
+    name: &str,
+    fuzzy: bool,
+    limit: i64,
+    symbol_id: Option<&str>,
+) -> Result<Vec<CallerRow>, rusqlite::Error> {
+    get_callers_kinds(conn, name, fuzzy, limit, symbol_id, &[])
+}
+
+/// `get_callers` restricted to edges of `kinds` (any kind when empty).
+fn get_callers_kinds(
+    conn: &Connection,
+    name: &str,
+    fuzzy: bool,
+    limit: i64,
+    symbol_id: Option<&str>,
+    kinds: &[&str],
+) -> Result<Vec<CallerRow>, rusqlite::Error> {
+    let target = symbol_id.map_or(SymbolSet::Named(name), SymbolSet::Id);
+    Ok(
+        caller_edges(conn, target, fuzzy.then_some(name), kinds, limit, false)?
+            .into_iter()
+            .map(|(row, _)| row)
+            .collect(),
+    )
+}
+
+/// Edges of any kind whose source is a symbol named `name` (precise omits unresolved targets).
+pub fn get_callees(
+    conn: &Connection,
+    name: &str,
+    fuzzy: bool,
+    limit: i64,
+    symbol_id: Option<&str>,
+) -> Result<Vec<CalleeRow>, rusqlite::Error> {
+    get_callees_kinds(conn, name, fuzzy, limit, symbol_id, &[])
+}
+
+/// `get_callees` restricted to edges of `kinds` (any kind when empty).
+fn get_callees_kinds(
+    conn: &Connection,
+    name: &str,
+    fuzzy: bool,
+    limit: i64,
+    symbol_id: Option<&str>,
+    kinds: &[&str],
+) -> Result<Vec<CalleeRow>, rusqlite::Error> {
+    let source = symbol_id.map_or(SymbolSet::Named(name), SymbolSet::Id);
+    Ok(callee_edges(conn, source, fuzzy, kinds, limit, false)?
+        .into_iter()
+        .map(|(row, _)| row)
+        .collect())
+}
 // --- lexical ----------------------------------------------------------------
 
 mod lexical {
@@ -360,10 +476,12 @@ pub(crate) mod impact {
 
     use rusqlite::Connection;
 
-    use super::{CallerRow, STRUCTURAL_EDGE_KINDS, find_definition, get_callers};
+    use super::{CallerRow, STRUCTURAL_EDGE_KINDS, find_definition, get_callers_kinds};
 
     /// Maximum closure distance materialized in `transitive_edges`.
     pub const CLOSURE_MAX_DEPTH: i64 = 4;
+    /// Callers fetched per traversal hop; a hop that fills it marks the result truncated.
+    pub const CALLERS_LIMIT: usize = 1000;
 
     #[derive(Clone, Debug)]
     pub struct ImpactEntry {
@@ -381,9 +499,24 @@ pub(crate) mod impact {
         pub truncated: bool,
     }
 
-    /// True when a fresh closure table can serve precise traversals.
-    pub fn closure_ready(conn: &Connection) -> bool {
-        closure_available(conn)
+    /// True when a fresh closure table can serve a precise traversal of `max_depth` hops: one
+    /// built shallower than the rows the query reads is not served, and one recording no depth
+    /// counts as built to `CLOSURE_MAX_DEPTH`.
+    pub fn closure_ready_for(conn: &Connection, max_depth: i64) -> bool {
+        closure_available(conn) && built_depth(conn) > max_depth
+    }
+
+    /// Depth the closure was built to; a closure that records none was built
+    /// to `CLOSURE_MAX_DEPTH`.
+    fn built_depth(conn: &Connection) -> i64 {
+        conn.query_row(
+            "SELECT value FROM closure_state WHERE key = 'depth'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(CLOSURE_MAX_DEPTH)
     }
 
     pub(crate) fn closure_available(conn: &Connection) -> bool {
@@ -493,27 +626,35 @@ pub(crate) mod impact {
         Some((rows.into_iter().take(limit).collect(), truncated))
     }
 
-    /// Structural-edge callers of one symbol id (the DFS root query).
-    fn root_callers(conn: &Connection, name: &str, seed_id: &str) -> Vec<CallerRow> {
-        let allowed: HashSet<&'static str> = STRUCTURAL_EDGE_KINDS.iter().copied().collect();
-        get_callers(conn, name, false, 200, Some(seed_id))
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| allowed.contains(c.edge_kind.as_str()))
-            .collect()
+    /// Structural-edge callers of one symbol id (the DFS root query), and
+    /// whether the caller cap cut the hop.
+    fn root_callers(conn: &Connection, seed_id: &str) -> (Vec<CallerRow>, bool) {
+        let mut rows = get_callers_kinds(
+            conn,
+            "",
+            false,
+            (CALLERS_LIMIT + 1) as i64,
+            Some(seed_id),
+            &STRUCTURAL_EDGE_KINDS,
+        )
+        .unwrap_or_default();
+        let capped = rows.len() > CALLERS_LIMIT;
+        rows.truncate(CALLERS_LIMIT);
+        (rows, capped)
     }
 
     /// Union the seed's direct callers with closure hits so the fast path never under-reports.
     fn closure_hits_with_roots(
         conn: &Connection,
-        name: &str,
         seed_id: &str,
         mut hits: Vec<ClosureHit>,
         mut truncated: bool,
         limit: usize,
     ) -> ImpactResult {
         let present: HashSet<String> = hits.iter().map(|h| h.source_id.clone()).collect();
-        for c in root_callers(conn, name, seed_id) {
+        let (callers, capped) = root_callers(conn, seed_id);
+        truncated |= capped;
+        for c in callers {
             if c.caller_id == seed_id || present.contains(&c.caller_id) {
                 continue;
             }
@@ -568,7 +709,7 @@ pub(crate) mod impact {
                 Vec::new()
             };
             if !seeds.is_empty()
-                && closure_available(conn)
+                && closure_ready_for(conn, max_depth)
                 && !closure_has_seed_cycle(conn, &seeds)
                 && let Some(result) = impact_from_closure(conn, &seeds, max_depth, limit)
             {
@@ -590,7 +731,7 @@ pub(crate) mod impact {
     ) -> Result<ImpactResult, rusqlite::Error> {
         if !fuzzy
             && max_depth < CLOSURE_MAX_DEPTH
-            && closure_available(conn)
+            && closure_ready_for(conn, max_depth)
             && !closure_has_seed_cycle(conn, std::slice::from_ref(&seed_id.to_string()))
             && let Some((hits, truncated)) = closure_hits(
                 conn,
@@ -600,7 +741,7 @@ pub(crate) mod impact {
             )
         {
             return Ok(closure_hits_with_roots(
-                conn, name, seed_id, hits, truncated, limit,
+                conn, seed_id, hits, truncated, limit,
             ));
         }
         let mut state = DfsState {
@@ -609,7 +750,6 @@ pub(crate) mod impact {
             max_depth,
             limit,
             seeded: true,
-            allowed: Some(STRUCTURAL_EDGE_KINDS.iter().copied().collect()),
             min_depth: HashMap::new(),
             rows_by_id: HashMap::new(),
             on_path: HashSet::new(),
@@ -617,30 +757,18 @@ pub(crate) mod impact {
             cycles: Vec::new(),
             cycles_seen: HashSet::new(),
             truncated: false,
+            hop_capped: false,
             callers_memo: HashMap::new(),
         };
         state.on_path.insert(seed_id.to_string());
         let root_callers = state.callers(Some(seed_id), name);
         for c in root_callers {
-            if state
-                .allowed
-                .as_ref()
-                .is_some_and(|allowed| !allowed.contains(c.edge_kind.as_str()))
-            {
-                continue;
-            }
             state.record_caller(&c, 0);
             if state.truncated {
                 break;
             }
         }
-        Ok(ImpactResult {
-            impacted: state.results,
-            cycles: state.cycles,
-            total: 0,
-            truncated: state.truncated,
-        }
-        .with_total())
+        Ok(state.into_result())
     }
 
     struct DfsState<'a> {
@@ -650,7 +778,6 @@ pub(crate) mod impact {
         limit: usize,
         /// Id-pinned mode: each hop resolves callers by the symbol's exact id.
         seeded: bool,
-        allowed: Option<HashSet<&'static str>>,
         min_depth: HashMap<String, i64>,
         rows_by_id: HashMap<String, usize>,
         on_path: HashSet<String>,
@@ -658,6 +785,8 @@ pub(crate) mod impact {
         cycles: Vec<(String, i64)>,
         cycles_seen: HashSet<String>,
         truncated: bool,
+        /// Set when any caller hop filled `CALLERS_LIMIT`.
+        hop_capped: bool,
         callers_memo: HashMap<String, Vec<CallerRow>>,
     }
 
@@ -669,7 +798,19 @@ pub(crate) mod impact {
             if let Some(rows) = self.callers_memo.get(&key) {
                 return rows.clone();
             }
-            let rows = get_callers(self.conn, name, self.fuzzy, 200, sym_id).unwrap_or_default();
+            let mut rows = get_callers_kinds(
+                self.conn,
+                name,
+                self.fuzzy,
+                (CALLERS_LIMIT + 1) as i64,
+                sym_id,
+                &STRUCTURAL_EDGE_KINDS,
+            )
+            .unwrap_or_default();
+            if rows.len() > CALLERS_LIMIT {
+                self.hop_capped = true;
+                rows.truncate(CALLERS_LIMIT);
+            }
             self.callers_memo.insert(key, rows.clone());
             rows
         }
@@ -727,19 +868,21 @@ pub(crate) mod impact {
                 self.callers(None, sym_name)
             };
             for c in callers {
-                if self
-                    .allowed
-                    .as_ref()
-                    .is_some_and(|allowed| !allowed.contains(c.edge_kind.as_str()))
-                {
-                    continue;
-                }
                 self.record_caller(&c, depth);
                 if self.truncated {
                     break;
                 }
             }
             self.on_path.remove(sym_id);
+        }
+
+        fn into_result(self) -> ImpactResult {
+            ImpactResult {
+                total: self.results.len(),
+                impacted: self.results,
+                cycles: self.cycles,
+                truncated: self.truncated || self.hop_capped,
+            }
         }
     }
 
@@ -756,7 +899,6 @@ pub(crate) mod impact {
             max_depth,
             limit,
             seeded: false,
-            allowed: Some(STRUCTURAL_EDGE_KINDS.iter().copied().collect()),
             min_depth: HashMap::new(),
             rows_by_id: HashMap::new(),
             on_path: HashSet::new(),
@@ -764,42 +906,29 @@ pub(crate) mod impact {
             cycles: Vec::new(),
             cycles_seen: HashSet::new(),
             truncated: false,
+            hop_capped: false,
             callers_memo: HashMap::new(),
         };
-        // Seed: every matching id is marked on-path so the seed is never re-entered.
-        if let Ok(seeds) = find_definition(conn, name, limit as i64) {
-            for seed in seeds {
-                state.on_path.insert(seed.id);
-            }
+        // Seed: every id the name-keyed hops resolve to is marked on-path so
+        // the seed is never re-entered.
+        let seeds: Vec<String> = conn
+            .prepare("SELECT id FROM symbols WHERE name = ?")
+            .and_then(|mut stmt| {
+                stmt.query_map([name], |r| r.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap_or_default();
+        for seed in seeds {
+            state.on_path.insert(seed);
         }
         let root_callers = state.callers(None, name);
         for c in root_callers {
-            if state
-                .allowed
-                .as_ref()
-                .is_some_and(|allowed| !allowed.contains(c.edge_kind.as_str()))
-            {
-                continue;
-            }
             state.record_caller(&c, 0);
             if state.truncated {
                 break;
             }
         }
-        ImpactResult {
-            impacted: state.results,
-            cycles: state.cycles,
-            total: 0,
-            truncated: state.truncated,
-        }
-        .with_total()
-    }
-
-    impl ImpactResult {
-        fn with_total(mut self) -> Self {
-            self.total = self.impacted.len();
-            self
-        }
+        state.into_result()
     }
 }
 
@@ -813,16 +942,17 @@ mod trace {
     use rusqlite::Connection;
 
     use super::{
-        CalleeRow, STRUCTURAL_EDGE_KINDS, find_definition, find_definition_by_id, get_callees,
+        CalleeRow, STRUCTURAL_EDGE_KINDS, find_definition, find_definition_by_id, get_callees_kinds,
     };
 
     /// Maximum nodes visited before truncation.
     const VISIT_LIMIT: usize = 500;
-    /// Per-node callee lookup cap.
-    const CALLEES_LIMIT: i64 = 50;
+    /// Structural callees fetched per node; a node that fills it marks the trace truncated.
+    pub const CALLEES_LIMIT: usize = 50;
 
     #[derive(Clone, Debug)]
     pub struct FlowNode {
+        pub id: String,
         pub symbol: String,
         pub kind: String,
         pub file: String,
@@ -871,8 +1001,19 @@ mod trace {
             } else {
                 Some(cid)
             };
-            let rows =
-                get_callees(self.conn, cname, false, CALLEES_LIMIT, sym_id).unwrap_or_default();
+            let mut rows = get_callees_kinds(
+                self.conn,
+                cname,
+                false,
+                (CALLEES_LIMIT + 1) as i64,
+                sym_id,
+                &STRUCTURAL_EDGE_KINDS,
+            )
+            .unwrap_or_default();
+            if rows.len() > CALLEES_LIMIT {
+                self.truncated = true;
+                rows.truncate(CALLEES_LIMIT);
+            }
             self.callees_memo.insert(cid.to_string(), rows.clone());
             rows
         }
@@ -918,9 +1059,6 @@ mod trace {
             let mut seen_callees: HashSet<String> = HashSet::new();
             let mut outgoing: Vec<String> = Vec::new();
             for c in &callees {
-                if !STRUCTURAL_EDGE_KINDS.contains(&c.edge_kind.as_str()) {
-                    continue;
-                }
                 let Some(cname) = c.callee_name.clone() else {
                     continue;
                 };
@@ -949,6 +1087,7 @@ mod trace {
                     self.visited.insert(
                         cid.clone(),
                         FlowNode {
+                            id: cid.clone(),
                             symbol: cname.clone(),
                             kind: ckind,
                             file: cfile,
@@ -984,7 +1123,8 @@ mod trace {
         trace_flow_opts(conn, entry, max_depth, None)
     }
 
-    /// `trace_flow` with an optional symbol id for collision-safe entry resolution.
+    /// `trace_flow` with an optional symbol id for collision-safe entry resolution;
+    /// an id no symbol has yields an empty flow.
     pub fn trace_flow_opts(
         conn: &Connection,
         entry: &str,
@@ -1005,6 +1145,12 @@ mod trace {
             Some(id) => find_definition_by_id(conn, id).into_iter().collect(),
             None => candidates.into_iter().take(1).collect(),
         };
+        if entry_row.is_empty() && entry_id.is_some() {
+            return Flow {
+                entry: entry.to_string(),
+                ..Default::default()
+            };
+        }
         let entry_file = entry_row
             .first()
             .map(|r| r.file_path.clone())
@@ -1037,8 +1183,9 @@ mod trace {
             defn_memo: HashMap::new(),
         };
         state.visited.insert(
-            entry_row_id,
+            entry_row_id.clone(),
             FlowNode {
+                id: entry_row_id,
                 symbol: entry.to_string(),
                 kind: entry_kind,
                 file: entry_file,
@@ -1051,7 +1198,10 @@ mod trace {
         state.walk(&entry_id, entry, 0, max_depth);
 
         let mut chain: Vec<FlowNode> = state.visited.into_values().collect();
-        chain.sort_by(|x, y| (x.depth, x.symbol.as_str()).cmp(&(y.depth, y.symbol.as_str())));
+        chain.sort_by(|x, y| {
+            (x.depth, &x.symbol, &x.repo, &x.file, &x.id)
+                .cmp(&(y.depth, &y.symbol, &y.repo, &y.file, &y.id))
+        });
 
         let mut dirs: HashSet<String> = HashSet::new();
         for node in &chain {
@@ -1164,10 +1314,12 @@ mod taint {
             .map(|n| vec![n])
     }
 
+    /// One symbol on a taint path: its definition file and line, name, and the edge resolution that reached it.
     #[derive(Clone, Debug)]
     pub struct TaintHop {
         pub file: String,
         pub symbol: String,
+        pub line: Option<i64>,
         pub resolution: String,
     }
 
@@ -1181,16 +1333,20 @@ mod taint {
         id: String,
         name: String,
         file: String,
+        line: Option<i64>,
     }
 
     fn symbols_calling(
         conn: &Connection,
         names: &[String],
     ) -> Result<Vec<EntrySymbol>, rusqlite::Error> {
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
         let name_ph = vec!["?"; names.len()].join(",");
         let kind_ph = vec!["?"; CALL_EDGE_KINDS.len()].join(",");
         let sql = format!(
-            "SELECT DISTINCT s.id, s.name, f.path AS file \
+            "SELECT DISTINCT s.id, s.name, f.path AS file, s.line_start AS line \
              FROM edges e \
              JOIN symbols s ON s.id = e.source_id \
              JOIN files f ON f.id = s.file_id \
@@ -1208,6 +1364,7 @@ mod taint {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 file: r.get(2)?,
+                line: r.get(3)?,
             })
         })?;
         rows.collect()
@@ -1298,12 +1455,33 @@ mod taint {
         hops
     }
 
+    /// One BFS level over `frontier`: the exact edges across the whole
+    /// frontier, then (when `fuzzy`) the fuzzy edges.
+    fn expand_level(
+        conn: &Connection,
+        frontier: &[String],
+        fuzzy: bool,
+        mut visit: impl FnMut(NeighborRow),
+    ) -> Result<(), rusqlite::Error> {
+        let passes: &[bool] = if fuzzy { &[true, false] } else { &[true] };
+        for &exact in passes {
+            for chunk in frontier.chunks(IN_CHUNK) {
+                for row in neighbor_rows(conn, chunk, exact)? {
+                    visit(row);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// BFS-tree paths from one entry to the terminators, collecting at most `budget`.
     fn paths_from_entry(
         conn: &Connection,
         entry: &EntrySymbol,
         terminator_ids: &HashSet<String>,
         fuzzy: bool,
         max_depth: i64,
+        budget: usize,
     ) -> Result<Vec<Vec<TaintHop>>, rusqlite::Error> {
         let mut paths: Vec<Vec<TaintHop>> = Vec::new();
         let mut parent: HashMap<String, (Option<String>, TaintHop)> = HashMap::new();
@@ -1314,6 +1492,7 @@ mod taint {
                 TaintHop {
                     file: entry.file.clone(),
                     symbol: entry.name.clone(),
+                    line: entry.line,
                     resolution: "exact".to_string(),
                 },
             ),
@@ -1325,11 +1504,10 @@ mod taint {
         let mut visited: HashSet<String> = HashSet::from([entry.id.clone()]);
         let mut frontier: Vec<String> = vec![entry.id.clone()];
         let mut depth = 0i64;
-        while !frontier.is_empty() && depth < max_depth {
+        while !frontier.is_empty() && depth < max_depth && paths.len() < budget {
             let mut next: Vec<String> = Vec::new();
-            for chunk in frontier.chunks(IN_CHUNK) {
-                let ids: Vec<String> = chunk.to_vec();
-                for row in neighbor_rows(conn, &ids, true)? {
+            expand_level(conn, &frontier, fuzzy, |row| {
+                if paths.len() < budget {
                     visit_row(
                         row,
                         terminator_ids,
@@ -1339,19 +1517,7 @@ mod taint {
                         &mut next,
                     );
                 }
-                if fuzzy {
-                    for row in neighbor_rows(conn, &ids, false)? {
-                        visit_row(
-                            row,
-                            terminator_ids,
-                            &mut visited,
-                            &mut parent,
-                            &mut paths,
-                            &mut next,
-                        );
-                    }
-                }
-            }
+            })?;
             frontier = next;
             depth += 1;
         }
@@ -1377,6 +1543,7 @@ mod taint {
                 TaintHop {
                     file: row.hop_file,
                     symbol: row.hop_name,
+                    line: row.hop_line,
                     resolution: row.resolution,
                 },
             ),
@@ -1388,6 +1555,7 @@ mod taint {
         }
     }
 
+    /// Every entry-to-terminator path within `max_depth` edges.
     fn discover_paths(
         conn: &Connection,
         from_names: &[String],
@@ -1395,6 +1563,21 @@ mod taint {
         fuzzy: bool,
         max_depth: i64,
     ) -> Result<Vec<TaintPath>, rusqlite::Error> {
+        discover_paths_until(conn, from_names, to_names, fuzzy, max_depth, usize::MAX)
+    }
+
+    /// `discover_paths` stopping once `budget` paths are found.
+    fn discover_paths_until(
+        conn: &Connection,
+        from_names: &[String],
+        to_names: &[String],
+        fuzzy: bool,
+        max_depth: i64,
+        budget: usize,
+    ) -> Result<Vec<TaintPath>, rusqlite::Error> {
+        if budget == 0 {
+            return Ok(vec![]);
+        }
         let entries = symbols_calling(conn, from_names)?;
         let terminator_ids: HashSet<String> = symbols_calling(conn, to_names)?
             .into_iter()
@@ -1405,8 +1588,18 @@ mod taint {
         }
         let mut paths = Vec::new();
         for entry in &entries {
-            for hops in paths_from_entry(conn, entry, &terminator_ids, fuzzy, max_depth)? {
+            for hops in paths_from_entry(
+                conn,
+                entry,
+                &terminator_ids,
+                fuzzy,
+                max_depth,
+                budget - paths.len(),
+            )? {
                 paths.push(TaintPath { hops });
+            }
+            if paths.len() >= budget {
+                break;
             }
         }
         Ok(paths)
@@ -1494,13 +1687,34 @@ mod taint {
         fuzzy: bool,
         max_depth: i64,
     ) -> Result<Vec<TaintPath>, rusqlite::Error> {
-        let Some(from_names) = string_pattern_names(from_pattern, sources) else {
+        find_paths_registry_limited(
+            conn,
+            &(sources.to_vec(), sinks.to_vec()),
+            from_pattern,
+            to_pattern,
+            fuzzy,
+            max_depth,
+            usize::MAX,
+        )
+    }
+
+    /// `find_paths_registry` over a borrowed registry, stopping once `budget` paths are found.
+    pub fn find_paths_registry_limited(
+        conn: &Connection,
+        registry: &TaintRegistryTables,
+        from_pattern: &str,
+        to_pattern: &str,
+        fuzzy: bool,
+        max_depth: i64,
+        budget: usize,
+    ) -> Result<Vec<TaintPath>, rusqlite::Error> {
+        let Some(from_names) = string_pattern_names(from_pattern, &registry.0) else {
             return Ok(vec![]);
         };
-        let Some(to_names) = string_pattern_names(to_pattern, sinks) else {
+        let Some(to_names) = string_pattern_names(to_pattern, &registry.1) else {
             return Ok(vec![]);
         };
-        discover_paths(conn, &from_names, &to_names, fuzzy, max_depth)
+        discover_paths_until(conn, &from_names, &to_names, fuzzy, max_depth, budget)
     }
 
     /// Taint paths whose entry or sink symbol name is in `seeds`.
@@ -1570,20 +1784,44 @@ mod taint {
         pub file: String,
     }
 
+    /// Symbols per `path` endpoint (`--from` / `--to` pattern) at most.
+    pub const PATTERN_CAP: usize = 200;
+
     /// Symbols whose name or qualified name contains `pattern`
     /// case-insensitively, in deterministic (file, name, id) order.
     pub fn resolve_pattern_symbols(
         conn: &Connection,
         pattern: &str,
     ) -> Result<Vec<PatternSymbol>, rusqlite::Error> {
-        let mut stmt = conn.prepare(
+        pattern_symbols(conn, pattern, None)
+    }
+
+    /// `resolve_pattern_symbols` holding the endpoint to `PATTERN_CAP` symbols;
+    /// the flag is set when more symbols matched.
+    pub fn resolve_pattern_symbols_capped(
+        conn: &Connection,
+        pattern: &str,
+    ) -> Result<(Vec<PatternSymbol>, bool), rusqlite::Error> {
+        let mut rows = pattern_symbols(conn, pattern, Some(PATTERN_CAP + 1))?;
+        let truncated = rows.len() > PATTERN_CAP;
+        rows.truncate(PATTERN_CAP);
+        Ok((rows, truncated))
+    }
+
+    fn pattern_symbols(
+        conn: &Connection,
+        pattern: &str,
+        limit: Option<usize>,
+    ) -> Result<Vec<PatternSymbol>, rusqlite::Error> {
+        let limit_clause = limit.map_or(String::new(), |n| format!(" LIMIT {n}"));
+        let mut stmt = conn.prepare(&format!(
             "SELECT s.id, s.name, f.path AS file \
              FROM symbols s \
              JOIN files f ON f.id = s.file_id \
              WHERE instr(lower(s.name), lower(?)) > 0 \
                 OR instr(lower(coalesce(s.qualified_name, '')), lower(?)) > 0 \
-             ORDER BY f.path, s.name, s.id",
-        )?;
+             ORDER BY f.path, s.name, s.id{limit_clause}"
+        ))?;
         let rows = stmt.query_map(rusqlite::params![pattern, pattern], |r| {
             Ok(PatternSymbol {
                 id: r.get(0)?,
@@ -1671,15 +1909,16 @@ mod taint {
         hops
     }
 
-    /// Shortest hop chain per terminator reachable from one seed symbol.
-    /// Unlike the taint variant, terminators keep expanding: every shortest
-    /// route through them can still seed further paths.
+    /// Shortest hop chain per terminator reachable from one seed symbol;
+    /// terminators keep expanding, and the walk stops once `budget` paths
+    /// are found.
     fn paths_from_seed(
         conn: &Connection,
         entry: &SeedSymbol,
         terminator_ids: &HashSet<String>,
         fuzzy: bool,
         max_depth: i64,
+        budget: usize,
     ) -> Result<Vec<Vec<PathHop>>, rusqlite::Error> {
         let mut paths: Vec<Vec<PathHop>> = Vec::new();
         let mut parent: HashMap<String, (Option<String>, PathHop)> = HashMap::new();
@@ -1701,11 +1940,10 @@ mod taint {
         let mut visited: HashSet<String> = HashSet::from([entry.id.clone()]);
         let mut frontier: Vec<String> = vec![entry.id.clone()];
         let mut depth = 0i64;
-        while !frontier.is_empty() && depth < max_depth {
+        while !frontier.is_empty() && depth < max_depth && paths.len() < budget {
             let mut next: Vec<String> = Vec::new();
-            for chunk in frontier.chunks(IN_CHUNK) {
-                let ids: Vec<String> = chunk.to_vec();
-                for row in neighbor_rows(conn, &ids, true)? {
+            expand_level(conn, &frontier, fuzzy, |row| {
+                if paths.len() < budget {
                     visit_seed_row(
                         row,
                         terminator_ids,
@@ -1715,19 +1953,7 @@ mod taint {
                         &mut next,
                     );
                 }
-                if fuzzy {
-                    for row in neighbor_rows(conn, &ids, false)? {
-                        visit_seed_row(
-                            row,
-                            terminator_ids,
-                            &mut visited,
-                            &mut parent,
-                            &mut paths,
-                            &mut next,
-                        );
-                    }
-                }
-            }
+            })?;
             frontier = next;
             depth += 1;
         }
@@ -1773,7 +1999,21 @@ mod taint {
         fuzzy: bool,
         max_depth: i64,
     ) -> Result<Vec<SymbolPath>, rusqlite::Error> {
-        if from_ids.is_empty() || to_ids.is_empty() {
+        find_symbol_paths_limited(conn, from_ids, to_ids, fuzzy, max_depth, usize::MAX)
+    }
+
+    /// `find_symbol_paths` that stops the walk once `limit` paths are found
+    /// (from-symbols in (file, name, id) order, each breadth-first) and sorts
+    /// the result like `find_symbol_paths`.
+    pub fn find_symbol_paths_limited(
+        conn: &Connection,
+        from_ids: &HashSet<String>,
+        to_ids: &HashSet<String>,
+        fuzzy: bool,
+        max_depth: i64,
+        limit: usize,
+    ) -> Result<Vec<SymbolPath>, rusqlite::Error> {
+        if limit == 0 || from_ids.is_empty() || to_ids.is_empty() {
             return Ok(vec![]);
         }
         let entries = seed_rows(conn, from_ids)?;
@@ -1784,8 +2024,18 @@ mod taint {
         }
         let mut paths: Vec<SymbolPath> = Vec::new();
         for entry in &entries {
-            for hops in paths_from_seed(conn, entry, &terminator_ids, fuzzy, max_depth)? {
+            for hops in paths_from_seed(
+                conn,
+                entry,
+                &terminator_ids,
+                fuzzy,
+                max_depth,
+                limit - paths.len(),
+            )? {
                 paths.push(SymbolPath { hops });
+            }
+            if paths.len() >= limit {
+                break;
             }
         }
         paths.sort_by_key(|path| {
@@ -1810,24 +2060,12 @@ mod cross_repo {
 
     use rusqlite::Connection;
 
-    /// Built-in fallback mapping be-workspace import namespaces to repo names,
-    /// in declaration order (the order matters only for stable tie-breaking).
+    /// Built-in fallback mapping be-workspace import namespaces to repo names.
     fn default_namespaces() -> Vec<(String, String)> {
-        [
-            ("xyz.be.utils", "be-sdk"),
-            ("xyz.be.customer.networking", "be-sdk"),
-            ("xyz.be.customer.common", "be-sdk"),
-            ("xyz.be.partner.common", "be-sdk"),
-            ("xyz.be.common", "be-sdk"),
-            ("xyz.be.networking", "be-sdk"),
-            ("xyz.be.coreui", "be-core-ui"),
-            ("xyz.be.newcoreui", "be-core-ui"),
-            ("xyz.be.core_ui_v4", "be-core-ui"),
-            ("xyz.be.core.ui", "be-core-ui"),
-        ]
-        .iter()
-        .map(|(ns, owner)| (ns.to_string(), owner.to_string()))
-        .collect()
+        crate::tools_nav::DEFAULT_REPO_NAMESPACES
+            .iter()
+            .map(|(ns, owner)| ((*ns).to_string(), (*owner).to_string()))
+            .collect()
     }
 
     /// The validated `CAIRN_REPO_NAMESPACES` override, None when unset or
@@ -1886,17 +2124,21 @@ mod cross_repo {
     pub struct CrossRepoDeps {
         pub dependencies: Vec<RepoDep>,
         pub dependents: Vec<RepoDep>,
+        /// Sorted repo ids named but absent from `repos`: the queried repo
+        /// and every namespace owner matched as a dependency.
+        pub unknown_repos: Vec<String>,
     }
 
     /// Dependencies of `repo` via import namespaces, and repos importing its
-    /// namespaces. Ties keep first-encounter order, then sort by count desc.
+    /// namespaces. Ties keep first-encounter order, then sort by count desc;
+    /// a dependency's evidence lists every matched namespace of its owner.
     pub fn cross_repo_deps(
         conn: &Connection,
         repo: &str,
         namespaces: &[(String, String)],
     ) -> Result<CrossRepoDeps, rusqlite::Error> {
         // Dependencies: imports in `repo` that resolve to another repo's namespace.
-        let mut deps: Vec<(String, String, i64)> = Vec::new(); // (owner, evidence, count)
+        let mut deps: Vec<(String, Vec<String>, i64)> = Vec::new(); // (owner, evidence, count)
         let mut deps_index: std::collections::HashMap<String, usize> =
             std::collections::HashMap::new();
         let mut stmt = conn.prepare(
@@ -1915,10 +2157,16 @@ mod cross_repo {
                     && owner.as_str() != repo
                 {
                     match deps_index.get(owner) {
-                        Some(&i) => deps[i].2 += 1,
+                        Some(&i) => {
+                            deps[i].2 += 1;
+                            let evidence = &mut deps[i].1;
+                            if !evidence.contains(ns) {
+                                evidence.push(ns.clone());
+                            }
+                        }
                         None => {
                             deps_index.insert(owner.clone(), deps.len());
-                            deps.push((owner.clone(), ns.clone(), 1));
+                            deps.push((owner.clone(), vec![ns.clone()], 1));
                         }
                     }
                 }
@@ -1972,11 +2220,14 @@ mod cross_repo {
             }
         }
 
+        for (_, evidence, _) in &mut deps {
+            evidence.sort();
+        }
         let mut dependencies: Vec<RepoDep> = deps
             .into_iter()
             .map(|(repo, evidence, count)| RepoDep {
                 repo,
-                evidence,
+                evidence: evidence.join(", "),
                 count,
             })
             .collect();
@@ -1990,10 +2241,31 @@ mod cross_repo {
             })
             .collect();
         dependents.sort_by_key(|d| std::cmp::Reverse(d.count));
+        let mut unknown_repos: Vec<String> = Vec::new();
+        for id in dependencies
+            .iter()
+            .map(|d| d.repo.clone())
+            .chain(std::iter::once(repo.to_string()))
+        {
+            if !known_repos(conn, &id)? && !unknown_repos.contains(&id) {
+                unknown_repos.push(id);
+            }
+        }
+        unknown_repos.sort();
         Ok(CrossRepoDeps {
             dependencies,
             dependents,
+            unknown_repos,
         })
+    }
+
+    fn known_repos(conn: &Connection, repo: &str) -> Result<bool, rusqlite::Error> {
+        conn.query_row("SELECT 1 FROM repos WHERE id = ?", [repo], |_| Ok(()))
+            .map(|()| true)
+            .or_else(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => Ok(false),
+                other => Err(other),
+            })
     }
 }
 
@@ -2044,6 +2316,39 @@ mod viz {
             .map(|c| if c.is_alphanumeric() { c } else { '_' })
             .collect();
         s.chars().take(30).collect()
+    }
+
+    /// Flowchart statement keywords: an id that spells one gets the `n_` prefix.
+    const MERMAID_KEYWORDS: &[&str] = &[
+        "end",
+        "style",
+        "class",
+        "classDef",
+        "click",
+        "subgraph",
+        "graph",
+        "flowchart",
+        "direction",
+        "default",
+        "linkStyle",
+    ];
+
+    /// `sid` unchanged, or a non-colliding `n_`-prefixed form when it spells a
+    /// Mermaid statement keyword; `used` holds every id taken so far.
+    fn mermaid_id(sid: &str, used: &mut HashSet<String>) -> String {
+        if !MERMAID_KEYWORDS.contains(&sid) {
+            used.insert(sid.to_string());
+            return sid.to_string();
+        }
+        let base = format!("n_{sid}");
+        let mut candidate = base.clone();
+        let mut i = 1;
+        while used.contains(&candidate) {
+            candidate = format!("{base}_{i}");
+            i += 1;
+        }
+        used.insert(candidate.clone());
+        candidate
     }
 
     /// Sanitized renderer ids keyed by node id; distinct nodes never share an id.
@@ -2103,9 +2408,22 @@ mod viz {
             }
         )];
         let safe = node_ids(&nodes);
+        let mut used: HashSet<String> = safe.values().cloned().collect();
+        let mut mids = safe.clone();
+        for (raw, sid) in &safe {
+            mids.insert(raw.clone(), mermaid_id(sid, &mut used));
+        }
+        let mut mid = |raw: &str| {
+            if let Some(mid) = mids.get(raw) {
+                return mid.clone();
+            }
+            let mid = mermaid_id(&sanitize(raw), &mut used);
+            mids.insert(raw.to_string(), mid.clone());
+            mid
+        };
         for n in &nodes {
             let id = n["id"].as_str().unwrap_or_default();
-            let sid = &safe[id];
+            let sid = mid(id);
             let label = mermaid_esc(id);
             let shape = shape_for_kind(n["kind"].as_str().unwrap_or_default());
             lines.push(format!("    {sid}{}", shape.replacen("{}", &label, 1)));
@@ -2114,14 +2432,8 @@ mod viz {
         for e in &edges {
             let source = e["source"].as_str().unwrap_or_default();
             let target = e["target"].as_str().unwrap_or_default();
-            let s = safe
-                .get(source)
-                .cloned()
-                .unwrap_or_else(|| sanitize(source));
-            let t = safe
-                .get(target)
-                .cloned()
-                .unwrap_or_else(|| sanitize(target));
+            let s = mid(source);
+            let t = mid(target);
             let label = e["label"].as_str().unwrap_or_default();
             let arrow = if label.is_empty() {
                 " -->".to_string()
@@ -2622,7 +2934,7 @@ mod viz {
             "metadata": {
                 "scope": "impact", "symbol": name, "depth": max_depth,
                 "node_count": nodes.len(), "edge_count": edges.len(),
-                "total": result.total,
+                "total": result.total, "truncated": result.truncated,
             }
         }))
     }
@@ -2910,9 +3222,22 @@ mod viz {
 
 #[cfg(test)]
 mod tests {
-    //! Impact traversal contracts on a synthetic store.
+    //! Impact traversal, trace, taint, path, deps and Mermaid contracts on a synthetic store.
 
+    use std::collections::HashSet;
+
+    use serde_json::{Value, json};
+
+    use super::cross_repo::cross_repo_deps;
     use super::impact::impact_analysis_seeded;
+    use super::taint::{
+        PATTERN_CAP, TaintPath, find_paths_registry, find_paths_registry_limited,
+        find_symbol_paths, find_symbol_paths_limited, intersect_seeds_registry,
+        resolve_pattern_symbols, resolve_pattern_symbols_capped,
+    };
+    use super::trace::trace_flow_opts;
+    use super::viz::{get_impact_graph, to_mermaid};
+    use crate::graph::trace_flow;
 
     fn store() -> rusqlite::Connection {
         let conn =
@@ -2930,6 +3255,44 @@ mod tests {
         )
         .expect("seed rows");
         conn
+    }
+
+    fn seed(conn: &rusqlite::Connection, sql: &str) {
+        conn.execute_batch(sql).expect("extra rows");
+    }
+
+    /// Frontier wider than one `IN_CHUNK` (400): `m0001` lands in the first
+    /// chunk and `m0450` in the second, all one exact hop from `caller`.
+    fn wide_store() -> rusqlite::Connection {
+        let conn = store();
+        seed(
+            &conn,
+            "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 450)
+             INSERT INTO symbols (id, file_id, name, qualified_name, kind)
+               SELECT 's-m' || printf('%04d', i), 'f1', 'm' || printf('%04d', i),
+                      'm' || printf('%04d', i), 'function' FROM seq;
+             WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 450)
+             INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution)
+               SELECT 'e-m' || printf('%04d', i), 's-caller', 's-m' || printf('%04d', i),
+                      'm' || printf('%04d', i), 'call', 'exact' FROM seq;",
+        );
+        conn
+    }
+
+    fn hop_labels(paths: &[super::taint::SymbolPath]) -> Vec<Vec<(String, String)>> {
+        paths
+            .iter()
+            .map(|p| {
+                p.hops
+                    .iter()
+                    .map(|h| (h.symbol.clone(), h.resolution.clone()))
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn ids(values: &[&str]) -> HashSet<String> {
+        values.iter().map(|v| (*v).to_string()).collect()
     }
 
     #[test]
@@ -2951,6 +3314,70 @@ mod tests {
                 .map(|e| (e.symbol, e.depth))
                 .collect();
         assert_eq!(impacted, vec![("caller".to_string(), 0)]);
+    }
+
+    /// Store with a fresh closure whose only row names the seed's caller.
+    fn fresh_closure_store(depth: Option<&str>) -> rusqlite::Connection {
+        let conn = store();
+        conn.execute_batch("INSERT INTO closure_state (key, value) VALUES ('stale', '0')")
+            .expect("stale marker");
+        if let Some(depth) = depth {
+            conn.execute(
+                "INSERT INTO closure_state (key, value) VALUES ('depth', ?1)",
+                [depth],
+            )
+            .expect("depth marker");
+        }
+        conn.execute(
+            "INSERT INTO transitive_edges (source_id, target_name, target_id, distance) \
+             VALUES ('s-caller', 'invoke', 's-invoke-a', 1)",
+            [],
+        )
+        .expect("closure row");
+        conn
+    }
+
+    #[test]
+    fn a_closure_built_shallower_than_the_query_is_not_served() {
+        // A query of `d` hops reads rows through distance `d + 1`, so the
+        // closure must be built at least one level deeper than the query.
+        let shallow = fresh_closure_store(Some("1"));
+        assert!(
+            !super::impact::closure_ready_for(&shallow, 1),
+            "a depth-1 closure lacks the distance-2 rows a depth-1 query reads"
+        );
+        assert!(!super::impact::closure_ready_for(&shallow, 3));
+        let deep = fresh_closure_store(Some("4"));
+        assert!(super::impact::closure_ready_for(&deep, 3));
+        assert!(
+            super::impact::closure_ready_for(&deep, 1),
+            "a deeper closure serves a shallower query"
+        );
+        // A closure that records no depth was built to the default.
+        let undated = fresh_closure_store(None);
+        assert!(super::impact::closure_ready_for(&undated, 3));
+    }
+
+    #[test]
+    fn impact_graph_metadata_reports_a_truncated_traversal() {
+        let small = store();
+        let graph = get_impact_graph(&small, "invoke", 5).expect("impact graph");
+        assert_eq!(graph["metadata"]["truncated"], Value::Bool(false));
+
+        // 600 direct callers overflow the 500-entry impact budget.
+        let wide = store();
+        seed(
+            &wide,
+            "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 600)
+             INSERT INTO symbols (id, file_id, name, kind)
+               SELECT 's-c' || printf('%04d', i), 'f1', 'c' || printf('%04d', i), 'function' FROM seq;
+             WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 600)
+             INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution)
+               SELECT 'e-c' || printf('%04d', i), 's-c' || printf('%04d', i), 's-invoke-a',
+                      'invoke', 'call', 'exact' FROM seq;",
+        );
+        let graph = get_impact_graph(&wide, "invoke", 5).expect("impact graph");
+        assert_eq!(graph["metadata"]["truncated"], Value::Bool(true));
     }
 
     #[test]
@@ -2981,12 +3408,409 @@ mod tests {
             "closure path must surface the caller: {:?}",
             dfs.impacted
         );
-        let nav = crate::tools_nav::impact_analysis(&conn, "invoke", 3, false, 100, false, None)
+        let nav = crate::tools_nav::impact_analysis(&conn, "invoke", 3, false, 100, None)
             .expect("nav impact");
         assert!(
             nav.impacted.iter().any(|e| e.symbol == "caller"),
             "nav layer must ride the same fast path: {} entries",
             nav.impacted.len()
         );
+    }
+
+    #[test]
+    fn empty_taint_category_finds_no_paths() {
+        let conn = store();
+        let sinks = vec![("sql".to_string(), vec!["execute".to_string()])];
+        let no_sources = vec![("http".to_string(), Vec::new())];
+        assert_eq!(
+            find_paths_registry(&conn, &no_sources, &sinks, "http", "sql", false, 4)
+                .expect("empty source category")
+                .len(),
+            0
+        );
+        assert_eq!(
+            find_paths_registry(&conn, &sinks, &no_sources, "sql", "http", false, 4)
+                .expect("empty sink category")
+                .len(),
+            0
+        );
+        let seeds = HashSet::from(["caller".to_string()]);
+        assert_eq!(
+            intersect_seeds_registry(&conn, &(no_sources, sinks), &seeds, false,)
+                .expect("registry with an empty side")
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_taint_budget_returns_a_prefix_of_the_paths_with_hop_lines() {
+        let conn = store();
+        seed(
+            &conn,
+            "INSERT INTO symbols (id, file_id, name, kind, line_start, line_end) VALUES
+                ('s-a', 'f1', 'a', 'function', 12, 13),
+                ('s-b', 'f1', 'b', 'function', 16, 17),
+                ('s-step', 'f1', 'step', 'function', 20, 21);
+             INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution, line) VALUES
+                ('e-ca', 's-caller', 's-a', 'a', 'calls', 'exact', 9),
+                ('e-cb', 's-caller', 's-b', 'b', 'calls', 'exact', 10),
+                ('e-as', 's-a', 's-step', 'step', 'calls', 'exact', 12),
+                ('e-bs', 's-b', 's-step', 'step', 'calls', 'exact', 16);",
+        );
+        let sources = vec![("src".to_string(), vec!["invoke".to_string()])];
+        let sinks = vec![("sink".to_string(), vec!["step".to_string()])];
+        let all = find_paths_registry(&conn, &sources, &sinks, "src", "sink", false, 4)
+            .expect("every path");
+        assert_eq!(all.len(), 2, "{all:?}");
+        let registry = (sources, sinks);
+
+        let one = find_paths_registry_limited(&conn, &registry, "src", "sink", false, 4, 1)
+            .expect("budgeted paths");
+        assert_eq!(one.len(), 1, "{one:?}");
+        let chain = |path: &TaintPath| {
+            path.hops
+                .iter()
+                .map(|hop| (hop.symbol.clone(), hop.line))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            chain(&one[0]),
+            chain(&all[0]),
+            "a budget keeps the first paths"
+        );
+        assert_eq!(
+            all[0].hops[0].line,
+            Some(8),
+            "the entry carries its definition line"
+        );
+        assert_eq!(
+            find_paths_registry_limited(&conn, &registry, "src", "sink", false, 4, 0)
+                .expect("zero budget")
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn trace_flow_with_an_unknown_entry_id_is_empty() {
+        let conn = store();
+        seed(
+            &conn,
+            "INSERT INTO files (id, repo_id, path, language) VALUES ('f2', 'r', 'src/run.py', 'python');
+             INSERT INTO symbols (id, file_id, name, qualified_name, kind)
+               VALUES ('s-run', 'f2', 'run', 'run', 'function'),
+                      ('s-step', 'f2', 'step', 'step', 'function');
+             INSERT INTO edges (id, source_id, target_id, kind, resolution)
+               VALUES ('e-run', 's-run', 's-step', 'call', 'exact');",
+        );
+        let known = trace_flow_opts(&conn, "run", 5, Some("s-run"));
+        assert_eq!(known.total, 2);
+        // A stale or mistyped id must not degrade to the by-name trace.
+        let unknown = trace_flow_opts(&conn, "run", 5, Some("stale-or-typo"));
+        assert!(unknown.chain.is_empty());
+        assert_eq!(
+            (unknown.total, unknown.truncated, unknown.cycles.len()),
+            (0, false, 0)
+        );
+    }
+
+    #[test]
+    fn flow_chain_breaks_name_ties_by_repo_file_and_id() {
+        let conn = store();
+        seed(
+            &conn,
+            "INSERT INTO repos (id, name, path, language) VALUES ('z', 'z', '.', 'rust');
+             INSERT INTO files (id, repo_id, path, language) VALUES
+                ('fd', 'r', 'd.rs', 'rust'), ('fc', 'r', 'c.rs', 'rust'),
+                ('fb', 'r', 'b.rs', 'rust'), ('fa', 'r', 'a.rs', 'rust'),
+                ('fz', 'z', 'z.rs', 'rust');
+             INSERT INTO symbols (id, file_id, name, qualified_name, kind) VALUES
+                ('s-entry', 'f1', 'entry', 'entry', 'function'),
+                ('s-fmt-d', 'fd', 'fmt', 'fmt', 'function'),
+                ('s-fmt-c', 'fc', 'fmt', 'fmt', 'function'),
+                ('s-fmt-b', 'fb', 'fmt', 'fmt', 'function'),
+                ('s-fmt-a2', 'fa', 'fmt', 'fmt', 'function'),
+                ('s-fmt-a1', 'fa', 'fmt', 'fmt', 'function'),
+                ('s-fmt-z', 'fz', 'fmt', 'fmt', 'function');
+             INSERT INTO edges (id, source_id, target_id, kind, resolution) VALUES
+                ('e-d', 's-entry', 's-fmt-d', 'call', 'exact'),
+                ('e-c', 's-entry', 's-fmt-c', 'call', 'exact'),
+                ('e-b', 's-entry', 's-fmt-b', 'call', 'exact'),
+                ('e-a2', 's-entry', 's-fmt-a2', 'call', 'exact'),
+                ('e-a1', 's-entry', 's-fmt-a1', 'call', 'exact'),
+                ('e-z', 's-entry', 's-fmt-z', 'call', 'exact');",
+        );
+        let flow = trace_flow(&conn, "entry", 3);
+        let order: Vec<(&str, &str, &str)> = flow
+            .chain
+            .iter()
+            .map(|n| (n.repo.as_str(), n.file.as_str(), n.id.as_str()))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("r", "src/app.py", "s-entry"),
+                ("r", "a.rs", "s-fmt-a1"),
+                ("r", "a.rs", "s-fmt-a2"),
+                ("r", "b.rs", "s-fmt-b"),
+                ("r", "c.rs", "s-fmt-c"),
+                ("r", "d.rs", "s-fmt-d"),
+                ("z", "z.rs", "s-fmt-z"),
+            ]
+        );
+    }
+
+    #[test]
+    fn path_fuzzy_prefers_an_exact_edge_of_equal_length() {
+        let conn = wide_store();
+        seed(
+            &conn,
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind)
+               VALUES ('s-x', 'f1', 'x', 'x', 'function');
+             INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution) VALUES
+                ('e-amb', 's-m0001', 's-x', 'x', 'call', 'ambiguous'),
+                ('e-exact', 's-m0450', 's-x', 'x', 'call', 'exact');",
+        );
+        let paths =
+            find_symbol_paths(&conn, &ids(&["s-caller"]), &ids(&["s-x"]), true, 3).expect("paths");
+        assert_eq!(
+            hop_labels(&paths),
+            vec![vec![
+                ("caller".to_string(), "exact".to_string()),
+                ("m0450".to_string(), "exact".to_string()),
+                ("x".to_string(), "exact".to_string()),
+            ]]
+        );
+    }
+
+    #[test]
+    fn path_endpoints_are_capped_and_the_walk_stops_at_the_limit() {
+        let conn = wide_store();
+        let (capped, truncated) = resolve_pattern_symbols_capped(&conn, "m0").expect("capped");
+        assert_eq!((capped.len(), truncated), (PATTERN_CAP, true));
+        assert_eq!(
+            resolve_pattern_symbols(&conn, "m0")
+                .expect("uncapped")
+                .len(),
+            450
+        );
+
+        // `zzz` is one hop away and `aaa` two; the sort orders by target name.
+        seed(
+            &conn,
+            "INSERT INTO symbols (id, file_id, name, qualified_name, kind) VALUES
+                ('s-mid', 'f1', 'mid', 'mid', 'function'),
+                ('s-zzz', 'f1', 'zzz', 'zzz', 'function'),
+                ('s-aaa', 'f1', 'aaa', 'aaa', 'function');
+             INSERT INTO edges (id, source_id, target_id, kind, resolution) VALUES
+                ('e-mid', 's-caller', 's-mid', 'call', 'exact'),
+                ('e-zzz', 's-caller', 's-zzz', 'call', 'exact'),
+                ('e-aaa', 's-mid', 's-aaa', 'call', 'exact');",
+        );
+        let (from, to) = (ids(&["s-caller"]), ids(&["s-zzz", "s-aaa"]));
+        let first = find_symbol_paths_limited(&conn, &from, &to, false, 3, 1).expect("one path");
+        assert_eq!(
+            hop_labels(&first),
+            vec![vec![
+                ("caller".to_string(), "exact".to_string()),
+                ("zzz".to_string(), "exact".to_string()),
+            ]]
+        );
+        let both = find_symbol_paths(&conn, &from, &to, false, 3).expect("every path");
+        assert_eq!(
+            hop_labels(&both),
+            vec![
+                vec![
+                    ("caller".to_string(), "exact".to_string()),
+                    ("mid".to_string(), "exact".to_string()),
+                    ("aaa".to_string(), "exact".to_string()),
+                ],
+                vec![
+                    ("caller".to_string(), "exact".to_string()),
+                    ("zzz".to_string(), "exact".to_string()),
+                ],
+            ]
+        );
+        let two = find_symbol_paths_limited(&conn, &from, &to, false, 3, 2).expect("two paths");
+        assert_eq!(hop_labels(&two), hop_labels(&both));
+        assert!(
+            find_symbol_paths_limited(&conn, &from, &to, false, 3, 0)
+                .expect("no budget")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn deps_list_every_matching_namespace_and_name_unknown_repos() {
+        let conn = store();
+        seed(
+            &conn,
+            "INSERT INTO repos (id, name, path, language) VALUES ('sdk', 'sdk', '.', 'kotlin');
+             INSERT INTO files (id, repo_id, path, language) VALUES ('f-app', 'r', 'app.py', 'python');
+             INSERT INTO imports (id, file_id, imported_path) VALUES
+                ('i1', 'f-app', 'ns.zeta'),
+                ('i2', 'f-app', 'ns.alpha'),
+                ('i3', 'f-app', 'ns.zeta'),
+                ('i4', 'f-app', 'ns.alpha.x'),
+                ('i5', 'f-app', 'ghost.ns'),
+                ('i6', 'f-app', 'ghost.ns');",
+        );
+        let namespaces = [
+            ("ns.alpha", "sdk"),
+            ("ns.zeta", "sdk"),
+            ("ghost.ns", "ghost-sdk"),
+        ]
+        .map(|(ns, owner)| (ns.to_string(), owner.to_string()))
+        .to_vec();
+        let deps = cross_repo_deps(&conn, "r", &namespaces).expect("deps");
+        let rows: Vec<(String, String, i64)> = deps
+            .dependencies
+            .iter()
+            .map(|d| (d.repo.clone(), d.evidence.clone(), d.count))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("sdk".to_string(), "ns.alpha, ns.zeta".to_string(), 4),
+                ("ghost-sdk".to_string(), "ghost.ns".to_string(), 2),
+            ]
+        );
+        // `ghost-sdk` owns a namespace but is not a repo: a typo in the namespace table.
+        assert_eq!(deps.unknown_repos, ["ghost-sdk"]);
+        assert!(deps.dependents.is_empty());
+        let unknown = cross_repo_deps(&conn, "no-such-repo", &namespaces).expect("unknown repo");
+        assert_eq!(unknown.unknown_repos, ["no-such-repo"]);
+        assert!(unknown.dependencies.is_empty() && unknown.dependents.is_empty());
+    }
+
+    #[test]
+    fn mermaid_ids_never_collide_with_statement_keywords() {
+        // Every statement keyword is prefixed; every other id stays as it was.
+        let keywords = [
+            "end",
+            "style",
+            "class",
+            "classDef",
+            "click",
+            "subgraph",
+            "graph",
+            "flowchart",
+            "direction",
+            "default",
+            "linkStyle",
+        ];
+        let mut nodes: Vec<serde_json::Value> = keywords
+            .iter()
+            .map(|id| json!({"id": id, "kind": "function"}))
+            .collect();
+        nodes.push(json!({"id": "endpoint", "kind": "function"}));
+        nodes.push(json!({"id": "defaults", "kind": "class"}));
+        let graph = json!({
+            "nodes": nodes,
+            "edges": [
+                {"source": "click", "target": "end"},
+                {"source": "defaults", "target": "endpoint"},
+            ],
+            "metadata": {"scope": "symbol"},
+        });
+        let mut expected = String::from("graph LR\n");
+        for keyword in keywords {
+            expected.push_str(&format!("    n_{keyword}({keyword})\n"));
+        }
+        expected.push_str(
+            "    endpoint(endpoint)\n    \
+             defaults[defaults]\n\n    \
+             n_click -->n_end\n    \
+             defaults -->endpoint\n",
+        );
+        assert_eq!(to_mermaid(&graph), expected);
+
+        // The prefixed form never takes an id another node already has.
+        let taken = json!({
+            "nodes": [
+                {"id": "end", "kind": "function"},
+                {"id": "n_end", "kind": "function"},
+            ],
+            "edges": [],
+            "metadata": {"scope": "symbol"},
+        });
+        assert_eq!(
+            to_mermaid(&taken),
+            "graph LR\n    n_end_1(end)\n    n_end(n_end)\n\n"
+        );
+
+        // An endpoint missing from the nodes keeps one id across all of its edges.
+        let dangling = json!({
+            "nodes": [
+                {"id": "a", "kind": "function"},
+                {"id": "b", "kind": "function"},
+            ],
+            "edges": [
+                {"source": "a", "target": "end"},
+                {"source": "b", "target": "end"},
+            ],
+            "metadata": {"scope": "symbol"},
+        });
+        assert_eq!(
+            to_mermaid(&dangling),
+            "graph LR\n    a(a)\n    b(b)\n\n    a -->n_end\n    b -->n_end\n"
+        );
+
+        // A dangling keyword endpoint never reuses an id already taken by an earlier dangling edge.
+        let dangling_taken = json!({
+            "nodes": [{"id": "a", "kind": "function"}],
+            "edges": [
+                {"source": "a", "target": "n_end"},
+                {"source": "a", "target": "end"},
+                {"source": "a", "target": "end"},
+            ],
+            "metadata": {"scope": "symbol"},
+        });
+        assert_eq!(
+            to_mermaid(&dangling_taken),
+            "graph LR\n    a(a)\n\n    a -->n_end\n    a -->n_end_1\n    a -->n_end_1\n"
+        );
+    }
+
+    #[test]
+    fn graph_edge_queries_omit_edge_column_while_nav_reads_it() {
+        let minimal = rusqlite::Connection::open_in_memory().expect("in-memory db");
+        minimal
+            .execute_batch(
+                "CREATE TABLE repos (id TEXT PRIMARY KEY, name TEXT, path TEXT);
+                 CREATE TABLE files (id TEXT PRIMARY KEY, repo_id TEXT, path TEXT);
+                 CREATE TABLE symbols (id TEXT PRIMARY KEY, file_id TEXT, name TEXT,
+                     qualified_name TEXT, kind TEXT, line_start INTEGER, line_end INTEGER);
+                 CREATE TABLE edges (id TEXT PRIMARY KEY, source_id TEXT, target_id TEXT,
+                     target_name TEXT, kind TEXT, line INTEGER, resolution TEXT);
+                 INSERT INTO repos VALUES ('r', 'r', '.');
+                 INSERT INTO files VALUES ('f1', 'r', 'a.py');
+                 INSERT INTO symbols VALUES
+                     ('s1', 'f1', 'caller', 'caller', 'function', 1, 5),
+                     ('s2', 'f1', 'callee', 'callee', 'function', 6, 9);
+                 INSERT INTO edges VALUES ('e1', 's1', 's2', 'callee', 'calls', 3, 'exact');",
+            )
+            .expect("minimal schema");
+        let callers = super::get_callers(&minimal, "callee", false, 10, None).expect("callers");
+        assert_eq!(callers.len(), 1);
+        assert_eq!(callers[0].caller_name, "caller");
+        let callees = super::get_callees(&minimal, "caller", false, 10, None).expect("callees");
+        assert_eq!(callees.len(), 1);
+        assert_eq!(callees[0].callee_name.as_deref(), Some("callee"));
+        let impact = super::impact_analysis(&minimal, "callee", 3, false, 10).expect("impact");
+        assert_eq!(impact.total, 1);
+
+        let full = store();
+        full.execute("UPDATE edges SET \"column\" = 7 WHERE id = 'e1'", [])
+            .expect("set edge column");
+        let nav_callers =
+            crate::tools_nav::get_callers(&full, "invoke", false, 10, None, &["s-invoke-a".into()])
+                .expect("nav callers");
+        assert_eq!(nav_callers[0].edge_column, Some(7));
+        let nav_callees =
+            crate::tools_nav::get_callees(&full, "caller", false, 10, None, &["s-caller".into()])
+                .expect("nav callees");
+        assert!(nav_callees.iter().any(|c| c.edge_column == Some(7)));
     }
 }

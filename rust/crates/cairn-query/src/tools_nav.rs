@@ -4,10 +4,16 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, ToSql};
 
-use crate::graph::STRUCTURAL_EDGE_KINDS;
+use crate::graph::{CALLERS_LIMIT, STRUCTURAL_EDGE_KINDS, SymbolSet, callee_edges, caller_edges};
 
 /// Cap on traversal depth in the recursive impact walk.
 pub const MAX_TRAVERSAL_DEPTH: i64 = 100;
+
+/// Definitions a name resolves to per neighbor or impact lookup; more marks the result capped.
+pub const SEED_CAP: usize = 200;
+
+/// Appended to a neighbor or definition listing that filled its cap.
+const LIMIT_CAP_NOTE: &str = "  ... hit the limit cap; pass a higher limit for more.";
 
 /// Fallback import-namespace -> repo map when no env/config override resolves.
 pub const DEFAULT_REPO_NAMESPACES: &[(&str, &str)] = &[
@@ -105,26 +111,54 @@ fn def_rows(
     rows.collect()
 }
 
+/// The rung of the definition ladder that answered a lookup.
+#[derive(Debug, PartialEq, Eq)]
+enum Rung {
+    Exact,
+    Qualified,
+    Substring,
+}
+
 /// Resolve a symbol by exact name, then qualified name, then substring-LIKE.
 pub fn find_definition(conn: &Connection, name: &str, limit: i64) -> rusqlite::Result<Vec<DefRow>> {
+    Ok(find_definition_rung(conn, name, limit, true)?.0)
+}
+
+/// `find_definition` reporting the rung that matched (`None` when nothing
+/// did); the substring rung runs only when `allow_substring` is set.
+fn find_definition_rung(
+    conn: &Connection,
+    name: &str,
+    limit: i64,
+    allow_substring: bool,
+) -> rusqlite::Result<(Vec<DefRow>, Option<Rung>)> {
     let exact = def_rows(
         conn,
         "WHERE s.name = ? ORDER BY s.kind LIMIT ?",
         &[&name, &limit],
     )?;
     if !exact.is_empty() {
-        return Ok(exact);
+        return Ok((exact, Some(Rung::Exact)));
     }
     let qual = def_rows(conn, "WHERE s.qualified_name = ? LIMIT ?", &[&name, &limit])?;
     if !qual.is_empty() {
-        return Ok(qual);
+        return Ok((qual, Some(Rung::Qualified)));
+    }
+    if !allow_substring {
+        return Ok((Vec::new(), None));
     }
     let pattern = format!("%{}%", escape_like(name));
-    def_rows(
+    let rows = def_rows(
         conn,
         "WHERE s.name LIKE ? ESCAPE '\\' ORDER BY s.kind LIMIT ?",
         &[&pattern, &limit],
-    )
+    )?;
+    let rung = if rows.is_empty() {
+        None
+    } else {
+        Some(Rung::Substring)
+    };
+    Ok((rows, rung))
 }
 
 /// Render the `find_definition` prose response.
@@ -160,7 +194,7 @@ pub fn render_find_definition(
         ));
     }
     if rows.len() as i64 >= limit {
-        out.push("  ... hit the limit cap; pass a higher limit for more.".to_string());
+        out.push(LIMIT_CAP_NOTE.to_string());
     }
     prepend_banner(&out.join("\n"), freshness_banner)
 }
@@ -207,8 +241,8 @@ pub struct CalleeRow {
     pub resolution: Option<String>,
 }
 
-/// Edges whose target is one of `ids` (precise); the fuzzy leg adds a
-/// `target_name` match. `ids` comes from the definition ladder upstream.
+/// Edges of any kind whose target is one of `ids` (precise); the fuzzy leg
+/// adds a `target_name` match. `ids` comes from the definition ladder upstream.
 pub fn get_callers(
     conn: &Connection,
     name: &str,
@@ -217,64 +251,47 @@ pub fn get_callers(
     kind: Option<&str>,
     ids: &[String],
 ) -> rusqlite::Result<Vec<CallerRow>> {
-    let mut sbind: Vec<String> = Vec::new();
-    let ids_clause = |sbind: &mut Vec<String>| -> String {
-        if ids.is_empty() {
-            "0".to_string()
-        } else {
-            sbind.extend(ids.iter().cloned());
-            format!("e.target_id IN ({})", vec!["?"; ids.len()].join(", "))
-        }
-    };
-    let target_clause = if fuzzy {
-        sbind.push(name.to_string());
-        let tail = if ids.is_empty() {
-            String::new()
-        } else {
-            let c = ids_clause(&mut sbind);
-            format!(" OR {c}")
-        };
-        format!("(e.target_name = ?{tail})")
-    } else {
-        ids_clause(&mut sbind)
-    };
-    let kind_clause = if kind.is_some() { "AND e.kind = ?" } else { "" };
-    if let Some(k) = kind {
-        sbind.push(k.to_string());
+    match kind {
+        Some(k) => get_callers_kinds(conn, name, fuzzy, limit, std::slice::from_ref(&k), ids),
+        None => get_callers_kinds(conn, name, fuzzy, limit, &[], ids),
     }
-    let mut bind: Vec<&dyn ToSql> = sbind.iter().map(|s| s as &dyn ToSql).collect();
-    bind.push(&limit);
-    let sql = format!(
-        "SELECT e.line AS edge_line, e.\"column\" AS edge_column, \
-                e.kind AS edge_kind, s.name AS caller_name, s.kind AS caller_kind, \
-                s.id AS caller_id, f.path AS file_path, f.repo_id AS repo, \
-                e.resolution AS resolution \
-         FROM edges e \
-         JOIN symbols s ON e.source_id = s.id \
-         JOIN files f ON s.file_id = f.id \
-         WHERE {target_clause} {kind_clause} \
-         ORDER BY f.repo_id, f.path, e.line, s.name \
-         LIMIT ?"
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(bind.as_slice(), |row| {
-        Ok(CallerRow {
-            caller_id: row.get("caller_id")?,
-            caller_name: row.get("caller_name")?,
-            caller_kind: row.get("caller_kind")?,
-            file_path: row.get("file_path")?,
-            repo: row.get("repo")?,
-            edge_line: row.get("edge_line")?,
-            edge_column: row.get("edge_column")?,
-            edge_kind: row.get("edge_kind")?,
-            resolution: row.get("resolution")?,
-        })
-    })?;
-    rows.collect()
 }
 
-/// Edges whose source is one of `ids`, else the symbols named `name` when
-/// `ids` is empty (fuzzy adds unresolved targets).
+/// `get_callers` restricted to edges of `kinds` (any kind when empty).
+fn get_callers_kinds(
+    conn: &Connection,
+    name: &str,
+    fuzzy: bool,
+    limit: i64,
+    kinds: &[&str],
+    ids: &[String],
+) -> rusqlite::Result<Vec<CallerRow>> {
+    let rows = caller_edges(
+        conn,
+        SymbolSet::Ids(ids),
+        fuzzy.then_some(name),
+        kinds,
+        limit,
+        true,
+    )?;
+    Ok(rows
+        .into_iter()
+        .map(|(r, edge_column)| CallerRow {
+            caller_id: r.caller_id,
+            caller_name: r.caller_name,
+            caller_kind: r.caller_kind,
+            file_path: r.file_path,
+            repo: r.repo,
+            edge_line: r.edge_line,
+            edge_column,
+            edge_kind: r.edge_kind,
+            resolution: r.resolution,
+        })
+        .collect())
+}
+
+/// Edges of any kind whose source is one of `ids`, else the symbols named
+/// `name` when `ids` is empty (fuzzy adds unresolved targets).
 pub fn get_callees(
     conn: &Connection,
     name: &str,
@@ -283,55 +300,31 @@ pub fn get_callees(
     kind: Option<&str>,
     ids: &[String],
 ) -> rusqlite::Result<Vec<CalleeRow>> {
-    let source_clause: String;
-    let mut sbind: Vec<String> = Vec::new();
-    if ids.is_empty() {
-        source_clause = "s.name = ?".to_string();
-        sbind.push(name.to_string());
+    let source = if ids.is_empty() {
+        SymbolSet::Named(name)
     } else {
-        source_clause = format!("s.id IN ({})", vec!["?"; ids.len()].join(", "));
-        sbind.extend(ids.iter().cloned());
-    }
-    let target_clause = if fuzzy {
-        ""
-    } else {
-        "AND e.target_id IS NOT NULL"
+        SymbolSet::Ids(ids)
     };
-    let kind_clause = if kind.is_some() { "AND e.kind = ?" } else { "" };
-    if let Some(k) = kind {
-        sbind.push(k.to_string());
-    }
-    let mut bind: Vec<&dyn ToSql> = sbind.iter().map(|s| s as &dyn ToSql).collect();
-    bind.push(&limit);
-    let sql = format!(
-        "SELECT e.line AS edge_line, e.\"column\" AS edge_column, \
-                e.kind AS edge_kind, COALESCE(t.name, e.target_name) AS callee_name, \
-                COALESCE(t.kind, 'unknown') AS callee_kind, e.target_id AS target_id, \
-                e.resolution AS resolution, f.path AS file_path, f.repo_id AS repo \
-         FROM edges e \
-         JOIN symbols s ON e.source_id = s.id \
-         JOIN files f ON s.file_id = f.id \
-         LEFT JOIN symbols t ON e.target_id = t.id \
-         WHERE {source_clause} {target_clause} {kind_clause} \
-         ORDER BY f.repo_id, f.path, e.line, COALESCE(t.name, e.target_name) \
-         LIMIT ?"
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(bind.as_slice(), |row| {
-        Ok(CalleeRow {
-            name: row.get("callee_name")?,
-            kind: row.get("callee_kind")?,
-            resolved: row.get::<_, Option<String>>("target_id")?.is_some(),
-            target_id: row.get("target_id")?,
-            file_path: row.get("file_path")?,
-            repo: row.get("repo")?,
-            edge_line: row.get("edge_line")?,
-            edge_column: row.get("edge_column")?,
-            edge_kind: row.get("edge_kind")?,
-            resolution: row.get("resolution")?,
+    let kinds: &[&str] = match kind {
+        Some(ref k) => std::slice::from_ref(k),
+        None => &[],
+    };
+    let rows = callee_edges(conn, source, fuzzy, kinds, limit, true)?;
+    Ok(rows
+        .into_iter()
+        .map(|(r, edge_column)| CalleeRow {
+            name: r.callee_name,
+            kind: r.callee_kind,
+            resolved: r.resolved.is_some(),
+            target_id: r.resolved,
+            file_path: r.file_path,
+            repo: r.repo,
+            edge_line: r.edge_line,
+            edge_column,
+            edge_kind: r.edge_kind,
+            resolution: r.resolution,
         })
-    })?;
-    rows.collect()
+        .collect())
 }
 
 /// Shared precise-then-fuzzy neighbor query outcome.
@@ -358,8 +351,11 @@ where
     let limit = clamp(limit, 1, 1000);
     // Seed the lookup through find_definition's ladder (exact name, then
     // qualified name, then substring) so qualified names resolve here too.
-    let ids: Vec<String> = find_definition(conn, name, 200)?
+    let (definitions, _) = find_definition_rung(conn, name, SEED_CAP as i64 + 1, true)?;
+    let seed_capped = definitions.len() > SEED_CAP;
+    let ids: Vec<String> = definitions
         .into_iter()
+        .take(SEED_CAP)
         .map(|d| d.id)
         .collect();
     let mut rows = query(conn, &ids, fuzzy, limit)?;
@@ -376,8 +372,9 @@ where
         rebuild_banner(conn)
     };
     // hit_limit only makes sense on the precise path: after a fuzzy fallback a
-    // higher limit would not surface more precise results.
-    let hit_limit = !used_fallback && rows.len() as i64 >= limit;
+    // higher limit would not surface more precise results. A capped seed
+    // lookup limits every path.
+    let hit_limit = seed_capped || (!used_fallback && rows.len() as i64 >= limit);
     Ok(NeighborData {
         symbol: name.to_string(),
         rows,
@@ -426,16 +423,17 @@ pub fn callees_data(
 
 /// Render the structured callers result as the prose return.
 pub fn render_callers(data: &NeighborData<CallerRow>) -> String {
+    let scope = if data.explicit_fuzzy {
+        "fuzzy only"
+    } else {
+        "checked precise and fuzzy"
+    };
     if data.rows.is_empty() {
-        return format!(
-            "No callers found for '{}' ({}).",
-            data.symbol,
-            if data.explicit_fuzzy {
-                "fuzzy only"
-            } else {
-                "checked precise and fuzzy"
-            }
-        );
+        let mut out = vec![format!("No callers found for '{}' ({scope}).", data.symbol)];
+        if data.hit_limit {
+            out.push(LIMIT_CAP_NOTE.to_string());
+        }
+        return out.join("\n");
     }
     let mut out = vec![callers_header(data)];
     for c in &data.rows {
@@ -449,26 +447,24 @@ pub fn render_callers(data: &NeighborData<CallerRow>) -> String {
         ));
     }
     if data.hit_limit {
-        out.push("  ... hit the limit cap; pass a higher limit for more.".to_string());
+        out.push(LIMIT_CAP_NOTE.to_string());
     }
     prepend_banner(&out.join("\n"), &data.stale_banner)
 }
 
 /// Render the structured callees result as the prose return.
 pub fn render_callees(data: &NeighborData<CalleeRow>) -> String {
+    let scope = if data.explicit_fuzzy {
+        "fuzzy only"
+    } else {
+        "checked precise and fuzzy"
+    };
     if data.rows.is_empty() {
-        return prepend_banner(
-            &format!(
-                "No callees found for '{}' ({}).",
-                data.symbol,
-                if data.explicit_fuzzy {
-                    "fuzzy only"
-                } else {
-                    "checked precise and fuzzy"
-                }
-            ),
-            &data.stale_banner,
-        );
+        let mut out = vec![format!("No callees found for '{}' ({scope}).", data.symbol)];
+        if data.hit_limit {
+            out.push(LIMIT_CAP_NOTE.to_string());
+        }
+        return prepend_banner(&out.join("\n"), &data.stale_banner);
     }
     let mut out = vec![callees_header(data)];
     for c in &data.rows {
@@ -482,7 +478,7 @@ pub fn render_callees(data: &NeighborData<CalleeRow>) -> String {
         ));
     }
     if data.hit_limit {
-        out.push("  ... hit the limit cap; pass a higher limit for more.".to_string());
+        out.push(LIMIT_CAP_NOTE.to_string());
     }
     prepend_banner(&out.join("\n"), &data.stale_banner)
 }
@@ -574,7 +570,7 @@ where
         out.extend(items);
     }
     if hit_limit {
-        out.push("  ... hit the limit cap; pass a higher limit for more.".to_string());
+        out.push(LIMIT_CAP_NOTE.to_string());
     }
     prepend_banner(&out.join("\n"), stale_banner)
 }
@@ -855,7 +851,7 @@ pub fn cross_repo_dependents(
     Ok(out)
 }
 
-/// Cross-repo dependents merged over every repo defining `name`.
+/// Cross-repo dependents merged over every repo defining `name`, count-desc.
 pub fn cross_repo_xref(
     conn: &Connection,
     name: &str,
@@ -870,6 +866,7 @@ pub fn cross_repo_xref(
             }
         }
     }
+    merged.sort_by_key(|d| std::cmp::Reverse(d.count));
     Ok(merged)
 }
 
@@ -889,13 +886,17 @@ pub struct ImpactResult {
     pub cycles: Vec<(String, i64)>,
     pub total: usize,
     pub truncated: bool,
+    /// Distinct names of the definitions seeded through the substring rung;
+    /// empty when the name resolved exactly or by qualified name.
+    pub substring_seeds: Vec<String>,
 }
 
 struct Dfs<'a> {
     conn: &'a Connection,
-    allowed: Option<&'static [&'static str]>,
+    allowed: &'static [&'static str],
     fuzzy: bool,
-    seed_id: Option<&'a str>,
+    /// Id-pinned mode: each hop resolves callers by the symbol's exact id.
+    seeded: bool,
     max_depth: i64,
     limit: usize,
     min_depth: HashMap<String, i64>,
@@ -905,29 +906,53 @@ struct Dfs<'a> {
     cycles_seen: HashSet<String>,
     cycles: Vec<(String, i64)>,
     truncated: bool,
+    /// Set when a caller hop or a hop's definition lookup filled its cap.
+    hop_capped: bool,
     callers_memo: HashMap<String, Vec<CallerRow>>,
 }
 
 impl Dfs<'_> {
-    fn callers(&mut self, sym_id: Option<&str>, name: &str) -> Vec<CallerRow> {
-        let key = match (sym_id, self.seed_id) {
-            (Some(id), Some(_)) => format!("{id}\u{0}{name}"),
-            _ => name.to_string(),
-        };
-        if !self.callers_memo.contains_key(&key) {
-            // Hop with the resolved id when seeded; otherwise resolve the
-            // name through the definition ladder (exact > qualified > substring).
-            let ids: Vec<String> = match sym_id.filter(|_| self.seed_id.is_some()) {
-                Some(id) => vec![id.to_string()],
-                None => find_definition(self.conn, name, 200)
-                    .map(|rows| rows.into_iter().map(|d| d.id).collect())
-                    .unwrap_or_default(),
-            };
-            let rows =
-                get_callers(self.conn, name, self.fuzzy, 200, None, &ids).unwrap_or_default();
-            self.callers_memo.insert(key.clone(), rows);
+    /// Callers of `ids` through the allowed edge kinds, memoized under `key`.
+    fn fetch_callers(&mut self, key: &str, name: &str, ids: &[String]) -> Vec<CallerRow> {
+        if let Some(rows) = self.callers_memo.get(key) {
+            return rows.clone();
         }
-        self.callers_memo.get(&key).cloned().unwrap_or_default()
+        let kinds = self.allowed;
+        let mut rows = get_callers_kinds(
+            self.conn,
+            name,
+            self.fuzzy,
+            CALLERS_LIMIT as i64 + 1,
+            kinds,
+            ids,
+        )
+        .unwrap_or_default();
+        if rows.len() > CALLERS_LIMIT {
+            self.hop_capped = true;
+            rows.truncate(CALLERS_LIMIT);
+        }
+        self.callers_memo.insert(key.to_string(), rows.clone());
+        rows
+    }
+
+    /// Callers of the symbol `sym_id` named `name`: by id when seeded, else of
+    /// every definition named exactly or qualified `name`.
+    fn hop_callers(&mut self, sym_id: Option<&str>, name: &str) -> Vec<CallerRow> {
+        let Some(id) = sym_id.filter(|_| self.seeded) else {
+            let (definitions, _) =
+                find_definition_rung(self.conn, name, SEED_CAP as i64 + 1, false)
+                    .unwrap_or_default();
+            if definitions.len() > SEED_CAP {
+                self.hop_capped = true;
+            }
+            let ids: Vec<String> = definitions
+                .into_iter()
+                .take(SEED_CAP)
+                .map(|d| d.id)
+                .collect();
+            return self.fetch_callers(name, name, &ids);
+        };
+        self.fetch_callers(&format!("{id}\u{0}{name}"), name, &[id.to_string()])
     }
 
     fn record_caller(&mut self, c: &CallerRow, depth: i64) {
@@ -975,13 +1000,8 @@ impl Dfs<'_> {
         }
         self.min_depth.insert(sym_id.to_string(), depth - 1);
         self.on_path.insert(sym_id.to_string());
-        let callers = self.callers(Some(sym_id), sym_name);
+        let callers = self.hop_callers(Some(sym_id), sym_name);
         for c in &callers {
-            if let Some(allowed) = self.allowed
-                && !allowed.contains(&c.edge_kind.as_str())
-            {
-                continue;
-            }
             self.record_caller(c, depth);
             if self.truncated {
                 break;
@@ -991,38 +1011,54 @@ impl Dfs<'_> {
     }
 }
 
-/// Recursive caller traversal with cycle detection (precise by default).
-/// Precise structural traversals under the closure depth take the
-/// precomputed `transitive_edges` fast path; everything else walks the DFS.
+/// Recursive caller traversal over the structural edge kinds (precise by default).
+/// Precise traversals under the closure depth take the precomputed
+/// `transitive_edges` fast path; everything else walks the DFS.
 pub fn impact_analysis(
     conn: &Connection,
     name: &str,
     max_depth: i64,
     fuzzy: bool,
     limit: i64,
-    include_service_edges: bool,
     seed_id: Option<&str>,
 ) -> rusqlite::Result<ImpactResult> {
     let max_depth = max_depth.min(MAX_TRAVERSAL_DEPTH);
     let limit = clamp(limit, 1, 1000);
+    // Seeds: the pinned id, else the name's definitions — exact, qualified, or
+    // (only when neither matched) substring matches, which the result reports.
+    let (seed_ids, seed_capped, substring_seeds): (Vec<String>, bool, Vec<String>) = match seed_id {
+        Some(id) => (vec![id.to_string()], false, Vec::new()),
+        None => {
+            let (rows, rung) = find_definition_rung(conn, name, SEED_CAP as i64 + 1, true)?;
+            let capped = rows.len() > SEED_CAP;
+            let mut seeds: Vec<String> = Vec::new();
+            if rung == Some(Rung::Substring) {
+                for d in &rows {
+                    if !seeds.contains(&d.name) {
+                        seeds.push(d.name.clone());
+                    }
+                }
+            }
+            (
+                rows.into_iter().take(SEED_CAP).map(|d| d.id).collect(),
+                capped,
+                seeds,
+            )
+        }
+    };
     if !fuzzy
-        && !include_service_edges
         && seed_id.is_none()
         && max_depth < crate::graph::CLOSURE_MAX_DEPTH
-        && crate::graph::closure_ready(conn)
+        && crate::graph::closure_ready_for(conn, max_depth)
     {
-        // One seeded traversal per ladder-resolved definition over the fresh
-        // closure table (its DFS fallback resolves hops differently, so the
-        // closure must actually be ready before this path is taken).
-        let ids: Vec<String> = find_definition(conn, name, 200)?
-            .into_iter()
-            .map(|d| d.id)
-            .collect();
+        // One seeded traversal per resolved definition over the fresh closure
+        // table; a caller reached from several seeds is listed once.
         let mut impacted: Vec<ImpactEntry> = Vec::new();
+        let mut at: HashMap<(String, String, String), usize> = HashMap::new();
         let mut cycles: Vec<(String, i64)> = Vec::new();
-        let mut truncated = false;
+        let mut truncated = seed_capped;
         let mut any = false;
-        for id in &ids {
+        for id in &seed_ids {
             let Ok(fast) = crate::graph::impact_analysis_seeded(
                 conn,
                 name,
@@ -1034,34 +1070,51 @@ pub fn impact_analysis(
                 continue;
             };
             any = true;
-            impacted.extend(fast.impacted.into_iter().map(|e| ImpactEntry {
-                symbol: e.symbol,
-                file: e.file,
-                repo: e.repo,
-                depth: e.depth,
-            }));
+            for e in fast.impacted {
+                let key = (e.symbol.clone(), e.file.clone(), e.repo.clone());
+                match at.get(&key) {
+                    Some(&idx) => {
+                        if e.depth < impacted[idx].depth {
+                            impacted[idx].depth = e.depth;
+                        }
+                    }
+                    None => {
+                        at.insert(key, impacted.len());
+                        impacted.push(ImpactEntry {
+                            symbol: e.symbol,
+                            file: e.file,
+                            repo: e.repo,
+                            depth: e.depth,
+                        });
+                    }
+                }
+            }
             cycles.extend(fast.cycles);
             truncated |= fast.truncated;
         }
         if any {
+            impacted.sort_by(|a, b| {
+                a.depth
+                    .cmp(&b.depth)
+                    .then_with(|| a.symbol.cmp(&b.symbol))
+                    .then_with(|| a.file.cmp(&b.file))
+            });
+            truncated |= impacted.len() > limit as usize;
+            impacted.truncate(limit as usize);
             return Ok(ImpactResult {
                 total: impacted.len(),
                 impacted,
                 cycles,
                 truncated,
+                substring_seeds,
             });
         }
     }
-    let allowed = if include_service_edges {
-        None
-    } else {
-        Some(STRUCTURAL_EDGE_KINDS.as_slice())
-    };
     let mut dfs = Dfs {
         conn,
-        allowed,
+        allowed: STRUCTURAL_EDGE_KINDS.as_slice(),
         fuzzy,
-        seed_id,
+        seeded: seed_id.is_some(),
         max_depth,
         limit: limit as usize,
         min_depth: HashMap::new(),
@@ -1071,28 +1124,17 @@ pub fn impact_analysis(
         cycles_seen: HashSet::new(),
         cycles: Vec::new(),
         truncated: false,
+        hop_capped: seed_capped,
         callers_memo: HashMap::new(),
     };
 
     // The entry name may resolve to several symbols; mark them all on-path so
     // the traversal never re-enters the seed.
-    match seed_id {
-        None => {
-            for seed in find_definition(conn, name, limit)? {
-                dfs.on_path.insert(seed.id);
-            }
-        }
-        Some(id) => {
-            dfs.on_path.insert(id.to_string());
-        }
+    for id in &seed_ids {
+        dfs.on_path.insert(id.clone());
     }
-    let callers = dfs.callers(None, name);
+    let callers = dfs.fetch_callers(name, name, &seed_ids);
     for c in &callers {
-        if let Some(allowed) = dfs.allowed
-            && !allowed.contains(&c.edge_kind.as_str())
-        {
-            continue;
-        }
         dfs.record_caller(c, 0);
         if dfs.truncated {
             break;
@@ -1100,9 +1142,10 @@ pub fn impact_analysis(
     }
     Ok(ImpactResult {
         total: dfs.results.len(),
-        truncated: dfs.truncated,
+        truncated: dfs.truncated || dfs.hop_capped,
         impacted: dfs.results,
         cycles: dfs.cycles,
+        substring_seeds,
     })
 }
 
@@ -1134,6 +1177,7 @@ pub struct ImpactData {
     pub symbol: String,
     pub total: usize,
     pub truncated: bool,
+    pub substring_seeds: Vec<String>,
     pub fuzzy: bool,
     pub by_depth: Vec<(i64, usize)>,
     pub cycles: Vec<String>,
@@ -1160,6 +1204,7 @@ pub fn impact_data(
         symbol: name.to_string(),
         total: result.total,
         truncated: result.truncated,
+        substring_seeds: result.substring_seeds.clone(),
         fuzzy,
         by_depth,
         cycles: result.cycles.iter().map(|(s, _d)| s.clone()).collect(),
@@ -1175,9 +1220,31 @@ pub fn render_impact(data: &ImpactData, limit: i64) -> String {
         "Impact of '{}': {} total impacted symbols.",
         data.symbol, data.total
     )];
+    if !data.substring_seeds.is_empty() {
+        let shown = data
+            .substring_seeds
+            .iter()
+            .take(10)
+            .cloned()
+            .collect::<Vec<_>>();
+        let more = data.substring_seeds.len().saturating_sub(shown.len());
+        out.push(format!(
+            "  (no exact or qualified definition named '{}'; seeded from {} substring \
+             matches: {}{})",
+            data.symbol,
+            data.substring_seeds.len(),
+            shown.join(", "),
+            if more > 0 {
+                format!(", +{more} more")
+            } else {
+                String::new()
+            }
+        ));
+    }
     if data.truncated {
         out.push(format!(
-            "  (traversal stopped early at limit={limit}; pass a higher limit for the full count.)"
+            "  (traversal stopped early at a cap; pass a limit above {limit} or narrow the \
+             query for the full count.)"
         ));
     }
     if !data.cycles.is_empty() {
@@ -1241,7 +1308,7 @@ pub fn impact_analysis_text(
 ) -> rusqlite::Result<String> {
     let depth = clamp(depth, 1, 10);
     let limit = clamp(limit, 1, 1000);
-    let result = impact_analysis(conn, name, depth, fuzzy, limit, false, None)?;
+    let result = impact_analysis(conn, name, depth, fuzzy, limit, None)?;
     let dependents = cross_repo_xref(conn, name, namespaces)?;
     let mut data = impact_data(&result, dependents, name, fuzzy);
     data.stale_banner = freshness_banner.to_string();

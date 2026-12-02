@@ -1,9 +1,10 @@
-//! Store replacement: advisory build lock, WAL-safe atomic swap, telemetry carry-over.
+//! Store replacement: advisory build lock, WAL-safe atomic swap, telemetry and
+//! store-state carry-over.
 
 use std::cell::Cell;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
@@ -24,7 +25,56 @@ const TELEMETRY_TABLE_COLUMNS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Held `<db>.build.lock` flock; released on drop.
+/// User-authored rows and bookkeeping carried row for row across a swap,
+/// parents before children.
+const STATE_TABLE_COLUMNS: &[(&str, &str)] = &[
+    (
+        "memory_validity",
+        "concept_id, valid_from, valid_until, successor_symbol",
+    ),
+    (
+        "memory_refs",
+        "id, memory_path, session_id, referenced_at, context",
+    ),
+    (
+        "memory_failure_signatures",
+        "sig, tool_name, occurrences, first_seen, last_seen",
+    ),
+    ("agent_symbols", "agent_id, symbol, memory_id, kind, ts"),
+    ("knowledge_doc_refs", "doc_id, ref, ref_kind, verified"),
+    (
+        "knowledge_edges",
+        "doc_id, related_id, relation, kind, provenance, created_at",
+    ),
+    (
+        "knowledge_embeddings",
+        "doc_id, chunk_index, model, dim, vec, chunk, embedded_at",
+    ),
+    (
+        "dataflow",
+        "symbol, repo, within_repo, cross_repo, analysis_errors, updated",
+    ),
+];
+
+/// `closure_state` row marking the carried `dataflow` index as stale.
+const DATAFLOW_STALE: (&str, &str) = ("dataflow_stale", "1");
+
+/// Symbol-id keyed indexes a full build cannot carry, each with the command
+/// that rebuilds it.
+const DROPPED_INDEXES: &[(&str, &[&str])] = &[
+    ("cairn build --with-closure", &["transitive_edges"]),
+    ("cairn communities", &["communities", "symbol_communities"]),
+];
+
+/// Longest a swap waits for the live store's checkpoint to stop reporting busy,
+/// and the pause between two attempts.
+const CHECKPOINT_WAIT: Duration = Duration::from_secs(10);
+const CHECKPOINT_POLL: Duration = Duration::from_millis(50);
+
+/// Pause between two attempts on a waited flock.
+const LOCK_POLL: Duration = Duration::from_millis(20);
+
+/// Held exclusive flock on a lock file; released on drop.
 pub struct BuildLock(File);
 
 impl Drop for BuildLock {
@@ -49,12 +99,7 @@ pub fn build_lock(db: &Path) -> Result<BuildLock, String> {
     if let Some(parent) = db.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(with_suffix(db, ".build.lock"))
-        .map_err(|e| e.to_string())?;
+    let file = open_lock_file(&with_suffix(db, ".build.lock"))?;
     match file.try_lock() {
         Ok(()) => Ok(BuildLock(file)),
         Err(TryLockError::WouldBlock) => Err(format!(
@@ -63,6 +108,37 @@ pub fn build_lock(db: &Path) -> Result<BuildLock, String> {
             db.display()
         )),
         Err(TryLockError::Error(e)) => Err(e.to_string()),
+    }
+}
+
+/// Create-or-open the lock file at `path`.
+fn open_lock_file(path: &Path) -> Result<File, String> {
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Acquire the exclusive flock at `path` (the file is created when absent),
+/// waiting up to `wait` for another holder; Err on timeout.
+pub fn lock_file(path: &Path, wait: Duration) -> Result<BuildLock, String> {
+    let file = open_lock_file(path)?;
+    let deadline = Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(BuildLock(file)),
+            Err(TryLockError::Error(e)) => return Err(format!("{}: {e}", path.display())),
+            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => {
+                return Err(format!(
+                    "timed out after {}ms waiting for the lock on {}",
+                    wait.as_millis(),
+                    path.display()
+                ));
+            }
+            Err(TryLockError::WouldBlock) => std::thread::sleep(LOCK_POLL),
+        }
     }
 }
 
@@ -159,85 +235,231 @@ pub fn discard(db: &Path) {
     let _ = std::fs::remove_file(db);
 }
 
-/// Atomically replace the WAL-mode store at `db` with `staged`.
+/// Atomically replace the WAL-mode store at `db` with `staged`; Err while the
+/// live store's checkpoint stays busy.
 pub fn swap_db_file(staged: &Path, db: &Path) -> Result<(), String> {
-    if db.exists()
-        && let Ok(old) = Connection::open(db)
-    {
-        // Checkpoint before unlinking so no committed frame is lost.
-        let _ = old.busy_timeout(Duration::from_millis(5000));
-        let _ = old.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+    swap_db_file_waiting(staged, db, CHECKPOINT_WAIT)
+}
+
+/// `swap_db_file` giving a busy checkpoint up to `wait` to clear; a missing
+/// `staged` file is refused before the live store is touched.
+fn swap_db_file_waiting(staged: &Path, db: &Path, wait: Duration) -> Result<(), String> {
+    if !staged.exists() {
+        return Err(format!(
+            "swap {}: staged store {} is missing",
+            db.display(),
+            staged.display()
+        ));
+    }
+    if db.exists() {
+        checkpoint_for_swap(db, wait)?;
     }
     remove_sidecars(db);
-    replace_db_file(staged, db)?;
+    rename_staged(staged, db)?;
     remove_sidecars(staged);
     Ok(())
 }
 
-/// Atomic staged-to-live rename; on Windows the live file moves aside first
-/// because rename-over-open-file is denied while a parked connection holds it.
-fn replace_db_file(staged: &Path, db: &Path) -> Result<(), String> {
-    #[cfg(unix)]
+/// Run `wal_checkpoint(TRUNCATE)` on `db`, re-trying while it reports busy
+/// until `wait` elapses; Err when it never clears.
+fn checkpoint_for_swap(db: &Path, wait: Duration) -> Result<(), String> {
+    let conn = Connection::open(db).map_err(|e| format!("checkpoint {}: {e}", db.display()))?;
+    conn.busy_timeout(wait)
+        .map_err(|e| format!("checkpoint {}: {e}", db.display()))?;
+    let deadline = Instant::now() + wait;
+    loop {
+        match checkpoint(&conn) {
+            Checkpoint::Cleared | Checkpoint::Unreadable => return Ok(()),
+            Checkpoint::Busy if Instant::now() >= deadline => {
+                return Err(format!(
+                    "cannot swap over {}: its checkpoint stayed busy for {}ms; let the \
+                     readers and writers on it finish and retry",
+                    db.display(),
+                    wait.as_millis()
+                ));
+            }
+            Checkpoint::Busy => std::thread::sleep(CHECKPOINT_POLL),
+        }
+    }
+}
+
+/// Outcome of one `wal_checkpoint(TRUNCATE)` attempt.
+enum Checkpoint {
+    Cleared,
+    Busy,
+    /// The statement failed for a reason other than busy; nothing is
+    /// checkpointed and the swap proceeds.
+    Unreadable,
+}
+
+fn checkpoint(conn: &Connection) -> Checkpoint {
+    match conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+        r.get::<_, i64>(0)
+    }) {
+        Ok(0) => Checkpoint::Cleared,
+        Ok(_) => Checkpoint::Busy,
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if e.code == rusqlite::ErrorCode::DatabaseBusy =>
+        {
+            Checkpoint::Busy
+        }
+        Err(_) => Checkpoint::Unreadable,
+    }
+}
+
+/// Rename the staged store onto the live name; on Windows, where a handle
+/// without share-delete denies that rename, copy the staged file over the live
+/// one instead and let readers detect the swap by identity.
+fn rename_staged(staged: &Path, db: &Path) -> Result<(), String> {
+    let renamed = std::fs::rename(staged, db);
+    #[cfg(not(windows))]
     {
-        std::fs::rename(staged, db).map_err(|e| format!("swap {}: {e}", db.display()))
+        renamed.map_err(|e| format!("swap {}: {e}", db.display()))
     }
     #[cfg(windows)]
     {
-        let aside = db.with_extension("kg.replaced");
-        let _ = std::fs::remove_file(&aside);
-        if db.exists() && std::fs::rename(db, &aside).is_err() {
-            return copy_into_place(staged, db);
+        if renamed.is_err() {
+            std::fs::copy(staged, db).map_err(|e| format!("swap {}: {e}", db.display()))?;
+            let _ = std::fs::remove_file(staged);
         }
-        if let Err(e) = std::fs::rename(staged, db) {
-            let _ = std::fs::rename(&aside, db);
-            return Err(format!("swap {}: {e}", db.display()));
-        }
-        let _ = std::fs::remove_file(&aside);
         Ok(())
     }
 }
 
-/// Copy staged over the live file when renaming it aside is denied (an open
-/// handle without share-delete); readers detect the swap by identity change.
-#[cfg(windows)]
-fn copy_into_place(staged: &Path, db: &Path) -> Result<(), String> {
-    std::fs::copy(staged, db).map_err(|e| format!("swap {}: {e}", db.display()))?;
-    let _ = std::fs::remove_file(staged);
-    Ok(())
+/// Attach `old_db` as `srcdb` on `dest` for `body`; None when `old_db` is
+/// absent or cannot be attached.
+fn with_source<T>(dest: &Connection, old_db: &Path, body: impl FnOnce() -> T) -> Option<T> {
+    if !old_db.exists() {
+        return None;
+    }
+    dest.execute(
+        "ATTACH DATABASE ? AS srcdb",
+        [old_db.to_string_lossy().as_ref()],
+    )
+    .ok()?;
+    let value = body();
+    let _ = dest.execute("DETACH DATABASE srcdb", []);
+    Some(value)
+}
+
+/// Rows `schema` (`main` or `srcdb`) holds in `table`; None when it has no such table.
+fn table_rows(conn: &Connection, schema: &str, table: &str) -> Option<i64> {
+    let present = conn
+        .query_row(
+            &format!("SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?"),
+            [table],
+            |_| Ok(()),
+        )
+        .is_ok();
+    present.then(|| {
+        conn.query_row(&format!("SELECT COUNT(*) FROM {schema}.{table}"), [], |r| {
+            r.get(0)
+        })
+        .unwrap_or(0)
+    })
 }
 
 /// Best-effort append of retained analytics history from `old_db` into `dest`.
 pub fn copy_telemetry_tables(dest: &Connection, old_db: &Path) {
-    if !old_db.exists() {
-        return;
+    with_source(dest, old_db, || {
+        for (table, columns) in TELEMETRY_TABLE_COLUMNS {
+            if table_rows(dest, "srcdb", table).is_some() {
+                let _ = dest.execute(
+                    &format!(
+                        "INSERT INTO {table} ({columns}) SELECT {columns} FROM srcdb.{table} ORDER BY id"
+                    ),
+                    [],
+                );
+            }
+        }
+    });
+}
+
+/// Carry user-authored rows and bookkeeping from `old_db` into `dest` in one
+/// transaction, marking carried `dataflow` rows stale; returns `(table, rows)`
+/// of the symbol-id keyed indexes the old store held and `dest` does not.
+fn carry_store_state(dest: &Connection, old_db: &Path) -> Vec<(&'static str, i64)> {
+    let dropped = with_source(dest, old_db, || {
+        if let Err(e) = carry_state(dest) {
+            let tables = STATE_TABLE_COLUMNS
+                .iter()
+                .map(|(table, _)| *table)
+                .collect::<Vec<_>>()
+                .join(", ");
+            eprintln!("cairn: store state carry-over failed: {e}; none of {tables} were carried");
+        }
+        DROPPED_INDEXES
+            .iter()
+            .flat_map(|(_, tables)| tables.iter())
+            .filter_map(|table| {
+                let held = table_rows(dest, "srcdb", table).filter(|rows| *rows > 0)?;
+                (table_rows(dest, "main", table).unwrap_or(0) == 0).then_some((*table, held))
+            })
+            .collect::<Vec<(&'static str, i64)>>()
+    })
+    .unwrap_or_default();
+    let notice = dropped_notice(&dropped);
+    if !notice.is_empty() {
+        eprintln!("{notice}");
     }
-    if dest
-        .execute(
-            "ATTACH DATABASE ? AS srcdb",
-            [old_db.to_string_lossy().as_ref()],
-        )
-        .is_err()
-    {
-        return;
-    }
-    for (table, columns) in TELEMETRY_TABLE_COLUMNS {
-        let exists = dest
-            .query_row(
-                "SELECT 1 FROM srcdb.sqlite_master WHERE type = 'table' AND name = ?",
-                [table],
-                |_| Ok(()),
-            )
-            .is_ok();
-        if exists {
-            let _ = dest.execute(
-                &format!(
-                    "INSERT INTO {table} ({columns}) SELECT {columns} FROM srcdb.{table} ORDER BY id"
-                ),
-                [],
-            );
+    dropped
+}
+
+/// The state carries and the stale marker as one transaction: all of them or none.
+fn carry_state(dest: &Connection) -> rusqlite::Result<()> {
+    let tx = dest.unchecked_transaction()?;
+    let mut dataflow_rows = 0;
+    for &(table, columns) in STATE_TABLE_COLUMNS {
+        if table_rows(dest, "srcdb", table).is_none() {
+            continue;
+        }
+        let rows = tx.execute(
+            &format!("INSERT INTO main.{table} ({columns}) SELECT {columns} FROM srcdb.{table}"),
+            [],
+        )?;
+        if table == "dataflow" {
+            dataflow_rows = rows;
         }
     }
-    let _ = dest.execute("DETACH DATABASE srcdb", []);
+    if dataflow_rows > 0 {
+        tx.execute(
+            "INSERT OR REPLACE INTO main.closure_state (key, value) VALUES (?1, ?2)",
+            [DATAFLOW_STALE.0, DATAFLOW_STALE.1],
+        )?;
+    }
+    tx.commit()
+}
+
+/// The stderr line naming the symbol-id keyed indexes a full build leaves
+/// behind and the command that rebuilds each; empty when there are none.
+fn dropped_notice(dropped: &[(&str, i64)]) -> String {
+    if dropped.is_empty() {
+        return String::new();
+    }
+    let groups: Vec<String> = DROPPED_INDEXES
+        .iter()
+        .filter_map(|(command, tables)| {
+            let names: Vec<String> = tables
+                .iter()
+                .filter_map(|table| {
+                    dropped
+                        .iter()
+                        .find(|(name, _)| name == table)
+                        .map(|(_, rows)| {
+                            format!(
+                                "{table} ({rows} {})",
+                                if *rows == 1 { "row" } else { "rows" }
+                            )
+                        })
+                })
+                .collect();
+            (!names.is_empty()).then(|| format!("{}; rebuild with `{command}`", names.join(", ")))
+        })
+        .collect();
+    format!(
+        "cairn: the full build replaced the symbol ids, so these indexes were not carried: {}",
+        groups.join(". ")
+    )
 }
 
 /// A relative build's ids (empty root, `/`-prefixed nested) re-key onto the scanned root id.
@@ -318,41 +540,38 @@ fn carry_vectors(dest: &Connection, statements: [String; 2]) -> rusqlite::Result
 /// hash, qualified name, line, model), remapping symbol ids; symbols sharing
 /// an identity pair by span. Memory embeddings carry; vec0 mirrors rebuild on embed.
 pub fn carry_embeddings(dest: &Connection, old_db: &Path) {
-    if !old_db.exists() {
-        return;
-    }
-    if dest
-        .execute(
-            "ATTACH DATABASE ? AS srcdb",
-            [old_db.to_string_lossy().as_ref()],
+    let Some((fitted, available, carried)) = with_source(dest, old_db, || {
+        let count = |sql: &str| -> i64 { dest.query_row(sql, [], |r| r.get(0)).unwrap_or(0) };
+        let available = count("SELECT COUNT(*) FROM srcdb.embeddings");
+        let vectors = carry_vectors(dest, carry_vector_statements());
+        if let Err(e) = &vectors {
+            eprintln!("cairn: embedding carry-over failed: {e}; run `cairn embed`");
+        }
+        if let Err(e) = dest.execute(MEMORY_EMBEDDINGS_CARRY, []) {
+            eprintln!("cairn: memory embedding carry-over failed: {e}");
+        }
+        (
+            vectors.is_ok(),
+            available,
+            count("SELECT COUNT(*) FROM main.embeddings"),
         )
-        .is_err()
-    {
+    }) else {
         return;
-    }
-    let count = |sql: &str| -> i64 { dest.query_row(sql, [], |r| r.get(0)).unwrap_or(0) };
-    let available = count("SELECT COUNT(*) FROM srcdb.embeddings");
-    let vectors = carry_vectors(dest, carry_vector_statements());
-    if let Err(e) = &vectors {
-        eprintln!("cairn: embedding carry-over failed: {e}; run `cairn embed`");
-    }
-    if let Err(e) = dest.execute(MEMORY_EMBEDDINGS_CARRY, []) {
-        eprintln!("cairn: memory embedding carry-over failed: {e}");
-    }
-    let carried = count("SELECT COUNT(*) FROM main.embeddings");
-    let _ = dest.execute("DETACH DATABASE srcdb", []);
-    if vectors.is_ok() && available > 0 && carried == 0 {
+    };
+    if fitted && available > 0 && carried == 0 {
         eprintln!(
             "cairn: none of the {available} stored embeddings fit the rebuilt store; run `cairn embed`"
         );
     }
 }
 
-/// Carry telemetry from `db` into `staged`, then swap `staged` over `db`; caller holds the lock.
+/// Carry telemetry, store state and embeddings from `db` into `staged`, then
+/// swap `staged` over `db`; the caller holds the build lock.
 pub fn install_staged(staged: &Path, db: &Path) -> Result<(), String> {
     {
         let conn = Connection::open(staged).map_err(|e| e.to_string())?;
         copy_telemetry_tables(&conn, db);
+        carry_store_state(&conn, db);
         carry_embeddings(&conn, db);
     }
     swap_db_file(staged, db)
@@ -591,6 +810,282 @@ mod tests {
             );
         }
         drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A fresh directory holding `old.kg` (with store state) and `new.kg`.
+    fn state_stores(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("cairn-swap-{tag}-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let (old, new) = (dir.join("old.kg"), dir.join("new.kg"));
+        let old_conn = crate::schema::open_initialized(&old).expect("old store");
+        seed_store_state(&old_conn);
+        drop(old_conn);
+        crate::schema::open_initialized(&new).expect("new store");
+        (dir, old, new)
+    }
+
+    /// One row in every carried state table and every symbol-id keyed index.
+    fn seed_store_state(conn: &Connection) {
+        conn.execute_batch(
+            "INSERT INTO memory_validity VALUES ('c1', '2020-01-01', NULL, NULL);
+             INSERT INTO memory_refs (id, memory_path, session_id, referenced_at, context)
+                 VALUES ('r1', 'memory/tribal/a', 's1', '2020-01-01', 'ctx');
+             INSERT INTO memory_failure_signatures VALUES ('sig1', 'explore', 2, '2020-01-01', '2020-01-02');
+             INSERT INTO agent_symbols VALUES ('agent-a', 'foo', NULL, 'read', '2020-01-01');
+             INSERT INTO knowledge_doc_refs VALUES ('doc-1', 'src/a.rs', 'symbol', 1);
+             INSERT INTO knowledge_edges VALUES ('doc-1', 'doc-2', 'related', 'wiki', NULL, 1.0);
+             INSERT INTO knowledge_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
+                 VALUES ('doc-1', 0, 'm', 2, x'0000803f0000003f', 'text');
+             INSERT INTO dataflow (symbol, repo, within_repo, cross_repo) VALUES ('foo', 'repo', '{}', '{}');
+             INSERT INTO communities (id, label, size) VALUES (1, 'core', 2);
+             INSERT INTO symbol_communities VALUES (1, 's1', 3);
+             INSERT INTO transitive_edges (source_id, target_name, distance) VALUES ('s1', 'bar', 1);",
+        )
+        .expect("state rows");
+    }
+
+    /// `SELECT COUNT(*) FROM main.{table}` on `conn`.
+    fn rows(conn: &Connection, table: &str) -> i64 {
+        conn.query_row(&format!("SELECT COUNT(*) FROM main.{table}"), [], |r| {
+            r.get(0)
+        })
+        .expect("count")
+    }
+
+    #[test]
+    fn carry_store_state_copies_every_table_marks_dataflow_stale_and_reports_dropped_indexes() {
+        let (dir, old, new) = state_stores("state");
+        let dest = Connection::open(&new).expect("open");
+
+        let dropped = carry_store_state(&dest, &old);
+
+        for (table, _) in STATE_TABLE_COLUMNS {
+            assert_eq!(rows(&dest, table), 1, "{table} must carry");
+        }
+        let carried: (String, String, Option<String>) = dest
+            .query_row(
+                "SELECT id, memory_path, context FROM memory_refs",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .expect("carried memory_refs row");
+        assert_eq!(
+            carried,
+            ("r1".into(), "memory/tribal/a".into(), Some("ctx".into()))
+        );
+        let stale: String = dest
+            .query_row(
+                "SELECT value FROM closure_state WHERE key = 'dataflow_stale'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("dataflow_stale marker");
+        assert_eq!(stale, "1");
+        assert_eq!(
+            dropped,
+            [
+                ("transitive_edges", 1),
+                ("communities", 1),
+                ("symbol_communities", 1),
+            ]
+        );
+        let notice = dropped_notice(&dropped);
+        for expected in [
+            "transitive_edges (1 row)",
+            "`cairn build --with-closure`",
+            "communities (1 row), symbol_communities (1 row)",
+            "`cairn communities`",
+        ] {
+            assert!(notice.contains(expected), "{notice} must name {expected:?}");
+        }
+        assert_eq!(dropped_notice(&[]), "");
+        assert_eq!(
+            dropped_notice(&[
+                ("transitive_edges", 120),
+                ("communities", 1),
+                ("symbol_communities", 300),
+            ]),
+            "cairn: the full build replaced the symbol ids, so these indexes were not carried: \
+             transitive_edges (120 rows); rebuild with `cairn build --with-closure`. \
+             communities (1 row), symbol_communities (300 rows); rebuild with `cairn communities`"
+        );
+        drop(dest);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn carry_store_state_carries_every_table_or_none() {
+        let (dir, old, new) = state_stores("atomic");
+        let dest = Connection::open(&new).expect("open");
+        // Refused after the tables ahead of it were inserted.
+        dest.execute_batch(
+            "CREATE TRIGGER refuse_edge BEFORE INSERT ON knowledge_edges \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .expect("trigger");
+
+        carry_store_state(&dest, &old);
+
+        for (table, _) in STATE_TABLE_COLUMNS {
+            assert_eq!(rows(&dest, table), 0, "{table} must not be half carried");
+        }
+        assert_eq!(rows(&dest, "closure_state"), 0);
+        drop(dest);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn carry_store_state_skips_a_table_the_old_store_lacks_and_marks_dataflow_only_when_carried() {
+        let (dir, old, new) = state_stores("older");
+        let old_conn = Connection::open(&old).expect("open old");
+        old_conn
+            .execute_batch("DROP TABLE memory_validity; DELETE FROM dataflow;")
+            .expect("older store");
+        drop(old_conn);
+        let dest = Connection::open(&new).expect("open");
+
+        let dropped = carry_store_state(&dest, &old);
+
+        assert_eq!(rows(&dest, "closure_state"), 0, "no dataflow rows carried");
+        for &(table, _) in STATE_TABLE_COLUMNS {
+            let expected = i64::from(table != "memory_validity" && table != "dataflow");
+            assert_eq!(rows(&dest, table), expected, "{table} carry count");
+        }
+        assert_eq!(
+            dropped,
+            [
+                ("transitive_edges", 1),
+                ("communities", 1),
+                ("symbol_communities", 1)
+            ]
+        );
+        drop(dest);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_index_the_staged_store_already_holds_is_not_reported_as_dropped() {
+        let (dir, old, new) = state_stores("rebuilt");
+        let dest = Connection::open(&new).expect("open");
+        dest.execute(
+            "INSERT INTO transitive_edges (source_id, target_name, distance) VALUES ('s1', 'bar', 1)",
+            [],
+        )
+        .expect("closure rebuilt before the swap");
+
+        let dropped = carry_store_state(&dest, &old);
+
+        assert_eq!(dropped, [("communities", 1), ("symbol_communities", 1)]);
+        let notice = dropped_notice(&dropped);
+        assert!(notice.contains("`cairn communities`"), "{notice}");
+        assert!(!notice.contains("transitive_edges"), "{notice}");
+        drop(dest);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A WAL store holding one `build_runs` row, its fresh staged replacement,
+    /// and a reader pinning a snapshot that predates the last commit.
+    fn busy_store(tag: &str) -> (PathBuf, PathBuf, PathBuf, Connection, Connection) {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("cairn-swap-{tag}-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let (db, staged) = (dir.join("store.kg"), dir.join("store.kg.tmp"));
+        {
+            let conn = crate::schema::open_initialized(&db).expect("live store");
+            conn.execute(
+                "INSERT INTO build_runs (kind, started_at) VALUES ('build', 1.0)",
+                [],
+            )
+            .expect("live row");
+        }
+        crate::schema::open_initialized(&staged).expect("staged store");
+        let reader = Connection::open(&db).expect("reader");
+        reader.execute_batch("BEGIN").expect("begin");
+        let snapshot: i64 = reader
+            .query_row("SELECT COUNT(*) FROM build_runs", [], |r| r.get(0))
+            .expect("snapshot");
+        assert_eq!(snapshot, 1);
+        let writer = Connection::open(&db).expect("writer");
+        writer
+            .execute(
+                "INSERT INTO build_runs (kind, started_at) VALUES ('update', 2.0)",
+                [],
+            )
+            .expect("commit past the reader");
+        (dir, db, staged, reader, writer)
+    }
+
+    #[test]
+    fn swap_refuses_while_a_reader_keeps_the_live_store_busy() {
+        let (dir, db, staged, reader, writer) = busy_store("busy");
+
+        let err = swap_db_file_waiting(&staged, &db, Duration::from_millis(300))
+            .expect_err("a busy store must not be swapped");
+
+        assert!(err.contains("checkpoint stayed busy"), "{err}");
+        assert!(
+            staged.exists(),
+            "the refused swap must keep the staged file"
+        );
+        let live: i64 = writer
+            .query_row("SELECT COUNT(*) FROM build_runs", [], |r| r.get(0))
+            .expect("live rows");
+        assert_eq!(live, 2, "the live store must stand as it was");
+
+        drop(reader);
+        swap_db_file_waiting(&staged, &db, Duration::from_secs(2)).expect("swap once idle");
+        drop(writer);
+        assert!(!staged.exists());
+        for leftover in [with_suffix(&db, "-wal"), with_suffix(&db, "-shm")] {
+            assert!(!leftover.exists(), "{} must not remain", leftover.display());
+        }
+        let fresh = crate::conn::open_read_only(&db).expect("swapped store");
+        assert_eq!(
+            rows(&fresh, "build_runs"),
+            0,
+            "the staged store is now live"
+        );
+        drop(fresh);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn swap_with_a_missing_staged_file_leaves_the_live_store_as_it_is() {
+        let (dir, db, _staged, reader, writer) = busy_store("missing-staged");
+        drop(reader);
+        let missing = dir.join("never-built.kg.tmp");
+        let sizes = |file: &Path| std::fs::metadata(file).expect("file").len();
+        let before: Vec<u64> = [&db, &with_suffix(&db, "-wal"), &with_suffix(&db, "-shm")]
+            .iter()
+            .map(|file| sizes(file))
+            .collect();
+        assert!(before[1] > 0, "the live WAL must hold frames");
+
+        let err = swap_db_file_waiting(&missing, &db, Duration::from_secs(1))
+            .expect_err("a missing staged file must fail the swap");
+
+        let after: Vec<u64> = [&db, &with_suffix(&db, "-wal"), &with_suffix(&db, "-shm")]
+            .iter()
+            .map(|file| sizes(file))
+            .collect();
+        assert_eq!(after, before, "the live store and its sidecars must stand");
+        assert!(!with_suffix(&db, ".replaced").exists());
+        assert!(err.contains("is missing"), "{err}");
+        let live: i64 = writer
+            .query_row("SELECT COUNT(*) FROM build_runs", [], |r| r.get(0))
+            .expect("live rows");
+        assert_eq!(live, 2);
+        drop(writer);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

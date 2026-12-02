@@ -15999,6 +15999,7 @@ tool_metrics.resp_chars	applied
 tool_metrics.source	applied
 tool_metrics.truncated_from_chars	applied
 tool_metrics.truncated_to_chars	applied
+transitive_edges.key	applied
 transitive_edges.target_id	applied
 [table skipped_files]
 # columns: id	repo_id	path	reason	size_bytes	recorded_at

@@ -28,6 +28,9 @@
 {%- if store_key -%}<input type="hidden" name="store" value="{{ store_key }}">{%- endif -%}
 {%- endmacro %}
 
+{#- One percent-encoded path segment. -#}
+{% macro seg(value) -%}{{ value | urlencode }}{%- endmacro %}
+
 {% macro view_link(view, param, value, window='') -%}
 {% set q = {param: value} %}
 {%- if window and window != 'all' %}{% set q = q | merge({'window': window}) %}{% endif -%}
