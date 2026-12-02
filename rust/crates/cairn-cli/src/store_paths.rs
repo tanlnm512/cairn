@@ -136,13 +136,6 @@ pub fn resolve_workspace(explicit: Option<&Path>) -> PathBuf {
         return resolve_path(Path::new(&ws));
     }
     let reg = load_registry();
-    eprintln!(
-        "CAIRN_PROBE walk: reg_len={} cwd={:?} first_here={:?} keys={:?}",
-        reg.len(),
-        std::env::current_dir(),
-        std::env::current_dir().ok().map(|c| resolve_path(&c)),
-        reg.keys().collect::<Vec<_>>()
-    );
     if !reg.is_empty()
         && let Ok(cwd) = std::env::current_dir()
     {

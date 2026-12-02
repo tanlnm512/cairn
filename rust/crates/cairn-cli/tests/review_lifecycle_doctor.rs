@@ -809,13 +809,6 @@ fn uninstall_resolves_registered_ancestor_and_fails_on_corrupt_registry() {
         format!(r#"{{"{}":"{}"}}"#, ws.display(), key),
     )
     .expect("reg");
-    eprintln!(
-        "CAIRN_PROBE uninstall: ws={:?} sub_canon={:?} sub_cwd={:?} registry={:?}",
-        ws,
-        std::fs::canonicalize(&sub),
-        cairn_cli::store_paths::resolve_path(&sub),
-        std::fs::read_to_string(cairn_home.join("workspaces.json"))
-    );
 
     // Running from a subdirectory must resolve the registered ancestor and remove its store.
     let run = run_cairn(
