@@ -804,9 +804,14 @@ fn uninstall_resolves_registered_ancestor_and_fails_on_corrupt_registry() {
     let store_dir = cairn_home.join(&key);
     std::fs::create_dir_all(&store_dir).expect("store");
     std::fs::write(store_dir.join(".kg"), "placeholder").expect("kg");
+    let mut entries = serde_json::Map::new();
+    entries.insert(
+        ws.to_string_lossy().into_owned(),
+        serde_json::Value::String(key.clone()),
+    );
     std::fs::write(
         cairn_home.join("workspaces.json"),
-        format!(r#"{{"{}":"{}"}}"#, ws.display(), key),
+        serde_json::Value::Object(entries).to_string(),
     )
     .expect("reg");
 

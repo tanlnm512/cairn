@@ -699,6 +699,22 @@ fn pin_closed_daemon_port(fx: &Fixture) -> Option<Child> {
             .expect("port holder");
         std::fs::write(fx.home.join("mcp-daemon.pid"), format!("{}\n", holder.id()))
             .expect("pidfile");
+        // The holder must be alive and read back as a cairn daemon on port 1
+        // before the test relies on it; its exit status names the failure.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let mut holder = holder;
+        assert!(
+            holder.try_wait().expect("holder status").is_none(),
+            "the port holder exited early: {:?} (bash={:?}, yes={:?})",
+            holder.try_wait().expect("holder status"),
+            cairn_store::exec::which("bash"),
+            cairn_store::exec::which("yes"),
+        );
+        assert_eq!(
+            cairn_daemon::lifecycle::daemon_bind(),
+            (Some(1), Some("127.0.0.1".to_string())),
+            "the pidfile holder must resolve as the daemon bind"
+        );
         Some(holder)
     }
 }

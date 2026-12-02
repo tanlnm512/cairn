@@ -9964,13 +9964,24 @@ mod tests {
 
     #[test]
     fn ref_predicate_ignores_the_separator_of_an_absolute_id() {
-        let (posix_predicate, posix_params) =
-            memory_refs_match("/old/home/.knowledge/memory/tribal/mover").expect("predicate");
-        let (native_predicate, native_params) =
-            memory_refs_match("\\old\\home\\.knowledge\\memory\\tribal\\mover").expect("predicate");
-        assert_eq!(native_predicate, posix_predicate);
-        assert_eq!(native_params, posix_params);
-        assert_eq!(posix_params[1], "memory/tribal/mover");
+        for (native, posix) in [
+            (
+                "\\old\\home\\.knowledge\\memory\\tribal\\mover",
+                "/old/home/.knowledge/memory/tribal/mover",
+            ),
+            (
+                "C:\\old\\home\\.knowledge\\memory\\tribal\\mover",
+                "C:/old/home/.knowledge/memory/tribal/mover",
+            ),
+        ] {
+            let (native_predicate, native_params) = memory_refs_match(native).expect("predicate");
+            let (posix_predicate, posix_params) = memory_refs_match(posix).expect("predicate");
+            assert_eq!(native_predicate, posix_predicate, "{native}");
+            assert_eq!(native_params, posix_params, "{native}");
+        }
+        // A relative id is already in its stored form.
+        let (_, params) = memory_refs_match("memory/tribal/mover").expect("predicate");
+        assert_eq!(params[0], "memory/tribal/mover");
     }
 
     #[test]
