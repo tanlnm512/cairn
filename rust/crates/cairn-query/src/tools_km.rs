@@ -9905,6 +9905,9 @@ mod tests {
 
     #[test]
     fn recalled_tribal_memory_survives_decay_with_relative_ref_rows() {
+        let _embed_guard = crate::EMBED_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         let bundle = scratch_bundle("recalldecay");
         let conn = memory_conn();
         write_memory(
@@ -11286,6 +11289,9 @@ Input: {"file_path":"docs/cli-reference.md","old_string":"a","new_string":"b"}"#
 
     #[test]
     fn single_token_knowledge_search_ranks_knowledge_namespace_and_reports_count() {
+        let _embed_guard = crate::EMBED_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         let bundle = scratch_bundle("single-tok-kn");
         for i in 0..15 {
             write_memory(
@@ -11319,6 +11325,9 @@ Input: {"file_path":"docs/cli-reference.md","old_string":"a","new_string":"b"}"#
 
     #[test]
     fn lexical_knowledge_search_sorts_direct_and_expanded_hits_by_score() {
+        let _embed_guard = crate::EMBED_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         let bundle = scratch_bundle("lex-exp-sort");
         add_test_doc(&bundle, "Alpha Beta Primary", "alpha beta details", "spec");
         add_test_doc(&bundle, "Alpha Secondary", "beta details", "spec");
@@ -12094,6 +12103,9 @@ Input: {"file_path":"docs/cli-reference.md","old_string":"a","new_string":"b"}"#
 
     #[test]
     fn route_query_matches_wiki_compass_knowledge_by_tokens_and_skips_promoted() {
+        let _embed_guard = crate::EMBED_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         let bundle = scratch_bundle("route-tok");
         let conn = compass_conn();
         conn.execute_batch(
