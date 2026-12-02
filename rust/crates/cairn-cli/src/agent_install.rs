@@ -509,14 +509,11 @@ pub fn claude_hook_command(entrypoint: &str) -> String {
     )
 }
 
-/// Substrings identifying a cairn-written hook command for `entrypoint`.
-fn hook_command_markers(entrypoint: &str) -> [String; 4] {
-    [
-        format!("cairn' hooks run {entrypoint}"),
-        format!("cairn hooks run {entrypoint}"),
-        format!("cairn.exe' hooks run {entrypoint}"),
-        format!("cairn.exe hooks run {entrypoint}"),
-    ]
+/// True when `cmd` is cairn's own hook command for `entrypoint`, whatever the binary's
+/// platform spelling or the extension's casing.
+fn is_cairn_hook_command(cmd: &str, entrypoint: &str) -> bool {
+    let cmd = cmd.to_ascii_lowercase();
+    cmd.contains(&format!(" hooks run {entrypoint}"))
 }
 
 /// Shape test for a cairn-written hook command, robust to the binary's
@@ -680,7 +677,7 @@ fn entry_entrypoints(entry: &Map<String, Value>) -> Vec<&'static str> {
     let mut found = Vec::new();
     for cmd in entry_commands(entry) {
         for ep in HOOK_ENTRYPOINTS {
-            if hook_command_markers(ep).iter().any(|m| cmd.contains(m)) {
+            if is_cairn_hook_command(&cmd, ep) {
                 found.push(ep);
             }
         }
@@ -4727,11 +4724,15 @@ mod tests {
 
     #[test]
     fn entrypoints_are_read_from_an_exe_spelled_hook_command() {
-        // The shape a Windows install writes: an absolute, quoted `cairn.exe`.
+        // The shape a Windows install writes: an absolute, quoted `cairn.exe`,
+        // with whatever extension casing the filesystem reports.
         for command in [
             r"'C:\Users\a\.cargo\bin\cairn.exe' hooks run post_edit",
             r#"C:\Users\a\.cargo\bin\cairn.exe hooks run post_edit"#,
             r"CAIRN_HOME='C:\h' 'C:\cairn.exe' hooks run post_edit",
+            r"'C:\Users\a\.cargo\bin\cairn.EXE' hooks run post_edit",
+            // The binary name and the entrypoint are matched without case.
+            r"'C:\Users\a\.cargo\bin\CAIRN.exe' HOOKS RUN POST_EDIT",
         ] {
             let entries =
                 json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": command }] }]);
