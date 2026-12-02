@@ -720,6 +720,20 @@ fn dry_run_does_not_probe_the_daemon() {
         &env,
     );
     assert_eq!(code, Some(0), "{out}");
+    let holder_alive = holder
+        .as_mut()
+        .is_some_and(|h| h.try_wait().ok().flatten().is_none());
+    eprintln!(
+        "CAIRN_PROBE dry_run: holder_alive={} pidfile={:?} cmdline={:?} bind={:?} home={:?}",
+        holder_alive,
+        std::fs::read_to_string(fx.home.join("mcp-daemon.pid")),
+        std::fs::read_to_string(fx.home.join("mcp-daemon.pid"))
+            .ok()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .and_then(cairn_daemon::lifecycle::pid_cmdline),
+        cairn_daemon::lifecycle::daemon_bind(),
+        fx.home
+    );
     assert!(
         out.contains("note: daemon at http://127.0.0.1:1/mcp unreachable"),
         "the real run probes the daemon: {out}"

@@ -4696,6 +4696,13 @@ mod tests {
             ],
             "Stop fires after every response; SessionEnd is the session boundary"
         );
+        eprintln!(
+            "CAIRN_PROBE hooks: cmd={:?} exe={:?} which={:?} markers={:?}",
+            claude_hook_command("post_edit"),
+            std::env::current_exe(),
+            which("cairn"),
+            hook_command_markers("post_edit")
+        );
         assert_eq!(
             entrypoints_of(&claude["PostToolUse"]),
             ["post_edit"],
