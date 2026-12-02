@@ -587,9 +587,11 @@ fn git_hooks_refuse_a_hooks_path_shared_through_the_global_config() {
     let shared = fx.home.join("shared-hooks");
     std::fs::create_dir_all(&shared).expect("shared dir");
     // The user's global config points every repository at one shared directory.
+    // A quoted forward-slash path is a valid config value on every platform.
+    let shared_config = shared.display().to_string().replace('\\', "/");
     std::fs::write(
         &gitconfig,
-        format!("[core]\n\thooksPath = {}\n", shared.display()),
+        format!("[core]\n\thooksPath = \"{shared_config}\"\n"),
     )
     .expect("global config");
     let gitconfig_text = gitconfig.to_string_lossy().into_owned();
@@ -677,8 +679,17 @@ fn pin_closed_daemon_port(fx: &Fixture) -> Option<Child> {
     }
     #[cfg(target_os = "linux")]
     {
-        let holder = Command::new("sh")
-            .args(["-c", "sleep 120", "cairn", "serve", "run", "--port", "1"])
+        // The liveness check reads argv[0]: the holder must be a cairn-named program.
+        let bin = fx.home.join("fake-bin");
+        std::fs::create_dir_all(&bin).expect("bin dir");
+        let cairn = bin.join("cairn");
+        std::fs::write(&cairn, "#!/bin/sh\nsleep 120\n").expect("fake cairn");
+        let mut perms = std::fs::metadata(&cairn).expect("meta").permissions();
+        use std::os::unix::fs::PermissionsExt as _;
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&cairn, perms).expect("exec bit");
+        let holder = Command::new(&cairn)
+            .args(["serve", "run", "--port", "1"])
             .spawn()
             .expect("port holder");
         std::fs::write(fx.home.join("mcp-daemon.pid"), format!("{}\n", holder.id()))

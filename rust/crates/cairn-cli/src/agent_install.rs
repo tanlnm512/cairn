@@ -5165,7 +5165,7 @@ mod tests {
                 .args(args)
                 .current_dir(&repo)
                 .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_GLOBAL", "")
                 .output()
                 .expect("git")
         };
@@ -5264,7 +5264,7 @@ mod tests {
             .args(args)
             .current_dir(repo)
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_GLOBAL", "")
             .output()
             .expect("git")
     }
@@ -5280,9 +5280,11 @@ mod tests {
         let shared = dir.join("shared-hooks");
         std::fs::create_dir_all(&shared).expect("shared dir");
         let gitconfig = env.dir().join(".gitconfig");
+        // A quoted forward-slash path is a valid config value on every platform.
+        let shared_config = shared.display().to_string().replace('\\', "/");
         std::fs::write(
             &gitconfig,
-            format!("[core]\n\thooksPath = {}\n", shared.display()),
+            format!("[core]\n\thooksPath = \"{shared_config}\"\n"),
         )
         .expect("global config");
         let gitconfig_text = gitconfig.to_string_lossy().into_owned();

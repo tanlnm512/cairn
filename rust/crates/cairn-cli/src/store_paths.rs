@@ -285,6 +285,9 @@ mod tests {
     fn registry_writers_queue_on_the_lock_and_keep_concurrent_entries() {
         let _env = crate::test_env::EnvScope::new("registry-lock");
         registry_dir().expect("registry dir");
+        // Registry keys are the resolved form of each path, whatever the platform.
+        let key_of = |raw: &str| resolve_path(Path::new(raw)).to_string_lossy().into_owned();
+        let (key_a, key_b) = (key_of("/ws-a"), key_of("/ws-b"));
         let held = lock_registry().expect("hold the registry lock");
         let writer = std::thread::spawn(|| {
             register_workspace(Path::new("/ws-b")).expect("register while the lock is held");
@@ -294,13 +297,12 @@ mod tests {
             !writer.is_finished(),
             "a registry writer must wait for the lock"
         );
-        let holder = BTreeMap::from([("/ws-a".to_string(), store_key(Path::new("/ws-a")))]);
+        let holder = BTreeMap::from([(key_a.clone(), store_key(Path::new("/ws-a")))]);
         write_registry(&holder).expect("the lock holder's write");
         drop(held);
         writer.join().expect("writer thread");
-        assert_eq!(
-            load_registry().keys().collect::<Vec<_>>(),
-            ["/ws-a", "/ws-b"]
-        );
+        let mut keys: Vec<String> = load_registry().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(keys, [key_a, key_b]);
     }
 }

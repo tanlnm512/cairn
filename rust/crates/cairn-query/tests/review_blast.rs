@@ -43,7 +43,7 @@ impl Drop for ScratchDir {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let status = Command::new("/usr/bin/git")
+    let status = Command::new("git")
         .args(args)
         .current_dir(dir)
         .status()

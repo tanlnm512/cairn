@@ -796,6 +796,8 @@ fn uninstall_resolves_registered_ancestor_and_fails_on_corrupt_registry() {
     std::fs::create_dir_all(&cairn_home).expect("cairn");
     std::fs::create_dir_all(&sub).expect("sub");
 
+    // `cairn init` registers the resolved workspace path, so the fixture does too.
+    let ws = cairn_cli::store_paths::resolve_path(&ws);
     let key = cairn_cli::store_paths::store_key(&ws);
     let store_dir = cairn_home.join(&key);
     std::fs::create_dir_all(&store_dir).expect("store");

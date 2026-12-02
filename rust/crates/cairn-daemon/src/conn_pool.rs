@@ -188,6 +188,15 @@ mod tests {
         .expect("seed marker");
     }
 
+    /// Move `staged` onto `db` the way a build swap does: rename, or copy into
+    /// place where the open store cannot be renamed over.
+    fn replace_store(staged: &Path, db: &Path) {
+        if std::fs::rename(staged, db).is_err() {
+            std::fs::copy(staged, db).expect("copy the replacement into place");
+            let _ = std::fs::remove_file(staged);
+        }
+    }
+
     fn read_marker(conn: &Connection) -> String {
         conn.query_row("SELECT v FROM marker", [], |r| r.get(0))
             .expect("read marker")
@@ -206,9 +215,10 @@ mod tests {
             let lease = slot
                 .acquire(&db, |path| {
                     let conn = cairn_store::conn::open_read_only(path)?;
-                    // Simulate a build swap renaming the replacement file over `db`
-                    // after SQLite has opened the old inode.
-                    std::fs::rename(&staged, path).expect("swap over db");
+                    // A build swaps the replacement store over `db` after SQLite
+                    // has opened the old file; Windows refuses a rename over an
+                    // open file, so the replacement is copied into place there.
+                    replace_store(&staged, path);
                     Ok(conn)
                 })
                 .expect("initial acquire");
