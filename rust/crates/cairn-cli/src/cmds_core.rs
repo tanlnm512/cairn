@@ -4041,10 +4041,12 @@ fn ask_all_repos(args: &crate::cmds_core::AskArgs) -> ExitCode {
 /// shortest path a relative argument is the `/`-tail of, else the longest path
 /// that is the `/`-tail of an absolute one.
 fn indexed_file_path(conn: &Connection, arg: &str) -> rusqlite::Result<Option<String>> {
+    // The index stores `/`-separated paths; a native argument may use `\`.
+    let arg = arg.replace('\\', "/");
     let exact: Option<String> = conn
         .query_row(
             "SELECT path FROM files WHERE path = ?1 LIMIT 1",
-            [arg],
+            [&arg],
             |r| r.get(0),
         )
         .optional()?;
@@ -4055,7 +4057,7 @@ fn indexed_file_path(conn: &Connection, arg: &str) -> rusqlite::Result<Option<St
         .query_row(
             "SELECT path FROM files WHERE substr(path, -length(?1) - 1) = '/' || ?1 \
              ORDER BY length(path), path LIMIT 1",
-            [arg],
+            [&arg],
             |r| r.get(0),
         )
         .optional()?;
@@ -4065,7 +4067,7 @@ fn indexed_file_path(conn: &Connection, arg: &str) -> rusqlite::Result<Option<St
     conn.query_row(
         "SELECT path FROM files WHERE substr(?1, -length(path) - 1) = '/' || path \
          ORDER BY length(path) DESC, path LIMIT 1",
-        [arg],
+        [&arg],
         |r| r.get(0),
     )
     .optional()

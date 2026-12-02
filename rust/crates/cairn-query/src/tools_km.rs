@@ -2150,7 +2150,9 @@ fn memory_refs_match(concept_id: &str) -> Option<(String, Vec<String>)> {
     if concept_id.is_empty() {
         return None;
     }
-    let rel = if Path::new(concept_id).is_absolute() {
+    // An absolute row may carry a drive prefix or a leading `/` from another platform.
+    let stored_absolute = Path::new(concept_id).is_absolute() || concept_id.starts_with('/');
+    let rel = if stored_absolute {
         concept_id.find("memory/").map(|pos| &concept_id[pos..])
     } else {
         Some(concept_id)
