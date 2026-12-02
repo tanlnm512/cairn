@@ -474,13 +474,13 @@ fn cairn_for_hooks() -> String {
         }
         // Prefer the cargo bin sibling over a test-harness exe so hook
         // commands keep the `cairn hooks run` shape in any environment.
-        if let Some(bin) = exe
-            .parent()
-            .and_then(|deps| deps.parent())
-            .map(|dir| dir.join("cairn"))
-            && bin.is_file()
-        {
-            return bin.to_string_lossy().into_owned();
+        if let Some(dir) = exe.parent().and_then(|deps| deps.parent()) {
+            for name in ["cairn", "cairn.exe"] {
+                let bin = dir.join(name);
+                if bin.is_file() {
+                    return bin.to_string_lossy().into_owned();
+                }
+            }
         }
         return exe.to_string_lossy().into_owned();
     }
@@ -510,10 +510,12 @@ pub fn claude_hook_command(entrypoint: &str) -> String {
 }
 
 /// Substrings identifying a cairn-written hook command for `entrypoint`.
-fn hook_command_markers(entrypoint: &str) -> [String; 2] {
+fn hook_command_markers(entrypoint: &str) -> [String; 4] {
     [
         format!("cairn' hooks run {entrypoint}"),
         format!("cairn hooks run {entrypoint}"),
+        format!("cairn.exe' hooks run {entrypoint}"),
+        format!("cairn.exe hooks run {entrypoint}"),
     ]
 }
 
@@ -4721,6 +4723,23 @@ mod tests {
             "Cursor timeouts count seconds"
         );
         assert_eq!(cursor["hooks"]["sessionEnd"][0]["timeout"], json!(60));
+    }
+
+    #[test]
+    fn entrypoints_are_read_from_an_exe_spelled_hook_command() {
+        // The shape a Windows install writes: an absolute, quoted `cairn.exe`.
+        for command in [
+            r"'C:\Users\a\.cargo\bin\cairn.exe' hooks run post_edit",
+            r#"C:\Users\a\.cargo\bin\cairn.exe hooks run post_edit"#,
+            r"CAIRN_HOME='C:\h' 'C:\cairn.exe' hooks run post_edit",
+        ] {
+            let entries =
+                json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": command }] }]);
+            assert_eq!(entrypoints_of(&entries), ["post_edit"], "{command}");
+        }
+        // A user hook that merely mentions cairn is not claimed.
+        let user = json!([{ "command": "echo run cairn.exe hooks yourself" }]);
+        assert!(entrypoints_of(&user).is_empty());
     }
 
     #[test]

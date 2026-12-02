@@ -724,11 +724,11 @@ pub struct Concept {
 }
 
 impl Concept {
-    /// Read a concept from `path`; `concept_id` is the absolute path sans .md.
+    /// Read a concept from `path`; `concept_id` is the absolute path sans .md, `/`-separated.
     pub fn from_file(path: &Path) -> std::io::Result<Concept> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
-        let concept_id = path.with_extension("").to_string_lossy().to_string();
+        let concept_id = path.with_extension("").to_string_lossy().replace('\\', "/");
         Ok(Self::from_text(&text, concept_id))
     }
 
@@ -2150,12 +2150,12 @@ fn memory_refs_match(concept_id: &str) -> Option<(String, Vec<String>)> {
     if concept_id.is_empty() {
         return None;
     }
-    // An absolute row may carry a drive prefix or a leading `/` from another platform.
-    let stored_absolute = Path::new(concept_id).is_absolute() || concept_id.starts_with('/');
-    let rel = if stored_absolute {
+    // Stored rows and the relative suffix are `/`-separated; an id may carry `\`.
+    let concept_id = concept_id.replace('\\', "/");
+    let rel = if Path::new(&concept_id).is_absolute() {
         concept_id.find("memory/").map(|pos| &concept_id[pos..])
     } else {
-        Some(concept_id)
+        Some(concept_id.as_str())
     };
     Some(match rel {
         None => ("memory_path = ?1".to_string(), vec![concept_id.to_string()]),
@@ -9960,6 +9960,17 @@ mod tests {
             stored, "memory/tribal/used",
             "recall rows are keyed by the relative id"
         );
+    }
+
+    #[test]
+    fn ref_predicate_ignores_the_separator_of_an_absolute_id() {
+        let (posix_predicate, posix_params) =
+            memory_refs_match("/old/home/.knowledge/memory/tribal/mover").expect("predicate");
+        let (native_predicate, native_params) =
+            memory_refs_match("\\old\\home\\.knowledge\\memory\\tribal\\mover").expect("predicate");
+        assert_eq!(native_predicate, posix_predicate);
+        assert_eq!(native_params, posix_params);
+        assert_eq!(posix_params[1], "memory/tribal/mover");
     }
 
     #[test]
