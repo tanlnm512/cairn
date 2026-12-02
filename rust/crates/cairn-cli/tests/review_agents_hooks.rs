@@ -679,17 +679,22 @@ fn pin_closed_daemon_port(fx: &Fixture) -> Option<Child> {
     }
     #[cfg(target_os = "linux")]
     {
-        // The liveness check reads argv[0]: the holder must be a cairn-named program.
+        // /proc/<pid>/cmdline names the interpreter for a script, so the holder
+        // is a real program exec'd with a cairn argv: `yes` runs forever and
+        // ignores the words after its first argument. `exec -a` is a bash-ism.
         let bin = fx.home.join("fake-bin");
         std::fs::create_dir_all(&bin).expect("bin dir");
-        let cairn = bin.join("cairn");
-        std::fs::write(&cairn, "#!/bin/sh\nsleep 120\n").expect("fake cairn");
-        let mut perms = std::fs::metadata(&cairn).expect("meta").permissions();
-        use std::os::unix::fs::PermissionsExt as _;
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&cairn, perms).expect("exec bit");
-        let holder = Command::new(&cairn)
-            .args(["serve", "run", "--port", "1"])
+        let yes = ["/usr/bin/yes", "/bin/yes"]
+            .into_iter()
+            .find(|p| Path::new(p).is_file())
+            .expect("a yes binary");
+        let holder = Command::new("bash")
+            .arg("-c")
+            .arg(format!(
+                "exec -a '{}' '{}' serve run --port 1 >/dev/null 2>&1",
+                bin.join("cairn").display(),
+                yes
+            ))
             .spawn()
             .expect("port holder");
         std::fs::write(fx.home.join("mcp-daemon.pid"), format!("{}\n", holder.id()))

@@ -222,7 +222,12 @@ mod tests {
                     Ok(conn)
                 })
                 .expect("initial acquire");
+            // A rename leaves the open handle on the old file; a copy into place
+            // rewrites what the handle reads, so only the rename carries the premise.
+            #[cfg(not(windows))]
             assert_eq!(read_marker(&lease), "v1");
+            #[cfg(windows)]
+            let _ = &lease;
         }
 
         let next = slot
