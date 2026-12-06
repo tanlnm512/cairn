@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="module-drift-gate-title module-drift-gate-desc" id="module-drift-gate-root">
+        <title id="module-drift-gate-title">How a change meets the module drift gate</title>
+        <desc id="module-drift-gate-desc">The module-map command reads the registry, the baseline and the engine source tree, extracts imports, sizes and table writes with tree-sitter, regenerates the module map, and in check mode fails CI on orphans, new debt, stale debt, cycles or a stale map; update-baseline and init rewrite the baseline shrink-only.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #module-drift-gate-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #module-drift-gate-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #module-drift-gate-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#module-drift-gate-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="module-drift-gate-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="module-drift-gate-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Column labels -->
+        <text x="80" y="52" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">INPUTS</text>
+        <text x="420" y="52" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">THE GATE</text>
+        <text x="700" y="52" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">OUTCOMES</text>
+
+        <!-- Connectors drawn before boxes -->
+        <!-- modules.json -> xtask -->
+        <path d="M 320,108 H 370 Q 378,108 378,116 V 178 Q 378,186 386,186 H 416" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-drift-gate-arrow)"/>
+        <!-- baseline.json -> xtask -->
+        <line x1="320" y1="206" x2="416" y2="206" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-drift-gate-arrow)"/>
+        <!-- src tree -> xtask -->
+        <path d="M 320,304 H 370 Q 378,304 378,296 V 226 Q 378,218 386,218 H 416" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-drift-gate-arrow)"/>
+        <!-- xtask -> module-map.md -->
+        <path d="M 540,176 V 100 Q 540,92 548,92 H 692" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-drift-gate-arrow)"/>
+        <!-- xtask -> CI fails -->
+        <line x1="660" y1="200" x2="692" y2="200" stroke="#bf4520" stroke-width="1.2" marker-end="url(#module-drift-gate-arrow-accent)"/>
+        <!-- xtask -> CI passes -->
+        <path d="M 660,236 V 282 Q 660,290 668,290 H 692" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-drift-gate-arrow)"/>
+        <!-- xtask -> baseline (shrink-only writes) -->
+        <path d="M 540,266 V 344 Q 540,352 532,352 H 260 Q 252,352 252,344 V 236" fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-drift-gate-arrow-accent)"/>
+        <text x="556" y="308" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace">--init · seed once</text>
+        <text x="556" y="324" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace">--update-baseline · shrink only, refuses growth</text>
+
+        <!-- INPUT: modules.json -->
+        <rect x="80" y="80" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="80" width="240" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="88" y="86" width="48" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="112" y="95" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">REGISTRY</text>
+        <text x="200" y="110" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">docs/modules/modules.json</text>
+        <text x="200" y="126" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">46 modules · may_import · writers</text>
+
+        <!-- INPUT: baseline.json -->
+        <rect x="80" y="178" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="178" width="240" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="88" y="184" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="116" y="193" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">BASELINE</text>
+        <text x="200" y="208" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">docs/modules/baseline.json</text>
+        <text x="200" y="224" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">illegal imports · oversize · extra writers</text>
+
+        <!-- INPUT: engine src tree -->
+        <rect x="80" y="276" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="276" width="240" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="88" y="282" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="106" y="291" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TREE</text>
+        <text x="200" y="306" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">engine src tree</text>
+        <text x="200" y="322" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">rust/crates/*/src</text>
+
+        <!-- THE GATE: xtask module-map -->
+        <rect x="420" y="176" width="240" height="90" rx="6" fill="#f5f5f5"/>
+        <rect x="420" y="176" width="240" height="90" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="428" y="182" width="40" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="448" y="191" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">XTASK</text>
+        <text x="540" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cargo xtask module-map</text>
+        <text x="540" y="230" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">tree-sitter: use trees · scoped paths</text>
+        <text x="540" y="244" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">write SQL · prod lines · cycles</text>
+        <text x="540" y="258" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">--check · --json · --init · --update-baseline</text>
+
+        <!-- OUTCOME: module-map.md -->
+        <rect x="700" y="64" width="220" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="700" y="64" width="220" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="708" y="70" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="736" y="79" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">RENDER</text>
+        <text x="810" y="94" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">docs/modules/module-map.md</text>
+        <text x="810" y="110" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">regenerated from the registry</text>
+
+        <!-- OUTCOME: CI fails -->
+        <rect x="700" y="172" width="220" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="700" y="172" width="220" height="56" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="708" y="178" width="56" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="736" y="187" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FAIL</text>
+        <text x="810" y="202" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">--check exits 1</text>
+        <text x="810" y="218" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">orphan · new debt · stale debt</text>
+
+        <!-- OUTCOME: CI passes -->
+        <rect x="700" y="262" width="220" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="700" y="262" width="220" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="708" y="268" width="60" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="738" y="277" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">CLEAN</text>
+        <text x="810" y="292" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">--check exits 0</text>
+        <text x="810" y="308" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">runs in the quality-ratchet CI job</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="378" x2="920" y2="378" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="394" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <line x1="120" y1="400" x2="148" y2="400" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-drift-gate-arrow)"/>
+        <text x="156" y="403" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">reads · regenerates</text>
+
+        <line x1="300" y1="400" x2="328" y2="400" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-drift-gate-arrow-accent)"/>
+        <text x="336" y="403" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">shrink-only baseline write</text>
+
+        <rect x="528" y="394" width="16" height="12" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="552" y="403" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">gate failure stops the PR</text>
+
+        <text x="920" y="403" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">the baseline is the split backlog</text>
+      </svg>

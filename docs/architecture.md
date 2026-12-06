@@ -75,6 +75,13 @@ files inside it, and `--db` wins over everything in-process.
 
 ## Module map
 
+Every engine source file belongs to exactly one owning module, recorded in
+[docs/modules/modules.json](modules/modules.json) and published as
+[docs/modules/module-map.md](modules/module-map.md);
+`cargo xtask module-map --check` fails CI when the registry and the code
+drift. How to read it and where the layering is headed:
+[docs/modules/index.md](modules/index.md).
+
 | Crate | Purpose |
 |---|---|
 | `cairn-store` | `.kg` schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), vec0 helpers, the build lock and staged-swap primitives, canonical dump for parity diffs (`conn.rs`, `schema.rs`, `vec0.rs`, `swap.rs`, `dump.rs`) |

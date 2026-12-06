@@ -66,6 +66,9 @@ the escalation tools need.
 3. Call `get_callers` to understand who depends on what you are changing (within-repo)
 4. Call `cross_repo_deps(repo_name)` for cross-repo blast radius
 5. Call `impact_analysis(symbol_name)` if making breaking changes (within-repo recursive)
+6. Creating or moving an engine source file? Add it to its owning module in
+   `docs/modules/modules.json` first (`cargo xtask module-map --check` fails
+   on unregistered files; see `docs/modules/index.md`)
 
 ### Resolution-aware querying (precise vs fuzzy)
 
@@ -108,6 +111,9 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
    - type="mistake" for errors others should avoid
    - type="workaround" for non-obvious solutions used
 4. Set confidence (0.0-1.0) based on how sure you are
+5. If the task created, moved, or deleted engine source files, run
+   `cargo xtask module-map --check` and land any registry/baseline/map updates
+   in the same change (shrinking the baseline is always welcome)
 
 ## PR review (the audit gate)
 

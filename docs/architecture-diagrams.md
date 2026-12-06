@@ -1341,3 +1341,84 @@ The design principle behind this layout: **golden tests pin order-invariant fact
 | `cairn-store` | `canonical_dump_golden` | byte equality of the canonical dump |
 
 Source: `rust/crates/*/tests/`, `rust/crates/xtask/src/{parity,cli_golden,flow_coverage,conformance_table}.rs`, `scripts/g2_check.sh`, `.github/workflows/{rust,rust-parity,weekly-smoke}.yml`.
+
+### 7.7 Module map — the layering the registry encodes
+
+Every engine source file belongs to one owning module
+([docs/modules/modules.json](modules/modules.json)). The arrows below are the
+`may_import` edges the registry allows; baselined debt is the set of real
+edges the code still has that these arrows do not.
+
+```mermaid
+flowchart TB
+    CMDS["cli commands<br/>core · lifecycle · knowledge · daemon · dashboard · agents · doctor · pack"]
+    APP["cli.app + cli.shared"]
+    GATES["cli.gates"]
+    DAEMON["cairn-daemon<br/>server · lifecycle · tools"]
+    BUILD["cairn-build<br/>scan · graph · resolver · incremental · scip · derived · embed"]
+    PARSE["cairn-parse<br/>per-language extraction"]
+    QK["query knowledge<br/>km · tasks · wiki · ingest · skillgen · review"]
+    QG["query graph/nav<br/>graph · nav · flow · repo · federation · blast · search"]
+    EMB["cairn-embed<br/>(future crate)"]
+    UTIL["cairn-util / query.util<br/>json · text · http"]
+    STORE["cairn-store<br/>core · schema · swap · dump"]
+
+    CMDS --> APP
+    CMDS --> BUILD
+    CMDS --> QK
+    CMDS --> DAEMON
+    GATES --> BUILD
+    DAEMON --> QK
+    DAEMON --> STORE
+    APP --> STORE
+    BUILD --> PARSE
+    QK --> QG
+    QK --> EMB
+    BUILD --> EMB
+    BUILD --> STORE
+    QG --> EMB
+    QG --> STORE
+    EMB --> UTIL
+    QG --> UTIL
+    BUILD --> UTIL
+```
+
+Commands are leaves: only `cli.app` imports them, and they import only
+`cli.shared` and the engine crates. `query.graph` is the base of the query
+crate — navigation, flow, repo, federation, blast and search point at it,
+never the reverse. Each table has exactly one writing module, and
+`cairn-util` plus `cairn-embed` (future crates) take the shared-helper and
+embedding layers out of `cairn-build` and `cairn-query`, removing the
+inverted build-to-query dependency.
+
+Source: `docs/modules/modules.json`, `docs/modules/index.md`.
+
+### 7.8 Module drift gate — how a change meets the registry
+
+```mermaid
+flowchart LR
+    REG["docs/modules/modules.json<br/>46 modules · may_import · writers"]
+    BASE["docs/modules/baseline.json<br/>illegal imports · oversize · extra writers"]
+    SRC["engine src tree<br/>rust/crates/*/src"]
+
+    X["cargo xtask module-map<br/>tree-sitter extraction"]
+    REG --> X
+    BASE --> X
+    SRC --> X
+
+    X --> MAP["docs/modules/module-map.md<br/>regenerated"]
+    X --> CI{"--check"}
+    CI -- "orphan · new debt · stale debt · cycle · stale map" --> FAIL["CI fails"]
+    CI -- "clean" --> OK["CI passes"]
+    UPD["--update-baseline<br/>shrink only"] --> BASE
+    INIT["--init<br/>seed once"] --> BASE
+    X --> UPD
+    X --> INIT
+```
+
+The gate runs in the `quality-ratchet` CI job next to the other freshness
+gates. The baseline is the split backlog: each follow-up refactor phase ends
+with a smaller baseline, and `--update-baseline` refuses to write one entry
+the tree does not justify.
+
+Source: `rust/crates/xtask/src/{module_map,rust_extract}.rs`, `.github/workflows/ci.yml` (quality-ratchet), `docs/modules/baseline.json`, `Makefile`.

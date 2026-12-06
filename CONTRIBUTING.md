@@ -42,7 +42,9 @@ cargo xtask parity --store self && cargo xtask cli-golden   # frozen-oracle repl
 
 The oracle replays run against the release binary on every PR and
 nightly; run them locally when touching the frozen oracles under
-`rust/golden/`. Run both loops before opening a PR.
+`rust/golden/`. Run both loops before opening a PR. If your change
+creates, moves or deletes engine source files, keep the module map green:
+`cargo xtask module-map --check` (workflow: `docs/modules/index.md`).
 
 ### Performance changes
 

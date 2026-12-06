@@ -24,6 +24,7 @@ Author — confirm before requesting review (procedure: `docs/review-checklist.m
 
 - [ ] **Blast radius checked** — `explore` + `impact_analysis` on changed public symbols; `cross_repo_deps("cairn")` if public API touched
 - [ ] **Layering respected** — `ask_compass` on changed files; no documented-boundary violations
+- [ ] **Module map current** — files created/moved/deleted are registered in `docs/modules/modules.json`; `cargo xtask module-map --check` green (new debt baselined via `--update-baseline`, never growth)
 - [ ] **Graph updated** — `cairn update` ran so blast-radius is current
 - [ ] **Memory recorded** — `record_memory` for any decision / pattern / mistake
 - [ ] **Fallback/perf paths** — if the change alters a fallback or performance path, `cairn doctor` was run and the telemetry signal exposing the degradation is named
