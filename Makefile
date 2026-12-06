@@ -1,4 +1,4 @@
-.PHONY: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink verify-protection release help
+.PHONY: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink verify-protection release help
 
 evals:
 	cargo xtask skill-evals
@@ -34,6 +34,18 @@ comment-style:
 # Rewrites the comment baseline after cleanup; refuses growth.
 comment-style-shrink:
 	@cargo xtask comment-style --update $(ARGS)
+
+# Module registry vs code drift gate; regenerates docs/modules/module-map.md.
+module-map:
+	@cargo xtask module-map $(ARGS)
+
+# Seeds the module debt baseline (first run only); refuses to overwrite.
+module-map-init:
+	@cargo xtask module-map --init $(ARGS)
+
+# Rewrites the module baseline after cleanup; refuses growth.
+module-map-shrink:
+	@cargo xtask module-map --update-baseline $(ARGS)
 
 # Maintainer-only main protection check; gh needs admin-scoped auth.
 # Deliberately not wired into CI.
@@ -75,7 +87,7 @@ release:
 	@cargo xtask bump --dry-run
 
 help:
-	@echo "Targets: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink verify-protection release help"
+	@echo "Targets: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink verify-protection release help"
 	@echo ""
 	@echo "  evals                  validate skill eval specs"
 	@echo "  ci-local               clean-room CI replication in a Linux container"
@@ -85,6 +97,10 @@ help:
 	@echo "  comment-style          gate long Rust comment/doc blocks against the baseline"
 	@echo "                         (ARGS=--json for machine-readable output)"
 	@echo "  comment-style-shrink   rewrite the baseline after cleanup; refuses growth"
+	@echo "  module-map             gate the module registry against the engine tree"
+	@echo "                         (ARGS=--check for the CI mode, --json for machines)"
+	@echo "  module-map-init        seed the module debt baseline (first run only)"
+	@echo "  module-map-shrink      rewrite the module baseline after cleanup; refuses growth"
 	@echo "  verify-protection      maintainer-only main branch protection check"
 	@echo "                         (ARGS=--json for machine-readable output)"
 	@echo "  release                print the release walkthrough + preview the next bump"

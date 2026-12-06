@@ -30,6 +30,9 @@ Stack, build and test runners, and gates. Cited from `Cargo.toml`,
   YAML/TOML/merge checks, large files, the Rust comment/doc-block length
   ratchet (`check-comment-lengths`, shrink-only baseline), cargo fmt, cargo
   clippy.
+- Module drift gate: `cargo xtask module-map --check` (quality ratchet in
+  `ci.yml`) — registry, import rules and the shrink-only debt baseline in
+  `docs/modules/`.
 - CI workflows:
 
 | Workflow | Trigger | Jobs |

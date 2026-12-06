@@ -34,7 +34,8 @@ Vendored: `rust/vendor/tree-sitter-dart` (workspace member) and
 
 ## Development tooling
 - `rust/crates/xtask/`: repo gates, replay oracles, canonical-dump tooling
-  and the measured gates (`cargo xtask` lists them).
+  and the measured gates (`cargo xtask` lists them), including the module
+  drift gate (`cargo xtask module-map --check` over `docs/modules/`).
 - `scripts/`: installers (`install.sh`, `uninstall.sh`), `g2_check.sh`,
   `ci-local.sh`, `wheel-smoke.sh`.
 - `tests/fixtures/`: the per-language parser golden corpus (`golden/`) and

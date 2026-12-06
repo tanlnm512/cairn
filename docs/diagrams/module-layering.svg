@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="module-layering-title module-layering-desc" id="module-layering-root">
+        <title id="module-layering-title">The module layering the registry encodes</title>
+        <desc id="module-layering-desc">Ranked may-import graph of the cairn modules: the CLI command modules on top under cli.app, the daemon and the build and query engines in the middle bands, the store floor at the bottom, and the future cairn-embed and cairn-util crates that phase one lifts out of build and query. Every arrow is an edge the module registry allows; baselined debt is the set of real edges the code still has that these arrows do not.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #module-layering-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #module-layering-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #module-layering-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#module-layering-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="module-layering-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="module-layering-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Rank labels (left margin) -->
+        <text x="40" y="120" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 0</text>
+        <text x="40" y="228" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 1</text>
+        <text x="40" y="334" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 2</text>
+        <text x="40" y="434" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 3</text>
+        <text x="40" y="528" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 4</text>
+
+        <!-- Connectors drawn before boxes; arrows read "may import" -->
+        <!-- commands -> cli.app + cli.shared -->
+        <line x1="280" y1="152" x2="280" y2="192" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- commands -> daemon -->
+        <path d="M 560,152 V 172 Q 560,180 568,180 H 752 Q 760,180 760,188 V 192" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- commands -> build (left margin corridor) -->
+        <path d="M 160,116 H 104 Q 96,116 96,124 V 268 Q 96,276 104,276 H 272 Q 280,276 280,284 V 292" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- commands -> query knowledge (right margin corridor) -->
+        <path d="M 640,116 H 908 Q 916,116 916,124 V 268 Q 916,276 908,276 H 768 Q 760,276 760,284 V 292" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- cli.gates -> build -->
+        <path d="M 720,136 V 164 Q 720,172 712,172 H 448 Q 440,172 440,180 V 320 Q 440,324 436,324 H 404" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- daemon -> query knowledge -->
+        <line x1="760" y1="252" x2="760" y2="292" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- daemon -> store (right corridor past embed) -->
+        <path d="M 880,224 H 928 Q 936,224 936,232 V 520 Q 936,528 928,528 H 404" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- cli.app -> store (left corridor) -->
+        <path d="M 160,224 H 72 Q 64,224 64,232 V 520 Q 64,528 72,528 H 116" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- build -> parse -->
+        <line x1="200" y1="364" x2="200" y2="392" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- query knowledge -> query graph/nav -->
+        <path d="M 700,352 V 376 Q 700,384 692,384 H 588 Q 580,384 580,392 V 396" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- build -> store (floor) -->
+        <path d="M 340,364 V 480 Q 340,488 348,488 H 388 Q 396,488 396,492 V 496" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- graph/nav -> store -->
+        <path d="M 560,464 V 476 Q 560,484 552,484 H 416 Q 408,484 408,490 V 496" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <!-- build -> cairn-embed (future) -->
+        <path d="M 404,340 V 364 Q 404,372 412,372 H 832 Q 840,372 840,380 V 392" fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-layering-arrow-accent)"/>
+        <!-- query knowledge -> cairn-embed (future) -->
+        <path d="M 820,352 V 376 Q 820,384 828,384 H 836 Q 840,384 840,388 V 392" fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-layering-arrow-accent)"/>
+        <!-- graph/nav -> cairn-embed (future) -->
+        <line x1="684" y1="424" x2="752" y2="424" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-layering-arrow-accent)"/>
+        <!-- cairn-embed -> cairn-util (future) -->
+        <path d="M 840,452 V 476 Q 840,484 832,484 H 668 Q 660,484 660,488 V 492" fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-layering-arrow-accent)"/>
+        <!-- graph/nav -> cairn-util (future) -->
+        <path d="M 620,464 V 476 Q 620,484 628,484 H 652 Q 660,484 660,488 V 492" fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-layering-arrow-accent)"/>
+
+        <!-- RANK 0: cli commands -->
+        <rect x="160" y="80" width="480" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="160" y="80" width="480" height="72" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="168" y="86" width="28" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="182" y="95" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+        <text x="400" y="110" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cli commands</text>
+        <text x="400" y="126" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">core · lifecycle · knowledge · daemon · dashboard</text>
+        <text x="400" y="140" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">agents · doctor · pack</text>
+
+        <!-- RANK 0: cli.gates -->
+        <rect x="680" y="80" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="680" y="80" width="160" height="56" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="688" y="86" width="28" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="702" y="95" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+        <text x="760" y="110" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cli.gates</text>
+        <text x="760" y="126" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">parity gates</text>
+
+        <!-- RANK 1: cli.app + cli.shared -->
+        <rect x="160" y="196" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="160" y="196" width="240" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="168" y="202" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="182" y="211" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">CLI</text>
+        <text x="280" y="226" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cli.app + cli.shared</text>
+        <text x="280" y="242" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">clap tree · display · store paths</text>
+
+        <!-- RANK 1: cairn-daemon -->
+        <rect x="640" y="196" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="196" width="240" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="648" y="202" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="670" y="211" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">ENGINE</text>
+        <text x="760" y="226" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-daemon</text>
+        <text x="760" y="242" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">server · lifecycle · tools</text>
+
+        <!-- RANK 2: cairn-build -->
+        <rect x="160" y="296" width="240" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="160" y="296" width="240" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="168" y="302" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="190" y="311" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">ENGINE</text>
+        <text x="280" y="326" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-build</text>
+        <text x="280" y="342" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">scan · graph · resolver</text>
+        <text x="280" y="356" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">incremental · scip · derived · embed</text>
+
+        <!-- RANK 2: query knowledge -->
+        <rect x="640" y="296" width="240" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="296" width="240" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="648" y="302" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="670" y="311" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">QUERY</text>
+        <text x="760" y="326" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">query knowledge</text>
+        <text x="760" y="342" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">km · tasks · wiki · ingest · skillgen · review</text>
+
+        <!-- RANK 3: cairn-parse -->
+        <rect x="120" y="396" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="120" y="396" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="128" y="402" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="150" y="411" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">ENGINE</text>
+        <text x="200" y="426" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-parse</text>
+        <text x="200" y="442" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">per-language extraction</text>
+
+        <!-- RANK 3: query graph/nav -->
+        <rect x="440" y="396" width="240" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="440" y="396" width="240" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="448" y="402" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="470" y="411" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">QUERY</text>
+        <text x="560" y="426" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">query graph/nav</text>
+        <text x="560" y="442" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">graph · nav · flow · repo · federation</text>
+        <text x="560" y="456" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">blast · search</text>
+
+        <!-- RANK 3: cairn-embed (future) -->
+        <rect x="760" y="396" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="760" y="396" width="160" height="56" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.05"/>
+        <rect x="768" y="402" width="44" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="790" y="411" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FUTURE</text>
+        <text x="840" y="426" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-embed</text>
+        <text x="840" y="442" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">future crate · phase 1</text>
+
+        <!-- RANK 4: cairn-store (floor) -->
+        <rect x="120" y="496" width="280" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="120" y="496" width="280" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.05"/>
+        <rect x="128" y="502" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="148" y="511" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STORE</text>
+        <text x="260" y="526" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-store</text>
+        <text x="260" y="542" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">core · schema · swap · dump</text>
+
+        <!-- RANK 4: cairn-util (future) -->
+        <rect x="560" y="496" width="200" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="560" y="496" width="200" height="56" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.05"/>
+        <rect x="568" y="502" width="44" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="590" y="511" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FUTURE</text>
+        <text x="660" y="526" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn-util / query.util</text>
+        <text x="660" y="542" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">json · text · http</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="580" x2="920" y2="580" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="596" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <line x1="120" y1="602" x2="148" y2="602" stroke="#4f5d75" stroke-width="1" marker-end="url(#module-layering-arrow)"/>
+        <text x="156" y="605" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">may import (allowed by the registry)</text>
+
+        <line x1="368" y1="602" x2="396" y2="602" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#module-layering-arrow-accent)"/>
+        <text x="404" y="605" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">future edge (phase 1 lifts the crate out)</text>
+
+        <rect x="608" y="596" width="16" height="12" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="632" y="605" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">command modules (leaves)</text>
+
+        <text x="920" y="605" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">unshown edges = baselined debt</text>
+      </svg>

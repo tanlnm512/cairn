@@ -108,6 +108,8 @@ jobs:
           ' comment-style.json
       - name: Doc links resolve
         run: cargo xtask check-doc-links
+      - name: Module map matches the tree
+        run: cargo xtask module-map --check
       - name: Flow coverage table is fresh
         run: cargo xtask flow-coverage --check
       - name: Conformance table matches the fixtures

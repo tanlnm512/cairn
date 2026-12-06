@@ -1,0 +1,83 @@
+# Modules — how cairn's engine is organized
+
+← [Architecture](../architecture.md) · Generated map: [module-map.md](module-map.md)
+
+Every engine source file under `rust/crates/cairn-{store,parse,build,query,daemon,cli}/src`
+belongs to exactly one module. The registry
+([modules.json](modules.json)) names the modules, their files, flows,
+surfaces, tables, allowed imports and tests; [module-map.md](module-map.md)
+renders it; `cargo xtask module-map --check` fails CI when the code and the
+registry drift. The debt still tolerated lives in
+[baseline.json](baseline.json) and only shrinks.
+
+## Reading the layering
+
+- Commands are leaves. `cli.app` (the clap tree and display shell) imports
+  every command module; commands import `cli.shared` and the engine crates,
+  never each other and never `cli.app`.
+- `query.graph` is the base of the query crate. Navigation, flow, repo,
+  federation, blast and search may point at it — never the reverse. The
+  knowledge layer (`query.km` and its satellites) may reach across the query
+  crate; nothing reaches back into it except `query.tasks` and the wiki /
+  ingest / skillgen trio it serves.
+- `cairn-build` flows parse → scan → graph → (resolver, scip, incremental,
+  derived, embed). Scan and util sit at the bottom; nothing below imports
+  anything above.
+- Each table has exactly one writing module (see the ownership table in
+  [module-map.md](module-map.md)). Schema DDL in `store.schema` is exempt;
+  the staged swap's database-to-database copies are not table writes.
+- `query.util` and `build.util` import nothing from their own crates — they
+  are the shared-helper floor. `cairn-util` and `cairn-embed` will take over
+  the first role in a follow-up phase.
+
+## Triage recipe
+
+1. Take the symptom (a failing command, tool or route) and name its flow
+   (`F1`–`F9`, [docs/flows/index.md](../flows/index.md)).
+2. Open [module-map.md](module-map.md), find the surface in the Surfaces
+   column, and read along the row to the module, its files and its tests.
+3. Run those tests first; `cargo test -p <crate>` keeps the loop short.
+4. Changes to a module's imports: check the Allowed imports column — an edge
+   the registry does not allow either becomes `may_import` (with a reason in
+   the PR) or is debt the baseline refuses.
+
+## Adding or moving a file
+
+1. Register the file in the destination module in `modules.json` **before**
+   creating or moving it — the gate fails on orphans and on paths that do
+   not exist.
+2. Create or move the file. Keep the destination module's `may_import`
+   honest: if the file needs a new edge, extend the importing module's list,
+   not the target's.
+3. Run `cargo xtask module-map --check`. It fails on new debt, stale debt,
+   import cycles, oversize files and a stale map; plain
+   `cargo xtask module-map` regenerates the map.
+
+## Shrinking the baseline
+
+The baseline is the split backlog: each entry is an illegal import edge, an
+oversize file, or a table written by more than one module. Fix the debt in
+code, run `cargo xtask module-map --update-baseline` — it rewrites the file,
+refuses growth, and the check passes only when the tree and the baseline
+agree. A PR that lands a fix must land the smaller baseline with it.
+
+## Follow-up phases, in evidence order
+
+1. **Build pipeline.** Extract `build.persist` as the single writer of the
+   graph tables, breaking the `builder ↔ incremental ↔ scip` cycle. Add
+   `cairn-embed` and `cairn-util`, and remove the `cairn-build` →
+   `cairn-query` dependency (the inverted layer: the embedder, the OKF
+   types, the structural-edges constant and the JSON helper).
+2. **Daemon and agents.** Split `lifecycle.rs` and `tools.rs`; split
+   `agent_install.rs` per agent client. Move the shell helpers commands
+   reach for (display, paths) into `cli.shared`, which breaks the
+   command-module cycle.
+3. **Knowledge and memory.** Split `tools_km.rs` into memory, docs, compass,
+   router, critic and workflow; split `graph.rs` and `cmds_knowledge.rs`;
+   break the two query cycles.
+4. **CLI and dashboard.** Split `cmds_core.rs` and `cmds_lifecycle.rs`;
+   make doctor checks per module; point the dashboard at query functions
+   instead of its own SQL.
+
+Each phase exits when the baseline is smaller, `cargo test --workspace` is
+green and the parity suites pass.

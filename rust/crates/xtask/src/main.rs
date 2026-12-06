@@ -15,9 +15,11 @@ mod flow_coverage;
 mod golden_record;
 mod kg_diff;
 mod kg_normalize;
+mod module_map;
 mod parity;
 #[cfg(test)]
 mod release_contract;
+mod rust_extract;
 mod scip_fixture;
 mod skill_evals;
 mod verify_protection;
@@ -30,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "kg-diff",
     "corner-store",
     "flow-coverage",
+    "module-map",
     "baseline",
     "closure-bench",
     "comment-style",
@@ -59,6 +62,7 @@ fn main() -> ExitCode {
         "kg-diff" => kg_diff::run(rest),
         "corner-store" => corner_store::run(rest),
         "flow-coverage" => flow_coverage::run(rest),
+        "module-map" => module_map::run(rest),
         "baseline" => baseline::run(rest),
         "closure-bench" => closure_bench::run(rest),
         "comment-style" => comment_style::run(rest),

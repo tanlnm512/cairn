@@ -15,6 +15,9 @@ channel ships. The workspace version is bumped at release time; cut the
   Opt-in native-embed tests run with `CAIRN_EMBED_TEST_NATIVE=1 cargo test -p
   cairn-query --features local-embed --test native_embed` after
   `cairn embed --download-model` warms the model cache.
+- Module drift gate: `cargo xtask module-map --check` (ci.yml quality-ratchet)
+  fails on registry drift — orphans, imports outside `docs/modules/modules.json`,
+  new or stale baseline debt, cycles, a stale map.
 - Dependencies: exact `=` pins for the storage/server/parsing crates (the
   kotlin grammar by git rev), caret ranges for tokio, axum, serde,
   serde_json, regex; all gated by cargo-deny

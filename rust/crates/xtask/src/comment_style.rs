@@ -69,7 +69,7 @@ impl Violation {
 
 // --- Rust source model (tree-sitter) ---
 
-fn parse_rust(source: &str) -> std::result::Result<Tree, String> {
+pub(crate) fn parse_rust(source: &str) -> std::result::Result<Tree, String> {
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_rust::LANGUAGE.into())
@@ -80,20 +80,20 @@ fn parse_rust(source: &str) -> std::result::Result<Tree, String> {
 }
 
 /// Decode source bytes: BOM dropped, universal newlines.
-fn decode_source(bytes: &[u8]) -> std::result::Result<String, String> {
+pub(crate) fn decode_source(bytes: &[u8]) -> std::result::Result<String, String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let text = std::str::from_utf8(bytes).map_err(|err| format!("invalid UTF-8: {err}"))?;
     Ok(text.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
-fn is_generated(source: &str) -> bool {
+pub(crate) fn is_generated(source: &str) -> bool {
     source
         .lines()
         .take(GENERATED_HEADER_LINES)
         .any(|line| line.contains("@generated") || line.contains("DO NOT EDIT"))
 }
 
-fn preorder(root: Node) -> Vec<Node> {
+pub(crate) fn preorder(root: Node) -> Vec<Node> {
     let mut nodes = Vec::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {

@@ -1,0 +1,352 @@
+{
+  "extra_writers": [
+    {
+      "module": "cli.knowledge",
+      "table": "agent_symbols"
+    },
+    {
+      "module": "build.derived",
+      "table": "closure_state"
+    },
+    {
+      "module": "build.incremental",
+      "table": "edges"
+    },
+    {
+      "module": "build.resolver",
+      "table": "edges"
+    },
+    {
+      "module": "build.scip",
+      "table": "edges"
+    },
+    {
+      "module": "build.graph",
+      "table": "embeddings"
+    },
+    {
+      "module": "build.graph",
+      "table": "embeddings_mv"
+    },
+    {
+      "module": "build.incremental",
+      "table": "events"
+    },
+    {
+      "module": "build.incremental",
+      "table": "files"
+    },
+    {
+      "module": "build.incremental",
+      "table": "imports"
+    },
+    {
+      "module": "query.tasks",
+      "table": "knowledge_doc_refs"
+    },
+    {
+      "module": "query.tasks",
+      "table": "knowledge_edges"
+    },
+    {
+      "module": "build.embed",
+      "table": "knowledge_embeddings"
+    },
+    {
+      "module": "build.embed",
+      "table": "memory_embeddings"
+    },
+    {
+      "module": "build.incremental",
+      "table": "parse_errors"
+    },
+    {
+      "module": "build.incremental",
+      "table": "rationale"
+    },
+    {
+      "module": "build.scip",
+      "table": "skipped_files"
+    },
+    {
+      "module": "build.incremental",
+      "table": "symbols"
+    },
+    {
+      "module": "cli.core",
+      "table": "tool_metrics"
+    }
+  ],
+  "illegal_imports": [
+    {
+      "from": "build.derived",
+      "to": "query.graph"
+    },
+    {
+      "from": "build.embed",
+      "to": "build.resolver"
+    },
+    {
+      "from": "build.embed",
+      "to": "query.km"
+    },
+    {
+      "from": "build.embed",
+      "to": "query.search"
+    },
+    {
+      "from": "build.graph",
+      "to": "build.derived"
+    },
+    {
+      "from": "build.graph",
+      "to": "build.incremental"
+    },
+    {
+      "from": "build.graph",
+      "to": "query.util"
+    },
+    {
+      "from": "build.incremental",
+      "to": "build.derived"
+    },
+    {
+      "from": "build.incremental",
+      "to": "build.embed"
+    },
+    {
+      "from": "build.incremental",
+      "to": "build.resolver"
+    },
+    {
+      "from": "build.scan",
+      "to": "build.graph"
+    },
+    {
+      "from": "build.scip",
+      "to": "build.derived"
+    },
+    {
+      "from": "build.scip",
+      "to": "build.incremental"
+    },
+    {
+      "from": "cli.agents",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.agents",
+      "to": "cli.knowledge"
+    },
+    {
+      "from": "cli.core",
+      "to": "cli.agents"
+    },
+    {
+      "from": "cli.core",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.core",
+      "to": "cli.daemon"
+    },
+    {
+      "from": "cli.core",
+      "to": "cli.dashboard"
+    },
+    {
+      "from": "cli.core",
+      "to": "cli.knowledge"
+    },
+    {
+      "from": "cli.core",
+      "to": "cli.lifecycle"
+    },
+    {
+      "from": "cli.core",
+      "to": "cli.pack"
+    },
+    {
+      "from": "cli.daemon",
+      "to": "cli.agents"
+    },
+    {
+      "from": "cli.daemon",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.daemon",
+      "to": "cli.dashboard"
+    },
+    {
+      "from": "cli.daemon",
+      "to": "cli.doctor"
+    },
+    {
+      "from": "cli.daemon",
+      "to": "cli.lifecycle"
+    },
+    {
+      "from": "cli.dashboard",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.dashboard",
+      "to": "cli.lifecycle"
+    },
+    {
+      "from": "cli.doctor",
+      "to": "cli.agents"
+    },
+    {
+      "from": "cli.doctor",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.gates",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.knowledge",
+      "to": "cli.agents"
+    },
+    {
+      "from": "cli.knowledge",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.knowledge",
+      "to": "cli.core"
+    },
+    {
+      "from": "cli.knowledge",
+      "to": "cli.lifecycle"
+    },
+    {
+      "from": "cli.lifecycle",
+      "to": "cli.agents"
+    },
+    {
+      "from": "cli.lifecycle",
+      "to": "cli.app"
+    },
+    {
+      "from": "cli.lifecycle",
+      "to": "cli.core"
+    },
+    {
+      "from": "cli.lifecycle",
+      "to": "cli.daemon"
+    },
+    {
+      "from": "cli.lifecycle",
+      "to": "cli.dashboard"
+    },
+    {
+      "from": "cli.lifecycle",
+      "to": "cli.doctor"
+    },
+    {
+      "from": "cli.pack",
+      "to": "cli.core"
+    },
+    {
+      "from": "cli.pack",
+      "to": "cli.knowledge"
+    },
+    {
+      "from": "query.flow",
+      "to": "query.km"
+    },
+    {
+      "from": "query.flow",
+      "to": "query.search"
+    },
+    {
+      "from": "query.graph",
+      "to": "query.nav"
+    },
+    {
+      "from": "query.graph",
+      "to": "query.search"
+    },
+    {
+      "from": "query.km",
+      "to": "query.tasks"
+    },
+    {
+      "from": "query.repo",
+      "to": "query.km"
+    },
+    {
+      "from": "query.skillgen",
+      "to": "query.graph"
+    },
+    {
+      "from": "query.skillgen",
+      "to": "query.repo"
+    },
+    {
+      "from": "query.wiki",
+      "to": "query.graph"
+    }
+  ],
+  "oversize_files": [
+    {
+      "lines": 3648,
+      "path": "rust/crates/cairn-cli/src/agent_install.rs"
+    },
+    {
+      "lines": 4984,
+      "path": "rust/crates/cairn-cli/src/cmds_core.rs"
+    },
+    {
+      "lines": 2050,
+      "path": "rust/crates/cairn-cli/src/cmds_doctor.rs"
+    },
+    {
+      "lines": 6248,
+      "path": "rust/crates/cairn-cli/src/cmds_knowledge.rs"
+    },
+    {
+      "lines": 3225,
+      "path": "rust/crates/cairn-cli/src/cmds_lifecycle.rs"
+    },
+    {
+      "lines": 1861,
+      "path": "rust/crates/cairn-cli/src/dashboard/mod.rs"
+    },
+    {
+      "lines": 1700,
+      "path": "rust/crates/cairn-daemon/src/lifecycle.rs"
+    },
+    {
+      "lines": 2169,
+      "path": "rust/crates/cairn-parse/src/parser_script.rs"
+    },
+    {
+      "lines": 1607,
+      "path": "rust/crates/cairn-parse/src/parser_sys.rs"
+    },
+    {
+      "lines": 1710,
+      "path": "rust/crates/cairn-query/src/blast.rs"
+    },
+    {
+      "lines": 3044,
+      "path": "rust/crates/cairn-query/src/graph.rs"
+    },
+    {
+      "lines": 2622,
+      "path": "rust/crates/cairn-query/src/ingest.rs"
+    },
+    {
+      "lines": 2060,
+      "path": "rust/crates/cairn-query/src/tasks.rs"
+    },
+    {
+      "lines": 8549,
+      "path": "rust/crates/cairn-query/src/tools_km.rs"
+    }
+  ]
+}

@@ -1,0 +1,1131 @@
+{
+  "rules": {
+    "max_prod_lines_per_file": 1500
+  },
+  "modules": [
+    {
+      "id": "store.core",
+      "title": "Store layer: `.kg` connection factory, paths, home layout, safe exec",
+      "paths": [
+        "rust/crates/cairn-store/src/conn.rs",
+        "rust/crates/cairn-store/src/exec.rs",
+        "rust/crates/cairn-store/src/home.rs",
+        "rust/crates/cairn-store/src/lib.rs",
+        "rust/crates/cairn-store/src/paths.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "every command (store open)"
+      ],
+      "writes": [],
+      "may_import": [],
+      "tests": []
+    },
+    {
+      "id": "store.schema",
+      "title": "Store DDL, migrations, FTS5 and vec0 virtual tables",
+      "paths": [
+        "rust/crates/cairn-store/src/schema.rs",
+        "rust/crates/cairn-store/src/vec0.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "every command (schema and migrations)"
+      ],
+      "writes": [
+        "schema_meta",
+        "symbols_fts"
+      ],
+      "may_import": [
+        "store.core"
+      ],
+      "tests": []
+    },
+    {
+      "id": "store.swap",
+      "title": "Build lock and the staged build's atomic swap",
+      "paths": [
+        "rust/crates/cairn-store/src/swap.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build (staged swap)"
+      ],
+      "writes": [],
+      "may_import": [
+        "store.core",
+        "store.schema"
+      ],
+      "tests": [
+        "rust/crates/cairn-store/tests/review_store_swap.rs"
+      ]
+    },
+    {
+      "id": "store.dump",
+      "title": "Canonical store dump for parity diffs",
+      "paths": [
+        "rust/crates/cairn-store/src/dump.rs"
+      ],
+      "flows": [],
+      "surfaces": [
+        "cairn canonical-dump"
+      ],
+      "writes": [],
+      "may_import": [
+        "store.core",
+        "store.schema"
+      ],
+      "tests": [
+        "rust/crates/cairn-store/tests/canonical_dump_golden.rs"
+      ]
+    },
+    {
+      "id": "parse.core",
+      "title": "Parse model, tree-sitter registry, rationale records, generic tier",
+      "paths": [
+        "rust/crates/cairn-parse/src/generic.rs",
+        "rust/crates/cairn-parse/src/lib.rs",
+        "rust/crates/cairn-parse/src/model.rs",
+        "rust/crates/cairn-parse/src/rationale.rs",
+        "rust/crates/cairn-parse/src/registry.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update"
+      ],
+      "writes": [],
+      "may_import": [],
+      "tests": [
+        "rust/crates/cairn-parse/tests/parser_golden.rs"
+      ]
+    },
+    {
+      "id": "parse.script",
+      "title": "Script-language tree-sitter extraction",
+      "paths": [
+        "rust/crates/cairn-parse/src/parser_script.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update"
+      ],
+      "writes": [],
+      "may_import": [
+        "parse.core"
+      ],
+      "tests": []
+    },
+    {
+      "id": "parse.sys",
+      "title": "Systems-language tree-sitter extraction",
+      "paths": [
+        "rust/crates/cairn-parse/src/parser_sys.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update"
+      ],
+      "writes": [],
+      "may_import": [
+        "parse.core"
+      ],
+      "tests": []
+    },
+    {
+      "id": "parse.apple",
+      "title": "Apple-platform tree-sitter extraction",
+      "paths": [
+        "rust/crates/cairn-parse/src/parser_apple.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update"
+      ],
+      "writes": [],
+      "may_import": [
+        "parse.core"
+      ],
+      "tests": []
+    },
+    {
+      "id": "parse.jvm",
+      "title": "JVM-language tree-sitter extraction",
+      "paths": [
+        "rust/crates/cairn-parse/src/parser_jvm.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update"
+      ],
+      "writes": [],
+      "may_import": [
+        "parse.core"
+      ],
+      "tests": []
+    },
+    {
+      "id": "parse.web",
+      "title": "Web-language tree-sitter extraction",
+      "paths": [
+        "rust/crates/cairn-parse/src/parser_web.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update"
+      ],
+      "writes": [],
+      "may_import": [
+        "parse.core"
+      ],
+      "tests": []
+    },
+    {
+      "id": "build.scan",
+      "title": "Workspace scan: file discovery, ignore rules, build config",
+      "paths": [
+        "rust/crates/cairn-build/src/config.rs",
+        "rust/crates/cairn-build/src/gitignore.rs",
+        "rust/crates/cairn-build/src/scanner.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update"
+      ],
+      "writes": [],
+      "may_import": [
+        "build.util",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "build.graph",
+      "title": "Graph builder: staged full build and parse dispatch",
+      "paths": [
+        "rust/crates/cairn-build/src/builder.rs",
+        "rust/crates/cairn-build/src/lib.rs",
+        "rust/crates/cairn-build/src/parse_dispatch.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update",
+        "cairn import-scip"
+      ],
+      "writes": [
+        "closure_state",
+        "edges",
+        "files",
+        "imports",
+        "parse_errors",
+        "rationale",
+        "repo_build_state",
+        "repos",
+        "skipped_files",
+        "symbols"
+      ],
+      "may_import": [
+        "build.scan",
+        "build.resolver",
+        "build.scip",
+        "build.util",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-build/tests/builder_parity.rs",
+        "rust/crates/cairn-build/tests/builder_scip_overlay.rs"
+      ]
+    },
+    {
+      "id": "build.resolver",
+      "title": "Call-edge resolution: exact/ambiguous/unresolved triage",
+      "paths": [
+        "rust/crates/cairn-build/src/resolver.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build"
+      ],
+      "writes": [],
+      "may_import": [
+        "build.util",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-build/tests/resolver_semantics.rs"
+      ]
+    },
+    {
+      "id": "build.incremental",
+      "title": "Incremental graft: changed-file detection and re-merge",
+      "paths": [
+        "rust/crates/cairn-build/src/incremental.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn update",
+        "cairn sync"
+      ],
+      "writes": [],
+      "may_import": [
+        "build.graph",
+        "build.scan",
+        "build.util",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-build/tests/incremental_detect.rs",
+        "rust/crates/cairn-build/tests/incremental_graft.rs",
+        "rust/crates/cairn-build/tests/review_incremental_embed.rs"
+      ]
+    },
+    {
+      "id": "build.scip",
+      "title": "SCIP import and indexer overlay",
+      "paths": [
+        "rust/crates/cairn-build/src/scip/importer.rs",
+        "rust/crates/cairn-build/src/scip/indexers.rs",
+        "rust/crates/cairn-build/src/scip/mod.rs",
+        "rust/crates/cairn-build/src/scip/proto.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn import-scip",
+        "cairn build (SCIP overlay)"
+      ],
+      "writes": [],
+      "may_import": [
+        "build.scan",
+        "build.util",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-build/tests/scip_import.rs"
+      ]
+    },
+    {
+      "id": "build.derived",
+      "title": "Derived indexes: transitive closure, communities, dataflow",
+      "paths": [
+        "rust/crates/cairn-build/src/closure.rs",
+        "rust/crates/cairn-build/src/communities.rs",
+        "rust/crates/cairn-build/src/dataflow.rs"
+      ],
+      "flows": [
+        "F1",
+        "F2"
+      ],
+      "surfaces": [
+        "cairn closure",
+        "cairn communities",
+        "cairn dataflow build"
+      ],
+      "writes": [
+        "communities",
+        "dataflow",
+        "symbol_communities",
+        "transitive_edges"
+      ],
+      "may_import": [
+        "build.graph",
+        "build.scan",
+        "build.util",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-build/tests/closure_semantics.rs"
+      ]
+    },
+    {
+      "id": "build.embed",
+      "title": "Embedding index build over store tables",
+      "paths": [
+        "rust/crates/cairn-build/src/embeddings.rs"
+      ],
+      "flows": [
+        "F3"
+      ],
+      "surfaces": [
+        "cairn embed",
+        "cairn sync"
+      ],
+      "writes": [
+        "embeddings",
+        "embeddings_mv",
+        "term_df"
+      ],
+      "may_import": [
+        "build.scan",
+        "build.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-build/tests/embeddings_parity.rs"
+      ]
+    },
+    {
+      "id": "build.util",
+      "title": "Time formatting helpers",
+      "paths": [
+        "rust/crates/cairn-build/src/timefmt.rs"
+      ],
+      "flows": [],
+      "surfaces": [],
+      "writes": [],
+      "may_import": [],
+      "tests": []
+    },
+    {
+      "id": "query.graph",
+      "title": "Query base: graph reads, taint registry, seed intersection",
+      "paths": [
+        "rust/crates/cairn-query/src/graph.rs",
+        "rust/crates/cairn-query/src/lib.rs"
+      ],
+      "flows": [
+        "F2"
+      ],
+      "surfaces": [
+        "MCP def/callers/callees/impact/explore",
+        "cairn def/callers/callees/impact/tree/grep"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/review_graph_nav.rs"
+      ]
+    },
+    {
+      "id": "query.nav",
+      "title": "Navigation tools: def, callers/callees, impact, explore",
+      "paths": [
+        "rust/crates/cairn-query/src/tools_nav.rs",
+        "rust/crates/cairn-query/src/tools_nav/tests.rs"
+      ],
+      "flows": [
+        "F2"
+      ],
+      "surfaces": [
+        "MCP get_callers/get_callees/find_definition/impact_analysis",
+        "cairn callers/callees/def/impact"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/nav_golden.rs"
+      ]
+    },
+    {
+      "id": "query.flow",
+      "title": "Flow tools: trace_flow and taint paths",
+      "paths": [
+        "rust/crates/cairn-query/src/tools_flow.rs"
+      ],
+      "flows": [
+        "F2"
+      ],
+      "surfaces": [
+        "MCP trace_flow",
+        "cairn flow"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/flow_golden.rs"
+      ]
+    },
+    {
+      "id": "query.repo",
+      "title": "Repo tools: search_symbols and cross-repo deps",
+      "paths": [
+        "rust/crates/cairn-query/src/tools_repo.rs"
+      ],
+      "flows": [
+        "F2",
+        "F7"
+      ],
+      "surfaces": [
+        "MCP search_symbols/cross_repo_deps",
+        "cairn search/deps"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "query.federation",
+      "title": "Federated search across registered stores",
+      "paths": [
+        "rust/crates/cairn-query/src/tools_federation.rs"
+      ],
+      "flows": [
+        "F7"
+      ],
+      "surfaces": [
+        "MCP federated_search",
+        "cairn federated-search"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.search",
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/federation_walk.rs"
+      ]
+    },
+    {
+      "id": "query.search",
+      "title": "Hybrid search: FTS5 + vectors + RRF, embed and rerank natives",
+      "paths": [
+        "rust/crates/cairn-query/src/embed_native.rs",
+        "rust/crates/cairn-query/src/rerank_native.rs",
+        "rust/crates/cairn-query/src/tools_search.rs",
+        "rust/crates/cairn-query/src/tools_search/tests.rs"
+      ],
+      "flows": [
+        "F3"
+      ],
+      "surfaces": [
+        "MCP semantic_search",
+        "cairn semantic/embed"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/golden_search.rs",
+        "rust/crates/cairn-query/tests/native_embed.rs"
+      ]
+    },
+    {
+      "id": "query.blast",
+      "title": "Blast radius and workspace grep",
+      "paths": [
+        "rust/crates/cairn-query/src/blast.rs",
+        "rust/crates/cairn-query/src/grep.rs"
+      ],
+      "flows": [
+        "F2"
+      ],
+      "surfaces": [
+        "MCP blast_radius",
+        "cairn blast"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/review_blast.rs"
+      ]
+    },
+    {
+      "id": "query.km",
+      "title": "Knowledge and memory: OKF docs, compass routing, memory lifecycle",
+      "paths": [
+        "rust/crates/cairn-query/src/tools_km.rs"
+      ],
+      "flows": [
+        "F4",
+        "F6"
+      ],
+      "surfaces": [
+        "MCP knowledge_*/record_memory/recall_memory/ask_compass",
+        "cairn knowledge/memory/ask"
+      ],
+      "writes": [
+        "agent_symbols",
+        "knowledge_doc_refs",
+        "knowledge_edges",
+        "knowledge_embeddings",
+        "memory_embeddings",
+        "memory_refs",
+        "memory_validity"
+      ],
+      "may_import": [
+        "query.graph",
+        "query.nav",
+        "query.search",
+        "query.flow",
+        "query.repo",
+        "query.federation",
+        "query.blast",
+        "query.wiki",
+        "query.ingest",
+        "query.skillgen",
+        "query.review",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/km_golden.rs"
+      ]
+    },
+    {
+      "id": "query.tasks",
+      "title": "LLM task queue and knowledge-table rebuild",
+      "paths": [
+        "rust/crates/cairn-query/src/tasks.rs"
+      ],
+      "flows": [
+        "F4",
+        "F5"
+      ],
+      "surfaces": [
+        "MCP wiki_generate (queue)",
+        "cairn task"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.km",
+        "query.util",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "query.wiki",
+      "title": "Wiki generation pages and critic workflow",
+      "paths": [
+        "rust/crates/cairn-query/src/tools_wiki.rs"
+      ],
+      "flows": [
+        "F5"
+      ],
+      "surfaces": [
+        "MCP wiki_generate/wiki tools",
+        "cairn wiki"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.tasks",
+        "query.km",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/wiki_plan.rs"
+      ]
+    },
+    {
+      "id": "query.ingest",
+      "title": "Document ingestion and conversion to OKF",
+      "paths": [
+        "rust/crates/cairn-query/src/convert.rs",
+        "rust/crates/cairn-query/src/ingest.rs"
+      ],
+      "flows": [
+        "F4"
+      ],
+      "surfaces": [
+        "cairn knowledge ingest"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.tasks",
+        "query.km",
+        "query.util",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "query.skillgen",
+      "title": "Skill generation",
+      "paths": [
+        "rust/crates/cairn-query/src/skillgen.rs"
+      ],
+      "flows": [
+        "F4"
+      ],
+      "surfaces": [
+        "cairn skill generate"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.tasks",
+        "query.km",
+        "query.util",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "query.review",
+      "title": "Review pack assembly over the diff context",
+      "paths": [
+        "rust/crates/cairn-query/src/review.rs"
+      ],
+      "flows": [
+        "F2"
+      ],
+      "surfaces": [
+        "cairn review"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.km",
+        "query.blast",
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "query.util",
+      "title": "Shared query helpers: JSON, text formatting, HTTP client",
+      "paths": [
+        "rust/crates/cairn-query/src/http.rs",
+        "rust/crates/cairn-query/src/json_compat.rs",
+        "rust/crates/cairn-query/src/textfmt.rs"
+      ],
+      "flows": [],
+      "surfaces": [],
+      "writes": [],
+      "may_import": [],
+      "tests": []
+    },
+    {
+      "id": "daemon.server",
+      "title": "Streamable-HTTP MCP server, bearer auth, healthz",
+      "paths": [
+        "rust/crates/cairn-daemon/src/auth.rs",
+        "rust/crates/cairn-daemon/src/healthz.rs",
+        "rust/crates/cairn-daemon/src/lib.rs",
+        "rust/crates/cairn-daemon/src/server.rs"
+      ],
+      "flows": [
+        "F8"
+      ],
+      "surfaces": [
+        "MCP /mcp route",
+        "/healthz"
+      ],
+      "writes": [],
+      "may_import": [
+        "daemon.tools",
+        "daemon.lifecycle",
+        "query.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-daemon/tests/review_daemon.rs"
+      ]
+    },
+    {
+      "id": "daemon.lifecycle",
+      "title": "Daemon lifecycle: pidfiles, plists, reuse guard",
+      "paths": [
+        "rust/crates/cairn-daemon/src/lifecycle.rs"
+      ],
+      "flows": [
+        "F8"
+      ],
+      "surfaces": [
+        "cairn serve (launchd and reuse)"
+      ],
+      "writes": [],
+      "may_import": [
+        "daemon.tools",
+        "daemon.server",
+        "query.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-daemon/tests/auth_lifecycle.rs"
+      ]
+    },
+    {
+      "id": "daemon.tools",
+      "title": "The 26 MCP tools and the connection pool",
+      "paths": [
+        "rust/crates/cairn-daemon/src/conn_pool.rs",
+        "rust/crates/cairn-daemon/src/tools.rs"
+      ],
+      "flows": [
+        "F8"
+      ],
+      "surfaces": [
+        "MCP tools/call (26 tools)"
+      ],
+      "writes": [
+        "events",
+        "tool_metrics"
+      ],
+      "may_import": [
+        "daemon.server",
+        "daemon.lifecycle",
+        "query.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-daemon/tests/daemon_tools.rs",
+        "rust/crates/cairn-daemon/tests/tool_metrics.rs"
+      ]
+    },
+    {
+      "id": "cli.app",
+      "title": "CLI shell: clap tree, display, help, picker, rail",
+      "paths": [
+        "rust/crates/cairn-cli/src/cli.rs",
+        "rust/crates/cairn-cli/src/cli_paths.rs",
+        "rust/crates/cairn-cli/src/display.rs",
+        "rust/crates/cairn-cli/src/help.rs",
+        "rust/crates/cairn-cli/src/lib.rs",
+        "rust/crates/cairn-cli/src/main.rs",
+        "rust/crates/cairn-cli/src/picker.rs",
+        "rust/crates/cairn-cli/src/rail.rs"
+      ],
+      "flows": [],
+      "surfaces": [
+        "cairn (clap tree)"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.*",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/config_display.rs"
+      ]
+    },
+    {
+      "id": "cli.shared",
+      "title": "CLI helpers shared by commands: store paths, rows, archives, parity",
+      "paths": [
+        "rust/crates/cairn-cli/src/cli_rows.rs",
+        "rust/crates/cairn-cli/src/parity.rs",
+        "rust/crates/cairn-cli/src/store_paths.rs",
+        "rust/crates/cairn-cli/src/targz.rs"
+      ],
+      "flows": [],
+      "surfaces": [],
+      "writes": [],
+      "may_import": [
+        "query.*",
+        "build.*",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "cli.gates",
+      "title": "Hidden parity gates: canonical dump, graph build, closure",
+      "paths": [
+        "rust/crates/cairn-cli/src/build_graph.rs",
+        "rust/crates/cairn-cli/src/canonical_dump.rs",
+        "rust/crates/cairn-cli/src/closure.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn canonical-dump/build-graph/closure (hidden)"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/impact_guard.rs",
+        "rust/crates/cairn-cli/tests/import_scip_output.rs"
+      ]
+    },
+    {
+      "id": "cli.core",
+      "title": "Core commands: build, status, report, metrics, viz",
+      "paths": [
+        "rust/crates/cairn-cli/src/cmds_core.rs"
+      ],
+      "flows": [
+        "F1",
+        "F2"
+      ],
+      "surfaces": [
+        "cairn build/status/report/metrics/viz"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/build_workspace.rs",
+        "rust/crates/cairn-cli/tests/cli_tool_metrics.rs",
+        "rust/crates/cairn-cli/tests/review_core_b.rs",
+        "rust/crates/cairn-cli/tests/review_core_reads.rs"
+      ]
+    },
+    {
+      "id": "cli.lifecycle",
+      "title": "Lifecycle commands: update, sync, init, hooks",
+      "paths": [
+        "rust/crates/cairn-cli/src/cmds_lifecycle.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn update/sync/init/hooks"
+      ],
+      "writes": [
+        "build_runs"
+      ],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/init_hooks.rs",
+        "rust/crates/cairn-cli/tests/review_lifecycle_doctor.rs",
+        "rust/crates/cairn-cli/tests/update_file.rs"
+      ]
+    },
+    {
+      "id": "cli.knowledge",
+      "title": "Knowledge, memory, task, wiki and skill commands",
+      "paths": [
+        "rust/crates/cairn-cli/src/cmds_knowledge.rs"
+      ],
+      "flows": [
+        "F4",
+        "F5",
+        "F6"
+      ],
+      "surfaces": [
+        "cairn knowledge/memory/task/wiki/skill/ask"
+      ],
+      "writes": [
+        "memory_failure_signatures"
+      ],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/review_knowledge_cli.rs",
+        "rust/crates/cairn-cli/tests/review_knowledge_memory.rs"
+      ]
+    },
+    {
+      "id": "cli.daemon",
+      "title": "Daemon commands: serve, connect, system",
+      "paths": [
+        "rust/crates/cairn-cli/src/cmds_connect.rs",
+        "rust/crates/cairn-cli/src/cmds_serve.rs",
+        "rust/crates/cairn-cli/src/cmds_system.rs"
+      ],
+      "flows": [
+        "F8"
+      ],
+      "surfaces": [
+        "cairn serve/connect/system"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/review_daemon_cli.rs"
+      ]
+    },
+    {
+      "id": "cli.dashboard",
+      "title": "Read-only dashboard server and views",
+      "paths": [
+        "rust/crates/cairn-cli/src/cmds_dashboard.rs",
+        "rust/crates/cairn-cli/src/dashboard/assets.rs",
+        "rust/crates/cairn-cli/src/dashboard/data.rs",
+        "rust/crates/cairn-cli/src/dashboard/env.rs",
+        "rust/crates/cairn-cli/src/dashboard/kb.rs",
+        "rust/crates/cairn-cli/src/dashboard/markdown.rs",
+        "rust/crates/cairn-cli/src/dashboard/mod.rs",
+        "rust/crates/cairn-cli/src/dashboard/settings.rs",
+        "rust/crates/cairn-cli/src/dashboard/shell.rs",
+        "rust/crates/cairn-cli/src/dashboard/workspaces.rs"
+      ],
+      "flows": [
+        "F9"
+      ],
+      "surfaces": [
+        "cairn dashboard"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/dashboard_parity.rs"
+      ]
+    },
+    {
+      "id": "cli.agents",
+      "title": "Agent install templates, hook runner, agent commands",
+      "paths": [
+        "rust/crates/cairn-cli/src/agent_hooks.rs",
+        "rust/crates/cairn-cli/src/agent_install.rs",
+        "rust/crates/cairn-cli/src/agent_templates.rs",
+        "rust/crates/cairn-cli/src/cmds_agents.rs"
+      ],
+      "flows": [
+        "F6",
+        "F8"
+      ],
+      "surfaces": [
+        "cairn install-agents/hooks"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/review_agents_hooks.rs"
+      ]
+    },
+    {
+      "id": "cli.doctor",
+      "title": "Doctor checks and repair actions",
+      "paths": [
+        "rust/crates/cairn-cli/src/cmds_doctor.rs"
+      ],
+      "flows": [],
+      "surfaces": [
+        "cairn doctor"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/review_lifecycle_doctor.rs"
+      ]
+    },
+    {
+      "id": "cli.pack",
+      "title": "Context pack command",
+      "paths": [
+        "rust/crates/cairn-cli/src/pack.rs"
+      ],
+      "flows": [
+        "F2"
+      ],
+      "surfaces": [
+        "cairn pack"
+      ],
+      "writes": [],
+      "may_import": [
+        "cli.shared",
+        "query.*",
+        "build.*",
+        "parse.*",
+        "daemon.*",
+        "store.*"
+      ],
+      "tests": []
+    }
+  ]
+}

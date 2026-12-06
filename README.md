@@ -479,6 +479,7 @@ lists the same knobs with their defaults.
 | [docs/architecture.md](docs/architecture.md) | system shape, storage layout, crate map |
 | [docs/architecture-diagrams.md](docs/architecture-diagrams.md) · [HTML edition](docs/diagrams/architecture.html) | the same architecture as diagrams, at seven zoom levels — Mermaid sources in the first; the second is the architecture text with every figure rendered (open it from a checkout) |
 | [docs/indexing.md](docs/indexing.md) | how `cairn build` / `update` work, resolver tiers |
+| [docs/modules/](docs/modules/index.md) | module map: one owning module per engine file, the import rules the drift gate enforces, the debt baseline |
 | [docs/mcp-tools.md](docs/mcp-tools.md) · [docs/cli-reference.md](docs/cli-reference.md) | the two tool surfaces |
 | [docs/deployment.md](docs/deployment.md) | HTTP serving: key policy, networked and container deployment |
 | [docs/review-checklist.md](docs/review-checklist.md) · [docs/release-checklist.md](docs/release-checklist.md) | contribution and release procedures |
