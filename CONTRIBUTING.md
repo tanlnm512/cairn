@@ -75,15 +75,14 @@ cairn tools to load context — this catches blast radius that grep misses:
 
 If MCP tools aren't available, the `cairn` CLI mirrors them: `cairn context <file>`,
 `cairn callers <symbol>`, `cairn impact <symbol>`, `cairn def <symbol>`, `cairn ask "<q>"`.
-See **AGENTS.md** for the full tool list, resolution-aware querying (precise vs
-`fuzzy=True`), and the post-task `cairn update` + `record_memory` loop.
+Run `cairn --help` for the full command list; `fuzzy=True` widens precise results to name matches.
 
 ## Coding style
 
 - Follow existing patterns in the crate you're touching.
 - Keep functions focused; prefer small, testable units.
 - Add tests for new behavior; every contract has one owner test at its
-  strongest boundary (see AGENTS.md's "Before Adding a Test").
+  strongest boundary .
 - Don't introduce new runtime dependencies without a recorded decision — the
   default install is deliberately lightweight (no local inference, no network).
 

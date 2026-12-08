@@ -3,9 +3,7 @@
 ← [README](../README.md)
 
 Read this when you need the tool surface: what the 26 tools are, how they're
-grouped, and how the server behaves. For per-tool empirical quirks, see the
-"Tool Quirks" table in [AGENTS.md](../AGENTS.md) — it is kept there so every
-agent session loads it.
+grouped, and how the server behaves. For per-tool empirical quirks, see `rust/crates/cairn-cli/templates/agent_integration/skill/references/tool-behaviors.md` (shipped with the agent skill).
 
 ![One tools/call, end to end: the initialize and tools/list handshakes, then call_tool through the dispatch, the identity lease and the connection pool to the query crate and the .kg store, with one tool_metrics row per call](diagrams/mcp-call.svg)
 

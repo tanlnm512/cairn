@@ -632,7 +632,7 @@ flowchart TD
 
 Its limits are deliberate, and each one names the tool to escalate to: depth-2 blast radius → `impact_analysis`; unordered neighbourhood → `trace_flow`; pure L1 structure with no "why" → `ask_compass` or `recall_memory`; token-based seeds → `semantic_search`.
 
-Source: `rust/crates/cairn-query/src/tools_flow.rs`, `AGENTS.md` (explore-first section).
+Source: `rust/crates/cairn-query/src/tools_flow.rs`.
 
 ### 4.2 Retrieval pipeline — `semantic_search`
 
@@ -836,7 +836,7 @@ Source: `rust/crates/cairn-daemon/src/{server,tools,conn_pool,auth,healthz}.rs`.
 
 The memory lifecycle and maintenance verbs (evolve, promote, demote, forget, decay, purge…) are **CLI-only** on purpose — they are bulk operations an agent should not trigger mid-conversation.
 
-Source: `docs/mcp-tools.md`, `AGENTS.md`, `rust/crates/cairn-daemon/src/tools.rs` (`catalog`).
+Source: `docs/mcp-tools.md`, `rust/crates/cairn-daemon/src/tools.rs` (`catalog`).
 
 #### The write gate
 
@@ -1061,7 +1061,7 @@ flowchart TD
 
 This explains the known quirk: `ask_compass` routes correctly but returns empty section skeletons when the wiki or compass for an area has never been generated. An empty skeleton means "nothing written here yet", not "no information exists" — fall back to `explore`, `search_knowledge` or `recall_memory`.
 
-Source: `rust/crates/cairn-query/src/tools_km.rs` (`ask_compass`, `route_query`, `classify_intent`, `ask_compass_file_context`), `AGENTS.md` (Tool Quirks).
+Source: `rust/crates/cairn-query/src/tools_km.rs` (`ask_compass`, `route_query`, `classify_intent`, `ask_compass_file_context`).
 
 ### 6.4 LLM task queue and wiki lifecycle
 
@@ -1209,7 +1209,7 @@ flowchart TD
         direction TB
         C1["PR template checklist<br/>blast radius · layering · cairn update · record_memory · doctor · flows"]
         C2["review.yml · advisory cairn review --pre-submit comment"]
-        C3["docs/review-checklist.md · CODEOWNERS approval"]
+        C3["CODEOWNERS approval"]
     end
 
     A1 & A2 & A3 --> PR
@@ -1222,7 +1222,7 @@ flowchart TD
 
 Never push to `main` directly (it skips the title, dependency-review and review gates), never `--no-verify` past a failed hook, and commit and PR titles must be conventional (`type(scope): subject`).
 
-Source: `.pre-commit-config.yaml`, `.github/workflows/{ci,rust,rust-parity,review}.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `docs/review-checklist.md`, `AGENTS.md`.
+Source: `.pre-commit-config.yaml`, `.github/workflows/{ci,rust,rust-parity,review}.yml`, `.github/PULL_REQUEST_TEMPLATE.md`.
 
 ### 7.3 Release pipeline — tag-driven
 

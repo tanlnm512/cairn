@@ -1,8 +1,5 @@
 <!--
-Review procedure: docs/review-checklist.md (blast radius via cairn tools +
-post-task hygiene verification). Fill the checklist below; the reviewer
-confirms each box. Layers 0-1 (pre-commit + CI) are automated -- this template
-is the human/agent audit layer.
+Layers 0-1 (pre-commit + CI) are automated; this template is the human/agent audit layer.
 -->
 
 ## Summary
@@ -20,9 +17,9 @@ Flows affected: <!-- F1–F9 ids from docs/flows/index.md, e.g. `F2, F7`; `none`
 
 ## Audit checklist
 
-Author — confirm before requesting review (procedure: `docs/review-checklist.md`):
+Author — confirm before requesting review:
 
-- [ ] **Blast radius checked** — `explore` + `impact_analysis` on changed public symbols; `cross_repo_deps("cairn")` if public API touched
+- [ ] **Blast radius checked** — callers of changed public symbols checked (`cairn impact`, `cairn deps cairn` if public API touched)
 - [ ] **Layering respected** — `ask_compass` on changed files; no documented-boundary violations
 - [ ] **Module map current** — files created/moved/deleted are registered in `docs/modules/modules.json`; `cargo xtask module-map --check` green (new debt baselined via `--update-baseline`, never growth)
 - [ ] **Graph updated** — `cairn update` ran so blast-radius is current
@@ -31,7 +28,7 @@ Author — confirm before requesting review (procedure: `docs/review-checklist.m
 - [ ] **Tests** — change is covered (`cargo test --workspace`); new tests are hermetic (no PATH/HOME/env dependence; `result.stdout`, not `result.output`)
 - [ ] **Flows** — `flows:` ids named above; `cargo xtask flow-coverage` regenerated `docs/flows/coverage.md` if test files changed (CI gates staleness)
 - [ ] **CHANGELOG** — `[Unreleased]` entry added (feature/bugfix only)
-- [ ] **Comment, doc & log brevity** — 1-line docstrings default, no commentary blocks, no decision logs in code, non-verbose logging (AGENTS.md §"Comment, doc, and log style")
+- [ ] **Comment, doc & log brevity** — `cargo xtask comment-style` green; no decision logs in code, non-verbose logging
 - [ ] **Gates green** — pre-commit, cargo-deny, conventional PR title
 
 ## Blast-radius note

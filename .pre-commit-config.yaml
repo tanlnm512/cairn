@@ -5,6 +5,8 @@
 # Update revs:     prek auto-update
 # Run on everything: prek run --all-files
 
+default_install_hook_types: [pre-commit, commit-msg]
+
 repos:
   # --- Secret scanning. Catches API keys / tokens / .env blobs before they
   # reach the remote. Cheap insurance for a repo that ships agent-integration
@@ -37,6 +39,15 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+
+  # --- Conventional-commit subject: local mirror of the PR-title CI gate.
+  - repo: local
+    hooks:
+      - id: conventional-commit-subject
+        name: conventional commit subject
+        entry: scripts/hooks/commit-subject.sh
+        language: system
+        stages: [commit-msg]
 
   # --- Rust gates: local mirror of the Rust CI leg. GATE-only (fmt runs
   # with --check, never rewrites). The standard rustup bin
