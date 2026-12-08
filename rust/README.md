@@ -6,7 +6,7 @@ and `sqlite-vec` crates build the `cairn` engine binary that every install
 channel ships. The workspace version is bumped at release time; cut the
 `v*` tag from a tree whose workspace version already equals it.
 
-- Frozen contracts: the `.kg` schema and the 26-tool MCP surface, pinned by
+- Frozen contracts: the `.kg` schema and the 24-tool MCP surface, pinned by
   the goldens under `golden/`
 - Oracle replay: `cargo xtask` (canonical dump/diff, parity runner, cli
   goldens) plus `scripts/g2_check.sh` (g2 dump-parity check)

@@ -2,7 +2,7 @@
 
 ← [README](../README.md)
 
-Read this when you need the tool surface: what the 26 tools are, how they're
+Read this when you need the tool surface: what the 24 tools are, how they're
 grouped, and how the server behaves. For per-tool empirical quirks, see `rust/crates/cairn-cli/templates/agent_integration/skill/references/tool-behaviors.md` (shipped with the agent skill).
 
 ![One tools/call, end to end: the initialize and tools/list handshakes, then call_tool through the dispatch, the identity lease and the connection pool to the query crate and the .kg store, with one tool_metrics row per call](diagrams/mcp-call.svg)
@@ -19,20 +19,20 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
   write tools fail instead of landing. Bearer-key auth gates every path but
   `GET /healthz` (a key is mandatory on non-loopback binds; see
   [deployment.md](deployment.md)).
+- `initialize` returns a short tool-routing table in the server `instructions`.
 - Every tool call is instrumented into `tool_metrics` (duration, status,
   payload sizes) — this is what `/history` and `/tokens` on the dashboard show.
 - Calls run over pooled SQLite connections — the read-only flavor for the
   pure read tools, the writable flavor for the ones that may land rows
   (`explore`'s memory credit, `recall_memory`'s read-through refs,
-  `record_memory`, `knowledge_delete`, `generate_flow`). `knowledge_add` and
-  `knowledge_status` write the OKF bundle directly (no SQLite connection);
-  `wiki_generate` reads over a read-only connection and writes pages to the
-  bundle. Every mutating tool (`record_memory`, `knowledge_add`,
-  `knowledge_delete`, `knowledge_status`, `generate_flow`, `wiki_generate`)
-  is refused in read-only mode and, on a keyless daemon, needs an API key or
-  `serve --allow-writes`.
+  `record_memory`, `generate_flow`). `knowledge_add` and
+  `knowledge_status` write the OKF bundle directly (no SQLite connection).
+  Every mutating tool (`record_memory`, `knowledge_add`, `knowledge_status`,
+  `generate_flow`) is refused in read-only mode and, on a keyless daemon,
+  needs an API key or `serve --allow-writes`. Bulk or irreversible mutations
+  (`cairn knowledge remove`, `cairn wiki generate`) are CLI-only.
 
-## The 26 tools by layer
+## The 24 tools by layer
 
 **L1 — Graph** (`cairn-query` `tools_nav.rs`, `tools_repo.rs`,
 `tools_search.rs`, `tools_flow.rs`; 12):
@@ -79,16 +79,14 @@ Every other `cairn memory` verb is CLI-only;
 `forget`, `decay` and `purge`, are CLI-only on purpose: they are bulk
 operations an agent should not trigger mid-conversation.
 
-**L5 — Knowledge documents** (`tools_km.rs` + `tools_wiki.rs`, 6):
+**L5 — Knowledge documents** (`tools_km.rs`, 4):
 
 | Tool | Purpose |
 |---|---|
 | `knowledge_add` | add a document concept. Write tool: needs an API key or `serve --allow-writes` |
 | `knowledge_search` | semantic search over knowledge docs |
-| `knowledge_delete` | remove a document (destructive). Write tool: needs an API key or `serve --allow-writes` |
 | `knowledge_status` | set a document's status (`doc_id`, `new_status`: active/superseded/archived). Write tool: needs an API key or `serve --allow-writes` |
 | `trace_workflow` | workflow-definition execution trace |
-| `wiki_generate` | plan a repo's wiki and queue its page-writing tasks (`repo`, `pages`, `refine_catalog`, `diagrams`, `force`). Write tool: needs an API key or `serve --allow-writes` |
 
 ## Wiki generation
 
@@ -99,12 +97,13 @@ manifest (`.knowledge/_wiki/manifest.json`) records pipeline intent only
 concepts under `wiki/pages/{repo}/{page_id}` are the only record of what
 exists. Lifecycle state is derived at read time — never stored.
 
-`wiki_generate` plans the deterministic page outline (overview + top modules)
-and queues the writing work — cairn never calls an LLM itself, so agents
-finish the wiki through the task queue:
+`cairn wiki generate --llm` plans the deterministic page outline (overview +
+top modules) and queues the writing work — cairn never calls an LLM itself,
+so agents finish the wiki through the task queue. Planning is CLI-only; there
+is no MCP tool for it:
 
-1. Call `wiki_generate`; it returns the page plan plus the queued
-   `wiki-page` task ids — or, with `refine_catalog=True`, the single
+1. Run `cairn wiki generate --llm`; it prints the page plan plus the queued
+   `wiki-page` task ids — or, with `--refine-catalog`, the single
    `wiki-catalog` task id and re-run guidance (page tasks queue only after
    that task completes and its refined outline validates; invalid entries
    revert to the deterministic plan).

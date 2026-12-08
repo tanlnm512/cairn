@@ -68,7 +68,7 @@ permissions.
 - `--read-only` / `--read-write` set the store mode; without either,
   `CAIRN_READ_ONLY` does, and an unset variable leaves the daemon
   read-write. A read-only daemon refuses `record_memory` and
-  `wiki_generate` before touching the store or the bundle.
+  `knowledge_add` before touching the store or the bundle.
 - Keyless operation is allowed only on loopback binds. A non-loopback
   `--host` without a key refuses to start with a clear error (exit code 1,
   before binding). `cairn connect` and `cairn serve restart` resolve the key
@@ -78,9 +78,8 @@ permissions.
   KeepAlive.
 - Keyless loopback serves without the auth middleware and behind the
   Host-header gate.
-- A keyless daemon refuses the six write tools (`record_memory`,
-  `knowledge_add`, `knowledge_delete`, `knowledge_status`, `generate_flow`,
-  `wiki_generate`) unless it was started with `--allow-writes`;
+- A keyless daemon refuses the four write tools (`record_memory`,
+  `knowledge_add`, `knowledge_status`, `generate_flow`) unless it was started with `--allow-writes`;
   `cairn connect` and `cairn serve restart` start it with writes allowed.
 - Prefer `CAIRN_MCP_API_KEY` over `--api-key`: the flag is visible in
   process listings (`ps`). The key never appears in cairn's logs or boot

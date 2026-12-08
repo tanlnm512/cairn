@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="13-mcp-call-title 13-mcp-call-desc" id="mcp-call-root">
         <title id="13-mcp-call-title">One tools/call, end to end</title>
-        <desc id="13-mcp-call-desc">Sequence diagram of one MCP tools/call: an AI agent initializes a session over streamable HTTP, lists the 26 tool definitions, then calls explore, which CairnServer dispatches through tools.rs to an identity-checked pool connection and the cairn-query port function, returning text truncated at 60,000 characters.</desc>
+        <desc id="13-mcp-call-desc">Sequence diagram of one MCP tools/call: an AI agent initializes a session over streamable HTTP, lists the 24 tool definitions, then calls explore, which CairnServer dispatches through tools.rs to an identity-checked pool connection and the cairn-query port function, returning text truncated at 60,000 characters.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #mcp-call-root { --color-paper:   #f5f5f5;

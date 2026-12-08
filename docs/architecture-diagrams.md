@@ -29,7 +29,7 @@ flowchart LR
     end
 
     subgraph cairn["cairn — one static binary"]
-        MCP["MCP daemon<br/>Streamable HTTP :9876 · 26 tools"]
+        MCP["MCP daemon<br/>Streamable HTTP :9876 · 24 tools"]
         CLI["CLI<br/>cairn &lt;command&gt;"]
         DASH["Dashboard<br/>127.0.0.1:8765 · read-only"]
     end
@@ -146,7 +146,7 @@ Roughly 108 000 lines of Rust; `cairn-cli` (35 k), `cairn-query` (31 k) and `cai
 | F2 | Graph query & navigation | MCP nav/flow tools + ~19 CLI commands | `cairn-query` (`tools_nav`, `tools_flow`, `graph`, `blast`, `review`) | `symbols`, `edges`, `transitive_edges`, `dataflow` |
 | F3 | Semantic search & embeddings | MCP `semantic_search` + CLI `semantic` `embed` | `tools_search`, `cairn-build::embeddings`, `cairn-store::vec0` | `embeddings`, vec0 tables |
 | F4 | Knowledge, compass, routing | MCP `knowledge_*` `ask_compass` + CLI `knowledge` `ask` | `tools_km`, `ingest`, `skillgen` | `.knowledge/` + `knowledge_*` tables |
-| F5 | Wiki via LLM task queue | MCP `wiki_generate` + CLI `wiki` `task` | `tools_wiki`, `tasks` | `.knowledge/_tasks/`, `.knowledge/wiki/` |
+| F5 | Wiki via LLM task queue | CLI `wiki` `task` | `tools_wiki`, `tasks` | `.knowledge/_tasks/`, `.knowledge/wiki/` |
 | F6 | Memory lifecycle | MCP `record_memory` `recall_memory` + CLI `memory *` | `tools_km` (memory), `agent_hooks` | `.knowledge/memory/{raw,drafts,tribal,archived}` |
 | F7 | Federation & cross-repo | MCP `federated_search` `cross_repo_deps` + CLI `federated-search` `deps` | `tools_federation`, `graph::cross_repo` | `workspaces.json` + each store read-only |
 | F8 | MCP daemon serving | CLI `serve` `connect` + HTTP `/mcp` `/healthz` | `cairn-daemon` | `.kg` pooled, daemon home |
@@ -804,7 +804,7 @@ sequenceDiagram
     S-->>A: session id header
     A->>G: POST /mcp — tools/list
     S->>C: list_tools
-    C-->>A: the 26 tool definitions
+    C-->>A: the 24 tool definitions
     A->>G: POST /mcp — tools/call explore
     S->>C: call_tool, on a blocking thread
     C->>D: name + args + ToolCtx (read_only, writes_allowed, session_id)
@@ -824,7 +824,7 @@ Two details that prevent whole classes of bugs:
 
 Source: `rust/crates/cairn-daemon/src/{server,tools,conn_pool,auth,healthz}.rs`.
 
-#### The 26 tools by layer
+#### The 24 tools by layer
 
 | Layer | Count | Tools | Implemented in |
 |---|---|---|---|
@@ -832,9 +832,9 @@ Source: `rust/crates/cairn-daemon/src/{server,tools,conn_pool,auth,healthz}.rs`.
 | Federation | 1 | `federated_search` | `tools_federation.rs` |
 | Knowledge base + compass | 5 | `ask_compass` `get_compass` `search_knowledge` `trace_flow` `generate_flow` | `tools_km.rs` `tools_flow.rs` |
 | Memory | 2 | `record_memory` `recall_memory` | `tools_km.rs` |
-| Knowledge docs + wiki | 6 | `knowledge_add` `knowledge_search` `knowledge_delete` `knowledge_status` `trace_workflow` `wiki_generate` | `tools_km.rs` `tools_wiki.rs` |
+| Knowledge docs | 4 | `knowledge_add` `knowledge_search` `knowledge_status` `trace_workflow` | `tools_km.rs` |
 
-The memory lifecycle and maintenance verbs (evolve, promote, demote, forget, decay, purge…) are **CLI-only** on purpose — they are bulk operations an agent should not trigger mid-conversation.
+Document removal (`cairn knowledge remove`), wiki generation (`cairn wiki generate`) and the memory lifecycle and maintenance verbs (evolve, promote, demote, forget, decay, purge…) are **CLI-only** on purpose — they are bulk operations an agent should not trigger mid-conversation.
 
 Source: `docs/mcp-tools.md`, `rust/crates/cairn-daemon/src/tools.rs` (`catalog`).
 
@@ -842,7 +842,7 @@ Source: `docs/mcp-tools.md`, `rust/crates/cairn-daemon/src/tools.rs` (`catalog`)
 
 ```mermaid
 flowchart LR
-    T["tools/call"] --> W{"One of the 6 write tools?<br/>record_memory · knowledge_add · knowledge_delete<br/>knowledge_status · generate_flow · wiki_generate"}
+    T["tools/call"] --> W{"One of the 4 write tools?<br/>record_memory · knowledge_add<br/>knowledge_status · generate_flow"}
     W -- no --> R["Lease a read-only connection<br/>— explore and recall_memory credit memory_refs<br/>through the primary pool when the store is writable"]
     W -- yes --> G{"Daemon keyed,<br/>or started with --allow-writes?"}
     G -- no --> X["Refused — keyless and read-gated"]
@@ -1079,7 +1079,7 @@ sequenceDiagram
     participant G as .kg graph
     participant W as .knowledge/wiki/
 
-    Q->>T: wiki_generate — page plan + one wiki-page task per page
+    Q->>T: wiki generate --llm — page plan + one wiki-page task per page
     AG->>Q: task show id
     AG->>Q: task claim id
     Q->>T: pending → in_progress (claim marker written)
@@ -1103,7 +1103,7 @@ The critic is code, not a model: it checks that every path and symbol the page c
 
 ```mermaid
 stateDiagram-v2
-    [*] --> planned: wiki_generate derives the deterministic page plan
+    [*] --> planned: wiki generate derives the deterministic page plan
     planned --> queued: one wiki-page task per page enters _tasks/
     queued --> in_progress: an agent claims the task
     in_progress --> promoted: task complete and the critic passes
@@ -1336,7 +1336,7 @@ The design principle behind this layout: **golden tests pin order-invariant fact
 | `cairn-parse` | `parser_golden` | per-language symbol / edge / import extraction against committed fixtures |
 | `cairn-build` | `builder_parity` `resolver_semantics` `closure_semantics` `incremental_detect` `incremental_graft` `scip_import` `builder_scip_overlay` `embeddings_parity` | pool-size independence, resolver tiers and arity, closure distances, a grafted update equaling a full rebuild, SCIP overlay authority, swap carrying embeddings |
 | `cairn-query` | `nav_golden` `flow_golden` `golden_search` `km_golden` `federation_walk` `wiki_plan` `native_embed` | byte parity of the nav and flow tools, the plan-to-queue contract, the federation walk |
-| `cairn-daemon` | `daemon_tools` `auth_lifecycle` `tool_metrics` | the 26-tool catalog, bearer and healthz matrix, keyless write refusals, metrics retention |
+| `cairn-daemon` | `daemon_tools` `auth_lifecycle` `tool_metrics` | the 24-tool catalog, bearer and healthz matrix, keyless write refusals, metrics retention |
 | `cairn-cli` | `dashboard_parity` `impact_guard` `update_file` `import_scip_output` `init_hooks` `cli_tool_metrics` `config_display` | route parity over a synthetic store, the impact collision guard, hook installation |
 | `cairn-store` | `canonical_dump_golden` | byte equality of the canonical dump |
 

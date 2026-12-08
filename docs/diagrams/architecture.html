@@ -116,7 +116,7 @@
 <table>
 <thead><tr><th>Surface</th><th>Crate</th><th>Facts</th></tr></thead>
 <tbody>
-<tr><td>MCP server</td><td><code>cairn-daemon</code></td><td>Streamable HTTP daemon on <code>:9876</code> (one shared process, read-write default; <code>cairn connect</code> ensures it is running); exactly 26 tools; bearer-key middleware on non-loopback binds; <code>/healthz</code> payload consumed by the connect reuse-guard</td></tr>
+<tr><td>MCP server</td><td><code>cairn-daemon</code></td><td>Streamable HTTP daemon on <code>:9876</code> (one shared process, read-write default; <code>cairn connect</code> ensures it is running); exactly 24 tools; bearer-key middleware on non-loopback binds; <code>/healthz</code> payload consumed by the connect reuse-guard</td></tr>
 <tr><td>CLI</td><td><code>cairn-cli</code></td><td>entry point <code>cairn</code>; the clap command tree in <code>cmds_*.rs</code>, documented in <a href="../cli-reference.md">cli-reference.md</a></td></tr>
 <tr><td>Dashboard</td><td><code>cairn-cli</code> (<code>src/dashboard/</code> + <code>dashboard-assets/</code>, minijinja)</td><td>loopback-only <code>127.0.0.1:8765</code>; views use read-only SQLite connections, the Settings page persists the embedding knobs to <code>~/.cairn/config.json</code>; knowledge views — <code>/knowledge</code> catalog, <code>/knowledge/{family}/{slug}</code> detail with relationship panels, <code>/knowledge/graph</code> relationship canvas — render from the OKF bundle + derived <code>knowledge_edges</code> index</td></tr>
 </tbody>
@@ -285,7 +285,7 @@
         <rect x="88" y="262" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="108" y="271" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SURFACE</text>
         <text x="170" y="291" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MCP daemon</text>
-        <text x="170" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:9876 · 26 tools</text>
+        <text x="170" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:9876 · 24 tools</text>
 
         <rect x="360" y="256" width="240" height="64" rx="6" fill="#f5f5f5"/>
         <rect x="360" y="256" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
@@ -3804,7 +3804,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="13-mcp-call-title 13-mcp-call-desc" id="mcp-call-root">
         <title id="13-mcp-call-title">One tools/call, end to end</title>
-        <desc id="13-mcp-call-desc">Sequence diagram of one MCP tools/call: an AI agent initializes a session over streamable HTTP, lists the 26 tool definitions, then calls explore, which CairnServer dispatches through tools.rs to an identity-checked pool connection and the cairn-query port function, returning text truncated at 60,000 characters.</desc>
+        <desc id="13-mcp-call-desc">Sequence diagram of one MCP tools/call: an AI agent initializes a session over streamable HTTP, lists the 24 tool definitions, then calls explore, which CairnServer dispatches through tools.rs to an identity-checked pool connection and the cairn-query port function, returning text truncated at 60,000 characters.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #mcp-call-root { --color-paper:   #f5f5f5;
@@ -3988,11 +3988,11 @@
 <section class="diagram" id="write-gate" aria-labelledby="write-gate-heading">
   <p class="eyebrow">Surfaces · MCP daemon</p>
   <h2 id="write-gate-heading">The write gate</h2>
-  <p class="purpose">six tools can land rows; everything else runs on a read-only connection.</p>
+  <p class="purpose">four tools can land rows; everything else runs on a read-only connection.</p>
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="write-gate-title write-gate-desc" id="write-gate-root">
         <title id="write-gate-title">The write gate</title>
-        <desc id="write-gate-desc">Flowchart of the MCP daemon write gate: of the 26 tools, the six write tools must hold a key or allow-writes and a writable store to reach a primary lease and land the write; all other calls take the read-only lease, and refused write calls end at one refused outcome.</desc>
+        <desc id="write-gate-desc">Flowchart of the MCP daemon write gate: of the 24 tools, the four write tools must hold a key or allow-writes and a writable store to reach a primary lease and land the write; all other calls take the read-only lease, and refused write calls end at one refused outcome.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #write-gate-root { --color-paper:   #f5f5f5;
@@ -4050,7 +4050,7 @@
         <rect x="288" y="46" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="306" y="55" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">INPUT</text>
         <text x="360" y="72" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">tools/call</text>
-        <text x="360" y="84" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">any of the 26 tools</text>
+        <text x="360" y="84" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">any of the 24 tools</text>
 
         <!-- READ · store -->
         <rect x="620" y="112" width="240" height="72" rx="6" fill="#f5f5f5"/>
@@ -4098,11 +4098,9 @@
         <text x="360" y="350" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">read-only?</text>
 
         <!-- callout asides (italic serif, dashed leaders, landing dots) -->
-        <text x="44" y="104" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Six write tools:</text>
+        <text x="44" y="104" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Four write tools:</text>
         <text x="44" y="123" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">record_memory, knowledge_add,</text>
-        <text x="44" y="142" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">knowledge_delete,</text>
-        <text x="44" y="161" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">knowledge_status,</text>
-        <text x="44" y="180" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">generate_flow, wiki_generate.</text>
+        <text x="44" y="142" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">knowledge_status, generate_flow.</text>
         <path d="M 260,136 Q 272,142 275,147" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="280" cy="148" r="2" fill="#2d3142"/>
 
@@ -4132,7 +4130,7 @@
         <rect x="540" y="552" width="24" height="12" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
         <text x="572" y="562" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">write (focal)</text>
 
-        <text x="920" y="562" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">26 tools · six can write</text>
+        <text x="920" y="562" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">24 tools · four can write</text>
       </svg>
   </div>
   <p class="caption"><a href="write-gate.svg">Standalone SVG</a></p>
@@ -5016,7 +5014,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="20-critic-loop-title 20-critic-loop-desc" id="critic-loop-root">
         <title id="20-critic-loop-title">The critic loop</title>
-        <desc id="20-critic-loop-desc">Sequence diagram of the critic loop: the CLI turns wiki_generate into one queued task per page, the agent claims a task, writes the page with a Sources footer, completes it with a result file, and a deterministic critic checks every reference against the .kg graph before the task is promoted or a revise child task is queued.</desc>
+        <desc id="20-critic-loop-desc">Sequence diagram of the critic loop: the CLI turns wiki generate into one queued task per page, the agent claims a task, writes the page with a Sources footer, completes it with a result file, and a deterministic critic checks every reference against the .kg graph before the task is promoted or a revise child task is queued.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #critic-loop-root { --color-paper:   #f5f5f5;
@@ -5056,7 +5054,7 @@
         <rect x="776" y="352" width="8" height="24"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
 
         <!-- ============ MESSAGES (time top to bottom) ============ -->
-        <!-- 1 wiki_generate: one task per page -->
+        <!-- 1 wiki generate: one task per page -->
         <line x1="268" y1="164" x2="420" y2="164" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
         <!-- 2 task claim -->
         <line x1="104" y1="192" x2="260" y2="192" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
@@ -5178,7 +5176,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wiki-lifecycle-title wiki-lifecycle-desc" id="wiki-lifecycle-root">
         <title id="wiki-lifecycle-title">Wiki page lifecycle</title>
-        <desc id="wiki-lifecycle-desc">State machine of a wiki page: wiki_generate derives a planned page, one task per page queues in _tasks/, an agent claims it, completion plus a passing critic promotes the Wiki-Article, a failed critic with a spent revise budget marks it failed for retry, and any task may be dropped; the state is derived at read time, never stored.</desc>
+        <desc id="wiki-lifecycle-desc">State machine of a wiki page: wiki generate derives a planned page, one task per page queues in _tasks/, an agent claims it, completion plus a passing critic promotes the Wiki-Article, a failed critic with a spent revise budget marks it failed for retry, and any task may be dropped; the state is derived at read time, never stored.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #wiki-lifecycle-root { --color-paper:   #f5f5f5;

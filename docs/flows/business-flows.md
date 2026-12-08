@@ -14,7 +14,7 @@ wiring), `xtask` (dev/release tooling only — not a business flow).
 
 Entry surfaces (from source, not docs):
 
-- MCP: 26 tools registered in `rust/crates/cairn-daemon/src/tools.rs::catalog`
+- MCP: 24 tools registered in `rust/crates/cairn-daemon/src/tools.rs::catalog`
   (`catalog()`), dispatched by name at `tools.rs::dispatch`.
 - CLI: `rust/crates/cairn-cli/src/cli.rs` flattens three families:
   `CoreCommand` (`cmds_core.rs`), `KnowledgeCommand` (`cmds_knowledge.rs`),
@@ -111,19 +111,18 @@ Storage layout: one SQLite store per workspace at
 ## F5: Wiki generation via LLM task queue
 
 - Entry points:
-  - MCP: `wiki_generate` (catalog + dispatch in `rust/crates/cairn-daemon/src/tools.rs`).
-  - CLI: `wiki generate|search|status|retry|export|enrich` (`rust/crates/cairn-cli/src/cmds_knowledge.rs::run_wiki`); `task list|show|claim|complete|drop` (`run_task`; `task_complete` calls `tasks::complete_task`).
+  - CLI: `wiki generate|search|status|retry|export|enrich` (`rust/crates/cairn-cli/src/cmds_knowledge/run.rs::run_wiki`); `task list|show|claim|complete|drop` (`run_task`; `task_complete` calls `tasks::complete_task`).
 - Modules/crates: `cairn-query::tools_wiki`, `cairn-query::tasks` (queue + critic), `cairn-cli::cmds_knowledge`
 - Steps:
-  1. `wiki_generate` → `wiki_generate_text` → `run_wiki_generate` → `build_page_plan` derives the deterministic page plan from the graph (module clustering, symbol counts).
+  1. `cairn wiki generate --llm` → `wiki_generate` (`cmds_knowledge/wiki.rs`) → `run_wiki_generate` → `build_page_plan` derives the deterministic page plan from the graph (module clustering, symbol counts).
   2. `--refine-catalog` first queues a single catalog task; otherwise one `wiki-page` task per page is queued into the bundle's `_tasks/` dir (`tasks.rs::TASK_DIR`, `create_task`). Task state machine: pending → in-progress (`claim_task`) → done/failed/dropped; a claimed task is reclaimable only while its claim marker has gone stale (`CLAIM_STALE_SECONDS`).
   3. An agent (human or LLM) writes the result and calls `task complete` → `complete_task`: ownership check, private-data scrub for every result, result concept persisted, claim marker removed.
   4. Deterministic critic: `run_critic` fact-checks the result against the graph; wiki pages must end with a `## Sources` footer whose file/symbol refs all resolve (`resolve_sources`/`file_exists`). The critic is skipped for `wiki-catalog`, `doc-link`, and `skill-polish` tasks.
   5. Pass → page promoted into `.knowledge/wiki/` with sources metadata; fail → a `-revise` child task is spawned with the errors, up to `MAX_REVISE_CYCLES`.
   6. Read model: `wiki status` derives planned/queued/in-progress/promoted/failed/dropped at read time (`derived_state`); `wiki retry` re-queues failed chains (`retry_failed_pages`); `wiki enrich` queues append-only extensions (`queue_enrich_tasks`). Doc-link tasks cross-link knowledge docs (`queue_doc_link_tasks`, edge validation).
 - Data stores: `.knowledge/_tasks/` (task + result concepts), `.knowledge/wiki/` (promoted pages + manifest), `.kg` read-only for critic fact-checks and plan building; `knowledge_edges` for doc links.
-- Output surfaces: MCP text (queued task ids); CLI stdout; dashboard `/tasks`, `/wiki` routes.
-- Test touchpoints: `wiki_plan.rs` (plan→queue contract), `daemon_tools.rs` (wiki_generate arm); inline tests in `tools_wiki.rs` and `tasks.rs` (`cfg(test)`).
+- Output surfaces: CLI stdout (queued task ids); dashboard `/tasks`, `/wiki` routes.
+- Test touchpoints: `wiki_plan.rs` (plan→queue contract), `review_knowledge_cli.rs` (`wiki generate` CLI cases); inline tests in `tools_wiki.rs` and `tasks.rs` (`cfg(test)`).
 - Notes: the critic is fully deterministic (no LLM in the loop) — the LLM only writes results; the graph is ground truth. Cairn never calls an LLM itself anywhere in the workspace.
 
 ## F6: Memory lifecycle
@@ -174,7 +173,7 @@ Storage layout: one SQLite store per workspace at
   4. Health: `healthz::payload` reports store reachability, read-only flag, degradation count; the full store path is exposed only to requests presenting the bearer key — loopback peers without the key see the file name (`db_field`).
   5. Agent wiring: `install-agents` writes shared skills/commands/agents to `.agents/` (workspace `./.agents/` or global `~/.agents/`) and symlinks client directories (`.claude/`, `.factory/`, `.zcode/`, `~/.gemini/config/skills/`) into `.agents/`, reading templates from `rust/crates/cairn-cli/templates/agent_integration/`; git post-commit/post-checkout hooks drive `cairn update`; `doctor --fix` repoints stale stdio/SSE registrations to the daemon URL and repairs broken user-owned hook binary paths (`rust/crates/cairn-cli/src/cmds_doctor.rs`).
 - Data stores: one store per daemon (a daemon serving a foreign workspace is refused, not adopted); `.kg` (pooled, WAL pragmas per `tools.rs` tests); `~/.cairn/` daemon home: pidfile, log, launchd plist, `mcp-connect.lock`, `mcp-daemon.lock` (`lifecycle.rs`); client config files under `.claude/` etc.
-- Output surfaces: MCP JSON-RPC over streamable HTTP (write tools `record_memory`/`knowledge_add`/`knowledge_delete`/`wiki_generate` exposed alongside reads, gated per the key policy); healthz JSON; CLI lifecycle messages; log file.
+- Output surfaces: MCP JSON-RPC over streamable HTTP (write tools `record_memory`/`knowledge_add`/`knowledge_status`/`generate_flow` exposed alongside reads, gated per the key policy); healthz JSON; CLI lifecycle messages; log file.
 - Test touchpoints: `daemon_tools.rs`, `auth_lifecycle.rs`, `tool_metrics.rs`, `tests/common/mod.rs` (cairn-daemon/tests); inline tests in `tools.rs`, `conn_pool.rs`, `auth.rs`, `lifecycle.rs`, `cmds_connect.rs`, `cmds_serve.rs`.
 - Notes: the daemon records a `tool_metrics` row per dispatched call (`ToolCtx::record_tool_metrics`, best-effort, read-only stores skip); doctor/dashboard history read it.
 
@@ -202,7 +201,7 @@ Storage layout: one SQLite store per workspace at
 | F2 Graph query | MCP nav/flow tools + CLI def/callers/…/pack/review | cairn-query (tools_nav, tools_flow, graph, blast, review, grep) | .kg (symbols/edges/transitive_edges/dataflow) | 6 (+inline graph/tools_nav) | impact collision guard falls back to dataflow; an interrupted-build banner from `repo_build_state` |
 | F3 Semantic search | MCP semantic_search + CLI semantic/embed | cairn-query::tools_search, cairn-build::embeddings, cairn-store::vec0 | .kg (embeddings, embeddings_mv/vec0, knowledge_embeddings, memory_embeddings) | 4 | rerank live in local-embed builds (bge-reranker-v2-m3); hash fallback is deterministic |
 | F4 Knowledge/compass | MCP knowledge_*/ask_compass/get_compass + CLI knowledge/compass/ask/context/skill | cairn-query::tools_km, ingest, skillgen | .knowledge/ bundle + .kg knowledge_* tables | 2 (+inline) | ask_compass empty-skeleton behavior on thin coverage is by design |
-| F5 Wiki/task queue | MCP wiki_generate + CLI wiki/task | cairn-query::tools_wiki, tasks | .knowledge/_tasks/, .knowledge/wiki/ | 1 (+inline tools_wiki/tasks) | Deterministic critic gates promotion (skipped for catalog/doc-link/skill-polish); revise loop capped |
+| F5 Wiki/task queue | CLI wiki/task | cairn-query::tools_wiki, tasks | .knowledge/_tasks/, .knowledge/wiki/ | 1 (+inline tools_wiki/tasks) | Deterministic critic gates promotion (skipped for catalog/doc-link/skill-polish); revise loop capped |
 | F6 Memory lifecycle | MCP record/recall + CLI memory * + update-hook decay | cairn-query::tools_km (memory), cairn-cli::agent_hooks | .knowledge/memory/{raw,drafts,tribal,archived} + .kg memory_* tables | 2 (+inline) | Decay piggybacks on `cairn update`; refs crediting via session ids |
 | F7 Federation/cross-repo | MCP federated_search/cross_repo_deps + CLI federated-search/deps/ask --all-repos | cairn-query::tools_federation, graph::cross_repo | ~/.cairn/workspaces.json + per-store .kg (read-only) | 3 | one shared walk (federated_search_data); contract pinned (federation_walk.rs) |
 | F8 MCP daemon | CLI serve/connect/install-agents + HTTP /mcp /healthz | cairn-daemon (server/tools/auth/conn_pool/healthz/lifecycle) | .kg (pooled), ~/.cairn daemon home (mcp-connect.lock, mcp-daemon.lock), launchd plist | 5 | every dispatched call records a tool_metrics row (read-only stores skip) |

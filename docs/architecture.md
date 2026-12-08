@@ -25,7 +25,8 @@ into a SQLite symbol/call graph, layers
 hybrid retrieval on top, and keeps durable knowledge (documents, memories,
 compass/wiki guides) in an Open Knowledge Format (OKF) bundle. Everything is
 local; no LLM is called in-process — LLM-quality synthesis runs through a
-decoupled task queue.
+decoupled task queue. The platform direction is recorded in
+[ADR 0001](adr/0001-ai-platform-architecture.md).
 
 ## The three tiers
 
@@ -33,7 +34,7 @@ decoupled task queue.
 
 | Surface | Crate | Facts |
 |---|---|---|
-| MCP server | `cairn-daemon` | Streamable HTTP daemon on `:9876` (one shared process, read-write default; `cairn connect` ensures it is running); exactly 26 tools; bearer-key middleware on non-loopback binds; `/healthz` payload consumed by the connect reuse-guard |
+| MCP server | `cairn-daemon` | Streamable HTTP daemon on `:9876` (one shared process, read-write default; `cairn connect` ensures it is running); exactly 24 tools; bearer-key middleware on non-loopback binds; `/healthz` payload consumed by the connect reuse-guard |
 | CLI | `cairn-cli` | entry point `cairn`; the clap command tree in `cmds_*.rs`, documented in [cli-reference.md](cli-reference.md) |
 | Dashboard | `cairn-cli` (`src/dashboard/` + `dashboard-assets/`, minijinja) | loopback-only `127.0.0.1:8765`; views use read-only SQLite connections, the Settings page persists the embedding knobs to `~/.cairn/config.json`; knowledge views — `/knowledge` catalog, `/knowledge/{family}/{slug}` detail with relationship panels, `/knowledge/graph` relationship canvas — render from the OKF bundle + derived `knowledge_edges` index |
 
