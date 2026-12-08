@@ -1,5 +1,6 @@
-//! `check-doc-links`: every relative link in docs/**/*.md and README.md resolves.
+//! `check-doc-links`: every relative link in docs/**/*.md and README.md resolves, and every runtime `CAIRN_*` knob is documented.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
@@ -11,6 +12,7 @@ use walkdir::WalkDir;
 const UNRESOLVABLE_PREFIXES: [&str; 3] = ["http", "mailto:", "#"];
 
 static CODE_SPAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`[^`]*`").unwrap());
+static ENV_KNOB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bCAIRN_[A-Z0-9_]+\b").unwrap());
 static LINK_TARGET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\]\(([^)]+)\)").unwrap());
 
 pub(crate) fn repo_root() -> PathBuf {
@@ -93,6 +95,30 @@ fn resolve_target(from_file: &Path, target: &str) -> PathBuf {
     fs::canonicalize(&joined).unwrap_or(joined)
 }
 
+fn env_knobs(text: &str) -> BTreeSet<String> {
+    ENV_KNOB
+        .find_iter(text)
+        .map(|m| m.as_str().to_owned())
+        .collect()
+}
+
+fn undocumented_env_knobs(root: &Path) -> Vec<String> {
+    let documented: BTreeSet<String> = scope_files(root, &mut String::new())
+        .iter()
+        .flat_map(|md| env_knobs(&read_text(md)))
+        .collect();
+    let read_in_code: BTreeSet<String> = WalkDir::new(root.join("rust/crates"))
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|x| x == "rs"))
+        .filter(|e| e.path().components().any(|c| c.as_os_str() == "src"))
+        .filter(|e| e.path().components().all(|c| c.as_os_str() != "xtask"))
+        .flat_map(|e| env_knobs(&read_text(e.path())))
+        .filter(|knob| !knob.ends_with('_'))
+        .collect();
+    read_in_code.difference(&documented).cloned().collect()
+}
+
 pub(crate) fn report(root: &Path) -> (String, usize) {
     let mut out = String::new();
     let mut broken = 0;
@@ -108,6 +134,13 @@ pub(crate) fn report(root: &Path) -> (String, usize) {
                 ));
             }
         }
+    }
+
+    for knob in undocumented_env_knobs(root) {
+        broken += 1;
+        out.push_str(&format!(
+            "{knob}: read in code but absent from README.md and docs/\n"
+        ));
     }
 
     let index = fs::canonicalize(root.join("README.md")).unwrap_or_else(|_| root.join("README.md"));
@@ -156,6 +189,12 @@ mod tests {
     fn extraction_skips_code_spans_external_and_anchor_targets() {
         let text = "[a](x.md) `[-> p](nope/)` [b](https://e.com) [c](#top) [d](y.md#s \"title\") [e](mailto:a@b)";
         assert_eq!(link_targets(text), vec!["x.md", "y.md#s"]);
+    }
+
+    #[test]
+    fn env_knob_extraction_matches_whole_names_only() {
+        let found = env_knobs("CAIRN_HOME x_CAIRN_NOPE `CAIRN_HOME`");
+        assert_eq!(found, BTreeSet::from(["CAIRN_HOME".to_owned()]));
     }
 
     #[test]
