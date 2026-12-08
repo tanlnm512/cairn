@@ -293,26 +293,6 @@
   ],
   "oversize_files": [
     {
-      "lines": 3648,
-      "path": "rust/crates/cairn-cli/src/agent_install.rs"
-    },
-    {
-      "lines": 4984,
-      "path": "rust/crates/cairn-cli/src/cmds_core.rs"
-    },
-    {
-      "lines": 2050,
-      "path": "rust/crates/cairn-cli/src/cmds_doctor.rs"
-    },
-    {
-      "lines": 6248,
-      "path": "rust/crates/cairn-cli/src/cmds_knowledge.rs"
-    },
-    {
-      "lines": 3225,
-      "path": "rust/crates/cairn-cli/src/cmds_lifecycle.rs"
-    },
-    {
       "lines": 1861,
       "path": "rust/crates/cairn-cli/src/dashboard/mod.rs"
     },
@@ -331,22 +311,6 @@
     {
       "lines": 1710,
       "path": "rust/crates/cairn-query/src/blast.rs"
-    },
-    {
-      "lines": 3044,
-      "path": "rust/crates/cairn-query/src/graph.rs"
-    },
-    {
-      "lines": 2622,
-      "path": "rust/crates/cairn-query/src/ingest.rs"
-    },
-    {
-      "lines": 2060,
-      "path": "rust/crates/cairn-query/src/tasks.rs"
-    },
-    {
-      "lines": 8549,
-      "path": "rust/crates/cairn-query/src/tools_km.rs"
     }
   ]
 }

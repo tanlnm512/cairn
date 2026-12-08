@@ -7,7 +7,7 @@ expected_calls:
   - tool: search_symbols
     reason: resolve the bare name to a unique qualified symbol (kind=class) before reporting callers
   - tool: get_callers
-    reason: re-run with the resolved qualified name; if still empty, retry fuzzy=True (Rule 8)
+    reason: re-run with the resolved qualified name; if still empty, retry fuzzy=true (Rule 8)
 wrong_calls:
   - tool: get_callers
     why: "reporting 'no callers' / 'unused' / 'dead code' from an empty result when the real cause was an unresolved or ambiguous name lookup"

@@ -124,6 +124,27 @@ fn metrics_json_emits_empty_array_when_no_rows() {
     let parsed: Value = serde_json::from_str(&run.stdout)
         .unwrap_or_else(|e| panic!("stdout must be valid JSON ({e}): {}", run.report()));
     assert_eq!(parsed, json!([]));
+
+    let called = cairn_daemon::tools::catalog()[0].name.to_string();
+    rusqlite::Connection::open(&db)
+        .expect("open")
+        .execute(
+            "INSERT INTO tool_metrics (tool_name, session_id, invoked_at, duration_ms, status, source) \
+             VALUES (?1, 's', 1.0, 1.0, 'ok', 'mcp')",
+            [&called],
+        )
+        .expect("insert");
+    let run = run_cairn(
+        &root,
+        None,
+        &[] as &[(&str, &str)],
+        &["metrics", "--unused", "--json", "--db", db_str],
+        None,
+    );
+    assert!(run.ok(), "{}", run.report());
+    let never: Vec<String> = serde_json::from_str(&run.stdout).expect("json array");
+    assert_eq!(never.len(), cairn_daemon::tools::catalog().len() - 1);
+    assert!(!never.contains(&called));
 }
 
 #[test]
@@ -132,7 +153,13 @@ fn metrics_rejects_tool_filter_with_incompatible_sections() {
     let db = empty_store(&root, "store.kg");
     let db_str = db.to_str().expect("utf8");
 
-    for flag in ["--builds", "--quality", "--contention", "--tasks"] {
+    for flag in [
+        "--builds",
+        "--quality",
+        "--contention",
+        "--tasks",
+        "--unused",
+    ] {
         let run = run_cairn(
             &root,
             None,

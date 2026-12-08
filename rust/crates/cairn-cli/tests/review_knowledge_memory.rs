@@ -262,6 +262,30 @@ fn seeded_bundle(fx: &Fixture) -> PathBuf {
 }
 
 #[test]
+fn knowledge_remove_refuses_ids_outside_the_knowledge_namespace() {
+    let fx = Fixture::new("remove-outside");
+    let bundle = seeded_bundle(&fx);
+    let compass = bundle.join("compass/auth.md");
+    std::fs::create_dir_all(compass.parent().expect("parent")).expect("compass dir");
+    std::fs::write(&compass, "---\ntype: Compass\ntitle: auth\n---\n\nBody.\n").expect("compass");
+    let db = fx.ws.join("store.kg");
+    init_store(&db);
+
+    let out = run(
+        &fx,
+        &["knowledge", "remove", "compass/auth", "--db", &text(&db)],
+        &[pin("CAIRN_KNOWLEDGE", text(&bundle))],
+    );
+    assert_ne!(out.code, Some(0), "{}", out.report());
+    assert!(
+        out.combined().contains("outside the knowledge/ namespace"),
+        "{}",
+        out.report()
+    );
+    assert!(compass.exists(), "the compass file must survive");
+}
+
+#[test]
 fn knowledge_export_refuses_destinations_overlapping_the_bundle() {
     let fx = Fixture::new("export-refuse");
     let bundle = seeded_bundle(&fx);

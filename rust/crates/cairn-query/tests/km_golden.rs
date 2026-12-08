@@ -239,13 +239,6 @@ const GOLDEN_CASES: &[(&str, &str, ToolCall)] = &[
         )
         .expect("knowledge_add")
     }),
-    ("delete", "knowledge_delete", |fx| {
-        let doc_id = add_probe(fx, "delete");
-        let out =
-            km::knowledge_delete(&fx.conn, &fx.bundle, &doc_id, false).expect("knowledge_delete");
-        assert_eq!(doc_id, "knowledge/decision/golden-mcp-capture-delete-probe");
-        out
-    }),
     ("status", "knowledge_status", |fx| {
         let doc_id = add_probe(fx, "status");
         km::knowledge_status(&fx.bundle, &doc_id, "superseded", false).expect("knowledge_status")
@@ -858,23 +851,6 @@ fn knowledge_search_bridge_without_imports_is_silent() {
     assert!(out.contains("affects_repos: cairn"), "{out}");
     // No imports rows in the fixture store: the bridge degrades silently.
     assert!(!out.contains("depends on:"), "{out}");
-}
-
-#[test]
-fn knowledge_search_rejects_out_of_namespace_delete() {
-    let fx = fixture("namespace");
-    let out = km::knowledge_delete(&fx.conn, &fx.bundle, "compass/golden-capture", false)
-        .expect("refused delete");
-    assert!(
-        out.starts_with(
-            "Refused: 'compass/golden-capture' resolves to 'compass/golden-capture', outside"
-        ),
-        "{out}"
-    );
-    assert!(
-        fx.bundle.root.join("compass/golden-capture.md").exists(),
-        "compass doc untouched"
-    );
 }
 
 #[test]

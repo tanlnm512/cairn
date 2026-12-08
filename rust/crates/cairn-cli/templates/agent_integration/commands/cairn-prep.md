@@ -1,3 +1,8 @@
+---
+description: Load cairn context before editing a file (compass, definition, callers, cross-repo consumers, impact). Use before any non-trivial edit.
+argument-hint: <file-path>
+---
+
 # Pre-Work Context Loading
 
 Before editing file: $ARGUMENTS

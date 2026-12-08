@@ -28,13 +28,6 @@
       "paths": [
         "rust/crates/cairn-query/tests/km_golden.rs"
       ]
-    },
-    {
-      "count": 1,
-      "fingerprint": "doc:cda8e0e81d411bf7e25ddbe32a47fb0280d9301397b3b998d7ed8ce63d4c42b8",
-      "paths": [
-        "rust/crates/cairn-query/src/tasks.rs"
-      ]
     }
   ]
 }

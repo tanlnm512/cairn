@@ -89,7 +89,7 @@ they only follow edges the resolver pinned to exactly one definition.
 ```
 precise result empty?
    │
-   ├─ Symbol is widely used?  → retry fuzzy=True, verify each hit    [Rule 8]
+   ├─ Symbol is widely used?  → retry fuzzy=true, verify each hit    [Rule 8]
    └─ Symbol is a leaf/util?  → [] is probably real (unused)
 ```
 
@@ -100,7 +100,7 @@ precise result empty?
 | Within-repo dependencies | Exploring unfamiliar code |
 
 **Empty precise ≠ "no callers"** — it means "no *resolvable* callers."
-Before concluding a symbol is unused, always retry with `fuzzy=True`.
+Before concluding a symbol is unused, always retry with `fuzzy=true`.
 
 ## Pre-edit checklist (always, in this order)
 

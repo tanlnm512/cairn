@@ -1,3 +1,7 @@
+---
+description: Show cairn status (graph health, compass coverage, memory tiers, warnings). Use to check the state of the cairn index.
+---
+
 # Cairn Status
 
 Run `cairn status` and summarize the output (cross-layer health — no single MCP

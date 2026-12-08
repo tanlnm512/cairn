@@ -191,13 +191,20 @@ async fn read_only_keyed_daemon_refuses_bundle_writes_without_touching_disk() {
         "record_memory must refuse on read-only server: {mem_resp}"
     );
 
-    let wiki_resp = client.call_tool("wiki_generate", json!({"repo": "corpus", "pages": 2}));
-    let wiki_text = wiki_resp["result"]["content"][0]["text"]
+    let doc_resp = client.call_tool(
+        "knowledge_add",
+        json!({
+            "title": "Read-only probe document",
+            "body": "Must not be written on a read-only server",
+            "doc_type": "business_rule"
+        }),
+    );
+    let doc_text = doc_resp["result"]["content"][0]["text"]
         .as_str()
         .unwrap_or("");
     assert!(
-        wiki_text.contains("read-only server"),
-        "wiki_generate must refuse on read-only server: {wiki_resp}"
+        doc_text.contains("read-only server"),
+        "knowledge_add must refuse on read-only server: {doc_resp}"
     );
 
     assert_eq!(

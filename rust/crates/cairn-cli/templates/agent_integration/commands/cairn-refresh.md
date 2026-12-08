@@ -1,3 +1,7 @@
+---
+description: Rebuild the graph, regenerate the wiki, and fill compass and flow gaps. Use after large changes or when cairn data looks stale.
+---
+
 # Manual Full Refresh
 
 Run all maintenance tasks manually. These are bulk operations — CLI is the
