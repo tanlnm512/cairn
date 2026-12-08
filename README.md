@@ -398,8 +398,7 @@ Deep reference: [docs/cli-reference.md](docs/cli-reference.md).
 
 Per-tool shapes and examples: [docs/mcp-tools.md](docs/mcp-tools.md).
 Resolver edge cases (empty precise results, Kotlin `operator fun invoke`
-idioms, vendored-code noise in fuzzy lists) are cataloged in the Tool
-Quirks table of [AGENTS.md](AGENTS.md).
+idioms, vendored-code noise in fuzzy lists) are cataloged in the tool-behaviors reference shipped with the agent skill (`rust/crates/cairn-cli/templates/agent_integration/skill/references/tool-behaviors.md`).
 
 ## Configuration
 
@@ -482,7 +481,7 @@ lists the same knobs with their defaults.
 | [docs/modules/](docs/modules/index.md) | module map: one owning module per engine file, the import rules the drift gate enforces, the debt baseline |
 | [docs/mcp-tools.md](docs/mcp-tools.md) · [docs/cli-reference.md](docs/cli-reference.md) | the two tool surfaces |
 | [docs/deployment.md](docs/deployment.md) | HTTP serving: key policy, networked and container deployment |
-| [docs/review-checklist.md](docs/review-checklist.md) · [docs/release-checklist.md](docs/release-checklist.md) | contribution and release procedures |
+| [docs/release-checklist.md](docs/release-checklist.md) | release procedure |
 | [docs/flows/](docs/flows/index.md) | business-flow reference: stable F1–F9 IDs, overview chart, per-flow test coverage |
 
 ## Troubleshooting
@@ -523,7 +522,7 @@ make ci-local                     # clean-room CI replication in a Linux contain
 Releases are cut by tagging `vX.Y.Z`: the tag-triggered workflows publish the
 PyPI wheels and attach the platform binaries to the GitHub Release (see
 [docs/release-checklist.md](docs/release-checklist.md)).
-Contributions follow [docs/review-checklist.md](docs/review-checklist.md).
+Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Dependency Licenses
 

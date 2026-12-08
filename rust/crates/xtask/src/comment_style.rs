@@ -803,6 +803,14 @@ mod tests {
     }
 
     #[test]
+    fn committed_source_matches_the_baseline() {
+        let root = find_root();
+        let baseline = DEFAULT_BASELINE.iter().fold(root.clone(), |p, s| p.join(s));
+        let result = check_comment_baseline(&root, &baseline).unwrap_or_else(|e| panic!("{}", e.0));
+        assert!(result.ok(), "{}", failure_lines(&result).join("\n"));
+    }
+
+    #[test]
     fn check_requires_exact_occurrence_counts() {
         let root = repo("counts", &[("a.rs", LETTER_BLOCK), ("b.rs", LETTER_BLOCK)]);
         let baseline = root.join("baseline.json");
