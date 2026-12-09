@@ -3,9 +3,9 @@
 use super::args::{CoreCommand, DataflowCommand};
 use super::ask_context_review::{ask, context, review};
 use super::build_update::{build, checkpoint, import_scip, stats, update};
-use super::dataflow_communities_viz::{communities, dataflow_build, dataflow_lookup, viz};
+use super::dataflow_viz::{dataflow_build, dataflow_lookup, viz};
 use super::graph_read::{
-    callees, callers, deps, federated_search, find_def, impact, path, search, taint, tree,
+    callees, callers, deps, federated_search, find_def, impact, path, search, tree,
 };
 use super::grep_map_rationale_blast::{blast, grep, map, rationale};
 use super::init_config::{config, init};
@@ -69,13 +69,11 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
         CoreCommand::Tree(args) => tree(args),
         CoreCommand::Pack(args) => pack::run(args),
         CoreCommand::Path(args) => path(args),
-        CoreCommand::Taint(args) => taint(args),
         CoreCommand::Semantic(args) => semantic(args),
         CoreCommand::Embed(args) => embed(args),
         CoreCommand::Grep(args) => grep(args),
         CoreCommand::Map(args) => map(args),
         CoreCommand::Blast(args) => blast(args),
-        CoreCommand::Communities(args) => communities(args),
         CoreCommand::Dataflow { command } => match command {
             DataflowCommand::Build(args) => dataflow_build(args),
             DataflowCommand::Lookup(args) => dataflow_lookup(args),
@@ -107,11 +105,6 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
         CoreCommand::Path(a) => (
             db_arg(&a.db),
             "path",
-            format!("{} -> {}", a.from_pattern, a.to_pattern),
-        ),
-        CoreCommand::Taint(a) => (
-            db_arg(&a.db),
-            "taint",
             format!("{} -> {}", a.from_pattern, a.to_pattern),
         ),
         CoreCommand::Blast(a) => (db_arg(&a.db), "blast", a.base.clone().unwrap_or_default()),

@@ -465,7 +465,7 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "explore",
-            "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, rationale, and taint warnings.",
+            "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, and rationale.",
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name or natural-language question."),
                 "budget": { "type": "integer", "description": "Optional approximate output token budget." },
@@ -529,7 +529,6 @@ fn catalog_entries() -> Vec<Tool> {
                 "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived.", Value::String(String::new())),
                 "include_superseded": prop_default("include_superseded", "boolean", "Include the full revision history.", Value::Bool(false)),
                 "as_of": { "type": "string", "description": "Point-in-time recall (YYYY-MM-DD).", "nullable": true },
-                "agent": { "type": "string", "description": "Merge shared memories from this agent id.", "nullable": true },
             }),
             &["query"],
             true,
@@ -903,7 +902,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                 arg_str_or(args, "tier", ""),
                 arg_bool_or(args, "include_superseded", false),
                 arg_str(args, "as_of"),
-                arg_str(args, "agent"),
                 ctx.session_id.as_deref(),
             )
             .map_err(|e| ToolFailure(e.0))

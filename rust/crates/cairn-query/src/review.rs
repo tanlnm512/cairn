@@ -6,7 +6,6 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::blast::{self, BlastResult};
-use crate::graph::TaintRegistryTables;
 use crate::tools_km::{self, Bundle};
 
 const MEMORY_TYPE_DEFAULT: &str = "decision";
@@ -72,10 +71,9 @@ pub fn build_pack(
     bundle: &Bundle,
     base: &str,
     fuzzy: bool,
-    registry: &TaintRegistryTables,
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<ReviewPack, String> {
-    let blast = blast::compute_blast(conn, workspace, Some(base), fuzzy, 500, registry, refresh)?;
+    let blast = blast::compute_blast(conn, workspace, Some(base), fuzzy, 500, refresh)?;
     Ok(enrich_pack(bundle, blast))
 }
 
@@ -105,7 +103,6 @@ pub fn build_pre_submit(
     workspace: &str,
     bundle: &Bundle,
     fuzzy: bool,
-    registry: &TaintRegistryTables,
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<PreSubmitResult, String> {
     build_pre_submit_with_base(
@@ -114,7 +111,6 @@ pub fn build_pre_submit(
         bundle,
         Some(PRE_SUBMIT_BASE),
         fuzzy,
-        registry,
         refresh,
     )
 }
@@ -126,10 +122,9 @@ pub fn build_pre_submit_with_base(
     bundle: &Bundle,
     base: Option<&str>,
     fuzzy: bool,
-    registry: &TaintRegistryTables,
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<PreSubmitResult, String> {
-    let blast = blast::compute_blast(conn, workspace, base, fuzzy, 500, registry, refresh)?;
+    let blast = blast::compute_blast(conn, workspace, base, fuzzy, 500, refresh)?;
     let changed_files = blast.changed_files.len();
     let mut section = memory_section(bundle, &blast.seeds, Some(&PRE_SUBMIT_MEMORY_TYPES), true);
     if section.error.is_none() {
@@ -527,15 +522,10 @@ enum PackFormat {
     Markdown,
 }
 
-/// Render the pack: the blast radius layer (with its taint warning) plus the
-/// enrichment sections.
+/// Render the pack: the blast radius layer plus the enrichment sections.
 pub fn render_pack(pack: &ReviewPack, output_format: &str) -> Result<String, String> {
     let format = pack_format(output_format)?;
-    let mut body = blast::render_blast(&pack.blast, output_format)?;
-    let warning = blast::taint_warning(&pack.blast.taint_paths);
-    if !warning.is_empty() {
-        body = format!("{body}\n{warning}\n");
-    }
+    let body = blast::render_blast(&pack.blast, output_format)?;
     let sections = render_sections(
         format,
         Some(&pack.memories),
@@ -1177,7 +1167,6 @@ mod tests {
                 deleted_files: vec![],
                 truncated: false,
                 stale_graph: String::new(),
-                taint_paths: vec![],
             },
             memories: Section {
                 entries: vec![],

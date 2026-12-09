@@ -344,67 +344,6 @@ pub(super) fn cross_module_deps(
     Ok(mods)
 }
 
-/// Top communities intersecting `symbols` by (-size, label) with each community's in-module hub.
-pub(super) fn subsystems_fact(
-    conn: &Connection,
-    symbols: &[crate::graph::SymbolRow],
-) -> Vec<(String, i64, Option<String>)> {
-    if symbols.is_empty() {
-        return Vec::new();
-    }
-    type HubRank = (i64, String, String);
-    let ids: Vec<&str> = symbols.iter().map(|s| s.id.as_str()).collect();
-    let mut by_comm: HashMap<i64, (String, i64, Option<HubRank>)> = HashMap::new();
-    for chunk in ids.chunks(900) {
-        let ph = vec!["?"; chunk.len()].join(",");
-        let sql = format!(
-            "SELECT c.id, c.label, c.size, sc.structural_degree, f.path, s.qualified_name \
-             FROM symbol_communities sc \
-             JOIN communities c ON c.id = sc.community_id \
-             JOIN symbols s ON s.id = sc.symbol_id \
-             JOIN files f ON f.id = s.file_id \
-             WHERE sc.symbol_id IN ({ph})"
-        );
-        let Ok(mut stmt) = conn.prepare(&sql) else {
-            return Vec::new();
-        };
-        let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, String>(4)?,
-                r.get::<_, Option<String>>(5)?,
-            ))
-        }) else {
-            return Vec::new();
-        };
-        for (cid, label, size, deg, path, qname) in rows.flatten() {
-            let entry = by_comm.entry(cid).or_insert_with(|| (label, size, None));
-            if let Some(qn) = qname {
-                let replace = match &entry.2 {
-                    None => true,
-                    Some((best_deg, best_path, best_qn)) => {
-                        (std::cmp::Reverse(deg), &path, &qn)
-                            < (std::cmp::Reverse(*best_deg), best_path, best_qn)
-                    }
-                };
-                if replace {
-                    entry.2 = Some((deg, path, qn));
-                }
-            }
-        }
-    }
-    let mut out: Vec<(String, i64, Option<String>)> = by_comm
-        .into_values()
-        .map(|(label, size, hub)| (label, size, hub.map(|(_, _, qn)| qn)))
-        .collect();
-    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    out.truncate(5);
-    out
-}
-
 fn is_gradle_repo(conn: &Connection, repo: &str) -> bool {
     let names = [
         "build.gradle",
@@ -458,7 +397,6 @@ fn template_body(
     symbols: &[crate::graph::SymbolRow],
     key_files: &[KeyFile],
     cross_deps: &[String],
-    subsystems: &[(String, i64, Option<String>)],
 ) -> String {
     let mut lines = vec!["# What Does This Module Do?".to_string()];
     let mut kinds: Vec<(String, i64)> = Vec::new();
@@ -477,16 +415,6 @@ fn template_body(
         .join(", ");
     lines.push(format!("- {} symbols: {summary}", symbols.len()));
     lines.push(String::new());
-    if !subsystems.is_empty() {
-        lines.push("# Subsystems".to_string());
-        for (label, size, hub) in subsystems {
-            match hub {
-                Some(h) => lines.push(format!("- {label} ({size} symbols) - hub `{h}`")),
-                None => lines.push(format!("- {label} ({size} symbols)")),
-            }
-        }
-        lines.push(String::new());
-    }
     lines.push("# Common Modification Patterns".to_string());
     if key_files.is_empty() {
         lines.push("- (no files with incoming references detected)".to_string());
@@ -614,12 +542,7 @@ pub fn generate_compass(
         rank_key_files(conn, &symbols, 5).map_err(|e| ModuleResolutionError(e.to_string()))?;
     let cross_deps = cross_module_deps(conn, &module_path, repo.as_deref())
         .map_err(|e| ModuleResolutionError(e.to_string()))?;
-    let body = template_body(
-        &symbols,
-        &key_files,
-        &cross_deps,
-        &subsystems_fact(conn, &symbols),
-    );
+    let body = template_body(&symbols, &key_files, &cross_deps);
     let mut concept = compass_concept(&module_path, repo.as_deref(), body.clone());
     concept.body = preserved_concept_notes(bundle, &concept.concept_id, &body);
     Ok(concept)
@@ -649,7 +572,6 @@ pub struct CompassFacts {
     pub key_files: Vec<(String, i64)>,
     pub cross_deps: Vec<String>,
     pub quick_commands: Vec<String>,
-    pub subsystems: Vec<(String, i64, Option<String>)>,
     pub symbol_names: Vec<String>,
 }
 
@@ -681,22 +603,6 @@ pub fn compass_facts_yaml(facts: &CompassFacts) -> Hash {
     h.insert(
         ys("quick_commands"),
         Yaml::Array(facts.quick_commands.iter().map(ys).collect()),
-    );
-    h.insert(
-        ys("subsystems"),
-        Yaml::Array(
-            facts
-                .subsystems
-                .iter()
-                .map(|(label, size, hub)| {
-                    let mut s = Hash::new();
-                    s.insert(ys("label"), ys(label));
-                    s.insert(ys("size"), Yaml::Integer(*size));
-                    s.insert(ys("hub"), hub.as_deref().map(ys).unwrap_or(Yaml::Null));
-                    Yaml::Hash(s)
-                })
-                .collect(),
-        ),
     );
     h.insert(
         ys("symbol_names"),
@@ -734,7 +640,6 @@ pub fn gather_module_facts(
         symbol_count: symbols.len(),
         cross_deps,
         quick_commands: commands,
-        subsystems: subsystems_fact(conn, &symbols),
         symbol_names: symbols.iter().take(40).map(|s| s.name.clone()).collect(),
     })
 }

@@ -62,12 +62,8 @@ pub enum CoreCommand {
     Context(ContextArgs),
     /// Map a user story to its flow: entry candidates, numbered steps, diagram, criteria gaps.
     Story(StoryArgs),
-    /// Trace inter-procedural taint paths from a source to a sink.
-    Taint(TaintArgs),
     /// Show reverse dependents for symbols touched by a git diff.
     Blast(BlastArgs),
-    /// Compute Louvain communities over structural edges.
-    Communities(CommunitiesArgs),
     /// Precomputed dataflow index for public symbols.
     Dataflow {
         #[command(subcommand)]
@@ -383,28 +379,6 @@ pub struct PathArgs {
 }
 
 #[derive(clap::Args)]
-pub struct TaintArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Source pattern: registry category token or exact call name.
-    #[arg(long = "from")]
-    pub from_pattern: String,
-    /// Sink pattern: registry category token or exact call name.
-    #[arg(long = "to")]
-    pub to_pattern: String,
-    /// Also traverse ambiguous and unresolved edges.
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
-    /// Edge budget between entry and terminator (default: closure depth).
-    #[arg(long = "max-depth")]
-    pub max_depth: Option<i64>,
-    /// Maximum printed paths.
-    #[arg(long = "limit", default_value_t = DEFAULT_PATH_LIMIT)]
-    pub limit: i64,
-}
-
-#[derive(clap::Args)]
 pub struct SemanticArgs {
     /// Query text.
     pub query: String,
@@ -670,16 +644,6 @@ pub struct ReviewArgs {
     /// Diff against the current graph without reindexing.
     #[arg(long = "no-refresh")]
     pub no_refresh: bool,
-}
-
-#[derive(clap::Args)]
-pub struct CommunitiesArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Top-K hubs listed globally and per community.
-    #[arg(long = "top-k", default_value_t = 10, value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..))]
-    pub top_k: usize,
 }
 
 #[derive(clap::Args)]

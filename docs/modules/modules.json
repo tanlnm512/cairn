@@ -344,10 +344,9 @@
     },
     {
       "id": "build.derived",
-      "title": "Derived indexes: transitive closure, communities, dataflow",
+      "title": "Derived indexes: transitive closure, dataflow",
       "paths": [
         "rust/crates/cairn-build/src/closure.rs",
-        "rust/crates/cairn-build/src/communities.rs",
         "rust/crates/cairn-build/src/dataflow.rs"
       ],
       "flows": [
@@ -356,13 +355,10 @@
       ],
       "surfaces": [
         "cairn closure",
-        "cairn communities",
         "cairn dataflow build"
       ],
       "writes": [
-        "communities",
         "dataflow",
-        "symbol_communities",
         "transitive_edges"
       ],
       "may_import": [
@@ -417,13 +413,13 @@
     },
     {
       "id": "query.graph",
-      "title": "Query base: graph reads, taint registry, seed intersection",
+      "title": "Query base: graph reads, impact, trace, symbol paths",
       "paths": [
         "rust/crates/cairn-query/src/graph.rs",
         "rust/crates/cairn-query/src/graph/cross_repo.rs",
         "rust/crates/cairn-query/src/graph/impact.rs",
         "rust/crates/cairn-query/src/graph/lexical.rs",
-        "rust/crates/cairn-query/src/graph/taint.rs",
+        "rust/crates/cairn-query/src/graph/symbol_path.rs",
         "rust/crates/cairn-query/src/graph/tests.rs",
         "rust/crates/cairn-query/src/graph/trace.rs",
         "rust/crates/cairn-query/src/graph/viz.rs",
@@ -471,7 +467,7 @@
     },
     {
       "id": "query.flow",
-      "title": "Flow tools: trace_flow, the story-to-flow pipeline, the accepted-path cache and taint paths",
+      "title": "Flow tools: trace_flow, the story-to-flow pipeline, the accepted-path cache",
       "paths": [
         "rust/crates/cairn-query/src/tools_flow.rs",
         "rust/crates/cairn-query/src/tools_flow/path_cache.rs",
@@ -614,7 +610,6 @@
         "rust/crates/cairn-query/src/tools_km/refs.rs",
         "rust/crates/cairn-query/src/tools_km/router.rs",
         "rust/crates/cairn-query/src/tools_km/scoring.rs",
-        "rust/crates/cairn-query/src/tools_km/sharing.rs",
         "rust/crates/cairn-query/src/tools_km/tests.rs",
         "rust/crates/cairn-query/src/tools_km/tools.rs",
         "rust/crates/cairn-query/src/tools_km/util.rs",
@@ -631,7 +626,6 @@
         "cairn knowledge/memory/ask"
       ],
       "writes": [
-        "agent_symbols",
         "knowledge_doc_refs",
         "knowledge_edges",
         "knowledge_embeddings",
@@ -959,7 +953,7 @@
         "rust/crates/cairn-cli/src/cmds_core/args.rs",
         "rust/crates/cairn-cli/src/cmds_core/ask_context_review.rs",
         "rust/crates/cairn-cli/src/cmds_core/build_update.rs",
-        "rust/crates/cairn-cli/src/cmds_core/dataflow_communities_viz.rs",
+        "rust/crates/cairn-cli/src/cmds_core/dataflow_viz.rs",
         "rust/crates/cairn-cli/src/cmds_core/dispatch.rs",
         "rust/crates/cairn-cli/src/cmds_core/graph_read.rs",
         "rust/crates/cairn-cli/src/cmds_core/grep_map_rationale_blast.rs",

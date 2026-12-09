@@ -1,6 +1,5 @@
 //! Knowledge and memory unit tests on scratch bundles and in-memory stores.
 
-use std::collections::HashSet;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -17,7 +16,7 @@ use super::compass_flow::{
 };
 use super::compass_module::{
     cross_module_deps, detect_gaps, find_compass_concept, gather_module_facts, generate_compass,
-    is_promoted_memory, resolve_module, subsystems_fact, symbols_in_module,
+    is_promoted_memory, resolve_module, symbols_in_module,
 };
 use super::concept::{Concept, str_of};
 use super::critic::{CriticResult, critic_concept, critic_concept_opts, splice_notes, split_notes};
@@ -43,8 +42,7 @@ use super::refs::{
     symbol_exists_in_file,
 };
 use super::scoring::score_memory;
-use super::sharing::share_memory;
-use super::tools::{get_compass, route_query, shared_recall_entries};
+use super::tools::{get_compass, route_query};
 use super::util::{
     failure_signature, format_iso_utc, parse_iso_ts, slugify, strip_private_data, unique_ref_id, ys,
 };
@@ -1282,30 +1280,6 @@ fn delete_memory_refuses_paths_that_leave_the_memory_namespace() {
 }
 
 #[test]
-fn subsystems_fact_reads_integer_community_ids() {
-    let conn = compass_conn();
-    conn.execute_batch(
-        "CREATE TABLE communities (id INTEGER PRIMARY KEY, label TEXT NOT NULL,
-                 size INTEGER NOT NULL);
-             CREATE TABLE symbol_communities (community_id INTEGER NOT NULL,
-                 symbol_id TEXT NOT NULL, structural_degree INTEGER NOT NULL);
-             INSERT INTO repos VALUES ('ra', '/x/ra');
-             INSERT INTO files VALUES (1, 'ra', 'app/mod/a.py');
-             INSERT INTO symbols VALUES ('s1', 1, 'hub_fn', 'function', 'mod.hub_fn', 1);
-             INSERT INTO communities VALUES (7, 'core', 12), (2, 'io', 30);
-             INSERT INTO symbol_communities VALUES (7, 's1', 9);",
-    )
-    .expect("seed");
-
-    let symbols = symbols_in_module(&conn, "app/mod", Some("ra")).expect("module symbols");
-    let facts = subsystems_fact(&conn, &symbols);
-    assert_eq!(
-        facts,
-        vec![("core".to_string(), 12, Some("mod.hub_fn".to_string()))]
-    );
-}
-
-#[test]
 fn unembedded_hint_counts_memory_rows_under_the_resolved_model() {
     let bundle = scratch_bundle("hint");
     write_memory(
@@ -1859,51 +1833,6 @@ fn delete_memory_takes_the_bundle_lock() {
 }
 
 #[test]
-fn shared_recall_renders_only_memory_concepts() {
-    let bundle = scratch_bundle("shared");
-    let conn = memory_conn();
-    conn.execute_batch(
-            "CREATE TABLE agent_symbols (agent_id TEXT NOT NULL, symbol TEXT NOT NULL,
-                 memory_id TEXT, kind TEXT NOT NULL, ts TEXT NOT NULL);
-             INSERT INTO agent_symbols VALUES ('other', 'foo', 'compass/promoted-shared', 'share', 't');
-             INSERT INTO agent_symbols VALUES ('other', 'foo', 'memory/tribal/shared', 'share', 't');",
-        )
-        .expect("schema");
-    write_memory(
-        &bundle,
-        "compass/promoted-shared",
-        "promoted",
-        "body\n",
-        &[("memory_status", ys("canonical"))],
-    );
-    write_memory(
-        &bundle,
-        "memory/tribal/shared",
-        "shared",
-        "body\n",
-        &[("memory_tier", ys("tribal"))],
-    );
-
-    let (extra, attribution) = shared_recall_entries(
-        &conn,
-        &bundle,
-        "me",
-        "foo",
-        None,
-        false,
-        None,
-        &HashSet::new(),
-    )
-    .expect("shared recall");
-    let ids: Vec<String> = extra
-        .iter()
-        .map(|c| rel_cid(&bundle, &c.concept_id))
-        .collect();
-    assert_eq!(ids, vec!["memory/tribal/shared".to_string()]);
-    assert_eq!(attribution.len(), 1);
-}
-
-#[test]
 fn semantic_memory_search_skips_non_memory_concepts() {
     use crate::tools_search::{floats_to_blob, hash_vec};
 
@@ -2197,74 +2126,6 @@ fn promoted_memory_ids_are_recognized_in_both_forms() {
     ] {
         assert!(!is_promoted_memory(id), "{id}");
     }
-}
-
-#[test]
-fn share_memory_refuses_ids_outside_the_memory_namespace() {
-    let bundle = scratch_bundle("share");
-    write_memory(
-        &bundle,
-        "memory/tribal/shareable",
-        "shareable",
-        "body\n",
-        &[("memory_tier", ys("tribal"))],
-    );
-    let conn = memory_conn();
-    conn.execute_batch(
-        "CREATE TABLE agent_symbols (agent_id TEXT NOT NULL, symbol TEXT NOT NULL,
-                 memory_id TEXT, kind TEXT NOT NULL, ts TEXT NOT NULL);",
-    )
-    .expect("schema");
-    let symbols = vec!["foo".to_string()];
-    for bad in [
-        "does-not-exist",
-        "memory/tribal/does-not-exist",
-        "compass/promoted-x",
-        "memory/tribal/shareable.md",
-        "memory/../compass/x",
-        "/abs/store/memory/tribal/shareable",
-    ] {
-        assert!(
-            share_memory(&bundle, "a", &symbols, Some(bad), &conn).is_err(),
-            "{bad}"
-        );
-    }
-    assert_eq!(
-        share_memory(
-            &bundle,
-            "a",
-            &symbols,
-            Some("memory/tribal/shareable"),
-            &conn
-        )
-        .expect("share"),
-        1
-    );
-    assert_eq!(
-        share_memory(
-            &bundle,
-            "a",
-            &symbols,
-            Some("memory/tribal/shareable"),
-            &conn
-        )
-        .expect("share"),
-        0,
-        "sharing the same memory twice is idempotent"
-    );
-    let stored: String = scalar(
-        &conn,
-        "SELECT memory_id FROM agent_symbols",
-        rusqlite::params![],
-    );
-    assert_eq!(
-        stored, "memory/tribal/shareable",
-        "share rows are bundle-relative"
-    );
-    assert_eq!(
-        share_memory(&bundle, "a", &symbols, None, &conn).expect("share"),
-        1
-    );
 }
 
 #[test]
@@ -2711,33 +2572,6 @@ fn doc_islands_pairs_consecutive_disconnected_components() {
             .expect("clear edges");
         std::fs::remove_dir_all(&bundle.root).ok();
     }
-}
-
-#[test]
-fn subsystems_fact_scopes_communities_to_module_symbols() {
-    let conn = compass_conn();
-    conn.execute_batch(
-        "CREATE TABLE communities (id INTEGER PRIMARY KEY, label TEXT NOT NULL,
-                 size INTEGER NOT NULL);
-             CREATE TABLE symbol_communities (community_id INTEGER NOT NULL,
-                 symbol_id TEXT NOT NULL, structural_degree INTEGER NOT NULL);
-             INSERT INTO repos VALUES ('ra', '/x/ra');
-             INSERT INTO files VALUES (1, 'ra', 'app/mod_a/a.py'), (2, 'ra', 'app/mod_b/b.py');
-             INSERT INTO symbols VALUES
-                 ('s1', 1, 'hub_a', 'function', 'mod_a.hub_a', 1),
-                 ('s2', 2, 'hub_b', 'function', 'mod_b.hub_b', 1);
-             INSERT INTO communities VALUES (7, 'core_a', 5), (2, 'global_b', 40);
-             INSERT INTO symbol_communities VALUES (7, 's1', 9), (2, 's2', 20);",
-    )
-    .expect("seed");
-    let bundle = scratch_bundle("subsys-scope");
-    let concept = generate_compass(&conn, &bundle, "app/mod_a", None).expect("generate");
-    assert!(concept.body.contains("core_a"), "{}", concept.body);
-    assert!(
-        !concept.body.contains("global_b"),
-        "other module's community must not leak into Subsystems:\n{}",
-        concept.body
-    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Impact traversal, trace, taint, path, deps and Mermaid contracts on a synthetic store.
+//! Impact traversal, trace, path, deps and Mermaid contracts on a synthetic store.
 
 use std::collections::HashSet;
 
@@ -6,9 +6,8 @@ use serde_json::{Value, json};
 
 use super::cross_repo::cross_repo_deps;
 use super::impact::impact_analysis_seeded;
-use super::taint::{
-    PATTERN_CAP, TaintPath, find_paths_registry, find_paths_registry_limited, find_symbol_paths,
-    find_symbol_paths_limited, intersect_seeds_registry, resolve_pattern_symbols,
+use super::symbol_path::{
+    PATTERN_CAP, find_symbol_paths, find_symbol_paths_limited, resolve_pattern_symbols,
     resolve_pattern_symbols_capped,
 };
 use super::trace::trace_flow_opts;
@@ -55,7 +54,7 @@ fn wide_store() -> rusqlite::Connection {
     conn
 }
 
-fn hop_labels(paths: &[super::taint::SymbolPath]) -> Vec<Vec<(String, String)>> {
+fn hop_labels(paths: &[super::symbol_path::SymbolPath]) -> Vec<Vec<(String, String)>> {
     paths
         .iter()
         .map(|p| {
@@ -190,119 +189,6 @@ fn default_depth_rides_the_closure_fast_path() {
         "nav layer must ride the same fast path: {} entries",
         nav.impacted.len()
     );
-}
-
-#[test]
-fn empty_taint_category_finds_no_paths() {
-    let conn = store();
-    let sinks = vec![("sql".to_string(), vec!["execute".to_string()])];
-    let no_sources = vec![("http".to_string(), Vec::new())];
-    assert_eq!(
-        find_paths_registry(&conn, &no_sources, &sinks, "http", "sql", false, 4)
-            .expect("empty source category")
-            .len(),
-        0
-    );
-    assert_eq!(
-        find_paths_registry(&conn, &sinks, &no_sources, "sql", "http", false, 4)
-            .expect("empty sink category")
-            .len(),
-        0
-    );
-    let seeds = HashSet::from(["caller".to_string()]);
-    assert_eq!(
-        intersect_seeds_registry(&conn, &(no_sources, sinks), &seeds, false,)
-            .expect("registry with an empty side")
-            .len(),
-        0
-    );
-}
-
-#[test]
-fn a_taint_budget_returns_a_prefix_of_the_paths_with_hop_lines() {
-    let conn = store();
-    seed(
-        &conn,
-        "INSERT INTO symbols (id, file_id, name, kind, line_start, line_end) VALUES
-            ('s-a', 'f1', 'a', 'function', 12, 13),
-            ('s-b', 'f1', 'b', 'function', 16, 17),
-            ('s-step', 'f1', 'step', 'function', 20, 21);
-         INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution, line) VALUES
-            ('e-ca', 's-caller', 's-a', 'a', 'calls', 'exact', 9),
-            ('e-cb', 's-caller', 's-b', 'b', 'calls', 'exact', 10),
-            ('e-as', 's-a', 's-step', 'step', 'calls', 'exact', 12),
-            ('e-bs', 's-b', 's-step', 'step', 'calls', 'exact', 16);",
-    );
-    let sources = vec![("src".to_string(), vec!["invoke".to_string()])];
-    let sinks = vec![("sink".to_string(), vec!["step".to_string()])];
-    let all =
-        find_paths_registry(&conn, &sources, &sinks, "src", "sink", false, 4).expect("every path");
-    assert_eq!(all.len(), 2, "{all:?}");
-    let registry = (sources, sinks);
-
-    let one = find_paths_registry_limited(&conn, &registry, "src", "sink", false, 4, 1)
-        .expect("budgeted paths");
-    assert_eq!(one.len(), 1, "{one:?}");
-    let chain = |path: &TaintPath| {
-        path.hops
-            .iter()
-            .map(|hop| (hop.symbol.clone(), hop.line))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        chain(&one[0]),
-        chain(&all[0]),
-        "a budget keeps the first paths"
-    );
-    assert_eq!(
-        all[0].hops[0].line,
-        Some(8),
-        "the entry carries its definition line"
-    );
-    assert_eq!(
-        find_paths_registry_limited(&conn, &registry, "src", "sink", false, 4, 0)
-            .expect("zero budget")
-            .len(),
-        0
-    );
-}
-
-#[test]
-fn seed_intersection_keeps_paths_that_start_or_end_at_a_seed_only() {
-    let conn = store();
-    seed(
-        &conn,
-        "INSERT INTO symbols (id, file_id, name, kind, line_start, line_end) VALUES
-            ('s-a', 'f1', 'a', 'function', 12, 13),
-            ('s-b', 'f1', 'b', 'function', 16, 17),
-            ('s-step', 'f1', 'step', 'function', 20, 21);
-         INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution, line) VALUES
-            ('e-ca', 's-caller', 's-a', 'a', 'calls', 'exact', 9),
-            ('e-cb', 's-caller', 's-b', 'b', 'calls', 'exact', 10),
-            ('e-as', 's-a', 's-step', 'step', 'calls', 'exact', 12),
-            ('e-bs', 's-b', 's-step', 'step', 'calls', 'exact', 16);",
-    );
-    let registry = (
-        vec![("src".to_string(), vec!["invoke".to_string()])],
-        vec![("sink".to_string(), vec!["step".to_string()])],
-    );
-    let paths_for = |name: &str| {
-        let seeds = HashSet::from([name.to_string()]);
-        intersect_seeds_registry(&conn, &registry, &seeds, false).expect("intersection")
-    };
-    assert_eq!(
-        paths_for("caller").len(),
-        2,
-        "an entry seed keeps its paths"
-    );
-    let ends_at_a = paths_for("a");
-    assert_eq!(ends_at_a.len(), 1, "{ends_at_a:?}");
-    assert_eq!(ends_at_a[0].hops.last().expect("hop").symbol, "a");
-    assert!(
-        paths_for("step").is_empty(),
-        "a callee of the sink is no seed"
-    );
-    assert!(paths_for("unrelated").is_empty());
 }
 
 #[test]

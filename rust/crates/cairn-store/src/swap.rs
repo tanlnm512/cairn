@@ -40,7 +40,6 @@ const STATE_TABLE_COLUMNS: &[(&str, &str)] = &[
         "memory_failure_signatures",
         "sig, tool_name, occurrences, first_seen, last_seen",
     ),
-    ("agent_symbols", "agent_id, symbol, memory_id, kind, ts"),
     ("knowledge_doc_refs", "doc_id, ref, ref_kind, verified"),
     (
         "knowledge_edges",
@@ -61,10 +60,8 @@ const DATAFLOW_STALE: (&str, &str) = ("dataflow_stale", "1");
 
 /// Symbol-id keyed indexes a full build cannot carry, each with the command
 /// that rebuilds it.
-const DROPPED_INDEXES: &[(&str, &[&str])] = &[
-    ("cairn build --with-closure", &["transitive_edges"]),
-    ("cairn communities", &["communities", "symbol_communities"]),
-];
+const DROPPED_INDEXES: &[(&str, &[&str])] =
+    &[("cairn build --with-closure", &["transitive_edges"])];
 
 /// Longest a swap waits for the live store's checkpoint to stop reporting busy,
 /// and the pause between two attempts.
@@ -837,14 +834,11 @@ mod tests {
              INSERT INTO memory_refs (id, memory_path, session_id, referenced_at, context)
                  VALUES ('r1', 'memory/tribal/a', 's1', '2020-01-01', 'ctx');
              INSERT INTO memory_failure_signatures VALUES ('sig1', 'explore', 2, '2020-01-01', '2020-01-02');
-             INSERT INTO agent_symbols VALUES ('agent-a', 'foo', NULL, 'read', '2020-01-01');
              INSERT INTO knowledge_doc_refs VALUES ('doc-1', 'src/a.rs', 'symbol', 1);
              INSERT INTO knowledge_edges VALUES ('doc-1', 'doc-2', 'related', 'wiki', NULL, 1.0);
              INSERT INTO knowledge_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
                  VALUES ('doc-1', 0, 'm', 2, x'0000803f0000003f', 'text');
              INSERT INTO dataflow (symbol, repo, within_repo, cross_repo) VALUES ('foo', 'repo', '{}', '{}');
-             INSERT INTO communities (id, label, size) VALUES (1, 'core', 2);
-             INSERT INTO symbol_communities VALUES (1, 's1', 3);
              INSERT INTO transitive_edges (source_id, target_name, distance) VALUES ('s1', 'bar', 1);",
         )
         .expect("state rows");
@@ -887,33 +881,16 @@ mod tests {
             )
             .expect("dataflow_stale marker");
         assert_eq!(stale, "1");
-        assert_eq!(
-            dropped,
-            [
-                ("transitive_edges", 1),
-                ("communities", 1),
-                ("symbol_communities", 1),
-            ]
-        );
+        assert_eq!(dropped, [("transitive_edges", 1)]);
         let notice = dropped_notice(&dropped);
-        for expected in [
-            "transitive_edges (1 row)",
-            "`cairn build --with-closure`",
-            "communities (1 row), symbol_communities (1 row)",
-            "`cairn communities`",
-        ] {
+        for expected in ["transitive_edges (1 row)", "`cairn build --with-closure`"] {
             assert!(notice.contains(expected), "{notice} must name {expected:?}");
         }
         assert_eq!(dropped_notice(&[]), "");
         assert_eq!(
-            dropped_notice(&[
-                ("transitive_edges", 120),
-                ("communities", 1),
-                ("symbol_communities", 300),
-            ]),
+            dropped_notice(&[("transitive_edges", 120)]),
             "cairn: the full build replaced the symbol ids, so these indexes were not carried: \
-             transitive_edges (120 rows); rebuild with `cairn build --with-closure`. \
-             communities (1 row), symbol_communities (300 rows); rebuild with `cairn communities`"
+             transitive_edges (120 rows); rebuild with `cairn build --with-closure`"
         );
         drop(dest);
         let _ = std::fs::remove_dir_all(&dir);
@@ -957,14 +934,7 @@ mod tests {
             let expected = i64::from(table != "memory_validity" && table != "dataflow");
             assert_eq!(rows(&dest, table), expected, "{table} carry count");
         }
-        assert_eq!(
-            dropped,
-            [
-                ("transitive_edges", 1),
-                ("communities", 1),
-                ("symbol_communities", 1)
-            ]
-        );
+        assert_eq!(dropped, [("transitive_edges", 1)]);
         drop(dest);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -981,10 +951,8 @@ mod tests {
 
         let dropped = carry_store_state(&dest, &old);
 
-        assert_eq!(dropped, [("communities", 1), ("symbol_communities", 1)]);
-        let notice = dropped_notice(&dropped);
-        assert!(notice.contains("`cairn communities`"), "{notice}");
-        assert!(!notice.contains("transitive_edges"), "{notice}");
+        assert!(dropped.is_empty(), "{dropped:?}");
+        assert_eq!(dropped_notice(&dropped), "");
         drop(dest);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -419,12 +419,10 @@ fn scip_config_lines(cfg: &cairn_build::config::CairnConfig) -> Vec<String> {
     lines
 }
 
-/// Parsed `cairn.json` (repo_namespaces/taint) for CLI consumers; scip keys
+/// Parsed `cairn.json` (repo_namespaces) for CLI consumers; scip keys
 /// come from [`cairn_build::config::load_config`].
 pub struct WorkspaceConfig {
     pub repo_namespaces: Option<Vec<(String, String)>>,
-    pub taint_sources: Vec<(String, Vec<String>)>,
-    pub taint_sinks: Vec<(String, Vec<String>)>,
 }
 
 /// Load `cairn.json` from the workspace root; defaults when absent or invalid.
@@ -432,8 +430,6 @@ pub fn load_config(workspace: PathBuf) -> WorkspaceConfig {
     let path = workspace.join("cairn.json");
     let empty = WorkspaceConfig {
         repo_namespaces: None,
-        taint_sources: vec![],
-        taint_sinks: vec![],
     };
     let Ok(text) = std::fs::read_to_string(&path) else {
         return empty;
@@ -467,38 +463,11 @@ pub fn load_config(workspace: PathBuf) -> WorkspaceConfig {
             })
             .unwrap_or_default()
     };
-    let name_table = |key: &str| -> Vec<(String, Vec<String>)> {
-        object
-            .get("taint")
-            .and_then(|taint| taint.get(key))
-            .and_then(Value::as_object)
-            .map(|map| {
-                map.iter()
-                    .filter_map(|(category, names)| {
-                        let list: Vec<String> = names
-                            .as_array()?
-                            .iter()
-                            .filter_map(|n| n.as_str().map(String::from))
-                            .collect();
-                        if category.trim().is_empty() {
-                            None
-                        } else {
-                            Some((category.trim().to_string(), list))
-                        }
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
     let repo_namespaces = object.get("repo_namespaces").and_then(|_| {
         let map = string_map("repo_namespaces");
         if map.is_empty() { None } else { Some(map) }
     });
-    WorkspaceConfig {
-        repo_namespaces,
-        taint_sources: name_table("sources"),
-        taint_sinks: name_table("sinks"),
-    }
+    WorkspaceConfig { repo_namespaces }
 }
 
 /// The `--workspace` value, else the workspace the cwd resolves to.

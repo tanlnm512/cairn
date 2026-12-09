@@ -43,7 +43,7 @@
       <text x="120" y="103" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WORKSPACE</text>
       <text x="220" y="125" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn.json</text>
       <text x="220" y="143" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">exclude · include · nested repos · scip</text>
-      <text x="220" y="159" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">generated · commands · namespaces · taint</text>
+      <text x="220" y="159" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">generated · commands · namespaces</text>
 
       <rect x="80" y="232" width="280" height="80" rx="6" fill="#f5f5f5"/>
       <rect x="80" y="232" width="280" height="80" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>

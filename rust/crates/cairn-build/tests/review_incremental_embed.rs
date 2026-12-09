@@ -791,10 +791,10 @@ fn an_empty_full_build_never_replaces_a_populated_store() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A changed graph flags the symbol-id-keyed derived indexes stale, once per
-/// table that holds rows; a filtered rebuild does the same through its clear.
+/// A changed graph flags the dataflow index stale when it holds rows; a
+/// filtered rebuild does the same through its clear.
 #[test]
-fn reindex_and_filtered_rebuild_flag_derived_indexes_stale() {
+fn reindex_and_filtered_rebuild_flag_dataflow_stale() {
     let (dir, db) = built_workspace("stale-markers");
     let mut conn = open_initialized(&db).expect("open store");
     conn.execute(
@@ -825,11 +825,6 @@ fn reindex_and_filtered_rebuild_flag_derived_indexes_stale() {
         Some("1"),
         "dataflow holds rows"
     );
-    assert_eq!(
-        marker("communities_stale"),
-        None,
-        "no communities rows: no marker"
-    );
 
     conn.execute("DELETE FROM closure_state", [])
         .expect("reset markers");
@@ -841,7 +836,7 @@ fn reindex_and_filtered_rebuild_flag_derived_indexes_stale() {
             "SELECT COUNT(*) FROM closure_state WHERE key = 'dataflow_stale' AND value = '1'"
         ),
         1,
-        "clear_repo flags the derived indexes too"
+        "clear_repo flags the dataflow index too"
     );
     let _ = fs::remove_dir_all(&dir);
 }

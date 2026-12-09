@@ -486,20 +486,13 @@ pub fn recorded_embed_debt(conn: &Connection) -> usize {
     .unwrap_or(0)
 }
 
-/// Mark the dataflow and community indexes stale after symbols changed.
+/// Mark the dataflow index stale after symbols changed.
 pub(crate) fn mark_derived_stale(conn: &Connection) {
-    for (table, key) in [
-        ("dataflow", "dataflow_stale"),
-        ("communities", "communities_stale"),
-    ] {
-        let holds_rows: bool = conn
-            .query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |r| {
-                r.get(0)
-            })
-            .unwrap_or(false);
-        if holds_rows {
-            let _ = crate::dataflow::set_closure_flag(conn, key, "1");
-        }
+    let holds_rows: bool = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM dataflow)", [], |r| r.get(0))
+        .unwrap_or(false);
+    if holds_rows {
+        let _ = crate::dataflow::set_closure_flag(conn, "dataflow_stale", "1");
     }
 }
 

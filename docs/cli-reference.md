@@ -7,7 +7,7 @@ command runs through the `cairn` entry point. Pass `--db` / `--workspace`
 explicitly in scripts — `CAIRN_HOME` and friends are read at process start,
 not per call. No read command creates a store: on a missing store every read
 — `def`/`callers`/`search`/`impact`/`tree`/`grep`/`semantic`/`stats`, the
-`knowledge` and `memory` reads, `dataflow build`, `communities`,
+`knowledge` and `memory` reads, `dataflow build`,
 `import-scip` — exits 1 with `no graph DB at … — run \`cairn build\` first`;
 `status` and `metrics` say `store not found at … — run cairn build first`,
 `closure` and `pack` report that they cannot open the store, and `doctor`
@@ -68,7 +68,6 @@ conflict and passing both is a usage error (exit 2).
 | `cairn impact <symbol>` | what breaks if changed — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
 | `cairn blast` | reverse-dependency radius of a git diff |
 | `cairn map` | deterministic repository orientation map |
-| `cairn communities` | Louvain subsystem clusters over the symbol graph (see [below](#cairn-communities)) |
 | `cairn grep <pattern>` | span-grouped search over indexed files |
 | `cairn rationale` | `NOTE:`/`WHY:`/`HACK:` marker-comment records for a symbol or file (see [below](#cairn-rationale)) |
 | `cairn deps <repo>` | cross-repo dependency map (`--json` names unindexed repos in `unknown_repos`, and text warns `unknown repo '<name>'` on stderr) |
@@ -77,7 +76,6 @@ conflict and passing both is a usage error (exit 2).
 | `cairn federated-search "QUERY"` | cross-store search with per-repo attribution (`--limit`, `--json`); embedding-less stores answer from BM25 even when the embed server is down, `--json` carries a per-store `errors` map, and "No stores are registered." / "No store could be searched." print as `Error:` lines with exit 1 |
 | `cairn pack --task "<text>" --budget <N>` | one-shot token-budgeted context block (`--json`; drops lowest-centrality content first and reports counts) |
 | `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
-| `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1, default 50; an unknown source/sink pattern is a usage error, exit 2) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
 | `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it (see [below](#cairn-story)) |
@@ -180,15 +178,6 @@ step count).
 - `--max-clusters`, `--max-hubs`, and `--max-hotspots` cap their arrays and
   every cap reports how many entries were dropped, including zero.
 
-### `cairn communities`
-
-- Computes deterministic Louvain communities over structural edge kinds only
-  and persists the partition plus per-community hubs to derived tables;
-  prints the community count, global hubs, and per-community hubs.
-- `--db` selects the store; `--top-k` caps the hub lists (default 10,
-  minimum 1).
-- A store with no structural edges prints "no communities found".
-
 ### `cairn grep <pattern>`
 
 - Searches indexed files and groups hits by their innermost enclosing symbol;
@@ -267,8 +256,6 @@ Group: `cairn memory …`
 | `record <type> "<title>"` | capture a memory (decision/pattern/mistake/workaround); `--stance` declares a prior stance (see [Memory stance](#memory-stance)) |
 | `reflect` | recompute stances across the store from supersession and citation evidence (see [Memory stance](#memory-stance)) |
 | `search` / `list` / `digest` / `stats` | recall and inspect (`search --as-of <date>` for point-in-time recall, `--limit` caps results; `list` prefixes a memory's title with `(superseded)` once a newer revision replaced it) |
-| `share --agent <id> --symbols a,b,c` | publish a memory to other agents' recall on the shared store |
-| `check --agent <id> --symbols a,b,c` | warn on other agents' recent activity on the symbol set |
 | `timeline <symbol>` | a symbol's memory history with validity intervals and successor links |
 | `evolve` / `promote` / `demote` / `forget` | lifecycle |
 | `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` caps the transcript it sends and spawns its backend with `CAIRN_HOOK_CHILD=1`) |

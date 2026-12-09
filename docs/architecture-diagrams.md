@@ -123,7 +123,7 @@ rust/crates/
                                tasks.rs · ingest.rs · review.rs · skillgen.rs
                                (graph, tasks, ingest and tools_km keep their code in <name>/)
   cairn-build/                 scanner.rs · builder.rs · resolver.rs · incremental.rs · closure.rs
-                               embeddings.rs · communities.rs · dataflow.rs · scip/
+                               embeddings.rs · dataflow.rs · scip/
   cairn-daemon/                server.rs · tools.rs · lifecycle.rs · auth.rs · conn_pool.rs · healthz.rs
   cairn-cli/                   cli.rs · help.rs · cmds_{core,knowledge,system,lifecycle,doctor,serve,connect,agents,dashboard}.rs
                                dashboard/ · agent_install.rs · agent_hooks.rs · pack.rs
@@ -323,23 +323,21 @@ Any failure along the way (missing index, generation error, corrupt protobuf, jo
 
 Source: `rust/crates/cairn-build/src/scip/{mod,importer,indexers}.rs`, `rust/crates/cairn-build/src/{builder,config}.rs`.
 
-### 2.7 Derived indexes — closure, communities, dataflow
+### 2.7 Derived indexes — closure, dataflow
 
 ```mermaid
 flowchart LR
     E[("edges · symbols")] --> C["closure.rs<br/>level-BFS over call · calls · extends · implements<br/>to depth 4"]
     C --> TE[("transitive_edges<br/>PK source_id · target_id · distance")]
-    E --> CM["communities.rs<br/>seeded Louvain<br/>weights calls = 1, extends/implements = 2"]
-    CM --> CT[("communities<br/>symbol_communities")]
     E --> DF["dataflow.rs<br/>per-public-symbol impact<br/>capped at 2000 symbols"]
     DF --> DT[("dataflow<br/>within_repo · cross_repo")]
     TE -- "O(1) multi-hop fast path<br/>(fresh marker + recorded depth)" --> IMP["impact_analysis"]
     DT -- "CLI collision-guard fallback" --> IMP
 ```
 
-None of these is produced by a plain build. The closure lands only through the `--staging` before-swap hook (with `--with-closure`) or `cairn closure`; communities via `cairn communities`; dataflow via `cairn dataflow build`. Every derived index keeps its staleness in `closure_state`, and its readers refuse the fast path while the marker reads stale.
+None of these is produced by a plain build. The closure lands only through the `--staging` before-swap hook (with `--with-closure`) or `cairn closure`; dataflow via `cairn dataflow build`. Every derived index keeps its staleness in `closure_state`, and its readers refuse the fast path while the marker reads stale.
 
-Source: `rust/crates/cairn-build/src/{closure,communities,dataflow}.rs`, `docs/indexing.md`.
+Source: `rust/crates/cairn-build/src/{closure,dataflow}.rs`, `docs/indexing.md`.
 
 ---
 
@@ -432,13 +430,9 @@ erDiagram
     MEMORY_CONCEPT ||--o{ MEMORY_EMBEDDINGS : doc_id
     MEMORY_CONCEPT ||--o{ MEMORY_REFS : memory_path
     MEMORY_CONCEPT ||--o{ MEMORY_VALIDITY : concept_id
-    MEMORY_CONCEPT ||--o{ AGENT_SYMBOLS : memory_id
-    AGENT ||--o{ AGENT_SYMBOLS : agent_id
     REPOS ||--o{ PARSE_ERRORS : repo_id
     REPOS ||--o{ SKIPPED_FILES : repo_id
     REPOS ||--o{ REPO_BUILD_STATE : repo_id
-    COMMUNITIES ||--o{ SYMBOL_COMMUNITIES : community_id
-    SYMBOLS ||--o{ SYMBOL_COMMUNITIES : symbol_id
 
     OKF_CONCEPT {
         text doc_id PK "markdown file with frontmatter in .knowledge"
@@ -497,9 +491,9 @@ Source: `rust/crates/cairn-store/src/schema.rs`, `docs/architecture.md`.
 | Core graph | `repos` `files` `symbols` `edges` `imports` | the symbol / call graph; `edges.resolution` plus the three resolver signal columns |
 | Search | `symbols_fts` `term_df` | FTS5 over symbols (trigger-synced); IDF stats |
 | Vectors | `embeddings` `embeddings_mv` `knowledge_embeddings` `memory_embeddings` + vec0 tables | dense vectors; ANN mirrors live in `vec_*` / `vecmv_*` |
-| Derived | `transitive_edges` `dataflow` `communities` `symbol_communities` `rationale` | closure, precomputed impact, clusters, marker-comment records |
+| Derived | `transitive_edges` `dataflow` `rationale` | closure, precomputed impact, marker-comment records |
 | Knowledge links | `knowledge_edges` `knowledge_doc_refs` | doc ↔ doc and doc → code, rebuilt from frontmatter |
-| Memory bookkeeping | `memory_refs` `memory_validity` `agent_symbols` `memory_failure_signatures` | per-session reference credit, bi-temporal validity, per-agent sharing |
+| Memory bookkeeping | `memory_refs` `memory_validity` `memory_failure_signatures` | per-session reference credit, bi-temporal validity, failure signatures |
 | Ops / telemetry | `build_runs` `tool_metrics` `events` `skipped_files` `parse_errors` `repo_build_state` `schema_meta` `closure_state` | build history, tool health, degradation events, skip and error audits |
 
 Source: `rust/crates/cairn-store/src/schema.rs`.
@@ -581,7 +575,7 @@ flowchart LR
 
     subgraph tools["cairn-query tool modules"]
         NAV["tools_nav.rs<br/>find_definition · get_callers<br/>get_callees · impact_analysis"]
-        FLOW["tools_flow.rs<br/>explore · trace_flow · path · taint<br/>cross_repo_deps · visualize_graph"]
+        FLOW["tools_flow.rs<br/>explore · trace_flow · path<br/>cross_repo_deps · visualize_graph"]
         SRCH["tools_search.rs<br/>search_symbols · semantic_search"]
         REPO["tools_repo.rs<br/>repo_map · file_api"]
         FED["tools_federation.rs<br/>federated_search"]
@@ -593,12 +587,12 @@ flowchart LR
         DEF["find_definition ladder<br/>exact name → qualified name → substring"]
         CALL["get_callers / get_callees<br/>precise by symbol id, fuzzy by name"]
         IMP["impact_analysis<br/>closure fast path, else DFS"]
-        TR["trace_flow · find_paths · taint"]
+        TR["trace_flow · symbol paths"]
         XR["cross_repo_deps"]
         VIZ["viz builders<br/>symbol · impact · module · repo · deps"]
     end
 
-    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · communities · embeddings")]
+    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · embeddings")]
 
     MCP & CLI --> NAV & FLOW & SRCH & REPO & FED
     CLI --> BLAST & GREP
@@ -627,7 +621,7 @@ flowchart TD
     S2 --> S3["3 · one-hop callers and callees per seed<br/>precise edges, 20 per direction, deduped"]
     S3 --> S4["4 · verbatim source spans<br/>up to 400 lines, read from the workspace"]
     S4 --> S5["5 · blast radius per seed<br/>impact to depth 2 — top 5 callers and the repos they live in"]
-    S5 --> S6["6 · dispatch and taint<br/>ambiguous-resolution edges · source→sink paths to depth 4"]
+    S5 --> S6["6 · dispatch<br/>ambiguous-resolution edges"]
     S6 --> S7["7 · tribal memory — top 3<br/>plus rationale markers on the seeds"]
     S7 --> OUT["one text answer<br/>+ memory_refs credit when the store is writable"]
 ```
@@ -865,7 +859,7 @@ Three families are flattened into one top level (`cli.rs` → `Command::{Core, K
 | Help section | Commands |
 |---|---|
 | **Graph store** | `init` `build` `update` `sync` `import-scip` `checkpoint` `embed` `dataflow` (build · lookup) |
-| **Query the graph** | `def` `callers` `callees` `search` `grep` `semantic` `path` `taint` `impact` `blast` `deps` `federated-search` `communities` `map` `tree` `stats` |
+| **Query the graph** | `def` `callers` `callees` `search` `grep` `semantic` `path` `impact` `blast` `deps` `federated-search` `map` `tree` `stats` |
 | **Understand & review** | `ask` `context` `pack` `rationale` `review` `viz` |
 | **Knowledge & memory** | `knowledge` `memory` `wiki` `compass` `skill` `task` `validate` `validate-paths` `verify` |
 | **System** | `config` `doctor` `status` `metrics` `report` `connect` `dashboard` `serve` `hooks` `install-agents` `uninstall-agents` `uninstall` `upgrade` `version` |
@@ -929,7 +923,7 @@ flowchart TD
     H -- loopback --> SEL["Resolve the store selection<br/>against the workspaces.json registry"]
     SEL --> ST[("Open .kg read-only<br/>and read .knowledge/ directly<br/>— the dashboard never talks to the daemon")]
     ST --> V1["Orientation<br/>/ · /workspaces · /projects · /health"]
-    ST --> V2["Graph<br/>/graph · /communities · /palette"]
+    ST --> V2["Graph<br/>/graph · /palette"]
     ST --> V3["Usage<br/>/history · /tokens · /chains<br/>(tool_metrics · build_runs)"]
     ST --> V4["Knowledge<br/>/memory · /tasks · /knowledge · /wiki<br/>(bundle concepts · knowledge_edges)"]
     ST --> V5["Index<br/>/embeddings · /database · /settings"]
@@ -980,7 +974,7 @@ flowchart LR
     subgraph kg[".kg — rebuildable indexes and telemetry"]
         direction TB
         KE["knowledge_embeddings<br/>knowledge_edges · knowledge_doc_refs"]
-        ME["memory_embeddings · memory_refs<br/>memory_validity · agent_symbols"]
+        ME["memory_embeddings · memory_refs<br/>memory_validity"]
         GR["symbols · files · edges<br/>the critic's ground truth"]
     end
 
@@ -1039,7 +1033,7 @@ Three rules keep the store honest:
 - **Recall is reinforcement.** `recall_memory` writes a `memory_refs` row for every tribal hit it surfaces (keyed by session id), which raises the score and resets the decay clock. A memory nobody recalls drifts to `archived`.
 - **Stance is derived, not declared.** `reflect` recomputes each memory's stance — `preferred` when all its refs verify, `tentative` when verification dropped, `contested` when a superseding peer shares a verified symbol — without moving tiers.
 
-Recall itself is hybrid: a lexical substring search over the bundle, broadened when it returns 2 hits or fewer, fused by RRF (k = 60) with a cosine leg over `memory_embeddings`, then merged with memories other agents shared (`agent_symbols`), and filtered point-in-time by `as_of`.
+Recall itself is hybrid: a lexical substring search over the bundle, broadened when it returns 2 hits or fewer, fused by RRF (k = 60) with a cosine leg over `memory_embeddings`, and filtered point-in-time by `as_of`.
 
 Source: `rust/crates/cairn-query/src/tools_km/{memory,memory_capture,memory_search,memory_lifecycle,scoring}.rs` (`capture_memory`, `compute_score`, `tier_for_score`, `search_memory`, `decay`, `batch_critic`, `reflect_store`), `docs/flows/business-flows.md` (F6).
 
@@ -1263,7 +1257,7 @@ Source: `scripts/install.sh`, `pyproject.toml`, `Dockerfile`, `rust/crates/cairn
 
 ```mermaid
 flowchart LR
-    WS["cairn.json in the workspace<br/>exclude · include · include_nested_repos<br/>scip.indexes · generated · commands<br/>repo_namespaces · taint sources / sinks"] --> BUILD["cairn-build"]
+    WS["cairn.json in the workspace<br/>exclude · include · include_nested_repos<br/>scip.indexes · generated · commands<br/>repo_namespaces"] --> BUILD["cairn-build"]
     CFG["~/.cairn/config.json<br/>embedding knobs, written by the dashboard"] --> SEARCH["semantic_search · cairn embed"]
     ENV["CAIRN_* environment<br/>wins over config.json"] --> SEARCH
     ENV --> ALL["every surface"]

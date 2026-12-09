@@ -1,14 +1,13 @@
-//! Graph read commands: def, callers, callees, search, impact, deps, tree, path, taint.
+//! Graph read commands: def, callers, callees, search, impact, deps, tree, path.
 
 use super::args::{
     CalleesArgs, CallersArgs, DefArgs, DepsArgs, FederatedSearchArgs, ImpactArgs, PathArgs,
-    SearchArgs, TaintArgs, TreeArgs,
+    SearchArgs, TreeArgs,
 };
-use super::dataflow_communities_viz::{dataflow_json, missing_dataflow_message, print_dataflow};
-use super::init_config::load_config;
+use super::dataflow_viz::{dataflow_json, missing_dataflow_message, print_dataflow};
 use super::shared::{
     TRAVERSAL_MAX_DEPTH, command_error, conn_store_workspace, fmt_int, fresh_or_exit,
-    namespace_table, negative_answer, read_or_exit, refresh_flag, shorten, str_of, usage_error,
+    namespace_table, negative_answer, refresh_flag, shorten, str_of, usage_error,
 };
 use crate::cli_paths::db_arg;
 use crate::cli_rows;
@@ -1005,102 +1004,6 @@ pub(super) fn path(args: PathArgs) -> ExitCode {
     }
     if paths.len() > limit {
         eprintln!("Paths capped at {limit}; raise --limit for more.");
-    }
-    ExitCode::SUCCESS
-}
-
-/// taint handler.
-pub(super) fn taint(args: TaintArgs) -> ExitCode {
-    if let Some(max_depth) = args.max_depth
-        && max_depth < 1
-    {
-        return usage_error("--max-depth must be >= 1.");
-    }
-    if args.limit < 1 {
-        return usage_error("--limit must be >= 1.");
-    }
-    let ws = store_paths::resolve_workspace(None);
-    let config = load_config(ws);
-    let registry = cairn_query::graph::merged_registry(&config.taint_sources, &config.taint_sinks);
-    let unknown: Vec<String> = [
-        ("source", &args.from_pattern, &registry.0),
-        ("sink", &args.to_pattern, &registry.1),
-    ]
-    .into_iter()
-    .filter_map(|(kind, pattern, table)| {
-        let categories: Vec<&str> = table.iter().map(|(c, _)| c.as_str()).collect();
-        let names: Vec<&str> = table
-            .iter()
-            .flat_map(|(_, n)| n.iter().map(String::as_str))
-            .collect();
-        if categories.contains(&pattern.as_str()) || names.contains(&pattern.as_str()) {
-            None
-        } else {
-            let mut sorted_categories = categories.to_vec();
-            sorted_categories.sort();
-            Some(format!(
-                "unknown {kind} pattern '{pattern}' (known {kind} categories: {})",
-                if sorted_categories.is_empty() {
-                    "none".to_string()
-                } else {
-                    sorted_categories.join(", ")
-                }
-            ))
-        }
-    })
-    .collect();
-    if !unknown.is_empty() {
-        return usage_error(&unknown.join("; "));
-    }
-    let db = db_arg(&args.db);
-    let conn = match read_or_exit(&db) {
-        Ok(conn) => conn,
-        Err(code) => return code,
-    };
-    let effective_depth = args.max_depth.unwrap_or(CLOSURE_MAX_DEPTH);
-    let limit = args.limit as usize;
-    // Fetches one path past the limit.
-    let paths = match cairn_query::graph::find_paths_registry_limited(
-        &conn,
-        &registry,
-        &args.from_pattern,
-        &args.to_pattern,
-        args.fuzzy,
-        effective_depth,
-        limit + 1,
-    ) {
-        Ok(paths) => paths,
-        Err(e) => return command_error(&e.to_string()),
-    };
-    if paths.is_empty() {
-        eprintln!(
-            "No taint paths from '{}' to '{}'.",
-            args.from_pattern, args.to_pattern
-        );
-        return negative_answer();
-    }
-    // Hops count edges, the unit `--max-depth` uses.
-    for (index, taint_path) in paths.iter().take(limit).enumerate() {
-        println!(
-            "taint path {} ({} -> {}, {} hops):",
-            index + 1,
-            args.from_pattern,
-            args.to_pattern,
-            taint_path.hops.len().saturating_sub(1)
-        );
-        for hop in &taint_path.hops {
-            let line = hop
-                .line
-                .map(|l| l.to_string())
-                .unwrap_or_else(|| "?".into());
-            println!(
-                "  {}:{} {} [{}]",
-                hop.file, line, hop.symbol, hop.resolution
-            );
-        }
-    }
-    if paths.len() > limit {
-        eprintln!("Taint paths capped at {limit}; raise --limit for more.");
     }
     ExitCode::SUCCESS
 }

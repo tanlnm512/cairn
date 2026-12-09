@@ -1,8 +1,6 @@
-//! `cairn dataflow`, `communities` and `viz`.
+//! `cairn dataflow` and `viz`.
 
-use super::args::{
-    CommunitiesArgs, DataflowBuildArgs, DataflowLookupArgs, VizArgs, VizFormat, VizScope,
-};
+use super::args::{DataflowBuildArgs, DataflowLookupArgs, VizArgs, VizFormat, VizScope};
 use super::shared::{
     TRAVERSAL_MAX_DEPTH, UNSYNCED, command_error, conn_store_workspace, fresh_or_exit,
     namespace_table, negative_answer, number_value, read_or_exit, refresh_flag, usage_error,
@@ -159,68 +157,6 @@ pub(super) fn print_dataflow(row: &cairn_build::dataflow::DataflowRow) {
     } else {
         println!("Cross-repo consumers: (none)");
     }
-}
-
-/// communities handler: seeded Louvain partition persisted, then the hub summary.
-pub(super) fn communities(args: CommunitiesArgs) -> ExitCode {
-    let db = db_arg(&args.db);
-    if !Path::new(&db).is_file() {
-        return command_error(&format!("no graph DB at {db} — run `cairn build` first"));
-    }
-    // Holds the build lock for the write.
-    let (_lock, mut conn) = match cairn_store::swap::open_locked(Path::new(&db)) {
-        Ok(opened) => opened,
-        Err(e) => return command_error(&format!("cannot open {db}: {e}")),
-    };
-    let count = match cairn_build::communities::refresh_communities(&mut conn) {
-        Ok(count) => count,
-        Err(e) => {
-            // A failed refresh leaves the previous partition in place; say whether it is stale.
-            let stale = if cairn_build::communities::is_communities_stale(&conn) {
-                "; the stored communities are stale"
-            } else {
-                ""
-            };
-            return command_error(&format!("cairn communities: {e} ({db}){stale}"));
-        }
-    };
-    if count == 0 {
-        println!("no communities found");
-        return ExitCode::SUCCESS;
-    }
-    println!("{count} communities");
-    println!("Global hubs:");
-    if let Err(e) = print_hub_rows(&conn, None, args.top_k, "  ") {
-        return command_error(&format!("cairn communities: {e} ({db})"));
-    }
-    println!("Communities:");
-    let rows = match cairn_build::communities::community_rows(&conn) {
-        Ok(rows) => rows,
-        Err(e) => return command_error(&format!("cairn communities: {e} ({db})")),
-    };
-    for (id, label, size) in rows {
-        println!("  {id}: {label} ({size} symbols)");
-        if let Err(e) = print_hub_rows(&conn, Some(id), args.top_k, "    ") {
-            return command_error(&format!("cairn communities: {e} ({db})"));
-        }
-    }
-    ExitCode::SUCCESS
-}
-
-/// One hub block: qualified name and degree per row, indented.
-fn print_hub_rows(
-    conn: &Connection,
-    community_id: Option<i64>,
-    top_k: usize,
-    indent: &str,
-) -> Result<(), String> {
-    for row in cairn_build::communities::hub_rows(conn, community_id, top_k)? {
-        println!(
-            "{indent}{} (degree {})",
-            row.qualified_name, row.structural_degree
-        );
-    }
-    Ok(())
 }
 
 /// viz handler.

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="derived-indexes-title derived-indexes-desc" id="derived-indexes-root">
-      <title id="derived-indexes-title">Derived indexes — closure, communities, dataflow</title>
-      <desc id="derived-indexes-desc">Three on-demand derivations read the edges and symbols tables — closure into transitive_edges, Louvain communities, and capped dataflow — and impact_analysis consumes the closure as its fast path with dataflow as a fallback.</desc>
+      <title id="derived-indexes-title">Derived indexes — closure, dataflow</title>
+      <desc id="derived-indexes-desc">Two on-demand derivations read the edges and symbols tables — closure into transitive_edges and capped dataflow — and impact_analysis consumes the closure as its fast path with dataflow as a fallback.</desc>
       <defs>
         <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
         #derived-indexes-root { font-family: 'Geist', system-ui, sans-serif; color: #2d3142; }</style>
@@ -15,10 +15,8 @@
       <!-- arrows (drawn before nodes) -->
       <g stroke="#4f5d75" stroke-width="1.2" fill="none">
         <line x1="176" y1="124" x2="212" y2="124" marker-end="url(#derived-indexes-arrow)"/>
-        <line x1="176" y1="268" x2="212" y2="268" marker-end="url(#derived-indexes-arrow)"/>
         <line x1="176" y1="412" x2="212" y2="412" marker-end="url(#derived-indexes-arrow)"/>
         <line x1="408" y1="124" x2="444" y2="124" marker-end="url(#derived-indexes-arrow)"/>
-        <line x1="408" y1="268" x2="444" y2="268" marker-end="url(#derived-indexes-arrow)"/>
         <line x1="408" y1="412" x2="444" y2="412" marker-end="url(#derived-indexes-arrow)"/>
         <path d="M 640,124 H 664 Q 672,124 672,132 V 236 Q 672,244 680,244 H 732" marker-end="url(#derived-indexes-arrow)"/>
         <path d="M 640,412 H 696 Q 704,412 704,404 V 300 Q 704,292 712,292 H 732" marker-end="url(#derived-indexes-arrow)"/>
@@ -55,23 +53,6 @@
       <text x="544" y="131" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">transitive_edges</text>
       <text x="544" y="147" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">source → target · distance</text>
 
-      <!-- communities -->
-      <rect x="216" y="232" width="192" height="72" rx="6" fill="#f5f5f5"/>
-      <rect x="216" y="232" width="192" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <rect x="224" y="238" width="40" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-      <text x="244" y="247" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DERIVE</text>
-      <text x="312" y="267" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">communities.rs</text>
-      <text x="312" y="283" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">seeded Louvain · weights</text>
-      <text x="312" y="299" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">calls = 1 · extends/impl = 2</text>
-
-      <!-- communities table -->
-      <rect x="448" y="240" width="192" height="64" rx="6" fill="#f5f5f5"/>
-      <rect x="448" y="240" width="192" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-      <rect x="456" y="246" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
-      <text x="474" y="255" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TABLE</text>
-      <text x="544" y="275" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">communities</text>
-      <text x="544" y="291" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">symbol_communities</text>
-
       <!-- dataflow -->
       <rect x="216" y="376" width="192" height="72" rx="6" fill="#f5f5f5"/>
       <rect x="216" y="376" width="192" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
@@ -99,7 +80,7 @@
       <!-- callout -->
       <g font-family="'Instrument Serif', serif" font-size="14" font-style="italic" fill="#2d3142">
         <text x="300" y="486">None of these comes from a plain build — closure needs the</text>
-        <text x="300" y="504">--staging hook or cairn closure; communities and dataflow have own commands.</text>
+        <text x="300" y="504">--staging hook or cairn closure; dataflow has its own command.</text>
       </g>
 
       <!-- legend -->

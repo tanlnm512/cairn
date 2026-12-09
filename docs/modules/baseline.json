@@ -1,10 +1,6 @@
 {
   "extra_writers": [
     {
-      "module": "cli.knowledge",
-      "table": "agent_symbols"
-    },
-    {
       "module": "build.derived",
       "table": "closure_state"
     },
@@ -293,7 +289,7 @@
   ],
   "oversize_files": [
     {
-      "lines": 1861,
+      "lines": 1810,
       "path": "rust/crates/cairn-cli/src/dashboard/mod.rs"
     },
     {
@@ -309,7 +305,7 @@
       "path": "rust/crates/cairn-parse/src/parser_sys.rs"
     },
     {
-      "lines": 1710,
+      "lines": 1648,
       "path": "rust/crates/cairn-query/src/blast.rs"
     }
   ]

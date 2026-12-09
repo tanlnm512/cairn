@@ -269,32 +269,13 @@ fn path_counts_hops_as_edges_and_refresh_flags_conflict() {
 }
 
 #[test]
-fn taint_rejects_an_unknown_pattern_as_a_usage_error() {
-    let fx = Fixture::new("coreb-taint");
-    write_source(&fx, CALLER_CHAIN);
-    fx.build();
-
-    let unknown = run(
-        &fx,
-        &[],
-        &["taint", "--from", "nope", "--to", "sql", "--db", db(&fx)],
-    );
-    assert_eq!(unknown.code, Some(2), "{}", unknown.report());
-    assert!(
-        unknown.stderr.contains("unknown source pattern 'nope'"),
-        "{}",
-        unknown.stderr
-    );
-}
-
-#[test]
-fn path_and_taint_reject_a_limit_below_one_as_a_usage_error() {
+fn path_rejects_a_limit_below_one_as_a_usage_error() {
     let fx = Fixture::new("coreb-limit");
     write_source(&fx, CALLER_CHAIN);
     fx.build();
     let end = ["--db", db(&fx)];
     let mut rows: Vec<Vec<&str>> = Vec::new();
-    for limit in ["--limit=-1", "--limit", "-1"] {
+    for limit in ["--limit=-1", "--limit", "-1", "--limit=0", "--limit", "0"] {
         rows.push(
             [
                 "path",
@@ -306,14 +287,6 @@ fn path_and_taint_reject_a_limit_below_one_as_a_usage_error() {
                 limit,
                 end[0],
                 end[1],
-            ]
-            .to_vec(),
-        );
-    }
-    for limit in ["--limit=0", "--limit", "0", "--limit=-1"] {
-        rows.push(
-            [
-                "taint", "--from", "http", "--to", "sql", limit, end[0], end[1],
             ]
             .to_vec(),
         );
@@ -485,7 +458,6 @@ fn derived_and_capture_writers_refuse_a_missing_store() {
 
     for args in [
         vec!["dataflow", "build", "--db", missing],
-        vec!["communities", "--db", missing],
         vec!["review", "--capture-event", event, "--db", missing],
     ] {
         let refused = run(&fx, &[], &args);

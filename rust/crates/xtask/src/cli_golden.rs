@@ -997,8 +997,6 @@ fn golden_commands(scratch: &Path) -> Result<Vec<Vec<String>>, Halt> {
             "--capture-event".into(),
             path(events.join("bad-payload.json")),
         ],
-        // Runs last: it mutates the communities tables the map legs read.
-        vec!["communities".into(), "--top-k".into(), "2".into()],
     ];
     Ok(COMMANDS
         .iter()

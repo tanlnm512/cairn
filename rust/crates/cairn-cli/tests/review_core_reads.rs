@@ -323,7 +323,6 @@ fn read_commands_never_create_the_store() {
         &["review", "--pre-submit"],
         &["tree", "repo"],
         &["path", "--from", "one", "--to", "two"],
-        &["taint", "--from", "cli", "--to", "sql"],
         &["ask", "where is one"],
         &["semantic", "one"],
         &["stats"],

@@ -367,9 +367,6 @@ pub enum MemoryGroup {
         /// Only memories valid at this ISO-8601 date/time.
         #[arg(long = "as-of")]
         as_of: Option<String>,
-        /// Agent id doing the search; merges shared memories.
-        #[arg(long)]
-        agent: Option<String>,
         /// Max memories to print.
         #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(i64).range(1..))]
         limit: i64,
@@ -503,30 +500,6 @@ pub enum MemoryGroup {
         db: Option<String>,
         #[arg(long, default_value = None)]
         knowledge: Option<String>,
-    },
-    /// Share a memory's symbols with other agents on this store.
-    Share {
-        /// Memory id (optional).
-        memory_id: Option<String>,
-        /// Caller agent id: non-empty, <=64 chars, [A-Za-z0-9._-].
-        #[arg(long)]
-        agent: String,
-        /// Comma-separated symbols the share covers.
-        #[arg(long)]
-        symbols: String,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-    },
-    /// Check memory-store overlap and health.
-    Check {
-        /// Caller agent id: non-empty, <=64 chars, [A-Za-z0-9._-].
-        #[arg(long)]
-        agent: String,
-        /// Comma-separated symbols about to be edited.
-        #[arg(long)]
-        symbols: String,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
     },
 }
 

@@ -1,10 +1,8 @@
 //! Memory store: tiers, validity, moves, promotion, demotion, deletion and decay.
 
 use std::path::Path;
-use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use regex::Regex;
 use rusqlite::Connection;
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
@@ -53,22 +51,6 @@ pub fn tier_for_score(score: f64) -> &'static str {
 /// `round(x, 3)` via scale-and-round.
 pub fn round3(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
-}
-
-/// Validate a bounded agent id or return the error.
-pub fn validate_agent_id(agent_id: &str) -> Result<String, ToolError> {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    if agent_id.is_empty() {
-        return err("agent id must be a non-empty string");
-    }
-    if agent_id.len() > 64 {
-        return err("agent id exceeds 64 characters");
-    }
-    let re = RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9._-]+$").expect("agent id regex"));
-    if !re.is_match(agent_id) {
-        return err("agent id allows only [A-Za-z0-9._-]");
-    }
-    Ok(agent_id.to_string())
 }
 
 /// Relative-to-root form of a concept id.
