@@ -88,16 +88,25 @@ fn brace_body(text: &str, open: usize) -> Result<&str, String> {
 }
 
 fn enum_bodies(cli_dir: &Path) -> Result<BTreeMap<String, String>, String> {
-    let mut files: Vec<PathBuf> = fs::read_dir(cli_dir)
-        .map_err(|e| format!("{}: {e}", cli_dir.display()))?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("cmds_") && n.ends_with(".rs"))
-        })
-        .collect();
+    let is_cmds = |p: &Path| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("cmds_"))
+    };
+    let mut files: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(cli_dir).map_err(|e| format!("{}: {e}", cli_dir.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if !is_cmds(&path) {
+            continue;
+        }
+        if path.is_dir() {
+            let nested = fs::read_dir(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            files.extend(nested.filter_map(Result::ok).map(|e| e.path()));
+        } else {
+            files.push(path);
+        }
+    }
+    files.retain(|p| p.extension().is_some_and(|x| x == "rs"));
     files.sort();
     let mut bodies = BTreeMap::new();
     for path in files {

@@ -1,3 +1,7 @@
+---
+description: Capture learnings after finishing a task by refreshing the graph and recording decisions, patterns, and mistakes. Use when work is done.
+---
+
 # Post-Work Knowledge Capture
 
 After completing a coding task. Golden Rule 10: reads + per-item writes via MCP,
@@ -15,7 +19,6 @@ bulk mutations via CLI.
    Bad: "we changed how URLs work". Future sessions search by symbol.
 4. Run `cairn memory batch-critic` to process pending drafts (bulk mutation — CLI only)
 5. If any memory scored above 0.7, suggest:
-   `cairn memory promote <path>` (bulk tier change — CLI only)
-   Or via CLI: `cairn memory promote "<path>"` for a single promotion.
+   `cairn memory promote <path>` (files it as a compass/wiki concept — CLI only)
 
 Report what was captured and any memories worth promoting.

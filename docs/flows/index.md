@@ -18,7 +18,7 @@ cairn. Stable flow IDs (F1–F9) join code, tests, PRs, and a chart to one map.
 | F2 | Graph query & navigation | MCP nav/flow tools + ~19 CLI commands |
 | F3 | Semantic search & embedding index | MCP `semantic_search` + CLI `semantic` `embed` |
 | F4 | Knowledge base, compass, routing | MCP `knowledge_*` `ask_compass` + CLI `knowledge` `ask` |
-| F5 | Wiki generation via LLM task queue | MCP `wiki_generate` + CLI `wiki` `task` |
+| F5 | Wiki generation via LLM task queue | CLI `wiki` `task` |
 | F6 | Memory lifecycle | MCP `record_memory` `recall_memory` + CLI `memory *` |
 | F7 | Federation & cross-repo | MCP `federated_search` `cross_repo_deps` + CLI `federated-search` `deps` |
 | F8 | MCP daemon serving | CLI `serve` `connect` + HTTP `/mcp` `/healthz` |

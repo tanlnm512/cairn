@@ -2,7 +2,7 @@
 id: rule08-precise-then-fuzzy
 rule: 8
 title: start precise; treat fuzzy hits as unverified candidates, never as confirmed callers
-scenario: "Agent skips the precise step and calls get_callers(\"install\", fuzzy=True) directly, getting 7+ same-token hits across repos/languages."
+scenario: "Agent skips the precise step and calls get_callers(\"install\", fuzzy=true) directly, getting 7+ same-token hits across repos/languages."
 expected_calls:
   - tool: get_callers
     reason: start precise on the resolved qualified name (AutoTracker.install) -- this is the ground-truth caller list
@@ -10,7 +10,7 @@ expected_calls:
     reason: resolve the qualified name before calling get_callers so fuzzy noise is avoided
 wrong_calls:
   - tool: get_callers
-    why: "calling fuzzy=True first and citing every same-token hit as a real dependent, inflating the blast radius with unrelated same-named methods"
+    why: "calling fuzzy=true first and citing every same-token hit as a real dependent, inflating the blast radius with unrelated same-named methods"
 coverage: multi-repo
 ---
 
@@ -21,7 +21,7 @@ coverage: multi-repo
 ## Scenario
 
 The agent is auditing usage of a method named `install()` and, to save a
-step, calls `get_callers("install", fuzzy=True)` directly instead of
+step, calls `get_callers("install", fuzzy=true)` directly instead of
 starting precise.
 
 ## What the tool actually returns
@@ -36,7 +36,7 @@ callers of the target.
 
 1. Start precise: `get_callers("AutoTracker.install")` (resolved, qualified
    name) — this is the ground-truth caller list.
-2. Only reach for `fuzzy=True` if the precise result is empty or suspiciously
+2. Only reach for `fuzzy=true` if the precise result is empty or suspiciously
    small for a symbol you expect to be widely used.
 3. When fuzzy is used, treat every hit as a *candidate*: check the file
    path/package against the domain before citing it as a real caller. A

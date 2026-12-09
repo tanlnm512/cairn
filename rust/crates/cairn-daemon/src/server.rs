@@ -61,6 +61,18 @@ impl DaemonConfig {
     }
 }
 
+const ROUTING_INSTRUCTIONS: &str = "\
+Tool routing:
+- exact name: find_definition; partial or wildcard: search_symbols
+- meaning: semantic_search
+- how X works: explore
+- before an edit: ask_compass, file_api, recall_memory
+- callers, callees, blast radius: get_callers, get_callees, impact_analysis, cross_repo_deps
+- past decisions: recall_memory
+- docs, specs: knowledge_search
+- wiki, compass: search_knowledge
+- call flow: trace_flow";
+
 /// The MCP server: every registered cairn-query tool over one store.
 #[derive(Clone)]
 pub struct CairnServer {
@@ -73,6 +85,7 @@ impl ServerHandler for CairnServer {
         let mut info = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
         info.server_info.name = "cairn".to_string();
         info.server_info.version = env!("CARGO_PKG_VERSION").to_string();
+        info.instructions = Some(ROUTING_INSTRUCTIONS.to_string());
         info
     }
 
@@ -422,6 +435,35 @@ pub async fn serve(store_path: PathBuf) -> io::Result<(SocketAddr, ServeHandle)>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn routing_instructions_only_name_cataloged_tools() {
+        let server = CairnServer {
+            ctx: tools::ToolCtx::new(
+                std::path::Path::new("unused.kg"),
+                std::path::Path::new("."),
+                std::path::Path::new(".knowledge"),
+                true,
+            ),
+            compact: false,
+        };
+        let text = server.get_info().instructions.expect("instructions set");
+        let names: std::collections::HashSet<String> = tools::catalog()
+            .iter()
+            .map(|t| t.name.to_string())
+            .collect();
+        let mentioned: Vec<&str> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("- ")?.split_once(": "))
+            .flat_map(|(_, tools)| tools.split([',', ';']))
+            .flat_map(|part| part.rsplit(": ").next())
+            .map(str::trim)
+            .collect();
+        assert!(mentioned.len() >= 8, "routing table lists tools");
+        for name in mentioned {
+            assert!(names.contains(name), "{name} is not a cataloged tool");
+        }
+    }
 
     #[test]
     fn truncate_result_passthrough_under_the_cap() {

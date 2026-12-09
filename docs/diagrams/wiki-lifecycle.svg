@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wiki-lifecycle-title wiki-lifecycle-desc" id="wiki-lifecycle-root">
         <title id="wiki-lifecycle-title">Wiki page lifecycle</title>
-        <desc id="wiki-lifecycle-desc">State machine of a wiki page: wiki_generate derives a planned page, one task per page queues in _tasks/, an agent claims it, completion plus a passing critic promotes the Wiki-Article, a failed critic with a spent revise budget marks it failed for retry, and any task may be dropped; the state is derived at read time, never stored.</desc>
+        <desc id="wiki-lifecycle-desc">State machine of a wiki page: wiki generate derives a planned page, one task per page queues in _tasks/, an agent claims it, completion plus a passing critic promotes the Wiki-Article, a failed critic with a spent revise budget marks it failed for retry, and any task may be dropped; the state is derived at read time, never stored.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #wiki-lifecycle-root { --color-paper:   #f5f5f5;

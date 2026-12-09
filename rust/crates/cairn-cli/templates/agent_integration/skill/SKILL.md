@@ -1,14 +1,10 @@
 ---
 name: cairn
 description: >
-  Codebase intelligence via a local code graph. Provides precise symbol
-  lookup, caller/callee/impact analysis across multiple repos, module
-  "compass" navigation guides, business flow tracing, architectural wiki,
-  semantic code search, and persistent agent memory (decisions/patterns/
-  mistakes). Activate when the user asks about code structure, call graphs,
-  dependencies, blast radius of a change, or needs context before editing a
-  file. Also activate for "what breaks if I change X" and cross-repo impact
-  questions.
+  Local code-graph intelligence: symbol lookup, callers/callees, impact
+  analysis, cross-repo deps, compass guides, wiki, flow tracing, semantic
+  search, agent memory. Use for code structure, "what breaks if I change X",
+  or context before editing a file.
 ---
 
 # Cairn: Codebase Intelligence
@@ -31,7 +27,7 @@ Full descriptions: `references/tools.md`. Names by layer:
 - **Graph (L1):** explore, semantic_search, federated_search, find_definition, get_callers, get_callees, impact_analysis, search_symbols, repo_map, file_api, cross_repo_deps, path, visualize_graph
 - **Knowledge Base + Compass (L2/3):** search_knowledge, get_compass, trace_flow, generate_flow
 - **Memory (L4):** recall_memory, record_memory
-- **Knowledge Documents (L5):** knowledge_add, knowledge_search, knowledge_delete, knowledge_status, trace_workflow, wiki_generate
+- **Knowledge Documents (L5):** knowledge_add, knowledge_search, knowledge_status, trace_workflow
 - **Router:** ask_compass
 
 ## Workflow: explore-first
@@ -74,7 +70,7 @@ name) or external (stdlib/library call not in the workspace).
 
 Interpreting results:
 - **Empty precise result ≠ "no callers".** It means "no *resolvable* callers."
-  Before concluding a symbol is unused, retry with `fuzzy=True`.
+  Before concluding a symbol is unused, retry with `fuzzy=true`.
 - **Precise is ground truth for blast radius.** Use it for "what breaks if I
   change this signature". It will not be inflated by name collisions.
 - **Fuzzy is a candidate list, not truth.** Use it to explore (find all call
@@ -106,7 +102,7 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
 |-----------|------|-----|
 | "Where is ApiFactory defined?" | find_definition | Precise lookup |
 | "What calls this function?" | get_callers (precise; fuzzy for common names) | Within-repo graph traversal |
-| "What breaks if I change X?" | impact_analysis + cross_repo_deps (or `cairn impact X --guard` if X might be a common name) | Impact is within-repo (precise by default; fuzzy=True if suspiciously small); cross-repo needs cross_repo_deps |
+| "What breaks if I change X?" | impact_analysis + cross_repo_deps (or `cairn impact X --guard` if X might be a common name) | Impact is within-repo (precise by default; fuzzy=true if suspiciously small); cross-repo needs cross_repo_deps |
 | "How does dispatch work?" | ask_compass, then search_knowledge(type_filter="Wiki") | Router first; drill down if thin |
 | "What happens when entry runs? (ordered chain)" | trace_flow(entry) | Downward call chain -- explore's neighborhood is unordered |
 | "I need to edit PaymentVM.kt" | ask_compass(file_path="...") | Load compass + memory |
@@ -135,7 +131,7 @@ Full rationale + examples for each: `references/golden-rules.md`.
 7. **explore before ask_compass** for structural questions. `explore` is pure L1 (always works); `ask_compass` depends on compass/wiki coverage.
 8. **Precise first, fuzzy retry.** Empty precise ≠ 'no callers'. Precise = ground truth for refactoring. Fuzzy = hypothesis for auditing.
 9. **impact_analysis + cross_repo_deps always together.** Neither alone gives the full multi-repo picture.
-10. **Mutations via CLI, reads via MCP.** `cairn update`, `cairn build`, `cairn task claim/complete`, `cairn memory purge` are CLI-only.
+10. **Mutations via CLI, reads via MCP.** `cairn update`, `cairn build`, `cairn task claim/complete`, `cairn memory purge`, `cairn knowledge remove`, `cairn wiki generate` are CLI-only.
 
 ## Memory Capture Workflow
 

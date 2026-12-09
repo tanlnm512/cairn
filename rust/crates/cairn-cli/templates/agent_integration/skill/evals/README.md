@@ -39,7 +39,7 @@ behavioral pass/fail remains a human audit. Use the specs to:
 |------|------|--------------------------------|
 | `rule06-impact-common-name.md` | Rule 6 | Reporting a name-collision-inflated `impact_analysis` count as real blast radius |
 | `rule01-ambiguous-name.md` | Rule 1 | Treating an empty `get_callers` result on an unresolved name as "no callers" instead of "unresolved name" |
-| `rule08-precise-then-fuzzy.md` | Rule 8 | Starting with `fuzzy=True` and treating candidate noise as ground truth |
-| `rule08b-empty-precise-gave-up.md` | Rule 8 | Reporting "no callers" after precise comes up empty for a symbol defined outside the indexed workspace, without retrying `fuzzy=True` (distinct from rule01: `search_symbols` can't help here since the symbol has no indexed definition to disambiguate) |
+| `rule08-precise-then-fuzzy.md` | Rule 8 | Starting with `fuzzy=true` and treating candidate noise as ground truth |
+| `rule08b-empty-precise-gave-up.md` | Rule 8 | Reporting "no callers" after precise comes up empty for a symbol defined outside the indexed workspace, without retrying `fuzzy=true` (distinct from rule01: `search_symbols` can't help here since the symbol has no indexed definition to disambiguate) |
 | `rule09-impact-plus-cross-repo.md` | Rule 9 | Calling `impact_analysis` alone for a shared-library symbol and reporting the within-repo count as the complete blast radius, missing cross-repo consumers |
 | `rule10-mutations-via-cli.md` | Rule 10 | Attempting a graph rebuild, dataflow build, or memory purge via MCP (read-only for L1) instead of the CLI, and reporting the mutation as done |

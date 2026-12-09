@@ -12,7 +12,6 @@ use cairn_query::tools_km as km;
 use cairn_query::tools_nav as nav;
 use cairn_query::tools_repo as repo;
 use cairn_query::tools_search as search;
-use cairn_query::tools_wiki as wiki;
 
 use crate::conn_pool::{ConnLease, ConnPool};
 
@@ -392,10 +391,10 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "find_definition",
-            "Find where a symbol is defined (file:line, kind, qualified name) with exact→qualified→substring fallback.",
+            "Where a symbol is defined (file:line, kind, qualified name; exact -> qualified -> substring fallback). Use to resolve an ambiguous name before get_callers/impact_analysis; use search_symbols for wildcard discovery.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to locate."),
-                "names": prop_string_array("Optional list of symbol names for batch lookup."),
+                "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
                 "limit": prop_default("limit", "integer", "Maximum rows (1-1000).", serde_json::json!(50)),
             }),
             &[],
@@ -405,10 +404,10 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "get_callers",
-            "Who calls this symbol? Precise by default, auto-retrying fuzzy when precise is empty.",
+            "Direct callers of a symbol (one hop). Use for 'who calls X'; use impact_analysis for the transitive blast radius. Precise by default, auto-retrying fuzzy when precise is empty.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names)."),
-                "names": prop_string_array("Optional list of symbol names for batch lookup."),
+                "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
                 "fuzzy": prop_default("fuzzy", "boolean", "Include unresolved name-match candidates.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum rows (1-1000).", serde_json::json!(200)),
                 "compact": prop_default("compact", "boolean", "Group callers under file headers to reduce tokens.", Value::Bool(false)),
@@ -420,10 +419,10 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "get_callees",
-            "What does this function/symbol call? Precise by default, fuzzy adds unresolved edges.",
+            "Direct callees of a symbol (one hop). Use for 'what does X call'; use trace_flow for the ordered execution of an entry point. Precise by default, fuzzy adds unresolved edges.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names)."),
-                "names": prop_string_array("Optional list of symbol names for batch lookup."),
+                "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
                 "fuzzy": prop_default("fuzzy", "boolean", "Include unresolved name-match candidates.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum rows (1-1000).", serde_json::json!(200)),
                 "compact": prop_default("compact", "boolean", "Group callees under file headers to reduce tokens.", Value::Bool(false)),
@@ -435,10 +434,10 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "impact_analysis",
-            "Recursive caller impact up to depth (precise by default; fuzzy adds unresolved edges).",
+            "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to analyze blast radius for."),
-                "names": prop_string_array("Optional list of symbol names for batch lookup."),
+                "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
                 "depth": prop_default("depth", "integer", "Traversal depth (1-10; the default 3 rides the transitive-closure fast path).", serde_json::json!(3)),
                 "fuzzy": prop_default("fuzzy", "boolean", "Traverse unresolved name-match edges too.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum impacted rows (1-1000).", serde_json::json!(500)),
@@ -519,10 +518,10 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "recall_memory",
-            "Search past decisions/patterns/mistakes/workarounds by symbol or title tokens, showing live refs-verified fractions; tier/include_superseded/as_of/agent filter.",
+            "Recall past decisions, patterns, mistakes, and workarounds by symbol or title tokens, with live refs-verified fractions. Use before editing; use search_knowledge for wiki/compass content.",
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name or title tokens."),
-                "tier": prop_default("tier", "string", "Filter: decision|pattern|mistake|workaround.", Value::String(String::new())),
+                "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived.", Value::String(String::new())),
                 "include_superseded": prop_default("include_superseded", "boolean", "Include the full revision history.", Value::Bool(false)),
                 "as_of": { "type": "string", "description": "Point-in-time recall (YYYY-MM-DD).", "nullable": true },
                 "agent": { "type": "string", "description": "Merge shared memories from this agent id.", "nullable": true },
@@ -580,17 +579,6 @@ fn catalog_entries() -> Vec<Tool> {
             true,
         ),
         text_tool(
-            "knowledge_delete",
-            "Delete a knowledge document and its embedding rows. Irreversible.",
-            serde_json::json!({
-                "doc_id": prop("doc_id", "string", "Concept id of the document."),
-            }),
-            &["doc_id"],
-            false,
-            true,
-            true,
-        ),
-        text_tool(
             "knowledge_status",
             "Update doc_status on a knowledge document (active → superseded → archived).",
             serde_json::json!({
@@ -644,7 +632,6 @@ fn catalog_entries() -> Vec<Tool> {
             serde_json::json!({
                 "query": prop_default("query", "string", "Natural language question, e.g. 'where do we handle retries'.", Value::String(String::new())),
                 "file_path": prop_default("file_path", "string", "Optional source file for file-path-aware mode.", Value::String(String::new())),
-                "prepare_edit": prop_default("prepare_edit", "boolean", "When file_path is set, append its compact public API summary.", Value::Bool(false)),
             }),
             &[],
             true,
@@ -696,21 +683,6 @@ fn catalog_entries() -> Vec<Tool> {
             true,
             false,
             true,
-        ),
-        text_tool(
-            "wiki_generate",
-            "Plan the deterministic wiki and queue one critic-gated task per page (refine_catalog queues the catalog task instead).",
-            serde_json::json!({
-                "repo": prop("repo", "string", "Repo id in the graph."),
-                "pages": prop_default("pages", "integer", "Page-plan cap including the overview (1-50).", serde_json::json!(10)),
-                "refine_catalog": prop_default("refine_catalog", "boolean", "Queue the catalog refinement task instead.", Value::Bool(false)),
-                "diagrams": prop_default("diagrams", "boolean", "Carry the diagrams flag into page work orders.", Value::Bool(false)),
-                "force": prop_default("force", "boolean", "Re-queue every page even when covered.", Value::Bool(false)),
-            }),
-            &["repo"],
-            false,
-            false,
-            false,
         ),
     ]
 }
@@ -961,21 +933,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             )
             .map_err(|e| ToolFailure(e.0))
         }
-        "knowledge_delete" => {
-            if let Some(msg) = ctx.refuse_writes() {
-                return Err(ToolFailure(msg));
-            }
-            let conn = ctx.conn()?;
-            km::knowledge_delete(
-                &conn,
-                &ctx.bundle(),
-                arg_str(args, "doc_id").ok_or_else(|| {
-                    ToolFailure("knowledge_delete requires a string doc_id".into())
-                })?,
-                ctx.read_only,
-            )
-            .map_err(|e| ToolFailure(e.0))
-        }
         "knowledge_status" => {
             if let Some(msg) = ctx.refuse_writes() {
                 return Err(ToolFailure(msg));
@@ -1022,15 +979,7 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                     "ask_compass requires a string query or non-empty file_path".into(),
                 ));
             }
-            let mut out = km::ask_compass(&conn, &ctx.bundle(), query, file_path)
-                .map_err(|e| ToolFailure(e.0))?;
-            if arg_bool_or(args, "prepare_edit", false) && !file_path.is_empty() {
-                let api = cairn_query::tools_repo::file_api_text(&conn, file_path, None)
-                    .map_err(|e| ToolFailure(e.0))?;
-                out.push_str("\n\n=== File API ===\n");
-                out.push_str(&api);
-            }
-            Ok(out)
+            km::ask_compass(&conn, &ctx.bundle(), query, file_path).map_err(|e| ToolFailure(e.0))
         }
         "generate_flow" => {
             if let Some(msg) = ctx.refuse_writes() {
@@ -1054,30 +1003,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             arg_i64_or(args, "limit", 20),
         )
         .map_err(ToolFailure),
-        "wiki_generate" => {
-            if let Some(msg) = ctx.refuse_writes() {
-                return Err(ToolFailure(msg));
-            }
-            if ctx.read_only {
-                return Ok(
-                    "read-only server: wiki_generate writes the knowledge store; \
-                     run it on the writable side"
-                        .to_string(),
-                );
-            }
-            let conn = ctx.read_conn()?;
-            wiki::wiki_generate_text(
-                &conn,
-                &ctx.bundle(),
-                arg_str(args, "repo")
-                    .ok_or_else(|| ToolFailure("wiki_generate requires a string repo".into()))?,
-                arg_i64_or(args, "pages", 10),
-                arg_bool_or(args, "refine_catalog", false),
-                arg_bool_or(args, "diagrams", false),
-                arg_bool_or(args, "force", false),
-            )
-            .map_err(|e| ToolFailure(e.0))
-        }
         other => Err(ToolFailure(format!("Unknown tool: {other}"))),
     }
 }

@@ -75,7 +75,7 @@ cairn tools to load context — this catches blast radius that grep misses:
 
 If MCP tools aren't available, the `cairn` CLI mirrors them: `cairn context <file>`,
 `cairn callers <symbol>`, `cairn impact <symbol>`, `cairn def <symbol>`, `cairn ask "<q>"`.
-Run `cairn --help` for the full command list; `fuzzy=True` widens precise results to name matches.
+Run `cairn --help` for the full command list; `fuzzy=true` widens precise results to name matches.
 
 ## Coding style
 

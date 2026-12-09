@@ -1,3 +1,7 @@
+---
+description: Audit every cairn layer (OKF validation, compass and flow gaps, memory stats, decay). Use for a periodic health check.
+---
+
 # Full System Audit
 
 Run a comprehensive health check across all layers. Validation and maintenance

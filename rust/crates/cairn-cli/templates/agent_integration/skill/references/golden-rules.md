@@ -128,7 +128,7 @@ mode (only resolved edges). Empty precise result ≠ "no callers" — it means
 "no *resolvable* callers."
 
 1. Always start with precise (default)
-2. If empty or suspiciously small for a widely-used symbol → retry `fuzzy=True`
+2. If empty or suspiciously small for a widely-used symbol → retry `fuzzy=true`
 3. Never start with fuzzy — it inflates results with name collisions
 
 Precise is ground truth for refactoring. Fuzzy is a hypothesis generator for
@@ -154,6 +154,8 @@ Graph mutations and dangerous bulk operations are **CLI-only by design**:
 - `cairn dataflow build` — rebuild precomputed dataflow
 - `cairn task claim/complete` — LLM task processing
 - `cairn memory purge --dry-run` — bulk delete
+- `cairn knowledge remove <doc_id>` — delete a knowledge document
+- `cairn wiki generate --llm` — plan the wiki and queue page tasks
 
 MCP tools are read-only for L1 (graph) and narrowly scoped for L4/L5 writes
 (individual memory/knowledge CRUD). Never try to bulk-delete or rebuild the

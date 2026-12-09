@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 mod common;
 
 /// The registered surface: every tool cairn-query ports, in catalog order.
-const EXPECTED_TOOLS: [&str; 26] = [
+const EXPECTED_TOOLS: [&str; 24] = [
     "search_symbols",
     "semantic_search",
     "find_definition",
@@ -26,7 +26,6 @@ const EXPECTED_TOOLS: [&str; 26] = [
     "record_memory",
     "knowledge_add",
     "knowledge_search",
-    "knowledge_delete",
     "knowledge_status",
     "trace_workflow",
     "get_compass",
@@ -36,7 +35,6 @@ const EXPECTED_TOOLS: [&str; 26] = [
     "file_api",
     "generate_flow",
     "federated_search",
-    "wiki_generate",
 ];
 
 #[test]
@@ -252,10 +250,8 @@ async fn keyless_daemon_refuses_every_write_tool() {
     for tool in [
         "record_memory",
         "knowledge_add",
-        "knowledge_delete",
         "knowledge_status",
         "generate_flow",
-        "wiki_generate",
     ] {
         let message = client.call_tool(tool, json!({}));
         let result = &message["result"];
@@ -366,15 +362,6 @@ async fn explore_compass_batch_and_compact_reduce_turns_and_tokens() {
     );
     assert!(!err, "explore budget failed: {text}");
     assert!(text.contains("[token budget:"), "{text}");
-
-    let (err, text) = call_text(
-        &mut client,
-        "ask_compass",
-        json!({"file_path": "src/cairn/graph/embeddings.py", "prepare_edit": true}),
-    );
-    assert!(!err, "ask_compass prepare_edit failed: {text}");
-    assert!(text.contains("=== File API ==="), "{text}");
-    assert!(text.contains("src/cairn/graph/embeddings.py"), "{text}");
 
     let (err, text) = call_text(
         &mut client,

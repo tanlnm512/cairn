@@ -6,7 +6,7 @@ and `sqlite-vec` crates build the `cairn` engine binary that every install
 channel ships. The workspace version is bumped at release time; cut the
 `v*` tag from a tree whose workspace version already equals it.
 
-- Frozen contracts: the `.kg` schema and the 26-tool MCP surface, pinned by
+- Frozen contracts: the `.kg` schema and the 24-tool MCP surface, pinned by
   the goldens under `golden/`
 - Oracle replay: `cargo xtask` (canonical dump/diff, parity runner, cli
   goldens) plus `scripts/g2_check.sh` (g2 dump-parity check)
@@ -15,6 +15,10 @@ channel ships. The workspace version is bumped at release time; cut the
   Opt-in native-embed tests run with `CAIRN_EMBED_TEST_NATIVE=1 cargo test -p
   cairn-query --features local-embed --test native_embed` after
   `cairn embed --download-model` warms the model cache.
+- Directory modules: a root file such as `cmds_core.rs` or `tools_km.rs` holds
+  only `mod` declarations and `pub use`; the code lives in `<name>/*.rs`, and a
+  new file there must be registered in `docs/modules/modules.json` under the
+  same module id (`docs/modules/index.md`).
 - Module drift gate: `cargo xtask module-map --check` (ci.yml quality-ratchet)
   fails on registry drift — orphans, imports outside `docs/modules/modules.json`,
   new or stale baseline debt, cycles, a stale map.

@@ -42,7 +42,7 @@ pub enum SystemCommand {
         #[arg(long)]
         db: Option<String>,
     },
-    /// Report tool metrics by default; --builds/--quality/--contention/--tasks/--tokens render telemetry sections (combinable).
+    /// Report tool metrics by default; --builds/--quality/--contention/--tasks/--tokens/--unused render telemetry sections (combinable).
     Metrics {
         /// SQLite DB path.
         #[arg(long)]
@@ -68,6 +68,9 @@ pub enum SystemCommand {
         /// Estimated token usage (request/response/mean/truncations) per tool.
         #[arg(long)]
         tokens: bool,
+        /// MCP catalog tools with no recorded calls.
+        #[arg(long)]
+        unused: bool,
     },
     /// Print a redacted diagnostic bundle (versions, doctor checks, recent errors, config); never uploads.
     Report {
@@ -374,6 +377,7 @@ pub fn run(command: SystemCommand) -> ExitCode {
             contention,
             tasks,
             tokens,
+            unused,
         } => cmds_lifecycle::run_metrics(cmds_lifecycle::MetricsArgs {
             db,
             tool: tool_name,
@@ -383,6 +387,7 @@ pub fn run(command: SystemCommand) -> ExitCode {
             contention,
             tasks,
             tokens,
+            unused,
         }),
         SystemCommand::Report { db, json, out } => {
             cmds_lifecycle::run_report(cmds_lifecycle::ReportArgs {

@@ -141,7 +141,7 @@ error instead (exit 1).
 
 Precise queries (`get_callers`, `impact_analysis` default) follow only
 `exact` edges — ground truth for blast radius. **Empty precise ≠ unused**:
-retry `fuzzy=True` before concluding a symbol is dead; fuzzy results are a
+retry `fuzzy=true` before concluding a symbol is dead; fuzzy results are a
 candidate list to verify, not truth. Kotlin `operator fun invoke` idioms are
 handled (bare and explicit-receiver call shapes retarget correctly).
 
