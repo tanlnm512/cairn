@@ -1,0 +1,10 @@
+{
+  "name": "conduit-mini",
+  "private": true,
+  "description": "Small layered Conduit-style API used as the story-to-flow benchmark fixture.",
+  "main": "src/app.ts",
+  "dependencies": {
+    "express": "^4.19.0",
+    "jsonwebtoken": "^9.0.0"
+  }
+}

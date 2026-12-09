@@ -1,0 +1,385 @@
+{
+  "approaches": {
+    "ask": {
+      "gaps": {
+        "comment-without-auth": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "delete-keeps-comments": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "delete-without-author-check": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "follow-self-allowed": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "register-duplicate-email": {
+          "detected": false,
+          "false_alarms": 0
+        }
+      },
+      "stories": {
+        "add-comment": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.0,
+          "precision": 0.0741,
+          "recall": 0.2857,
+          "returned": 27,
+          "tokens": 595
+        },
+        "create-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.75,
+          "precision": 0.1852,
+          "recall": 0.7143,
+          "returned": 27,
+          "tokens": 636
+        },
+        "current-user": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 0.1667,
+          "recall": 0.5714,
+          "returned": 24,
+          "tokens": 553
+        },
+        "delete-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.5,
+          "precision": 0.25,
+          "recall": 0.625,
+          "returned": 20,
+          "tokens": 598
+        },
+        "favorite-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.6667,
+          "precision": 0.1667,
+          "recall": 0.4444,
+          "returned": 24,
+          "tokens": 657
+        },
+        "follow-profile": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.5,
+          "precision": 0.2381,
+          "recall": 0.625,
+          "returned": 21,
+          "tokens": 565
+        },
+        "login": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.75,
+          "precision": 0.1852,
+          "recall": 0.7143,
+          "returned": 27,
+          "tokens": 633
+        },
+        "register": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.8333,
+          "precision": 0.2258,
+          "recall": 0.7778,
+          "returned": 31,
+          "tokens": 789
+        }
+      },
+      "totals": {
+        "criteria_located": 0,
+        "criteria_total": 25,
+        "false_alarms": 0,
+        "gaps_detected": 0,
+        "gaps_planted": 5,
+        "mean_order": 0.625,
+        "mean_precision": 0.1865,
+        "mean_recall": 0.5947,
+        "token_ratio_vs_grep": 0.1779,
+        "tokens": 5026
+      }
+    },
+    "ask-flow": {
+      "gaps": {
+        "comment-without-auth": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "delete-keeps-comments": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "delete-without-author-check": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "follow-self-allowed": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "register-duplicate-email": {
+          "detected": false,
+          "false_alarms": 0
+        }
+      },
+      "stories": {
+        "add-comment": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "returned": 2,
+          "tokens": 841
+        },
+        "create-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.6667,
+          "precision": 0.3333,
+          "recall": 0.5714,
+          "returned": 12,
+          "tokens": 1553
+        },
+        "current-user": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 0.4444,
+          "recall": 0.5714,
+          "returned": 9,
+          "tokens": 1232
+        },
+        "delete-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.6,
+          "precision": 0.5,
+          "recall": 0.75,
+          "returned": 12,
+          "tokens": 1515
+        },
+        "favorite-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "returned": 2,
+          "tokens": 906
+        },
+        "follow-profile": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "returned": 2,
+          "tokens": 809
+        },
+        "login": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.8,
+          "precision": 0.6,
+          "recall": 0.8571,
+          "returned": 10,
+          "tokens": 1393
+        },
+        "register": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.0,
+          "precision": 1.0,
+          "recall": 0.1111,
+          "returned": 1,
+          "tokens": 856
+        }
+      },
+      "totals": {
+        "criteria_located": 0,
+        "criteria_total": 25,
+        "false_alarms": 0,
+        "gaps_detected": 0,
+        "gaps_planted": 5,
+        "mean_order": 0.3833,
+        "mean_precision": 0.3597,
+        "mean_recall": 0.3576,
+        "token_ratio_vs_grep": 0.3222,
+        "tokens": 9105
+      }
+    },
+    "pack": {
+      "gaps": {
+        "comment-without-auth": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "delete-keeps-comments": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "delete-without-author-check": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "follow-self-allowed": {
+          "detected": false,
+          "false_alarms": 0
+        },
+        "register-duplicate-email": {
+          "detected": false,
+          "false_alarms": 0
+        }
+      },
+      "stories": {
+        "add-comment": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.3333,
+          "precision": 0.1429,
+          "recall": 0.5714,
+          "returned": 28,
+          "tokens": 4222
+        },
+        "create-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.25,
+          "precision": 0.2,
+          "recall": 0.7143,
+          "returned": 25,
+          "tokens": 3922
+        },
+        "current-user": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.3333,
+          "precision": 0.1667,
+          "recall": 0.5714,
+          "returned": 24,
+          "tokens": 3921
+        },
+        "delete-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.5,
+          "precision": 0.2174,
+          "recall": 0.625,
+          "returned": 23,
+          "tokens": 3789
+        },
+        "favorite-article": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.5,
+          "precision": 0.3043,
+          "recall": 0.7778,
+          "returned": 23,
+          "tokens": 3817
+        },
+        "follow-profile": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.4,
+          "precision": 0.24,
+          "recall": 0.75,
+          "returned": 25,
+          "tokens": 4011
+        },
+        "login": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.5,
+          "precision": 0.1852,
+          "recall": 0.7143,
+          "returned": 27,
+          "tokens": 4127
+        },
+        "register": {
+          "criteria_located": 0,
+          "false_alarms": 0,
+          "order": 0.5,
+          "precision": 0.2083,
+          "recall": 0.5556,
+          "returned": 24,
+          "tokens": 3876
+        }
+      },
+      "totals": {
+        "criteria_located": 0,
+        "criteria_total": 25,
+        "false_alarms": 0,
+        "gaps_detected": 0,
+        "gaps_planted": 5,
+        "mean_order": 0.4146,
+        "mean_precision": 0.2081,
+        "mean_recall": 0.66,
+        "token_ratio_vs_grep": 1.1214,
+        "tokens": 31685
+      }
+    }
+  },
+  "fixture": "conduit-mini",
+  "grep_baseline": {
+    "stories": {
+      "add-comment": {
+        "file_recall": 1.0,
+        "files_read": 18,
+        "tokens": 3336
+      },
+      "create-article": {
+        "file_recall": 1.0,
+        "files_read": 21,
+        "tokens": 3647
+      },
+      "current-user": {
+        "file_recall": 1.0,
+        "files_read": 22,
+        "tokens": 3744
+      },
+      "delete-article": {
+        "file_recall": 1.0,
+        "files_read": 14,
+        "tokens": 2835
+      },
+      "favorite-article": {
+        "file_recall": 1.0,
+        "files_read": 19,
+        "tokens": 3414
+      },
+      "follow-profile": {
+        "file_recall": 1.0,
+        "files_read": 20,
+        "tokens": 3492
+      },
+      "login": {
+        "file_recall": 1.0,
+        "files_read": 22,
+        "tokens": 3781
+      },
+      "register": {
+        "file_recall": 1.0,
+        "files_read": 24,
+        "tokens": 4006
+      }
+    },
+    "totals": {
+      "mean_file_recall": 1.0,
+      "tokens": 28255
+    }
+  },
+  "primary": "ask",
+  "stories": 8
+}

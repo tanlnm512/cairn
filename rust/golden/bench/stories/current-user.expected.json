@@ -1,0 +1,53 @@
+{
+  "story": "current-user",
+  "steps": [
+    {
+      "file": "src/routes/users.routes.ts",
+      "symbol": "mountUserRoutes"
+    },
+    {
+      "file": "src/middleware/auth.middleware.ts",
+      "symbol": "requireAuth"
+    },
+    {
+      "file": "src/services/token.service.ts",
+      "symbol": "verifyToken"
+    },
+    {
+      "file": "src/controllers/users.controller.ts",
+      "symbol": "currentUser"
+    },
+    {
+      "file": "src/services/user.service.ts",
+      "symbol": "loadCurrentUser"
+    },
+    {
+      "file": "src/repositories/user.repository.ts",
+      "symbol": "findUserById"
+    },
+    {
+      "file": "src/services/user.service.ts",
+      "symbol": "toUserView"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "file": "src/middleware/auth.middleware.ts",
+      "symbol": "requireAuth",
+      "evidence": "if (!token) {"
+    },
+    {
+      "id": "AC2",
+      "file": "src/services/user.service.ts",
+      "symbol": "loadCurrentUser",
+      "evidence": "const user = findUserById(userId);"
+    },
+    {
+      "id": "AC3",
+      "file": "src/services/user.service.ts",
+      "symbol": "toUserView",
+      "evidence": "token: signToken(user.id),"
+    }
+  ]
+}

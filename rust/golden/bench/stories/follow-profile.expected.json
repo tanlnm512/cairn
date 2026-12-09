@@ -1,0 +1,57 @@
+{
+  "story": "follow-profile",
+  "steps": [
+    {
+      "file": "src/routes/profiles.routes.ts",
+      "symbol": "mountProfileRoutes"
+    },
+    {
+      "file": "src/middleware/auth.middleware.ts",
+      "symbol": "requireAuth"
+    },
+    {
+      "file": "src/controllers/profiles.controller.ts",
+      "symbol": "followUser"
+    },
+    {
+      "file": "src/services/profile.service.ts",
+      "symbol": "followProfile"
+    },
+    {
+      "file": "src/repositories/user.repository.ts",
+      "symbol": "findUserByUsername"
+    },
+    {
+      "file": "src/repositories/follow.repository.ts",
+      "symbol": "isFollowing"
+    },
+    {
+      "file": "src/repositories/follow.repository.ts",
+      "symbol": "insertFollow"
+    },
+    {
+      "file": "src/services/profile.service.ts",
+      "symbol": "toProfileView"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "file": "src/services/profile.service.ts",
+      "symbol": "followProfile",
+      "evidence": "throw notFound(\"profile\");"
+    },
+    {
+      "id": "AC2",
+      "file": "src/services/profile.service.ts",
+      "symbol": "followProfile",
+      "evidence": "if (target.id === followerId) {"
+    },
+    {
+      "id": "AC3",
+      "file": "src/services/profile.service.ts",
+      "symbol": "followProfile",
+      "evidence": "return toProfileView(target, true);"
+    }
+  ]
+}

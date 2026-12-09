@@ -1,0 +1,53 @@
+{
+  "story": "add-comment",
+  "steps": [
+    {
+      "file": "src/routes/comments.routes.ts",
+      "symbol": "mountCommentRoutes"
+    },
+    {
+      "file": "src/middleware/auth.middleware.ts",
+      "symbol": "requireAuth"
+    },
+    {
+      "file": "src/controllers/comments.controller.ts",
+      "symbol": "addComment"
+    },
+    {
+      "file": "src/services/comment.service.ts",
+      "symbol": "postComment"
+    },
+    {
+      "file": "src/services/article.service.ts",
+      "symbol": "requireArticle"
+    },
+    {
+      "file": "src/repositories/article.repository.ts",
+      "symbol": "findArticleBySlug"
+    },
+    {
+      "file": "src/repositories/comment.repository.ts",
+      "symbol": "insertComment"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "file": "src/routes/comments.routes.ts",
+      "symbol": "mountCommentRoutes",
+      "evidence": "router.post(\"/articles/:slug/comments\", requireAuth, addComment);"
+    },
+    {
+      "id": "AC2",
+      "file": "src/services/comment.service.ts",
+      "symbol": "postComment",
+      "evidence": "if (!body || !body.trim()) {"
+    },
+    {
+      "id": "AC3",
+      "file": "src/services/comment.service.ts",
+      "symbol": "postComment",
+      "evidence": "const article = requireArticle(slug);"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "story": "create-article",
+  "steps": [
+    {
+      "file": "src/routes/articles.routes.ts",
+      "symbol": "mountArticleRoutes"
+    },
+    {
+      "file": "src/middleware/auth.middleware.ts",
+      "symbol": "requireAuth"
+    },
+    {
+      "file": "src/controllers/articles.controller.ts",
+      "symbol": "createArticle"
+    },
+    {
+      "file": "src/services/article.service.ts",
+      "symbol": "publishArticle"
+    },
+    {
+      "file": "src/lib/slug.ts",
+      "symbol": "slugify"
+    },
+    {
+      "file": "src/repositories/article.repository.ts",
+      "symbol": "insertArticle"
+    },
+    {
+      "file": "src/services/article.service.ts",
+      "symbol": "toArticleView"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "file": "src/routes/articles.routes.ts",
+      "symbol": "mountArticleRoutes",
+      "evidence": "router.post(\"/articles\", requireAuth, createArticle);"
+    },
+    {
+      "id": "AC2",
+      "file": "src/services/article.service.ts",
+      "symbol": "publishArticle",
+      "evidence": "if (!input.title || !input.title.trim()) {"
+    },
+    {
+      "id": "AC3",
+      "file": "src/services/article.service.ts",
+      "symbol": "publishArticle",
+      "evidence": "slug: slugify(input.title),"
+    },
+    {
+      "id": "AC4",
+      "file": "src/services/article.service.ts",
+      "symbol": "publishArticle",
+      "evidence": "tagList: [...new Set(input.tagList ?? [])].sort(),"
+    }
+  ]
+}

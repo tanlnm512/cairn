@@ -11,6 +11,7 @@ mod closure_bench;
 mod comment_style;
 mod conformance_table;
 mod corner_store;
+mod flow_bench;
 mod flow_coverage;
 mod golden_record;
 mod kg_diff;
@@ -32,6 +33,7 @@ const COMMANDS: &[&str] = &[
     "kg-diff",
     "corner-store",
     "flow-coverage",
+    "flow-bench",
     "module-map",
     "baseline",
     "closure-bench",
@@ -62,6 +64,7 @@ fn main() -> ExitCode {
         "kg-diff" => kg_diff::run(rest),
         "corner-store" => corner_store::run(rest),
         "flow-coverage" => flow_coverage::run(rest),
+        "flow-bench" => flow_bench::run(rest),
         "module-map" => module_map::run(rest),
         "baseline" => baseline::run(rest),
         "closure-bench" => closure_bench::run(rest),
