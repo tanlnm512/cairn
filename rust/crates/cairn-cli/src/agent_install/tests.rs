@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::clients_install::{
-    install_claude, install_cursor, install_opencode, install_zcode, spawn_with_timeout,
-};
+#[cfg(unix)]
+use super::clients_install::install_opencode;
+use super::clients_install::{install_claude, install_cursor, install_zcode};
 use super::clients_uninstall::mcp_remove_droid;
 use super::detect::{
     check_installed, check_installed_for_scope, detect_clients, hooks_have_cairn, json_has_cairn,
@@ -25,11 +25,15 @@ use super::paths_config::{
     auth_headers, daemon_mcp_url, mcp_config_json, opencode_format_mcp_config_json,
     zcode_mcp_config_json,
 };
+#[cfg(unix)]
+use super::spawn_with_timeout;
 use super::templates::{
     GENERATED_MARKER, agents_instructions, claude_agent_md, claude_command_md, claude_instructions,
     instructions_body, omp_agent_md, stamped, subagent_def,
 };
-use super::uninstall_strip::{rm_if_ours, strip_hooks_matching, strip_mcp};
+#[cfg(unix)]
+use super::uninstall_strip::strip_mcp;
+use super::uninstall_strip::{rm_if_ours, strip_hooks_matching};
 use super::{CLIENTS, InstallResult};
 
 use crate::agent_templates;
