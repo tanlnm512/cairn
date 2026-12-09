@@ -494,7 +494,7 @@ lists the same knobs with their defaults.
 - `cairn report` — redacted diagnostic bundle for bug reports; it never
   uploads anything.
 - Empty `impact` / `get_callers` on a symbol you know is used → it's precise
-  mode: retry `--fuzzy` / `fuzzy=True`; the name-matches list is labelled.
+  mode: retry `--fuzzy` / `fuzzy=true`; the name-matches list is labelled.
 - `cairn update` did nothing on a fresh clone → that's correct (clean tree,
   no diff); run `cairn build` first.
 - `semantic_search` hits look like token matches → the hash backend is

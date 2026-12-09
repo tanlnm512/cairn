@@ -15,6 +15,10 @@ channel ships. The workspace version is bumped at release time; cut the
   Opt-in native-embed tests run with `CAIRN_EMBED_TEST_NATIVE=1 cargo test -p
   cairn-query --features local-embed --test native_embed` after
   `cairn embed --download-model` warms the model cache.
+- Directory modules: a root file such as `cmds_core.rs` or `tools_km.rs` holds
+  only `mod` declarations and `pub use`; the code lives in `<name>/*.rs`, and a
+  new file there must be registered in `docs/modules/modules.json` under the
+  same module id (`docs/modules/index.md`).
 - Module drift gate: `cargo xtask module-map --check` (ci.yml quality-ratchet)
   fails on registry drift — orphans, imports outside `docs/modules/modules.json`,
   new or stale baseline debt, cycles, a stale map.

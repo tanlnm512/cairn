@@ -121,11 +121,13 @@ rust/crates/
   cairn-parse/                 registry.rs · model.rs · parser_{script,jvm,apple,web,sys}.rs · generic.rs
   cairn-query/                 tools_{nav,search,flow,repo,federation,km,wiki}.rs · graph.rs · blast.rs
                                tasks.rs · ingest.rs · review.rs · skillgen.rs
+                               (graph, tasks, ingest and tools_km keep their code in <name>/)
   cairn-build/                 scanner.rs · builder.rs · resolver.rs · incremental.rs · closure.rs
                                embeddings.rs · communities.rs · dataflow.rs · scip/
   cairn-daemon/                server.rs · tools.rs · lifecycle.rs · auth.rs · conn_pool.rs · healthz.rs
   cairn-cli/                   cli.rs · help.rs · cmds_{core,knowledge,system,lifecycle,doctor,serve,connect,agents,dashboard}.rs
                                dashboard/ · agent_install.rs · agent_hooks.rs · pack.rs
+                               (cmds_core, cmds_knowledge, cmds_lifecycle, cmds_doctor and agent_install keep their code in <name>/)
   xtask/                       repo gates, replay oracles, version bump
 rust/vendor/                   tree-sitter-dart · sqlite-vec (patched)
 rust/golden/                   frozen MCP/CLI goldens · pinned stores · canonical dumps
@@ -231,7 +233,7 @@ flowchart TD
 
 The 4-layer file filter, first match wins: default skip-dirs → nested gitignore → `cairn.json` `exclude` globs → the 1 MB size cap. `include` overrides the first three, never the cap. Every skip is audited into `skipped_files` with a reason.
 
-Source: `rust/crates/cairn-build/src/{builder,scanner,gitignore,config,resolver}.rs`, `rust/crates/cairn-store/src/swap.rs`, `rust/crates/cairn-cli/src/cmds_core.rs` (`build`).
+Source: `rust/crates/cairn-build/src/{builder,scanner,gitignore,config,resolver}.rs`, `rust/crates/cairn-store/src/swap.rs`, `rust/crates/cairn-cli/src/cmds_core/build_update.rs` (`build`).
 
 ### 2.3 Resolver tiers — how a reference gets its target
 
@@ -573,7 +575,7 @@ Source: `docs/architecture.md`, `docs/indexing.md`, `rust/crates/cairn-store/src
 flowchart LR
     subgraph entry["Entry — one core, three fronts"]
         MCP["MCP tools<br/>cairn-daemon tools.rs::dispatch"]
-        CLI["CLI commands<br/>cmds_core.rs"]
+        CLI["CLI commands<br/>cmds_core/"]
         DASH["Dashboard · VS Code extension<br/>dashboard/data.rs · /editor/*"]
     end
 
@@ -587,7 +589,7 @@ flowchart LR
         GREP["grep.rs<br/>regex over indexed files,<br/>grouped by innermost symbol"]
     end
 
-    subgraph core["graph.rs — the traversal core"]
+    subgraph core["graph.rs + graph/ — the traversal core"]
         DEF["find_definition ladder<br/>exact name → qualified name → substring"]
         CALL["get_callers / get_callees<br/>precise by symbol id, fuzzy by name"]
         IMP["impact_analysis<br/>closure fast path, else DFS"]
@@ -730,7 +732,7 @@ flowchart TD
 
 The CLI `cairn federated-search` renders the very same walk (`federated_search_data`), so the two fronts cannot drift. `cross_repo_deps` is the structural cousin: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. `CAIRN_REPO_NAMESPACES` overrides the namespace table wherever one is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools.
 
-Source: `rust/crates/cairn-query/src/tools_federation.rs`, `rust/crates/cairn-query/src/graph.rs` (`cross_repo`), `rust/crates/cairn-store/src/paths.rs`, `docs/flows/business-flows.md` (F7).
+Source: `rust/crates/cairn-query/src/tools_federation.rs`, `rust/crates/cairn-query/src/graph/cross_repo.rs` (`resolve_namespaces`), `rust/crates/cairn-store/src/paths.rs`, `docs/flows/business-flows.md` (F7).
 
 ---
 
@@ -830,9 +832,9 @@ Source: `rust/crates/cairn-daemon/src/{server,tools,conn_pool,auth,healthz}.rs`.
 |---|---|---|---|
 | Graph | 12 | `explore` `find_definition` `get_callers` `get_callees` `impact_analysis` `semantic_search` `search_symbols` `repo_map` `file_api` `cross_repo_deps` `visualize_graph` `path` | `tools_nav.rs` `tools_search.rs` `tools_flow.rs` `tools_repo.rs` |
 | Federation | 1 | `federated_search` | `tools_federation.rs` |
-| Knowledge base + compass | 5 | `ask_compass` `get_compass` `search_knowledge` `trace_flow` `generate_flow` | `tools_km.rs` `tools_flow.rs` |
-| Memory | 2 | `record_memory` `recall_memory` | `tools_km.rs` |
-| Knowledge docs | 4 | `knowledge_add` `knowledge_search` `knowledge_status` `trace_workflow` | `tools_km.rs` |
+| Knowledge base + compass | 5 | `ask_compass` `get_compass` `search_knowledge` `trace_flow` `generate_flow` | `tools_km/` `tools_flow.rs` |
+| Memory | 2 | `record_memory` `recall_memory` | `tools_km/` |
+| Knowledge docs | 4 | `knowledge_add` `knowledge_search` `knowledge_status` `trace_workflow` | `tools_km/` |
 
 Document removal (`cairn knowledge remove`), wiki generation (`cairn wiki generate`) and the memory lifecycle and maintenance verbs (evolve, promote, demote, forget, decay, purge…) are **CLI-only** on purpose — they are bulk operations an agent should not trigger mid-conversation.
 
@@ -915,7 +917,7 @@ Agent hook entrypoints (`cairn hooks run <entrypoint>`):
 
 Every cairn child a hook runner spawns carries `CAIRN_HOOK_CHILD=1`, and `hooks run` exits 0 without work when that variable is set — a hook can never recurse into itself.
 
-Source: `rust/crates/cairn-cli/src/{cmds_agents,agent_install,agent_hooks,agent_templates}.rs`.
+Source: `rust/crates/cairn-cli/src/{cmds_agents,agent_hooks,agent_templates}.rs`, `rust/crates/cairn-cli/src/agent_install/`.
 
 ### 5.6 Dashboard
 
@@ -992,7 +994,7 @@ flowchart LR
 
 Everything durable in the knowledge layer is a markdown file you can read, diff and edit by hand. The SQLite tables beside it are indexes: delete them and `cairn knowledge rebuild` plus `cairn memory embed` bring them back. Concept files are written atomically (temp file, then rename), every mutation takes an advisory flock on `.okf.lock`, and each one appends a line to `log.md`.
 
-Source: `rust/crates/cairn-query/src/tools_km.rs` (`Bundle`, `Concept`, `BundleLockGuard`), `docs/mcp-tools.md`.
+Source: `rust/crates/cairn-query/src/tools_km/{bundle,concept}.rs` (`Bundle`, `Concept`, `BundleLockGuard`), `docs/mcp-tools.md`.
 
 ### 6.2 Memory lifecycle
 
@@ -1038,7 +1040,7 @@ Three rules keep the store honest:
 
 Recall itself is hybrid: a lexical substring search over the bundle, broadened when it returns 2 hits or fewer, fused by RRF (k = 60) with a cosine leg over `memory_embeddings`, then merged with memories other agents shared (`agent_symbols`), and filtered point-in-time by `as_of`.
 
-Source: `rust/crates/cairn-query/src/tools_km.rs` (`capture_memory`, `compute_score`, `tier_for_score`, `search_memory`, `decay`, `batch_critic`, `reflect_store`), `docs/flows/business-flows.md` (F6).
+Source: `rust/crates/cairn-query/src/tools_km/{memory,memory_capture,memory_search,memory_lifecycle,scoring}.rs` (`capture_memory`, `compute_score`, `tier_for_score`, `search_memory`, `decay`, `batch_critic`, `reflect_store`), `docs/flows/business-flows.md` (F6).
 
 ### 6.3 `ask_compass` — cross-layer routing
 
@@ -1061,7 +1063,7 @@ flowchart TD
 
 This explains the known quirk: `ask_compass` routes correctly but returns empty section skeletons when the wiki or compass for an area has never been generated. An empty skeleton means "nothing written here yet", not "no information exists" — fall back to `explore`, `search_knowledge` or `recall_memory`.
 
-Source: `rust/crates/cairn-query/src/tools_km.rs` (`ask_compass`, `route_query`, `classify_intent`, `ask_compass_file_context`).
+Source: `rust/crates/cairn-query/src/tools_km/{tools,router}.rs` (`ask_compass`, `route_query`, `classify_intent`, `ask_compass_file_context`).
 
 ### 6.4 LLM task queue and wiki lifecycle
 
@@ -1074,7 +1076,7 @@ sequenceDiagram
     autonumber
     participant AG as Agent (LLM or human)
     participant Q as cairn task / wiki CLI
-    participant T as tasks.rs over _tasks/
+    participant T as tasks/ over _tasks/
     participant CR as deterministic critic
     participant G as .kg graph
     participant W as .knowledge/wiki/
@@ -1116,7 +1118,7 @@ stateDiagram-v2
 
 Two artifacts with disjoint jobs make this safe: `_wiki/manifest.json` records **intent** (pages, seeds, task linkage, queue attempts), while the promoted `Wiki-Article` concepts under `wiki/pages/{repo}/{page_id}` are the **only record of what exists**. `cairn wiki status` derives the state above at read time and also says whether each promoted page is fresh or stale against the repo's current HEAD; a page without promoted content is always `unknown`. With `--refine-catalog`, a single `wiki-catalog` task runs first and the page tasks queue only once its refined outline validates.
 
-Source: `rust/crates/cairn-query/src/{tasks,tools_wiki}.rs`, `rust/crates/cairn-cli/src/cmds_knowledge.rs`, `docs/mcp-tools.md` (Wiki generation), `docs/flows/business-flows.md` (F5).
+Source: `rust/crates/cairn-query/src/{tasks/,tools_wiki.rs}`, `rust/crates/cairn-cli/src/cmds_knowledge/`, `docs/mcp-tools.md` (Wiki generation), `docs/flows/business-flows.md` (F5).
 
 ### 6.5 Three more paths that write to the bundle
 
@@ -1140,7 +1142,7 @@ flowchart TD
         K6 -.-> K8["polish stage — a skill-polish task in the queue"]
     end
 
-    subgraph ingest["cairn knowledge ingest (ingest.rs)"]
+    subgraph ingest["cairn knowledge ingest (ingest/)"]
         direction TB
         G1["load the ingest config"] --> G2["source adapters — parse each document"]
         G2 --> G3["classify · build a stable identity"]
@@ -1180,7 +1182,7 @@ Thirteen checks run in a fixed order against a read-only connection; each yields
 
 A missing or unopenable store short-circuits to `schema` FAIL plus WARN rows for everything else. `--fix` rewrites stale **user-owned** registrations and hook configs (a `.bak` first; it refuses a file modified in the last 60 s and never touches workspace-owned configs), then re-runs the environment check. Doctor never spawns a process and never repairs the store itself.
 
-Source: `rust/crates/cairn-cli/src/cmds_doctor.rs`.
+Source: `rust/crates/cairn-cli/src/cmds_doctor.rs`, `rust/crates/cairn-cli/src/cmds_doctor/`.
 
 ### 7.2 Delivery pipeline — from edit to `main`
 
@@ -1254,7 +1256,7 @@ Source: `rust/crates/xtask/src/bump.rs`, `.github/workflows/{release,release-rus
 
 The channel is detected from files beside the running binary (`.cairn-install.json`, `uv-receipt.json`, `pipx_metadata.json`, `.crates.toml`), not from PATH lookup. If a daemon is live after an upgrade, `cairn serve restart` is needed because `cairn connect` only restarts it on the next dial.
 
-Source: `scripts/install.sh`, `pyproject.toml`, `Dockerfile`, `rust/crates/cairn-cli/src/cmds_lifecycle.rs` (`run_upgrade`, `detect_channel_at`).
+Source: `scripts/install.sh`, `pyproject.toml`, `Dockerfile`, `rust/crates/cairn-cli/src/cmds_lifecycle/upgrade.rs` (`run_upgrade`, `detect_channel_at`).
 
 ### 7.5 Configuration and environment knobs
 
@@ -1296,7 +1298,7 @@ flowchart LR
 
 The README's environment table carries the same knobs with fuller effect text.
 
-Source: `README.md` (env table), `rust/crates/cairn-query/src/tools_search.rs`, `rust/crates/cairn-build/src/{builder,dataflow,embeddings,scip/indexers}.rs`, `rust/crates/cairn-cli/src/{cmds_core,cmds_knowledge}.rs`, `rust/crates/cairn-daemon/src/auth.rs`.
+Source: `README.md` (env table), `rust/crates/cairn-query/src/tools_search.rs`, `rust/crates/cairn-build/src/{builder,dataflow,embeddings,scip/indexers}.rs`, `rust/crates/cairn-cli/src/{cmds_core,cmds_knowledge}/`, `rust/crates/cairn-daemon/src/auth.rs`.
 
 ### 7.6 Tests, goldens and fixtures
 

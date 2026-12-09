@@ -34,7 +34,7 @@
 
         <rect x="688" y="48" width="240" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
         <rect x="700" y="52" width="176" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE INGEST · ingest.rs</text>
+        <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE INGEST · ingest/</text>
 
         <!-- ============ ARROWS (before nodes) ============ -->
         <!-- review zone -->

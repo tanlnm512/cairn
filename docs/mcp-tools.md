@@ -19,7 +19,7 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
   write tools fail instead of landing. Bearer-key auth gates every path but
   `GET /healthz` (a key is mandatory on non-loopback binds; see
   [deployment.md](deployment.md)).
-- `initialize` returns a short tool-routing table in the server `instructions`.
+- `initialize` returns a short tool-routing table in the server `instructions` (exact vs partial name, meaning, how X works, before an edit, callers and blast radius, past decisions, docs, wiki and compass, call flow); it names only cataloged tools.
 - Every tool call is instrumented into `tool_metrics` (duration, status,
   payload sizes) — this is what `/history` and `/tokens` on the dashboard show.
 - Calls run over pooled SQLite connections — the read-only flavor for the
@@ -40,8 +40,8 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 | Tool | Purpose |
 |---|---|
 | `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer |
-| `find_definition` | locate a symbol's definition |
-| `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=True` for candidates) |
+| `find_definition` | locate a symbol's definition; `find_definition`, `get_callers`, `get_callees` and `impact_analysis` take `name` (one symbol or a comma-separated list) or `names` (a JSON array) for batch lookup |
+| `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates) |
 | `impact_analysis` | recursive blast radius (precise; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
 | `semantic_search` | the hybrid pipeline: BM25 + dense vectors fused by RRF; vectors come from the configured `CAIRN_EMBED_BACKEND` (hash by default, or an OpenAI-compatible embeddings server) |
 | `search_symbols` | FTS5 name search (wildcards, substrings, camelCase) |
@@ -57,7 +57,7 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 |---|---|
 | `federated_search` | one query across every registered workspace store: merged ranking, per-workspace attribution, BM25 answers for embedding-less stores (even when the embed server is down), dropped stores named with their per-store error |
 
-**L2/L3 — Knowledge base + Compass** (`tools_km.rs`, `tools_flow.rs`; 5):
+**L2/L3 — Knowledge base + Compass** (`tools_km/`, `tools_flow.rs`; 5):
 
 | Tool | Purpose |
 |---|---|
@@ -67,19 +67,19 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 | `trace_flow` | execution-order trace through the graph |
 | `generate_flow` | write a flow compass (+ optional workflow doc). Write tool: needs an API key or `serve --allow-writes` |
 
-**L4 — Memory** (`tools_km.rs`, 2):
+**L4 — Memory** (`tools_km/`, 2):
 
 | Tool | Purpose |
 |---|---|
 | `record_memory` | capture decision / pattern / mistake / workaround (redacted + scored; optional `supersedes` concept id replaces a latest same-type memory — a same-title match alone only reports `possible_duplicate`). Write tool: needs an API key or `serve --allow-writes` |
-| `recall_memory` | symbol/title-keyed hybrid recall |
+| `recall_memory` | symbol/title-keyed hybrid recall; optional `tier` filter (`raw`, `drafts`, `tribal` or `archived`) |
 
 Every other `cairn memory` verb is CLI-only;
 [cli-reference.md](cli-reference.md#memory) lists them. The lifecycle and maintenance verbs, such as `promote`, `demote`, `evolve`,
 `forget`, `decay` and `purge`, are CLI-only on purpose: they are bulk
 operations an agent should not trigger mid-conversation.
 
-**L5 — Knowledge documents** (`tools_km.rs`, 4):
+**L5 — Knowledge documents** (`tools_km/`, 4):
 
 | Tool | Purpose |
 |---|---|

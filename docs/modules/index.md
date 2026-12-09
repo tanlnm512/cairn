@@ -53,6 +53,18 @@ registry drift. The debt still tolerated lives in
    import cycles, oversize files and a stale map; plain
    `cargo xtask module-map` regenerates the map.
 
+## Directory modules
+
+A large module is a directory module: the root file (`graph.rs`,
+`tools_km.rs`, `tasks.rs`, `ingest.rs` in `cairn-query`;
+`cmds_core.rs`, `cmds_knowledge.rs`, `cmds_lifecycle.rs`, `cmds_doctor.rs`,
+`agent_install.rs` in `cairn-cli`) keeps the `mod` declarations and `pub use`
+re-exports, so call sites do not change, and the code lives in
+`<name>/*.rs` next to it. The root and every file under `<name>/` belong to
+the same module id; a new file there must be registered in `modules.json`
+under that id before it is created. Name a file for its one behavior
+(`tools_km/memory_capture.rs`, `tasks/queue.rs`), not for the size it reached.
+
 ## Shrinking the baseline
 
 The baseline is the split backlog: each entry is an illegal import edge, an
@@ -68,16 +80,14 @@ agree. A PR that lands a fix must land the smaller baseline with it.
    `cairn-embed` and `cairn-util`, and remove the `cairn-build` →
    `cairn-query` dependency (the inverted layer: the embedder, the OKF
    types, the structural-edges constant and the JSON helper).
-2. **Daemon and agents.** Split `lifecycle.rs` and `tools.rs`; split
-   `agent_install.rs` per agent client. Move the shell helpers commands
-   reach for (display, paths) into `cli.shared`, which breaks the
+2. **Daemon and agents.** Split `lifecycle.rs`. Move the shell helpers
+   commands reach for (display, paths) into `cli.shared`, which breaks the
    command-module cycle.
-3. **Knowledge and memory.** Split `tools_km.rs` into memory, docs, compass,
-   router, critic and workflow; split `graph.rs` and `cmds_knowledge.rs`;
-   break the two query cycles.
-4. **CLI and dashboard.** Split `cmds_core.rs` and `cmds_lifecycle.rs`;
-   make doctor checks per module; point the dashboard at query functions
-   instead of its own SQL.
+3. **Knowledge and memory.** Break the two query cycles.
+4. **CLI and dashboard.** Split `dashboard/mod.rs`; point the dashboard at
+   query functions instead of its own SQL.
+5. **Parsers and blast.** Split `parser_script.rs`, `parser_sys.rs` and
+   `blast.rs`, the remaining oversize files in the baseline.
 
 Each phase exits when the baseline is smaller, `cargo test --workspace` is
 green and the parity suites pass.

@@ -129,7 +129,7 @@
 <tbody>
 <tr><td>Graph engine</td><td><code>cairn-store</code> (schema + connection factory), <code>cairn-build</code> (scanner, rayon builder, resolver, incremental/graft, streaming closure, SCIP import), <code>cairn-parse</code> (per-language tree-sitter extraction)</td><td>scan → parse → resolve → persist the symbol/call graph; see <a href="../indexing.md">indexing.md</a></td></tr>
 <tr><td>Retrieval</td><td><code>cairn-query</code> (<code>tools_search.rs</code>: FTS5/BM25 + dense vectors fused by RRF over <code>vec0</code> ANN tables; <code>tools_nav.rs</code>, <code>tools_flow.rs</code>, <code>tools_repo.rs</code>: definition lookup, callers/callees, impact, <code>explore</code>, <code>trace_flow</code>, taint, pack)</td><td>the hybrid query path; dense vectors come from the <code>hash</code> embedder or an OpenAI-compatible embeddings server — default builds ship no local inference or reranker; native embedding and in-process rerank live behind the <code>local-embed</code> feature</td></tr>
-<tr><td>Knowledge &amp; memory</td><td><code>cairn-query</code> (<code>tools_km.rs</code>, <code>ingest.rs</code>, <code>tasks.rs</code>), dispatched by <code>cairn-cli</code> <code>cmds_knowledge.rs</code></td><td>OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity and per-agent sharing, the LLM task queue</td></tr>
+<tr><td>Knowledge &amp; memory</td><td><code>cairn-query</code> (<code>tools_km/</code>, <code>ingest/</code>, <code>tasks/</code>), dispatched by <code>cairn-cli</code> <code>cmds_knowledge/</code></td><td>OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity and per-agent sharing, the LLM task queue</td></tr>
 <tr><td>Compass &amp; wiki</td><td><code>cairn-query</code> (<code>tools_wiki.rs</code>, <code>tools_flow.rs</code>, <code>skillgen.rs</code>)</td><td>navigation guides, architecture pages, generated skills; LLM work runs via the task queue, fact-checked by a deterministic critic</td></tr>
 </tbody>
 </table>
@@ -154,7 +154,7 @@
 <thead><tr><th>Crate</th><th>Purpose</th></tr></thead>
 <tbody>
 <tr><td><code>cairn-store</code></td><td><code>.kg</code> schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), vec0 helpers, the build lock and staged-swap primitives, canonical dump for parity diffs (<code>conn.rs</code>, <code>schema.rs</code>, <code>vec0.rs</code>, <code>swap.rs</code>, <code>dump.rs</code>)</td></tr>
-<tr><td><code>cairn-query</code></td><td>read path: FTS5 search, definition lookup, precise/fuzzy callers/callees, recursive impact, <code>explore</code> aggregation, flow/taint/pack/federation tools (<code>tools_*.rs</code>); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (<code>convert.rs</code>, <code>ingest.rs</code>)</td></tr>
+<tr><td><code>cairn-query</code></td><td>read path: FTS5 search, definition lookup, precise/fuzzy callers/callees, recursive impact, <code>explore</code> aggregation, flow/taint/pack/federation tools (<code>tools_*.rs</code>); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (<code>convert.rs</code>, <code>ingest/</code>)</td></tr>
 <tr><td><code>cairn-parse</code></td><td>per-language tree-sitter symbol/edge extraction (15 languages; the Dart grammar is vendored and Kotlin is pinned to an upstream commit)</td></tr>
 <tr><td><code>cairn-build</code></td><td>scanner, rayon builder, resolver, incremental/graft, streaming closure, embeddings build, SCIP import</td></tr>
 <tr><td><code>cairn-daemon</code></td><td>streamable-HTTP MCP server, bearer auth, <code>/healthz</code>, the launchd/reuse lifecycle (<code>server.rs</code>, <code>auth.rs</code>, <code>healthz.rs</code>, <code>lifecycle.rs</code>)</td></tr>
@@ -2536,7 +2536,7 @@
   <rect x="56" y="186" width="40" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
   <text x="76" y="195" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">FRONT</text>
   <text x="132" y="214" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">CLI commands</text>
-  <text x="132" y="228" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">cmds_core.rs</text>
+  <text x="132" y="228" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">cmds_core/</text>
 
   <!-- node: DASH (front) -->
   <rect x="48" y="260" width="168" height="56" rx="6" fill="#f5f5f5"/>
@@ -5348,7 +5348,7 @@
 
         <rect x="688" y="48" width="240" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
         <rect x="700" y="52" width="176" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE INGEST · ingest.rs</text>
+        <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE INGEST · ingest/</text>
 
         <!-- ============ ARROWS (before nodes) ============ -->
         <!-- review zone -->
