@@ -74,7 +74,9 @@ What's your question?
 │    └→ trace_flow(story="<story text with acceptance criteria>")
 │         ├─ Wrong entry? re-run with entry_id from "Other candidates"
 │         ├─ NOT FOUND criterion → read the evidence-free steps, it is a likely gap
-│         └─ unclear criterion → open the cited step before deciding
+│         ├─ unclear criterion → open the cited step before deciding
+│         └─ User agrees with the flow → record_memory(type="flow", body=<story>)
+│              (a "Cached:" line on a later run names the confirmed flow it reused)
 │
 ├─ "What does X do when it runs"
 │    ├─ One hop:    get_callees(name)                        [precise]

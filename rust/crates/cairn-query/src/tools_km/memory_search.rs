@@ -91,6 +91,19 @@ pub fn record_references_batch(conn: &Connection, refs: &[(String, String)], ses
     }
 }
 
+/// One reference whose context cairn wrote itself, so the privacy filter is skipped.
+pub(crate) fn record_internal_reference(
+    conn: &Connection,
+    memory_path: &str,
+    context: &str,
+    session_id: &str,
+) {
+    let _ = conn.execute(
+        "INSERT INTO memory_refs (id, memory_path, session_id, referenced_at, context) VALUES (?, ?, ?, ?, ?)",
+        rusqlite::params![unique_ref_id(), memory_path, session_id, iso_utc_now(), context],
+    );
+}
+
 fn lexical_memory_match(concepts: Vec<Concept>, query: &str) -> Vec<Concept> {
     let stop: HashSet<&str> = BASE_STOP_WORDS.iter().copied().collect();
     let tokens: Vec<String> = simple_tokenize(query, None)

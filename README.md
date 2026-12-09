@@ -263,7 +263,9 @@ fundamentally cannot see.
   a pasted user story, picks the route or function that implements it, and
   returns numbered steps with `file:line` links, a Mermaid diagram and a
   found / not-found / unclear verdict per acceptance criterion; deterministic,
-  no LLM. `cargo xtask flow-bench` measures it.
+  no LLM. `--confirm` (MCP: `record_memory` type=flow) keeps the flow, and a
+  matching story, `explore` or `semantic_search` query answers from it until
+  a symbol it names changes. `cargo xtask flow-bench` measures both.
 - **Cross-repo federation** — `federated_search` and `cairn federated-search`
   merge results across every registered workspace store with per-repo
   attribution; `cairn ask --all-repos` routes questions across the

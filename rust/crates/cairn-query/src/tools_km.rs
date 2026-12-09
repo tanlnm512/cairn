@@ -60,11 +60,13 @@ pub use memory::{
     demote_memory, fmt_score, get_memory, list_memories, parse_memory_timestamp, promote_memory,
     rel_cid, round3, store_memory, tier_for_score, validate_agent_id, write_validity,
 };
+pub(crate) use memory_capture::mark_superseded;
 pub use memory_capture::{CaptureResult, capture_memory};
 pub use memory_lifecycle::{
     BatchCriticResult, EvolveResult, ReflectSummary, archived_secs, batch_critic,
     consolidate_memories, evolve_memory, purge_archived, reflect_store,
 };
+pub(crate) use memory_search::record_internal_reference;
 pub use memory_search::{
     memory_is_current, record_references_batch, search_memory, unembedded_memory_hint,
 };
@@ -80,6 +82,7 @@ pub use tools::{
     recall_memory, record_memory, route_query, router_display, search_knowledge,
     shared_recall_entries, split_csv, trace_workflow_tool,
 };
+pub(crate) use util::instant_key;
 pub use util::{
     BASE_STOP_WORDS, ToolError, failure_signature, format_iso_utc, iso_utc_date_now,
     iso_utc_micros, iso_utc_now, parse_iso_ts, simple_tokenize, slugify, strip_private_data,

@@ -337,6 +337,50 @@ fn call_text(client: &mut McpClient, tool: &str, args: Value) -> (bool, String) 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_accepted_path_answers_a_matching_query_from_the_cache() {
+    let temp = seeded_store("path-cache");
+    let mut config = DaemonConfig::for_store(temp.0.join("nav-store.kg"));
+    config.api_key = None;
+    config.allow_writes = true;
+    let (addr, handle) = server::serve_config(config, "127.0.0.1:0".parse().unwrap())
+        .await
+        .expect("serve");
+    let mut client = McpClient::connect(addr).expect("connect");
+    client.initialize();
+    let query = "search symbols by wildcard pattern";
+
+    let (err, text) = call_text(
+        &mut client,
+        "record_memory",
+        json!({"type": "path", "tool": "semantic_search", "title": query, "body": "`search_symbols`"}),
+    );
+    assert!(
+        !err && text.contains("Confirmed semantic_search path"),
+        "{text}"
+    );
+
+    let (err, text) = call_text(&mut client, "semantic_search", json!({"query": query}));
+    assert!(
+        !err && text.contains("(cached path, 1 match(es))"),
+        "{text}"
+    );
+    assert!(text.contains("search_symbols"), "{text}");
+    let (_, text) = call_text(
+        &mut client,
+        "semantic_search",
+        json!({"query": query, "cache": false}),
+    );
+    assert!(!text.contains("cached path"), "{text}");
+    let (err, text) = call_text(&mut client, "explore", json!({"query": query}));
+    assert!(
+        !err && text.starts_with("Cached: accepted semantic_search path"),
+        "{text}"
+    );
+
+    handle.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn explore_compass_batch_and_compact_reduce_turns_and_tokens() {
     let temp = seeded_store("token-turn");
     let mut config = DaemonConfig::for_store(temp.0.join("nav-store.kg"));

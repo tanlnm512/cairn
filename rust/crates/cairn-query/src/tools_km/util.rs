@@ -156,7 +156,7 @@ fn ts_re() -> &'static Regex {
 }
 
 /// Fixed-width UTC chronological sort key.
-pub(super) fn instant_key(secs: i64) -> String {
+pub(crate) fn instant_key(secs: i64) -> String {
     let mut s = format_iso_utc(secs);
     s.truncate(19);
     s.push_str(".000000");

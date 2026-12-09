@@ -471,9 +471,10 @@
     },
     {
       "id": "query.flow",
-      "title": "Flow tools: trace_flow, the story-to-flow pipeline and taint paths",
+      "title": "Flow tools: trace_flow, the story-to-flow pipeline, the accepted-path cache and taint paths",
       "paths": [
         "rust/crates/cairn-query/src/tools_flow.rs",
+        "rust/crates/cairn-query/src/tools_flow/path_cache.rs",
         "rust/crates/cairn-query/src/tools_flow/story.rs",
         "rust/crates/cairn-query/src/tools_flow/story_entry.rs",
         "rust/crates/cairn-query/src/tools_flow/story_gaps.rs",

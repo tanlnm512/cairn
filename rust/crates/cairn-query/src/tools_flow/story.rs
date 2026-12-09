@@ -7,10 +7,12 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::story_entry::{Candidate, Entry, candidates};
+use super::path_cache::{self, Hit, Lookup, NewPath, PathStep, Provenance, Recorded};
+use super::story_entry::{Candidate, Entry, Route, candidates};
 use super::story_gaps::{Status, Verdict, judge};
 use super::story_text::{ParsedStory, Vocabulary, concepts, parse_story};
 use crate::graph::{FlowNode, SymbolRow, find_definition, find_definition_by_id, trace_flow_opts};
+use crate::tools_km::{Bundle, ToolError};
 
 /// A function called from this many sites that only calls other helpers is collapsed.
 const HELPER_CALL_SITES: i64 = 3;
@@ -18,7 +20,7 @@ const SPAN_LINE_CAP: usize = 150;
 const EXITS_SHOWN: usize = 12;
 
 /// Caller choices for one story run.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct StoryOptions<'a> {
     /// Entry by handler name, route label (`DELETE /articles/:slug`) or symbol name.
     pub entry: Option<&'a str>,
@@ -27,6 +29,12 @@ pub struct StoryOptions<'a> {
     /// Candidates listed besides the traced entry.
     pub candidates: usize,
     pub max_depth: i64,
+    /// Knowledge bundle holding accepted paths; None skips the path cache.
+    pub bundle: Option<&'a Bundle>,
+    /// Answer from an accepted path when one matches the story.
+    pub cache: bool,
+    /// A cache hit may count its reuse and a stale path may expire.
+    pub writable: bool,
 }
 
 impl Default for StoryOptions<'_> {
@@ -36,6 +44,9 @@ impl Default for StoryOptions<'_> {
             entry_id: None,
             candidates: 3,
             max_depth: 8,
+            bundle: None,
+            cache: true,
+            writable: false,
         }
     }
 }
@@ -48,7 +59,7 @@ pub(crate) struct Sources {
 }
 
 impl Sources {
-    fn new(conn: &Connection, workspace: &Path) -> Result<Self, rusqlite::Error> {
+    pub fn new(conn: &Connection, workspace: &Path) -> Result<Self, rusqlite::Error> {
         let mut stmt = conn.prepare("SELECT id, path FROM repos")?;
         let roots = stmt
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
@@ -90,6 +101,7 @@ pub(crate) struct Step {
     pub n: usize,
     pub id: String,
     pub symbol: String,
+    pub qualified: Option<String>,
     pub file: String,
     pub line: i64,
     pub role: &'static str,
@@ -120,6 +132,7 @@ pub struct StoryFlow {
     exits: Vec<Exit>,
     verdicts: Vec<Verdict>,
     truncated: bool,
+    cached: Option<Provenance>,
 }
 
 struct Helpers<'a> {
@@ -171,24 +184,24 @@ struct Builder<'a> {
     truncated: bool,
 }
 
-impl Builder<'_> {
-    /// Body lines below the signature: the signature names types, not behavior.
-    fn span(&mut self, row: &SymbolRow) -> Vec<(i64, String)> {
-        let start = row.line_start.unwrap_or(0);
-        let end = row.line_end.unwrap_or(start).max(start);
-        let Some(lines) = self.sources.lines(&row.repo, &row.file_path) else {
-            return Vec::new();
-        };
-        let first = if end > start { start + 1 } else { start };
-        (first..=end)
-            .take(SPAN_LINE_CAP)
-            .filter_map(|n| {
-                let text = lines.get(usize::try_from(n - 1).ok()?)?;
-                Some((n, text.clone()))
-            })
-            .collect()
-    }
+/// Body lines below the signature: the signature names types, not behavior.
+fn span(sources: &mut Sources, row: &SymbolRow) -> Vec<(i64, String)> {
+    let start = row.line_start.unwrap_or(0);
+    let end = row.line_end.unwrap_or(start).max(start);
+    let Some(lines) = sources.lines(&row.repo, &row.file_path) else {
+        return Vec::new();
+    };
+    let first = if end > start { start + 1 } else { start };
+    (first..=end)
+        .take(SPAN_LINE_CAP)
+        .filter_map(|n| {
+            let text = lines.get(usize::try_from(n - 1).ok()?)?;
+            Some((n, text.clone()))
+        })
+        .collect()
+}
 
+impl Builder<'_> {
     fn push(
         &mut self,
         row: &SymbolRow,
@@ -197,12 +210,13 @@ impl Builder<'_> {
         depth: usize,
         parent: Option<usize>,
     ) -> usize {
-        let evidence_lines = self.span(row);
+        let evidence_lines = span(self.sources, row);
         let n = self.steps.len() + 1;
         self.steps.push(Step {
             n,
             id: row.id.clone(),
             symbol: row.name.clone(),
+            qualified: row.qualified_name.clone(),
             file: row.file_path.clone(),
             line: row.line_start.unwrap_or(0),
             role,
@@ -289,6 +303,7 @@ impl Builder<'_> {
                     n,
                     id: route.owner.id.clone(),
                     symbol: route.owner.name.clone(),
+                    qualified: route.owner.qualified_name.clone(),
                     file: route.owner.file_path.clone(),
                     line: route.line,
                     role: "route",
@@ -376,7 +391,76 @@ fn pick(
     Ok(ranked.first().map(|c| (c.clone(), "auto")))
 }
 
-/// Run the pipeline: rank entries, trace the picked one, judge every criterion.
+fn static_role(role: &str) -> &'static str {
+    match role {
+        "route" => "route",
+        "middleware" => "middleware",
+        "handler" => "handler",
+        "entry" => "entry",
+        _ => "call",
+    }
+}
+
+/// The accepted path's entry, rebuilt from its located steps.
+fn cached_entry(hit: &Hit) -> Option<Candidate> {
+    let first = hit.located.first()?;
+    let stored = hit.steps.first()?;
+    if stored.role != "route" {
+        return Some(Candidate::symbol(first.row.clone()));
+    }
+    let (verb, path) = stored.detail.split_once(' ')?;
+    let handlers = hit
+        .steps
+        .iter()
+        .zip(&hit.located)
+        .filter(|(s, _)| matches!(s.role.as_str(), "middleware" | "handler"))
+        .map(|(_, l)| l.row.clone())
+        .collect();
+    Some(Candidate {
+        id: format!("{}@{}", first.row.id, first.line),
+        entry: Entry::Route(Route {
+            verb: verb.to_string(),
+            path: path.to_string(),
+            line: first.line,
+            text: first.text.clone(),
+            owner: first.row.clone(),
+            handlers,
+        }),
+        score: 0.0,
+        matched: Vec::new(),
+    })
+}
+
+fn replay(sources: &mut Sources, hit: &Hit) -> Vec<Step> {
+    hit.steps
+        .iter()
+        .zip(&hit.located)
+        .enumerate()
+        .map(|(i, (stored, located))| {
+            let evidence_lines = if stored.role == "route" {
+                (located.line..).zip(located.text.iter().cloned()).collect()
+            } else {
+                span(sources, &located.row)
+            };
+            Step {
+                n: i + 1,
+                id: located.row.id.clone(),
+                symbol: located.row.name.clone(),
+                qualified: located.row.qualified_name.clone(),
+                file: located.row.file_path.clone(),
+                line: located.line,
+                role: static_role(&stored.role),
+                detail: stored.detail.clone(),
+                depth: stored.depth,
+                parent: stored.parent,
+                evidence_lines,
+            }
+        })
+        .collect()
+}
+
+/// Run the pipeline: answer from an accepted path when one matches, else rank entries, trace
+/// the picked one; judge every criterion either way.
 pub fn story_flow(
     conn: &Connection,
     workspace: &Path,
@@ -386,6 +470,35 @@ pub fn story_flow(
     let story = parse_story(text);
     let vocab = Vocabulary::load(conn)?;
     let mut sources = Sources::new(conn, workspace)?;
+    let chosen = opts.entry.is_some() || opts.entry_id.is_some();
+    if opts.cache
+        && !chosen
+        && let Some(bundle) = opts.bundle
+    {
+        let how = Lookup {
+            tools: &["story"],
+            writable: opts.writable,
+        };
+        if let Some(hit) =
+            path_cache::lookup(conn, bundle, &mut sources, &story.weights, &vocab, &how)
+            && let Some(entry) = cached_entry(&hit)
+        {
+            let steps = replay(&mut sources, &hit);
+            let verdicts = judge(&story, &steps, &vocab);
+            return Ok(StoryFlow {
+                story,
+                shown: 0,
+                candidates: Vec::new(),
+                entry: Some((entry, "cached")),
+                steps,
+                helpers: Vec::new(),
+                exits: Vec::new(),
+                verdicts,
+                truncated: false,
+                cached: Some(hit.provenance),
+            });
+        }
+    }
     let ranked = candidates(conn, &mut sources, &story, &vocab)?;
     let entry = pick(conn, &ranked, opts)?;
     let mut builder = Builder {
@@ -421,6 +534,7 @@ pub fn story_flow(
         exits,
         verdicts,
         truncated,
+        cached: None,
     })
 }
 
@@ -432,6 +546,28 @@ pub fn story_flow_text(
     opts: &StoryOptions<'_>,
 ) -> Result<String, rusqlite::Error> {
     Ok(story_flow(conn, workspace, text, opts)?.to_text())
+}
+
+/// Run the story and store its flow as a confirmed path (the MCP `record_memory` type=flow).
+pub fn confirm_story_text(
+    conn: &Connection,
+    bundle: &Bundle,
+    workspace: &Path,
+    text: &str,
+    opts: &StoryOptions<'_>,
+) -> Result<String, ToolError> {
+    let opts = StoryOptions {
+        bundle: Some(bundle),
+        ..opts.clone()
+    };
+    let flow = story_flow(conn, workspace, text, &opts).map_err(|e| ToolError(e.to_string()))?;
+    if !flow.traced() {
+        return Err(ToolError(
+            "no entry point matches this story; pass entry_id from a story report".into(),
+        ));
+    }
+    let recorded = flow.confirm(conn, bundle)?;
+    Ok(recorded.line(&format!("story flow '{}'", flow.story.title)))
 }
 
 fn mermaid_label(step: &Step) -> String {
@@ -447,6 +583,45 @@ impl StoryFlow {
     /// True when an entry was picked and traced.
     pub fn traced(&self) -> bool {
         !self.steps.is_empty()
+    }
+
+    /// Where a cached answer came from; None for a fresh search.
+    pub fn cached(&self) -> Option<&Provenance> {
+        self.cached.as_ref()
+    }
+
+    /// Store this flow as a confirmed story path, keyed to the symbols its steps name.
+    pub fn confirm(&self, conn: &Connection, bundle: &Bundle) -> Result<Recorded, ToolError> {
+        let Some((entry, _)) = &self.entry else {
+            return Err(ToolError("no traced flow to confirm".into()));
+        };
+        let vocab = Vocabulary::load(conn).map_err(|e| ToolError(e.to_string()))?;
+        let steps = self
+            .steps
+            .iter()
+            .map(|s| PathStep {
+                symbol: s.symbol.clone(),
+                qualified: s.qualified.clone(),
+                file: s.file.clone(),
+                line: s.line,
+                role: s.role.to_string(),
+                detail: s.detail.clone(),
+                depth: s.depth,
+                parent: s.parent,
+            })
+            .collect();
+        path_cache::record(
+            conn,
+            bundle,
+            &vocab,
+            NewPath {
+                tool: "story",
+                intent: &self.story.title,
+                terms: &self.story.weights,
+                entry: &entry.label(),
+                steps,
+            },
+        )
     }
 
     pub fn mermaid(&self) -> String {
@@ -486,6 +661,9 @@ impl StoryFlow {
             entry.at(),
             entry.id
         ));
+        if let Some(cached) = &self.cached {
+            out.push(cached.line("--no-cache (cache=false)"));
+        }
         let others: Vec<&Candidate> = self
             .candidates
             .iter()
@@ -639,7 +817,7 @@ impl StoryFlow {
             .iter()
             .map(|e| json!({"call": e.call, "from": e.from, "at": e.at, "count": e.count}))
             .collect();
-        json!({
+        let mut out = json!({
             "story": {"title": self.story.title, "criteria": self.story.criteria.len()},
             "entry": entry,
             "candidates": others,
@@ -649,7 +827,11 @@ impl StoryFlow {
             "criteria": criteria,
             "truncated": self.truncated,
             "mermaid": self.mermaid(),
-        })
+        });
+        if let Some(cached) = &self.cached {
+            out["cached"] = cached.to_json();
+        }
+        out
     }
 }
 
@@ -731,5 +913,57 @@ mod tests {
         assert_eq!(criteria[0]["evidence"]["line"], 4);
         assert_eq!(criteria[1]["status"], "not_found");
         assert!(flow.mermaid().contains("s1 --> s2"));
+    }
+
+    fn symbols(flow: &StoryFlow) -> Vec<(String, i64)> {
+        flow.steps
+            .iter()
+            .map(|s| (s.symbol.clone(), s.line))
+            .collect()
+    }
+
+    #[test]
+    fn a_confirmed_flow_answers_again_until_a_step_symbol_is_renamed() {
+        let (dir, conn) = fixture();
+        let bundle = Bundle::new(dir.join(".knowledge"));
+        let opts = StoryOptions {
+            bundle: Some(&bundle),
+            writable: true,
+            ..StoryOptions::default()
+        };
+        let story = "# Delete an item\n\nAC1: Deleting a missing item returns not found.\n";
+        let fresh = story_flow(&conn, &dir, story, &opts).expect("fresh");
+        assert!(fresh.cached().is_none());
+        let first = fresh.confirm(&conn, &bundle).expect("confirm");
+        assert_eq!((first.confirmations, first.steps), (1, 5));
+
+        let cached = story_flow(&conn, &dir, story, &opts).expect("cached");
+        let provenance = cached.cached().expect("answered from the confirmed flow");
+        assert_eq!(provenance.memory, first.memory);
+        assert_eq!(symbols(&cached), symbols(&fresh));
+        assert_eq!(cached.to_json()["criteria"][0]["status"], "found");
+        assert!(
+            cached.to_json()["candidates"]
+                .as_array()
+                .expect("list")
+                .is_empty()
+        );
+
+        let again = cached.confirm(&conn, &bundle).expect("reconfirm");
+        assert_eq!(again.confirmations, 2);
+        assert_eq!(again.superseded.as_deref(), Some(first.memory.as_str()));
+        let reused = story_flow(&conn, &dir, story, &opts).expect("reused");
+        assert_eq!(reused.cached().expect("hit").reuses, 1);
+
+        conn.execute_batch(
+            "UPDATE symbols SET name = 'eraseItem', qualified_name = 'eraseItem' WHERE id = 'del';",
+        )
+        .expect("rename");
+        let renamed = story_flow(&conn, &dir, story, &opts).expect("renamed");
+        let expired = bundle.read_concept(&again.memory).expect("path memory");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(renamed.cached().is_none());
+        assert!(renamed.steps.iter().any(|s| s.symbol == "eraseItem"));
+        assert!(expired.ext_str("valid_until").is_some());
     }
 }

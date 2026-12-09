@@ -63,7 +63,11 @@ the binary has it, then `ask`, `ask` + `compass flow`, and `pack`) on
 each story, and scores step recall, precision and order against the
 expected answers, acceptance-criterion gaps detected in planted variants,
 false alarms, and token cost (characters / 4) against a grep baseline that
-reads every file matching a story keyword.
+reads every file matching a story keyword. With `cairn story` available it
+then runs every story twice more, confirming in between (`--confirm`), and
+reports run-1 against run-2 tokens and median wall time (three runs each),
+cache hits and the cached answers' scores under `repeat`; latency is
+reported but never gated.
 
 ```bash
 cargo xtask flow-bench             # builds the release binary, writes rust/target/flow-bench/report.json

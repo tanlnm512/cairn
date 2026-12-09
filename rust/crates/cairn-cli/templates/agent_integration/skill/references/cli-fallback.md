@@ -11,7 +11,8 @@ If MCP tools are unavailable, use CLI commands (`cairn` is on PATH in the venv):
 - `cairn context <file>` -- load context for a file
 - `cairn ask "<question>"` -- router across all layers
 - `cairn story --file story.md [--entry-id <id>] [--json]` -- map a story to its flow and
-  report each acceptance criterion as found / NOT FOUND / unclear
+  report each acceptance criterion as found / NOT FOUND / unclear; `--confirm` stores the
+  flow so matching stories answer from it, `--no-cache` searches afresh
 - `cairn memory record <type> "<title>"` -- capture a learning
 - `cairn memory forget <path>` -- permanently delete a memory
 - `cairn memory demote <path> --tier raw` -- demote to lower tier

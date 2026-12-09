@@ -491,5 +491,130 @@
     }
   },
   "primary": "story",
+  "repeat": {
+    "stories": {
+      "add-comment": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 23,
+          "run2": 15
+        },
+        "run1_cached": false,
+        "run1_tokens": 1110,
+        "run2_criteria_located": 2,
+        "run2_precision": 0.875,
+        "run2_recall": 1.0,
+        "run2_tokens": 681
+      },
+      "create-article": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 24,
+          "run2": 15
+        },
+        "run1_cached": false,
+        "run1_tokens": 1347,
+        "run2_criteria_located": 4,
+        "run2_precision": 0.7778,
+        "run2_recall": 1.0,
+        "run2_tokens": 761
+      },
+      "current-user": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 19,
+          "run2": 20
+        },
+        "run1_cached": false,
+        "run1_tokens": 968,
+        "run2_criteria_located": 1,
+        "run2_precision": 0.875,
+        "run2_recall": 1.0,
+        "run2_tokens": 667
+      },
+      "delete-article": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 20,
+          "run2": 15
+        },
+        "run1_cached": false,
+        "run1_tokens": 1135,
+        "run2_criteria_located": 3,
+        "run2_precision": 0.8,
+        "run2_recall": 1.0,
+        "run2_tokens": 763
+      },
+      "favorite-article": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 23,
+          "run2": 16
+        },
+        "run1_cached": false,
+        "run1_tokens": 1150,
+        "run2_criteria_located": 1,
+        "run2_precision": 0.9,
+        "run2_recall": 1.0,
+        "run2_tokens": 790
+      },
+      "follow-profile": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 24,
+          "run2": 15
+        },
+        "run1_cached": false,
+        "run1_tokens": 1033,
+        "run2_criteria_located": 2,
+        "run2_precision": 0.8889,
+        "run2_recall": 1.0,
+        "run2_tokens": 733
+      },
+      "login": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 19,
+          "run2": 14
+        },
+        "run1_cached": false,
+        "run1_tokens": 872,
+        "run2_criteria_located": 2,
+        "run2_precision": 1.0,
+        "run2_recall": 1.0,
+        "run2_tokens": 537
+      },
+      "register": {
+        "cached": true,
+        "latency_ms": {
+          "run1": 23,
+          "run2": 14
+        },
+        "run1_cached": false,
+        "run1_tokens": 1124,
+        "run2_criteria_located": 4,
+        "run2_precision": 1.0,
+        "run2_recall": 1.0,
+        "run2_tokens": 754
+      }
+    },
+    "totals": {
+      "cache_hits": 8,
+      "criteria_total": 25,
+      "early_hits": 0,
+      "latency_ms": {
+        "run1": 175,
+        "run2": 124,
+        "runs_per_phase": 3
+      },
+      "run1_tokens": 8739,
+      "run2_criteria_located": 19,
+      "run2_mean_order": 0.9792,
+      "run2_mean_precision": 0.8896,
+      "run2_mean_recall": 1.0,
+      "run2_token_ratio": 0.6506,
+      "run2_tokens": 5686
+    }
+  },
   "stories": 8
 }

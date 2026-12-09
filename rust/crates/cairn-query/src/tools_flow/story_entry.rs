@@ -142,7 +142,7 @@ fn identifier(arg: &str) -> Option<String> {
 
 /// The path literal, handler names and source lines of the call at `line`; None unless its
 /// first argument is a string starting with `/`.
-fn parse_registration(
+pub(crate) fn parse_registration(
     lines: &[String],
     line: i64,
     verb: &str,

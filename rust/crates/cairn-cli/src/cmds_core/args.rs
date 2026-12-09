@@ -586,6 +586,16 @@ pub struct StoryArgs {
     #[arg(long = "max-depth", default_value_t = 8,
           value_parser = clap::value_parser!(i64).range(1..=20))]
     pub max_depth: i64,
+    /// Store the traced flow as confirmed: later matching stories answer from it until a
+    /// symbol it names is renamed or removed.
+    #[arg(long = "confirm")]
+    pub confirm: bool,
+    /// Search afresh even when a confirmed flow matches the story.
+    #[arg(long = "no-cache")]
+    pub no_cache: bool,
+    /// Knowledge bundle holding confirmed flows (default: the store's `.knowledge`).
+    #[arg(long = "knowledge")]
+    pub knowledge: Option<String>,
     /// SQLite DB path.
     #[arg(long = "db")]
     pub db: Option<String>,

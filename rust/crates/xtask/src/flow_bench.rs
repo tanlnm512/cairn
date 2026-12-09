@@ -2,6 +2,7 @@
 //! planted acceptance-criterion gaps, token cost against a grep baseline).
 
 mod corpus;
+mod repeat;
 mod score;
 
 use std::fs;
@@ -192,7 +193,8 @@ fn answer(cairn: &Cairn, store: &Store, approach: &str, story: &str) -> Result<A
                 let tail = ["--knowledge", knowledge, "--task", story];
                 cairn.run(&store.repo, &[&args[..], &tail[..]].concat())?
             } else {
-                cairn.run(&store.repo, &["story", "--json", "--db", db, story])?
+                let args = ["story", "--json", "--db", db, "--knowledge", knowledge];
+                cairn.run(&store.repo, &[&args[..], &[story]].concat())?
             };
             let value = parse(&output, approach)?;
             Ok(Answer {
@@ -396,11 +398,18 @@ fn measure(cairn: &Cairn, scratch: &Path) -> Result<Value, String> {
         });
         approaches.insert((*approach).to_string(), block);
     }
+    // Last: confirmed flows land in the clean store's bundle, which ask and pack also read.
+    let repeat = if available.contains(&"story") {
+        bench.repeat_block(&clean)?
+    } else {
+        Value::Null
+    };
     Ok(json!({
         "fixture": FIXTURE,
         "stories": stories.len(),
         "primary": available.first().copied().unwrap_or_default(),
         "approaches": approaches,
+        "repeat": repeat,
         "grep_baseline": grep,
     }))
 }
@@ -442,6 +451,7 @@ fn regressions(baseline: &Value, now: &Value, tolerance: f64) -> Vec<String> {
             }
         }
     }
+    found.extend(repeat::regressions(baseline, now, tolerance));
     found
 }
 
@@ -461,6 +471,18 @@ fn print_summary(report: &Value) {
             total("token_ratio_vs_grep"),
             format!("{}/{}", total("gaps_detected"), total("gaps_planted")),
             total("false_alarms")
+        );
+    }
+    let repeat = &report["repeat"]["totals"];
+    if repeat.is_object() {
+        println!(
+            "repeat      cache_hits={}/{} run1_tokens={} run2_tokens={} run1_ms={} run2_ms={}",
+            repeat["cache_hits"],
+            report["stories"],
+            repeat["run1_tokens"],
+            repeat["run2_tokens"],
+            repeat["latency_ms"]["run1"],
+            repeat["latency_ms"]["run2"]
         );
     }
     let grep = &report["grep_baseline"]["totals"];

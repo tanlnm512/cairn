@@ -110,7 +110,7 @@ fn find_supersession_candidate(
     Ok((None, None))
 }
 
-pub(super) fn mark_superseded(
+pub(crate) fn mark_superseded(
     bundle: &Bundle,
     old_id: &str,
     new_id: &str,

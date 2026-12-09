@@ -31,5 +31,12 @@ a criterion id (`criterion`, `criterion_id`, `ac`, or an `id` like
 `AC2`) and a `status` is a verdict: `missing`/`gap`/`unsatisfied`
 reports a gap, `satisfied`/`found`/`met`/`covered` with a symbol (on
 the object or a nested one) locates the criterion. The harness runs
-`cairn story --json --db <store> "<story text>"` when the binary offers
+`cairn story --json --db <store> --knowledge <bundle> "<story text>"` when the binary offers
 that subcommand and makes it the primary approach.
+
+After the approaches, the `repeat` pass answers each story on the clean
+store (run 1), confirms it with `cairn story --confirm`, and answers it
+again (run 2), passing `--knowledge` so the confirmed flow lands in the
+store's bundle. Run 2 counts as a cache hit when its JSON has a `cached`
+object; a hit on run 1 (before that story was confirmed) is an early hit, a
+false match against another story's flow. Run 2 is scored like any answer.

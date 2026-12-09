@@ -80,7 +80,7 @@ conflict and passing both is a usage error (exit 2).
 | `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1, default 50; an unknown source/sink pattern is a usage error, exit 2) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
-| `cairn story [TEXT] [--file <path>]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion (see [below](#cairn-story)) |
+| `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it (see [below](#cairn-story)) |
 
 ### `cairn story`
 
@@ -121,6 +121,33 @@ Text output is the default; `--json` prints compact JSON with `entry`,
 `exits`, `criteria` (`status` plus `evidence` step, symbol, file, line and
 text, and the `missing` terms) and `mermaid`. Exit 1 when no entry matches.
 The MCP equivalent is `trace_flow` with a `story` argument.
+
+**Confirmed flows.** `--confirm` stores the traced flow as a `path` memory
+(`memory/tribal/path-<title>-<id>.md` in the knowledge bundle: the store's
+`.knowledge`, or `--knowledge <dir>`). It records the story's weighted
+concepts, the entry label and each step's symbol, file, role and line, and
+names every step symbol and file in backticks in its body, so
+`cairn memory` validation and successor lookup see it like any memory.
+Confirming a flow again for the same entry supersedes the earlier path and
+carries its confirmation and reuse counts. The MCP equivalent is
+`record_memory` with `type=flow` and the story text as `body`.
+
+Before ranking entries, `cairn story` looks for a confirmed flow whose
+concepts match the story (idf-weighted cosine of at least 0.8, ranked with a
+small bonus per confirmation and reuse) and whose step symbols all still
+resolve in the same files. A match answers directly: the entry is marked
+`[cached; ...]` and a `Cached:` line names the memory, the match, the
+confirmation and reuse counts and the date (JSON: `cached`); the steps are
+located afresh, the criteria are judged against the current source, and the
+candidate, helper and exit lists are left out. Each hit adds a
+`memory_refs` row (reuse, and freshness for `cairn memory decay`). A
+confirmed flow whose symbol was renamed, moved or removed expires: its
+`valid_until` is set (with `successor_symbol` when exactly one successor
+is found) and the story is searched afresh. `--no-cache` always searches;
+`--entry` and `--entry-id` bypass the cache. Under `CAIRN_READ_ONLY` a hit
+is not counted, nothing expires, and `--confirm` is refused. JSON output
+of `--confirm` adds `confirmed` (memory id, confirmations, superseded id,
+step count).
 
 ### `cairn impact --guard`
 

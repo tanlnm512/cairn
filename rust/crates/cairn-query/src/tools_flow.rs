@@ -5,12 +5,16 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
+mod path_cache;
 mod story;
 mod story_entry;
 mod story_gaps;
 mod story_text;
 
-pub use story::{StoryFlow, StoryOptions, story_flow, story_flow_text};
+pub use path_cache::{
+    MATCH_THRESHOLD, Provenance, Recorded, cached_search_text, record_answer_text,
+};
+pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow, story_flow_text};
 
 use crate::graph::{
     TaintPath, cross_repo_deps, find_paths, find_symbol_paths, format_taint_warning, get_callees,
@@ -29,6 +33,8 @@ pub struct ExploreOptions {
     pub max_lines: usize,
     pub include_source: bool,
     pub budget_tokens: Option<usize>,
+    /// Seed from an accepted path when one matches the query.
+    pub cache: bool,
 }
 
 impl Default for ExploreOptions {
@@ -37,6 +43,7 @@ impl Default for ExploreOptions {
             max_lines: EXPLORE_MAX_SOURCE_LINES,
             include_source: true,
             budget_tokens: None,
+            cache: true,
         }
     }
 }
@@ -202,17 +209,8 @@ struct Seed {
     name: Option<String>,
 }
 
-/// `explore`: source, call paths, blast radius, dispatch, tribal memory,
-/// taint warning; `bundle`/`read_only`/`session_id` gate the tribal section.
-pub fn explore_text_with_options(
-    conn: &Connection,
-    bundle: Option<&crate::tools_km::Bundle>,
-    workspace: &Path,
-    query: &str,
-    read_only: bool,
-    session_id: Option<&str>,
-    opts: ExploreOptions,
-) -> Result<String, rusqlite::Error> {
+/// Lexical seeds, widened with semantic hits when fusion is on or the lexical set is thin.
+fn search_seeds(conn: &Connection, query: &str) -> Vec<Seed> {
     let seed_rows = lexical_search_symbols(conn, query, None, EXPLORE_MAX_NODES as i64);
     let mut seeds: Vec<Seed> = seed_rows
         .iter()
@@ -246,6 +244,43 @@ pub fn explore_text_with_options(
             }
         }
     }
+    seeds
+}
+
+/// An accepted path's symbols, in path order, as explore seeds.
+fn cached_seeds(hit: &path_cache::Hit) -> Vec<Seed> {
+    let mut seen: HashSet<String> = HashSet::new();
+    hit.located
+        .iter()
+        .filter(|l| seen.insert(l.row.id.clone()))
+        .take(EXPLORE_MAX_NODES)
+        .map(|l| Seed {
+            id: Some(l.row.id.clone()),
+            name: Some(l.row.name.clone()),
+        })
+        .collect()
+}
+
+/// `explore`: source, call paths, blast radius, dispatch, tribal memory,
+/// taint warning; `bundle`/`read_only`/`session_id` gate the tribal section.
+pub fn explore_text_with_options(
+    conn: &Connection,
+    bundle: Option<&crate::tools_km::Bundle>,
+    workspace: &Path,
+    query: &str,
+    read_only: bool,
+    session_id: Option<&str>,
+    opts: ExploreOptions,
+) -> Result<String, rusqlite::Error> {
+    let cached = if opts.cache {
+        bundle.and_then(|b| path_cache::lookup_query(conn, b, workspace, query, !read_only))
+    } else {
+        None
+    };
+    let seeds: Vec<Seed> = match &cached {
+        Some(hit) => cached_seeds(hit),
+        None => search_seeds(conn, query),
+    };
 
     if seeds.is_empty() {
         return Ok(format!(
@@ -552,6 +587,9 @@ pub fn explore_text_with_options(
         out.push(String::new());
     }
     let mut rendered = out.join("\n");
+    if let Some(hit) = &cached {
+        rendered = format!("{}\n{rendered}", hit.provenance.line("cache=false"));
+    }
     if let Some(budget) = opts.budget_tokens {
         let est = rendered.chars().count() / 4;
         rendered.push_str(&format!("\n[token budget: ~{est} / {budget} tokens]"));

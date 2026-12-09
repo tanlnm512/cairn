@@ -106,6 +106,7 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
 | "How does dispatch work?" | ask_compass, then search_knowledge(type_filter="Wiki") | Router first; drill down if thin |
 | "What happens when entry runs? (ordered chain)" | trace_flow(entry) | Downward call chain -- explore's neighborhood is unordered |
 | "Does the code match this story / requirement?" | trace_flow(story="...") | Entry, numbered steps with file:line, and a found / NOT FOUND / unclear verdict per acceptance criterion |
+| "Yes, that flow / answer is right" | record_memory(type="flow", body=<story>) or record_memory(type="path", tool, title=<query>, body=<symbols>) | Matching later queries answer from it (`Cached:` line) until a symbol it names changes |
 | "I need to edit PaymentVM.kt" | ask_compass(file_path="...") | Load compass + memory |
 | "What traps exist in flavors?" | get_compass or search_knowledge(type_filter="Pattern") | Tribal knowledge |
 | "Why did we choose StateFlow?" | recall_memory (by symbol/title) | Past decision |
@@ -142,6 +143,7 @@ After completing a task, always check if there are learnings to capture:
 2. Did you discover a code pattern? -> record_memory(type="pattern")
 3. Did you make an error that others should avoid? -> record_memory(type="mistake")
 4. Did you use a workaround? -> record_memory(type="workaround")
+5. Did the user accept a story flow or a search answer? -> record_memory(type="flow" | "path")
 
 Record with a title that future symbol-keyed recall can find (include the
 symbol name, e.g., "ApiFactory uses per-flavor base URLs").
