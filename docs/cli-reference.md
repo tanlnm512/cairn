@@ -65,7 +65,7 @@ conflict and passing both is a usage error (exit 2).
 | `cairn callees <symbol>` | what this calls (same ladder resolution and row labels as `callers`) |
 | `cairn search <query>` | symbol search (FTS5, `*` wildcards; row count capped, with a note naming the cap when truncating) |
 | `cairn semantic <query>` | hybrid semantic search (`--limit`, `--threshold`, `--include-callers`, `--json`); a failed query embedding is an error (exit 1), never a BM25-only answer |
-| `cairn impact <symbol>` | what breaks if changed — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
+| `cairn impact <symbol>` | what breaks if changed — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
 | `cairn blast` | reverse-dependency radius of a git diff |
 | `cairn map` | deterministic repository orientation map |
 | `cairn communities` | Louvain subsystem clusters over the symbol graph (see [below](#cairn-communities)) |
@@ -328,7 +328,7 @@ contested).
 | `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks`/`--tokens` add telemetry sections, `--unused` lists MCP catalog tools never called; `--tool` filters the tool table and the `--tokens` section, and conflicts with `--builds`/`--quality`/`--contention`/`--tasks`/`--unused` — usage error; `--json` prints `[]` when there are no rows) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads; carries `embed_debt` and redacts secret-shaped and Windows-path strings) |
 | `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance, stale file/symbol references, the deterministic critic on one document. `validate-paths` is a manual command only — it backtick-verifies every concept's file/symbol refs, skips `_tasks/` and zero-reference concepts, reports the stale ones, and with `--mark` sets `stale: true` in their frontmatter (it never touches `valid_until`) |
 | `cairn viz [--export FILE]` | render graph diagrams (`--format mermaid|dot|json`, `--scope symbol|module|impact|repo|deps`); `--scope symbol|impact` requires `--symbol` (exit 2 otherwise); the impact scope's JSON metadata carries `total` and `truncated`; `--export` writes one self-contained HTML file via temp+rename; `--output <file>` and `--embed` (wrap the Mermaid in OKF markdown) both write through temp+rename too; `--embed` needs `--format mermaid` and excludes `--export` |
-| `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work |
+| `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`, `pre_search`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work |
 | `cairn version` | print the installed version |
 | `cairn upgrade [--check]` | detect the install channel from the installed files (installer manifest, uv/pipx/pip venv markers, cargo crates record) and run the matching upgrade command — an unreachable GitHub Releases or an unrecognized channel prints a manual hint and exits 1; `--check` only prints the installed and latest release versions |
 | `cairn sync` | re-index size/mtime-drifted files; with the hash embed backend the reindexed symbols' embed debt prints as "N symbol(s) awaiting embed — run `cairn embed`", and per-file errors exit 1 |
@@ -365,6 +365,15 @@ contested).
   spawns every cairn child with `CAIRN_HOOK_CHILD=1`, so a hook run from
   inside a hook-spawned process tree is itself a no-op. Wrap any spawner of
   agent CLIs that may re-enter cairn with the same export.
+- `pre_search` is the Claude Code `PreToolUse` hook (matcher `Grep|Glob`).
+  When the pattern is shaped like a symbol (`snake_case`, `camelCase`,
+  `PascalCase`, optionally qualified or a glob file stem) and the store holds
+  that name, or reads like a feature description of two or more plain words, it
+  prints `additionalContext` naming the cairn call (`cairn def X` /
+  `callers` / `impact`, or `cairn story "…"`). It never blocks the tool,
+  opens the store read-only, gives up silently after 120 ms, and prints nothing
+  for plain words, `TODO`-style markers, regexes, unknown names or an
+  uninitialized store. Cursor and the other clients get no such hook.
 
 ### Gate and bench subcommands
 

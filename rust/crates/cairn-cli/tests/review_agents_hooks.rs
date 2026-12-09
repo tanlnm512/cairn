@@ -152,6 +152,84 @@ fn post_edit_hook_reindexes_the_named_file_and_skips_pathless_payloads() {
 }
 
 #[test]
+fn pre_search_hook_hints_indexed_symbols_and_phrases_without_blocking() {
+    let fx = Fixture::new("hook-pre-search");
+    std::fs::write(
+        fx.repo.join("orders.py"),
+        "def load_order_totals():\n    return 1\n",
+    )
+    .expect("source");
+    fx.build();
+    let payload = |tool: &str, pattern: &str| {
+        serde_json::json!({"tool_name": tool, "tool_input": {"pattern": pattern}}).to_string()
+    };
+    let context = |out: &str| -> String {
+        let value = read_json_text(out);
+        assert_eq!(value["hookSpecificOutput"]["hookEventName"], "PreToolUse");
+        assert!(value.get("decision").is_none(), "{out}");
+        value["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .expect("context")
+            .to_string()
+    };
+
+    let (code, out) = run_hook(
+        &fx,
+        "pre_search",
+        &payload("Grep", "load_order_totals"),
+        &[],
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        context(&out).contains("cairn def load_order_totals"),
+        "{out}"
+    );
+
+    let (_, out) = run_hook(
+        &fx,
+        "pre_search",
+        &payload("Glob", "**/load_order_totals.py"),
+        &[],
+    );
+    assert!(
+        context(&out).contains("cairn callers load_order_totals"),
+        "{out}"
+    );
+
+    let (_, out) = run_hook(
+        &fx,
+        "pre_search",
+        &payload("Grep", "refund policy for late orders"),
+        &[],
+    );
+    assert!(context(&out).contains("cairn story"), "{out}");
+
+    for (tool, pattern) in [
+        ("Grep", "unknown_symbol_name"),
+        ("Grep", "TODO"),
+        ("Glob", "**/*.py"),
+    ] {
+        let (code, out) = run_hook(&fx, "pre_search", &payload(tool, pattern), &[]);
+        assert_eq!(code, Some(0), "{out}");
+        assert!(out.is_empty(), "{tool} {pattern} must stay silent: {out}");
+    }
+    let (code, out) = run_hook(&fx, "pre_search", "{}", &[]);
+    assert_eq!((code, out.as_str()), (Some(0), ""));
+
+    let (code, out) = run_hook(
+        &fx,
+        "pre_search",
+        &payload("Grep", "load_order_totals"),
+        &[("CAIRN_HOOK_CHILD", "1")],
+    );
+    assert_eq!(
+        (code, out.as_str()),
+        (Some(0), ""),
+        "hook children stay silent"
+    );
+}
+
+#[test]
 fn hooks_run_is_a_no_op_inside_a_hook_spawned_process_tree() {
     let fx = Fixture::new("hook-child");
     fx.build();

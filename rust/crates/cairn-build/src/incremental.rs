@@ -899,10 +899,18 @@ fn file_stat_rows(conn: &Connection, repo_id: &str) -> Option<Vec<FileStatRow>> 
     Some(rows.collect::<Result<Vec<_>, _>>().unwrap_or_default())
 }
 
+/// The repo's indexable files; one walk serves every stored id of the repo.
+fn walked_files(repo_name: &str, repo_path: &Path) -> Vec<scanner::FileInfo> {
+    scanner::iter_files_walk(repo_name, repo_path)
+        .map(|(files, _)| files)
+        .unwrap_or_default()
+}
+
 /// Size/mtime comparison against the files table (the `cairn sync` signal).
 fn changed_via_stat(workspace: &str, repo_path: &Path, conn: &Connection) -> Vec<String> {
     let scanned = scanner::repository_id_for_path(workspace, repo_path);
     let mut changed: Vec<String> = Vec::new();
+    let mut walked: Option<Vec<scanner::FileInfo>> = None;
     for repo_name in stored_repo_ids(conn, workspace, &scanned) {
         let Some(file_rows) = file_stat_rows(conn, &repo_name) else {
             continue;
@@ -931,12 +939,9 @@ fn changed_via_stat(workspace: &str, repo_path: &Path, conn: &Connection) -> Vec
             }
         }
 
-        // New source files not yet in the table.
-        if let Ok((files, _)) = scanner::iter_files_walk(&repo_name, repo_path) {
-            for f in files {
-                if !existing_rel.contains(&f.rel_path) {
-                    changed.push(f.rel_path);
-                }
+        for f in walked.get_or_insert_with(|| walked_files(&repo_name, repo_path)) {
+            if !existing_rel.contains(&f.rel_path) {
+                changed.push(f.rel_path.clone());
             }
         }
     }
@@ -1005,6 +1010,7 @@ fn detect_changed_with(
     let mut changed: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for record in &records {
+        let mut walked: Option<Vec<scanner::FileInfo>> = None;
         for repo_name in stored_repo_ids(conn, workspace, &record.repo_id) {
             // An unknown repo scope never falls back to every repo's rows.
             let Some(file_rows) = file_stat_rows(conn, &repo_name) else {
@@ -1037,13 +1043,9 @@ fn detect_changed_with(
 
             // New source files not yet in the DB; compare on both stored forms.
             let existing: HashSet<&str> = file_rows.iter().map(|r| r.path.as_str()).collect();
-            if let Ok((files, _)) = scanner::iter_files_walk(&repo_name, &record.path) {
-                for f in files {
-                    if !existing.contains(f.rel_path.as_str())
-                        && !existing.contains(f.path.as_str())
-                    {
-                        report_once(&mut changed, &mut seen, f.path);
-                    }
+            for f in walked.get_or_insert_with(|| walked_files(&repo_name, &record.path)) {
+                if !existing.contains(f.rel_path.as_str()) && !existing.contains(f.path.as_str()) {
+                    report_once(&mut changed, &mut seen, f.path.clone());
                 }
             }
         }

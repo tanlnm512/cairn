@@ -1136,6 +1136,7 @@
       "title": "Agent install templates, hook runner, agent commands",
       "paths": [
         "rust/crates/cairn-cli/src/agent_hooks.rs",
+        "rust/crates/cairn-cli/src/agent_hooks/search_hint.rs",
         "rust/crates/cairn-cli/src/agent_install.rs",
         "rust/crates/cairn-cli/src/agent_install/clients_install.rs",
         "rust/crates/cairn-cli/src/agent_install/clients_uninstall.rs",

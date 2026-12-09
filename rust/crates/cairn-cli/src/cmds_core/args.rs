@@ -298,6 +298,9 @@ pub struct ImpactArgs {
     /// Also traverse unresolved name-only edges.
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
+    /// List test symbols among the impacted (hidden by default).
+    #[arg(long = "include-tests")]
+    pub include_tests: bool,
     /// Flag cycle-carrying results above --threshold as name collisions and fall back to the dataflow index.
     #[arg(long = "guard")]
     pub guard: bool,

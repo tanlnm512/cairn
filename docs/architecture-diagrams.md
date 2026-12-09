@@ -914,6 +914,7 @@ Agent hook entrypoints (`cairn hooks run <entrypoint>`):
 | `session_start` | `cairn memory digest --limit 5` → printed as context | recall recent memory at the start of a session |
 | `session_end` | transcript → `cairn memory capture --session-transcript-stdin --session-id S` | capture what the session learned |
 | `post_tool_failure` | `cairn memory record mistake … --confidence 0.3 --recurrence-key K` | record a mistake, gated against repeats |
+| `pre_search` | read-only symbol lookup, no child process | `PreToolUse` on `Grep\|Glob`: hint `cairn def` / `story` as `additionalContext`, never block |
 
 Every cairn child a hook runner spawns carries `CAIRN_HOOK_CHILD=1`, and `hooks run` exits 0 without work when that variable is set — a hook can never recurse into itself.
 

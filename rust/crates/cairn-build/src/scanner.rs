@@ -198,25 +198,13 @@ pub(crate) fn dir_repo_id(dir: &Path) -> String {
         .to_string()
 }
 
-/// Preorder descendant directories under `root`, pruning skip dirs and symlinks.
-fn descendant_directories(root: &Path) -> Vec<PathBuf> {
+/// Preorder descendant directories under `root`, pruning skip dirs, symlinks and `pruned` dirs.
+fn descendant_directories(root: &Path, pruned: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let mut children: Vec<PathBuf> = match std::fs::read_dir(&dir) {
-            Ok(entries) => entries.filter_map(|e| e.ok().map(|e| e.path())).collect(),
-            Err(_) => continue,
-        };
-        children.sort();
-        // Reverse-push keeps preorder traversal with a LIFO stack.
-        for child in children.into_iter().rev() {
-            if !child.is_dir() || child.is_symlink() {
-                continue;
-            }
-            let Some(name) = child.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            if is_skip_dir_name(name) {
+        for child in sorted_subdirs(&dir).into_iter().rev() {
+            if is_skip_dir_path(&child) || pruned(&child) {
                 continue;
             }
             out.push(child.clone());
@@ -250,7 +238,7 @@ pub fn discover_repo_records(workspace: &str) -> Result<Vec<RepositoryRecord>, S
         if !include_nested {
             continue;
         }
-        for candidate in descendant_directories(&top_path) {
+        for candidate in descendant_directories(&top_path, &|_| false) {
             if !candidate.join(".git").exists() {
                 continue;
             }
@@ -270,57 +258,60 @@ pub fn discover_repo_records(workspace: &str) -> Result<Vec<RepositoryRecord>, S
 }
 
 /// Load compiled nested gitignore specs for a repository, keyed by owning dir.
+/// Skip dirs, symlinks and ignored dirs are not descended into, so a huge
+/// ignored tree costs nothing; ancestors always precede their descendants.
 fn load_gitignores(repo_root: &Path) -> Vec<(PathBuf, GitIgnoreSpec)> {
-    let mut specs = Vec::new();
-    for gi in find_gitignore_files(repo_root) {
-        let lines = std::fs::read(&gi).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-        let Ok(lines) = lines else {
-            continue;
-        };
-        let split: Vec<&str> = lines
-            .split('\n')
-            .map(|l| l.trim_end_matches('\r'))
-            .collect();
-        let has_content = split.iter().any(|ln| {
-            let t = ln.trim();
-            !t.is_empty() && !t.starts_with('#')
-        });
-        if !has_content {
-            continue;
+    let mut specs: Vec<(PathBuf, GitIgnoreSpec)> = Vec::new();
+    let mut negated = false;
+    let mut stack = vec![repo_root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if let Some(spec) = read_gitignore_spec(&dir) {
+            negated |= spec.has_negation();
+            specs.push((dir.clone(), spec));
         }
-        specs.push((
-            gi.parent().map(Path::to_path_buf).unwrap_or_default(),
-            GitIgnoreSpec::from_lines(&split),
-        ));
+        for child in sorted_subdirs(&dir).into_iter().rev() {
+            if is_skip_dir_path(&child) || (!negated && is_ignored_dir(&child, &specs)) {
+                continue;
+            }
+            stack.push(child);
+        }
     }
     specs
 }
 
-/// Every `.gitignore` path under root.
-fn find_gitignore_files(root: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let mut entries: Vec<PathBuf> = match std::fs::read_dir(&dir) {
-            Ok(entries) => entries.filter_map(|e| e.ok().map(|e| e.path())).collect(),
-            Err(_) => continue,
-        };
-        entries.sort();
-        for entry in entries {
-            if entry.is_dir() {
-                if entry.is_symlink() {
-                    continue;
-                }
-                stack.push(entry);
-            } else if entry.is_file()
-                && entry.file_name().and_then(|n| n.to_str()) == Some(".gitignore")
-            {
-                out.push(entry);
-            }
-        }
-    }
-    out.sort();
-    out
+fn read_gitignore_spec(dir: &Path) -> Option<GitIgnoreSpec> {
+    let bytes = std::fs::read(dir.join(".gitignore")).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<&str> = text.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let has_content = lines.iter().any(|ln| {
+        let t = ln.trim();
+        !t.is_empty() && !t.starts_with('#')
+    });
+    has_content.then(|| GitIgnoreSpec::from_lines(&lines))
+}
+
+/// Sorted non-symlink child directories.
+fn sorted_subdirs(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut children: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_dir() && !p.is_symlink())
+        .collect();
+    children.sort();
+    children
+}
+
+fn is_skip_dir_path(dir: &Path) -> bool {
+    dir.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(is_skip_dir_name)
+}
+
+/// A directory the specs ignore as a whole, tested through a probe child.
+fn is_ignored_dir(dir: &Path, specs: &[(PathBuf, GitIgnoreSpec)]) -> bool {
+    is_gitignored(&dir.join("_"), specs)
 }
 
 /// Whether any applicable `.gitignore` ignores the file; the deepest owning
@@ -500,10 +491,14 @@ fn classify_under(
 
 /// One repo's file walk: sorted names, pruned symlink/nested-repo dirs,
 /// symlink files skipped. Skip dirs stay pruned unless `include` patterns
-/// must reach files inside them.
-fn walk_repo_files(repo_path: &Path, prune_skip_dirs: bool) -> Vec<PathBuf> {
+/// must reach files inside them; `pruned` dirs are never entered.
+fn walk_repo_files(
+    repo_path: &Path,
+    prune_skip_dirs: bool,
+    pruned: &dyn Fn(&Path) -> bool,
+) -> Vec<PathBuf> {
     let mut boundaries: HashSet<String> = HashSet::new();
-    for dir in descendant_directories(repo_path) {
+    for dir in descendant_directories(repo_path, pruned) {
         if dir.join(".git").exists()
             && let Ok(resolved) = dir.canonicalize()
         {
@@ -530,7 +525,7 @@ fn walk_repo_files(repo_path: &Path, prune_skip_dirs: bool) -> Vec<PathBuf> {
             let Some(name) = child.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
-            if prune_skip_dirs && is_skip_dir_name(name) {
+            if (prune_skip_dirs && is_skip_dir_name(name)) || pruned(child) {
                 continue;
             }
             if let Ok(resolved) = child.canonicalize()
@@ -584,7 +579,11 @@ fn iter_files_inner(
 
     let mut files = Vec::new();
     let mut skips = Vec::new();
-    for path in walk_repo_files(repo_path, include_spec.is_none()) {
+    // A probe-only walk never reports skips, so it need not enter ignored dirs.
+    let prune_ignored =
+        !with_hash && include_spec.is_none() && !specs.iter().any(|(_, spec)| spec.has_negation());
+    let pruned = |dir: &Path| prune_ignored && is_ignored_dir(dir, &specs);
+    for path in walk_repo_files(repo_path, include_spec.is_none(), &pruned) {
         let Some(suffix) = path
             .extension()
             .and_then(|e| e.to_str())
@@ -871,6 +870,36 @@ mod tests {
         ));
         std::fs::create_dir_all(&root).expect("scratch dir");
         root
+    }
+
+    #[test]
+    fn ignored_and_skip_dirs_are_not_walked_for_specs_or_probes_but_still_reported_as_skips() {
+        let root = scratch_dir("prune");
+        for dir in ["src", ".cache/deep", "target/debug", "vendor/pkg"] {
+            std::fs::create_dir_all(root.join(dir)).expect("fixture");
+        }
+        std::fs::write(root.join(".gitignore"), ".cache/\n").expect("root spec");
+        std::fs::write(root.join(".cache/deep/.gitignore"), "*.gen\n").expect("buried spec");
+        std::fs::write(root.join("target/debug/.gitignore"), "*\n").expect("skip-dir spec");
+        for file in ["src/app.py", ".cache/deep/hidden.py", "target/debug/out.py"] {
+            std::fs::write(root.join(file), "def f():\n    pass\n").expect("source");
+        }
+
+        let specs = load_gitignores(&root);
+        assert_eq!(specs.len(), 1, "only the root spec is reachable");
+
+        let (probed, _) = iter_files_walk("repo", &root).expect("probe walk");
+        let probed: Vec<&str> = probed.iter().map(|f| f.rel_path.as_str()).collect();
+        assert_eq!(probed, ["src/app.py"]);
+
+        let (_, skips) = iter_files_and_skips("repo", &root).expect("build walk");
+        assert!(
+            skips
+                .iter()
+                .any(|s| s.rel_path == ".cache/deep/hidden.py" && s.reason == REASON_GITIGNORED),
+            "a build still reports ignored files as skips: {skips:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

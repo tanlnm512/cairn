@@ -10,6 +10,8 @@ use crate::agent_install::spawn_with_timeout;
 use crate::cmds_knowledge::EMPTY_DIGEST;
 use cairn_query::tools_km::{failure_signature, strip_private_data};
 
+mod search_hint;
+
 /// Transcript turns kept for `session_end` capture.
 const TRANSCRIPT_TAIL: usize = 80;
 /// Per-field cap on captured failure text, applied after redaction.
@@ -21,7 +23,7 @@ const HOOK_CHILD_ENV: &str = "CAIRN_HOOK_CHILD";
 pub fn run(entrypoint: &str) -> ExitCode {
     if !matches!(
         entrypoint,
-        "post_edit" | "session_end" | "post_tool_failure" | "session_start"
+        "post_edit" | "session_end" | "post_tool_failure" | "session_start" | "pre_search"
     ) {
         eprintln!("unknown hook: {entrypoint}");
         return ExitCode::FAILURE;
@@ -37,6 +39,7 @@ pub fn run(entrypoint: &str) -> ExitCode {
         "session_end" => session_end(&read_stdin_payload()),
         "post_tool_failure" => post_tool_failure(&read_stdin_payload()),
         "session_start" => session_start(),
+        "pre_search" => pre_search(&read_stdin_payload()),
         _ => unreachable!(),
     }
     ExitCode::SUCCESS
@@ -137,6 +140,17 @@ fn edited_file_path(data: &Map<String, Value>) -> Option<String> {
         .or_else(|| data.get("file_path").and_then(Value::as_str))
         .filter(|s| !s.is_empty())
         .map(str::to_string)
+}
+
+// --- pre_search --------------------------------------------------------------
+
+/// Hint the cairn call for a symbol or business-phrase Grep/Glob. Silent when
+/// nothing useful applies; the tool call itself is never blocked.
+fn pre_search(data: &Map<String, Value>) {
+    let db = crate::store_paths::resolve_store(None).db;
+    if let Some(context) = search_hint::hint_for(data, db) {
+        println!("{}", search_hint::hook_output(&context));
+    }
 }
 
 // --- session_end ---------------------------------------------------------------
@@ -522,6 +536,7 @@ mod tests {
             "session_end",
             "post_tool_failure",
             "session_start",
+            "pre_search",
         ] {
             assert_eq!(run(ep), ExitCode::SUCCESS, "{ep} must no-op cleanly");
         }

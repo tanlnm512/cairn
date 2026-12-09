@@ -128,7 +128,9 @@ cairn init           # register workspace + build the graph (~4s on cairn itself
 
 Already registered? Run `cairn build` for a full rebuild or `cairn update` for
 an incremental git-diff reindex. `cairn install-agents` wires a `post_edit`
-agent hook (`cairn hooks run post_edit`), and `cairn hooks install` (or
+agent hook (`cairn hooks run post_edit`) and, for Claude Code, a `pre_search`
+hook that points a symbol or feature-phrase `Grep`/`Glob` at `cairn def` /
+`cairn story` without blocking it, and `cairn hooks install` (or
 `install-agents --git-hooks`) adds post-commit and post-checkout git hooks so
 the graph stays fresh automatically. `docx` and PDF ingestion run natively in
 the binary.

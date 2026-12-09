@@ -268,6 +268,44 @@ fn a_taint_budget_returns_a_prefix_of_the_paths_with_hop_lines() {
 }
 
 #[test]
+fn seed_intersection_keeps_paths_that_start_or_end_at_a_seed_only() {
+    let conn = store();
+    seed(
+        &conn,
+        "INSERT INTO symbols (id, file_id, name, kind, line_start, line_end) VALUES
+            ('s-a', 'f1', 'a', 'function', 12, 13),
+            ('s-b', 'f1', 'b', 'function', 16, 17),
+            ('s-step', 'f1', 'step', 'function', 20, 21);
+         INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution, line) VALUES
+            ('e-ca', 's-caller', 's-a', 'a', 'calls', 'exact', 9),
+            ('e-cb', 's-caller', 's-b', 'b', 'calls', 'exact', 10),
+            ('e-as', 's-a', 's-step', 'step', 'calls', 'exact', 12),
+            ('e-bs', 's-b', 's-step', 'step', 'calls', 'exact', 16);",
+    );
+    let registry = (
+        vec![("src".to_string(), vec!["invoke".to_string()])],
+        vec![("sink".to_string(), vec!["step".to_string()])],
+    );
+    let paths_for = |name: &str| {
+        let seeds = HashSet::from([name.to_string()]);
+        intersect_seeds_registry(&conn, &registry, &seeds, false).expect("intersection")
+    };
+    assert_eq!(
+        paths_for("caller").len(),
+        2,
+        "an entry seed keeps its paths"
+    );
+    let ends_at_a = paths_for("a");
+    assert_eq!(ends_at_a.len(), 1, "{ends_at_a:?}");
+    assert_eq!(ends_at_a[0].hops.last().expect("hop").symbol, "a");
+    assert!(
+        paths_for("step").is_empty(),
+        "a callee of the sink is no seed"
+    );
+    assert!(paths_for("unrelated").is_empty());
+}
+
+#[test]
 fn trace_flow_with_an_unknown_entry_id_is_empty() {
     let conn = store();
     seed(

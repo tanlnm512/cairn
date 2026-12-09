@@ -177,6 +177,11 @@ pub fn claude_hooks_block() -> Value {
             { "matcher": "Edit|Write|MultiEdit", "hooks": [command("post_edit")] },
         ],
         "PostToolUseFailure": [ { "hooks": [command("post_tool_failure")] } ],
+        "PreToolUse": [
+            { "matcher": "Grep|Glob", "hooks": [
+                { "type": "command", "command": claude_hook_command("pre_search"), "timeout": 5 },
+            ] },
+        ],
         "SessionEnd": [ { "hooks": [command("session_end")] } ],
         "SessionStart": [
             { "matcher": "startup", "hooks": [command("session_start")] },

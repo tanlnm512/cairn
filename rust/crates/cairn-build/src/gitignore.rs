@@ -28,6 +28,11 @@ impl GitIgnoreSpec {
         Self { patterns }
     }
 
+    /// True when any pattern re-includes (`!pattern`).
+    pub(crate) fn has_negation(&self) -> bool {
+        self.patterns.iter().any(|p| p.include == Some(false))
+    }
+
     /// `GitIgnoreSpec.match_file`: true when the final decision is a plain
     /// (ignoring) pattern; a `!pattern` decision re-includes the file.
     pub fn is_ignored(&self, file: &str) -> bool {

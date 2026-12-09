@@ -122,6 +122,41 @@ fn symbols_calling(
     rows.collect()
 }
 
+/// Bound parameters the seed gate may use before it defers to the full walk.
+const MAX_GATE_PARAMS: usize = 500;
+
+/// Whether a symbol named in `seeds` calls any of `names`; reads only the seeds' own edges.
+fn any_seed_calls(
+    conn: &Connection,
+    seeds: &HashSet<String>,
+    names: &[String],
+) -> Result<bool, rusqlite::Error> {
+    if names.is_empty() {
+        return Ok(false);
+    }
+    if seeds.len() + names.len() > MAX_GATE_PARAMS {
+        return Ok(true);
+    }
+    let seed_ph = vec!["?"; seeds.len()].join(",");
+    let name_ph = vec!["?"; names.len()].join(",");
+    let kind_ph = vec!["?"; CALL_EDGE_KINDS.len()].join(",");
+    let sql = format!(
+        "SELECT 1 FROM symbols s \
+         JOIN edges e ON e.source_id = s.id \
+         LEFT JOIN symbols t ON t.id = e.target_id \
+         WHERE s.name IN ({seed_ph}) \
+           AND COALESCE(t.name, e.target_name) IN ({name_ph}) \
+           AND e.kind IN ({kind_ph}) \
+         LIMIT 1"
+    );
+    let mut refs: Vec<&dyn rusqlite::ToSql> =
+        seeds.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+    refs.extend(names.iter().map(|n| n as &dyn rusqlite::ToSql));
+    refs.extend(CALL_EDGE_KINDS.iter().map(|k| k as &dyn rusqlite::ToSql));
+    let mut stmt = conn.prepare(&sql)?;
+    stmt.exists(refs.as_slice())
+}
+
 #[derive(Clone, Debug)]
 struct NeighborRow {
     source_id: String,
@@ -496,13 +531,38 @@ pub fn intersect_seeds_registry(
         .iter()
         .flat_map(|(_, names)| names.iter().cloned())
         .collect();
-    let paths = discover_paths(conn, &from_names, &to_names, fuzzy, CLOSURE_MAX_DEPTH)?;
-    Ok(paths
-        .into_iter()
-        .filter(|p| {
-            seeds.contains(&p.hops[0].symbol) || seeds.contains(&p.hops[p.hops.len() - 1].symbol)
-        })
-        .collect())
+    // A path touches a seed only as its entry (a caller of a source) or its
+    // terminator (a caller of a sink); a seed that is neither needs no walk.
+    let registry_names: Vec<String> = from_names.iter().chain(&to_names).cloned().collect();
+    if !any_seed_calls(conn, seeds, &registry_names)? {
+        return Ok(vec![]);
+    }
+    let entries = symbols_calling(conn, &from_names)?;
+    let terminators = symbols_calling(conn, &to_names)?;
+    let seed_is_terminator = terminators.iter().any(|t| seeds.contains(&t.name));
+    if !seed_is_terminator && !entries.iter().any(|e| seeds.contains(&e.name)) {
+        return Ok(vec![]);
+    }
+    let terminator_ids: HashSet<String> = terminators.into_iter().map(|t| t.id).collect();
+    let mut paths = Vec::new();
+    for entry in entries
+        .iter()
+        .filter(|e| seed_is_terminator || seeds.contains(&e.name))
+    {
+        for hops in paths_from_entry(
+            conn,
+            entry,
+            &terminator_ids,
+            fuzzy,
+            CLOSURE_MAX_DEPTH,
+            usize::MAX,
+        )? {
+            if seeds.contains(&hops[0].symbol) || seeds.contains(&hops[hops.len() - 1].symbol) {
+                paths.push(TaintPath { hops });
+            }
+        }
+    }
+    Ok(paths)
 }
 
 /// Render taint paths as the warning text explore/blast surfaces display.
