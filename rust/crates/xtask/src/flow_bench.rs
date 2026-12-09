@@ -18,7 +18,7 @@ use corpus::{FIXTURE, Gap, Story};
 use score::{Found, Reported, round4, tokens};
 
 /// Probed in order; the first one the binary offers is the primary approach.
-const APPROACHES: [&str; 4] = ["story-flow", "ask", "ask-flow", "pack"];
+const APPROACHES: [&str; 4] = ["story", "ask", "ask-flow", "pack"];
 const PACK_BUDGET: &str = "2000";
 const LOWER_IS_WORSE: [&str; 5] = [
     "mean_recall",
@@ -186,17 +186,17 @@ fn answer(cairn: &Cairn, store: &Store, approach: &str, story: &str) -> Result<A
         )
     };
     match approach {
-        "story-flow" | "pack" => {
+        "story" | "pack" => {
             let output = if approach == "pack" {
                 let args = ["pack", "--json", "--budget", PACK_BUDGET, "--db", db];
                 let tail = ["--knowledge", knowledge, "--task", story];
                 cairn.run(&store.repo, &[&args[..], &tail[..]].concat())?
             } else {
-                cairn.run(&store.repo, &["story-flow", "--json", "--db", db, story])?
+                cairn.run(&store.repo, &["story", "--json", "--db", db, story])?
             };
             let value = parse(&output, approach)?;
             Ok(Answer {
-                found: score::steps_from_json(&value),
+                found: score::steps_from_answer(&value),
                 reported: score::reported_from_json(&value),
                 output,
             })
@@ -367,7 +367,7 @@ fn measure(cairn: &Cairn, scratch: &Path) -> Result<Value, String> {
     let clean = build_store(cairn, &source, &scratch.join("clean"), None)?;
     let available: Vec<&str> = APPROACHES
         .into_iter()
-        .filter(|name| !name.starts_with("story-") || cairn.offers(&clean.repo, name))
+        .filter(|name| *name != "story" || cairn.offers(&clean.repo, name))
         .collect();
     note(&format!("approaches: {}", available.join(", ")));
     let mut planted = Vec::new();

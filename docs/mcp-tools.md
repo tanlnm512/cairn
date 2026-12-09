@@ -64,7 +64,7 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 | `ask_compass` | cross-layer router (graph + wiki + compass + memory) |
 | `get_compass` | 25–35 line navigation guide for a module |
 | `search_knowledge` | search OKF documents (`type_filter="Wiki"` for architecture docs) |
-| `trace_flow` | execution-order trace through the graph |
+| `trace_flow` | execution-order trace through the graph; with `story` (plus optional `entry` / `entry_id`) it maps a user story to its flow: ranked entry candidates, numbered steps with `file:line`, a Mermaid diagram, and found / not_found / unclear per acceptance criterion (the same report as `cairn story`) |
 | `generate_flow` | write a flow compass (+ optional workflow doc). Write tool: needs an API key or `serve --allow-writes` |
 
 **L4 — Memory** (`tools_km/`, 2):

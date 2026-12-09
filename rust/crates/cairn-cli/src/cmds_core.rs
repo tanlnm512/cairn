@@ -13,6 +13,7 @@ mod graph_read;
 mod grep_map_rationale_blast;
 mod init_config;
 mod semantic_embed;
+mod story;
 #[cfg(test)]
 mod tests;
 
@@ -21,8 +22,8 @@ pub use args::{
     CommunitiesArgs, ConfigArgs, ContextArgs, CoreCommand, DataflowBuildArgs, DataflowCommand,
     DataflowLookupArgs, DefArgs, DepsArgs, EmbedArgs, FederatedSearchArgs, GrepArgs, ImpactArgs,
     ImportScipArgs, InitArgs, MapArgs, PathArgs, RationaleArgs, ReviewArgs, ReviewFormat,
-    SearchArgs, SemanticArgs, StatsArgs, TaintArgs, TreeArgs, UpdateArgs, VizArgs, VizFormat,
-    VizScope,
+    SearchArgs, SemanticArgs, StatsArgs, StoryArgs, TaintArgs, TreeArgs, UpdateArgs, VizArgs,
+    VizFormat, VizScope,
 };
 pub(crate) use build_update::human_bytes;
 pub use dispatch::run;

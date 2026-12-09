@@ -329,6 +329,116 @@
         "token_ratio_vs_grep": 1.1214,
         "tokens": 31685
       }
+    },
+    "story": {
+      "gaps": {
+        "comment-without-auth": {
+          "detected": true,
+          "false_alarms": 0
+        },
+        "delete-keeps-comments": {
+          "detected": true,
+          "false_alarms": 0
+        },
+        "delete-without-author-check": {
+          "detected": true,
+          "false_alarms": 0
+        },
+        "follow-self-allowed": {
+          "detected": true,
+          "false_alarms": 0
+        },
+        "register-duplicate-email": {
+          "detected": true,
+          "false_alarms": 0
+        }
+      },
+      "stories": {
+        "add-comment": {
+          "criteria_located": 2,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 0.875,
+          "recall": 1.0,
+          "returned": 8,
+          "tokens": 1110
+        },
+        "create-article": {
+          "criteria_located": 4,
+          "false_alarms": 0,
+          "order": 0.8333,
+          "precision": 0.7778,
+          "recall": 1.0,
+          "returned": 9,
+          "tokens": 1347
+        },
+        "current-user": {
+          "criteria_located": 1,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 0.875,
+          "recall": 1.0,
+          "returned": 8,
+          "tokens": 968
+        },
+        "delete-article": {
+          "criteria_located": 3,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 0.8,
+          "recall": 1.0,
+          "returned": 10,
+          "tokens": 1135
+        },
+        "favorite-article": {
+          "criteria_located": 1,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 0.9,
+          "recall": 1.0,
+          "returned": 10,
+          "tokens": 1150
+        },
+        "follow-profile": {
+          "criteria_located": 2,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 0.8889,
+          "recall": 1.0,
+          "returned": 9,
+          "tokens": 1033
+        },
+        "login": {
+          "criteria_located": 2,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "returned": 7,
+          "tokens": 872
+        },
+        "register": {
+          "criteria_located": 4,
+          "false_alarms": 0,
+          "order": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "returned": 9,
+          "tokens": 1124
+        }
+      },
+      "totals": {
+        "criteria_located": 19,
+        "criteria_total": 25,
+        "false_alarms": 0,
+        "gaps_detected": 5,
+        "gaps_planted": 5,
+        "mean_order": 0.9792,
+        "mean_precision": 0.8896,
+        "mean_recall": 1.0,
+        "token_ratio_vs_grep": 0.3093,
+        "tokens": 8739
+      }
     }
   },
   "fixture": "conduit-mini",
@@ -380,6 +490,6 @@
       "tokens": 28255
     }
   },
-  "primary": "ask",
+  "primary": "story",
   "stories": 8
 }

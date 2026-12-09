@@ -5,6 +5,13 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
+mod story;
+mod story_entry;
+mod story_gaps;
+mod story_text;
+
+pub use story::{StoryFlow, StoryOptions, story_flow, story_flow_text};
+
 use crate::graph::{
     TaintPath, cross_repo_deps, find_paths, find_symbol_paths, format_taint_warning, get_callees,
     get_callers, get_deps_graph, get_impact_graph, get_module_graph, get_repo_graph,

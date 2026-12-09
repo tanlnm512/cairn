@@ -58,7 +58,7 @@ Storage layout: one SQLite store per workspace at
 
 - Entry points:
   - MCP: `find_definition`, `get_callers`, `get_callees`, `impact_analysis`, `path`, `explore`, `trace_flow`, `visualize_graph`, `repo_map`, `file_api`, plus `search_symbols` — catalog rows in `rust/crates/cairn-daemon/src/tools.rs::catalog`; dispatch arms in `tools.rs::dispatch`.
-  - CLI: `def`, `callers`, `search`, `callees`, `impact`, `path`, `taint`, `grep`, `map`, `tree`, `blast`, `rationale`, `viz`, `pack` (`rust/crates/cairn-cli/src/pack.rs`), `context`, `review`, `dataflow`, `communities` — handlers under `cmds_core/` (`graph_read.rs`, `grep_map_rationale_blast.rs`, `ask_context_review.rs`, `dataflow_communities_viz.rs`).
+  - CLI: `def`, `callers`, `search`, `callees`, `impact`, `path`, `taint`, `grep`, `map`, `tree`, `blast`, `rationale`, `viz`, `pack` (`rust/crates/cairn-cli/src/pack.rs`), `context`, `story`, `review`, `dataflow`, `communities` — handlers under `cmds_core/` (`graph_read.rs`, `grep_map_rationale_blast.rs`, `ask_context_review.rs`, `story.rs`, `dataflow_communities_viz.rs`).
   - Dashboard: graph/inspect/suggest/neighbors routes (`dashboard/mod.rs`) over `dashboard/data.rs::inspect_symbol`.
 - Modules/crates: `cairn-query` (`tools_nav.rs`, `tools_search.rs` lexical half, `tools_flow.rs`, `tools_repo.rs`, `graph.rs` + `graph/`, `blast.rs`, `grep.rs`, `review.rs`, `skillgen.rs`), `cairn-cli` (handlers, pack)
 - Steps (get_callers, representative):
@@ -67,7 +67,8 @@ Storage layout: one SQLite store per workspace at
   3. A banner names any repository an interrupted build left marked `building`; results carry no per-file staleness banner.
   4. Core traversal lives in `graph.rs` (`get_callers`, `get_callees`) and its submodules: `graph/impact.rs::impact_analysis` (closure fast path via `transitive_edges`, DFS fallback; recursive callers), `graph/trace.rs::trace_flow`, `graph/taint.rs::find_paths`, `graph/viz.rs`.
   5. `explore` (`rust/crates/cairn-query/src/tools_flow.rs`) aggregates: lexical seeds + RRF semantic expansion → 1-hop callers/callees → source spans → depth-2 blast radius → memory + rationale rendering (bundle-aware).
-  6. CLI `impact` (`cmds_core/graph_read.rs`) adds the collision guard: cycles + result size over threshold → fall back to precomputed `dataflow` row (`rust/crates/cairn-build/src/dataflow.rs::get_dataflow`).
+  6. `cairn story` and `trace_flow` with `story` run the story pipeline (`rust/crates/cairn-query/src/tools_flow/story.rs`): parse title and criteria (`story_text.rs`) → rank route registrations and name-matched functions (`story_entry.rs`) → trace the picked entry with `graph/trace.rs::trace_flow_opts` in call-site order, collapsing helpers → judge each criterion over the steps' source lines (`story_gaps.rs`).
+  7. CLI `impact` (`cmds_core/graph_read.rs`) adds the collision guard: cycles + result size over threshold → fall back to precomputed `dataflow` row (`rust/crates/cairn-build/src/dataflow.rs::get_dataflow`).
 - Data stores: `.kg` tables `symbols, files, edges, imports, transitive_edges, dataflow, rationale, communities`; source files read from the workspace for spans (`tools_flow.rs read_source_spans`).
 - Output surfaces: MCP text result (truncation capped, overridable via `CAIRN_MAX_RESULT_CHARS` — see F8); CLI stdout (tables/JSON via `json_compat`); dashboard HTML/JSON fragments.
 - Test touchpoints: `nav_golden.rs`, `flow_golden.rs`, `km_golden.rs` (cairn-query/tests), `daemon_tools.rs` (cairn-daemon/tests), `impact_guard.rs`, `dashboard_parity.rs` (cairn-cli/tests); inline tests in `graph/tests.rs`, `tools_nav/tests.rs`, `blast.rs`, `review.rs`, `grep.rs`, `skillgen.rs`.

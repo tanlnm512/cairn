@@ -60,6 +60,8 @@ pub enum CoreCommand {
     Ask(AskArgs),
     /// Load relevant context (compass + memory + wiki) for a file.
     Context(ContextArgs),
+    /// Map a user story to its flow: entry candidates, numbered steps, diagram, criteria gaps.
+    Story(StoryArgs),
     /// Trace inter-procedural taint paths from a source to a sink.
     Taint(TaintArgs),
     /// Show reverse dependents for symbols touched by a git diff.
@@ -561,6 +563,35 @@ pub struct AskArgs {
     /// Route across every registered workspace store.
     #[arg(long = "all-repos")]
     pub all_repos: bool,
+}
+
+#[derive(clap::Args)]
+pub struct StoryArgs {
+    /// Story text, optionally with acceptance criteria lines; `-` reads stdin.
+    pub story: Option<String>,
+    /// Read the story from a file (`-` for stdin).
+    #[arg(long = "file", conflicts_with = "story")]
+    pub file: Option<String>,
+    /// Trace this entry instead of the top candidate: a handler or symbol name, or a route label.
+    #[arg(long = "entry", conflicts_with = "entry_id")]
+    pub entry: Option<String>,
+    /// Trace the candidate or symbol with this id.
+    #[arg(long = "entry-id")]
+    pub entry_id: Option<String>,
+    /// Other entry candidates listed.
+    #[arg(long = "candidates", default_value_t = 3,
+          value_parser = clap::value_parser!(u32).range(0..=50))]
+    pub candidates: u32,
+    /// Deepest call hop traced.
+    #[arg(long = "max-depth", default_value_t = 8,
+          value_parser = clap::value_parser!(i64).range(1..=20))]
+    pub max_depth: i64,
+    /// SQLite DB path.
+    #[arg(long = "db")]
+    pub db: Option<String>,
+    /// Emit compact JSON.
+    #[arg(long = "json")]
+    pub as_json: bool,
 }
 
 #[derive(clap::Args)]

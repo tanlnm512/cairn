@@ -471,16 +471,20 @@
     },
     {
       "id": "query.flow",
-      "title": "Flow tools: trace_flow and taint paths",
+      "title": "Flow tools: trace_flow, the story-to-flow pipeline and taint paths",
       "paths": [
-        "rust/crates/cairn-query/src/tools_flow.rs"
+        "rust/crates/cairn-query/src/tools_flow.rs",
+        "rust/crates/cairn-query/src/tools_flow/story.rs",
+        "rust/crates/cairn-query/src/tools_flow/story_entry.rs",
+        "rust/crates/cairn-query/src/tools_flow/story_gaps.rs",
+        "rust/crates/cairn-query/src/tools_flow/story_text.rs"
       ],
       "flows": [
         "F2"
       ],
       "surfaces": [
         "MCP trace_flow",
-        "cairn flow"
+        "cairn story"
       ],
       "writes": [],
       "may_import": [
@@ -961,6 +965,7 @@
         "rust/crates/cairn-cli/src/cmds_core/init_config.rs",
         "rust/crates/cairn-cli/src/cmds_core/semantic_embed.rs",
         "rust/crates/cairn-cli/src/cmds_core/shared.rs",
+        "rust/crates/cairn-cli/src/cmds_core/story.rs",
         "rust/crates/cairn-cli/src/cmds_core/tests.rs"
       ],
       "flows": [

@@ -164,6 +164,14 @@ pub(crate) fn steps_from_json(value: &Value) -> Vec<Found> {
     dedup(found)
 }
 
+/// Steps from a JSON answer: its top-level `steps` array when it has one, else every located object.
+pub(crate) fn steps_from_answer(value: &Value) -> Vec<Found> {
+    match value.get("steps") {
+        Some(steps @ Value::Array(_)) => steps_from_json(steps),
+        _ => steps_from_json(value),
+    }
+}
+
 /// Criterion verdicts from any JSON answer: objects with an `AC<n>` id and a `status`.
 pub(crate) fn reported_from_json(value: &Value) -> Reported {
     let mut reported = Reported::default();
@@ -331,6 +339,9 @@ mod tests {
             {"symbol": "noise", "file": "src/d.ts"},
         ]}));
         let score = score_steps(&found, &expected);
+        let declared = json!({"steps": [{"symbol": "save", "file": "src/c.ts"}],
+                              "candidates": [{"symbol": "noise", "file": "src/d.ts"}]});
+        assert_eq!(steps_from_answer(&declared).len(), 1);
         assert_eq!(
             score,
             StepScore {

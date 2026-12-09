@@ -58,7 +58,7 @@ Rebuild the release binary first; both compare modes fail on regression.
 
 `cargo xtask flow-bench` measures how well cairn turns a user story into
 its implementing flow. It builds a temp store for the fixture app under
-`rust/golden/bench/`, runs every available approach (`story-flow` when
+`rust/golden/bench/`, runs every available approach (`cairn story` when
 the binary has it, then `ask`, `ask` + `compass flow`, and `pack`) on
 each story, and scores step recall, precision and order against the
 expected answers, acceptance-criterion gaps detected in planted variants,

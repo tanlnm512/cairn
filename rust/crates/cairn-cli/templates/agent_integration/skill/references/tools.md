@@ -25,6 +25,7 @@ server. SKILL.md keeps only a name index — come here for the details.
 - `search_knowledge(query, type_filter="", limit=10, full_body=false)` -- Search wiki, compass, patterns, memory. Use `type_filter="Wiki"` for wiki articles, `type_filter="Pattern"` for non-obvious patterns, `type_filter="Compass"` for module guides, or leave empty for all.
 - `get_compass(module)` -- Get navigation guide for a module
 - `trace_flow(entry, max_depth=8)` -- Trace the downward call chain from an entry-point symbol. Returns ordered call sequence, branch points (fan-out), and terminal calls (side effects). Read-only.
+- `trace_flow(story, entry?, entry_id?, max_depth=8)` -- Story mode: map a user story or requirement (plain text, acceptance criteria as a numbered list or `AC1:` lines) to its flow in one call: the picked entry and other candidates with ids, numbered steps with `file:line`, collapsed helpers, unresolved calls where the flow leaves the repo, `found` / `NOT FOUND` / `unclear` per criterion with the evidence line, and a Mermaid diagram. Deterministic, no LLM. Pass `entry_id` from the candidates to trace a different entry.
 - `generate_flow(entry, as_workflow=false, max_steps=20)` -- Generate a flow compass from a call-graph trace (critic-gated). With `as_workflow=true`, also generates a Knowledge-workflow doc with ordered, editable procedural steps.
 
 ## Layer 4: Memory

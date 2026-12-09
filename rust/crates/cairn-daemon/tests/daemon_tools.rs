@@ -125,6 +125,10 @@ async fn keyless_daemon_serves_tools_and_healthz() {
             "trace_flow",
             json!({"entry": "search_symbols", "max_depth": 2}),
         ),
+        (
+            "trace_flow",
+            json!({"story": "# Search symbols\nI want to search symbols by pattern.\nAC1: wildcard patterns match"}),
+        ),
         ("recall_memory", json!({"query": "search_symbols"})),
         ("get_compass", json!({"module": "cairn-daemon"})),
         (

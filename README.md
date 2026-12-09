@@ -259,6 +259,11 @@ fundamentally cannot see.
   emits a single token-budgeted context block (ranked sources, blast lines,
   compass, memories); deterministic, offline, no LLM. Measured fit-rate 1.00
   at 99.7% token reduction vs a grep baseline.
+- **Story to flow** — `cairn story` (MCP: `trace_flow` with `story`) takes
+  a pasted user story, picks the route or function that implements it, and
+  returns numbered steps with `file:line` links, a Mermaid diagram and a
+  found / not-found / unclear verdict per acceptance criterion; deterministic,
+  no LLM. `cargo xtask flow-bench` measures it.
 - **Cross-repo federation** — `federated_search` and `cairn federated-search`
   merge results across every registered workspace store with per-repo
   attribution; `cairn ask --all-repos` routes questions across the
@@ -377,6 +382,7 @@ channel runs the same binary. The essentials:
 | `cairn taint --from <src> --to <sink>` | Trace inter-procedural taint paths over precise call edges (`--fuzzy` opt-in, depth-capped) |
 | `cairn review` | Diff-scoped review pack (`--base`), pre-submit memory guard (`--pre-submit [--gate]`), comment capture (`--capture-event`) |
 | `cairn context <file>` | Compass + memory + wiki context for a file |
+| `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`) |
 | `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `share`/`check` multi-agent verbs, `timeline <symbol>`, `search --as-of <date>`) |
 | `cairn communities` | Louvain subsystem clusters over structural edges (seeded, deterministic; writes the `communities` tables) |
 | `cairn install-agents` / `cairn uninstall` | Wire / remove agent integration |

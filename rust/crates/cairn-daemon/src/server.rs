@@ -71,7 +71,8 @@ Tool routing:
 - past decisions: recall_memory
 - docs, specs: knowledge_search
 - wiki, compass: search_knowledge
-- call flow: trace_flow";
+- call flow: trace_flow
+- does the code match a story or requirement (story argument): trace_flow";
 
 /// The MCP server: every registered cairn-query tool over one store.
 #[derive(Clone)]

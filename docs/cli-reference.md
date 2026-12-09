@@ -80,6 +80,47 @@ conflict and passing both is a usage error (exit 2).
 | `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1, default 50; an unknown source/sink pattern is a usage error, exit 2) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
+| `cairn story [TEXT] [--file <path>]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion (see [below](#cairn-story)) |
+
+### `cairn story`
+
+`cairn story` takes story text (an argument, `--file <path>`, or stdin with
+`-`) and returns the flow that implements it, deterministically and offline.
+A `#` heading or the first line is the title; acceptance criteria are the list
+items under an "Acceptance criteria" heading or `AC<n>:` lines anywhere.
+
+1. **Entry.** Every route registration (`router.<verb>("/path", ...handlers)`,
+   read from unresolved verb calls whose first argument is a `/` path) and
+   the functions whose names best match the story are scored: story concepts
+   (title x3, the "I want" clause x2, the rest x0.5) weighted by idf over
+   symbol names, matched against the route path and handler names (x2) and
+   the names in a shallow trace (BM25-saturated), plus a bonus when the
+   route verb fits the title's action. A function something else calls
+   scores half. The top candidate is traced; `--entry <name or label>` or
+   `--entry-id <id>` picks another, and `--candidates N` lists N others.
+2. **Flow.** A route is step 1 (at its registration line), then each
+   handler in order: middleware first, expanded only when its callees touch a
+   story term, then the final handler traced over precise call edges in
+   call-site order (`trace_flow`). Helpers (called from 3+ sites and calling
+   only helpers) are collapsed into one line. Unresolved calls from the steps
+   are listed as the places the flow leaves the repo.
+3. **Criteria.** Each criterion's concepts are matched against windows of
+   one to three source lines of the traced steps (bodies, without the
+   signature line). A concept is *key* when the code vocabulary has it and it
+   is not a title word, a generic word (in more than 20% of symbol names) or a
+   CRUD/presentation verb; an *anchor* is a key concept no other criterion
+   of the story shares. `found`: one window covers half the criterion's
+   weighted concepts, including an anchor when the code knows one.
+   `not_found`: no window holds a key concept, the anchors only ever appear
+   without the criterion's other concepts, or the criterion names a concept
+   cairn recognizes (such as *forbidden* or *yourself*) that nothing in the
+   code has. Anything else is `unclear`.
+
+Text output is the default; `--json` prints compact JSON with `entry`,
+`candidates` (each with an `id` for `--entry-id`), `steps`, `helpers`,
+`exits`, `criteria` (`status` plus `evidence` step, symbol, file, line and
+text, and the `missing` terms) and `mermaid`. Exit 1 when no entry matches.
+The MCP equivalent is `trace_flow` with a `story` argument.
 
 ### `cairn impact --guard`
 

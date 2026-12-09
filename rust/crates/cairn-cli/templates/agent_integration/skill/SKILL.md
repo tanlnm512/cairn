@@ -105,6 +105,7 @@ When fuzzy is right: auditing, dead-code hunting, exploring unfamiliar code.
 | "What breaks if I change X?" | impact_analysis + cross_repo_deps (or `cairn impact X --guard` if X might be a common name) | Impact is within-repo (precise by default; fuzzy=true if suspiciously small); cross-repo needs cross_repo_deps |
 | "How does dispatch work?" | ask_compass, then search_knowledge(type_filter="Wiki") | Router first; drill down if thin |
 | "What happens when entry runs? (ordered chain)" | trace_flow(entry) | Downward call chain -- explore's neighborhood is unordered |
+| "Does the code match this story / requirement?" | trace_flow(story="...") | Entry, numbered steps with file:line, and a found / NOT FOUND / unclear verdict per acceptance criterion |
 | "I need to edit PaymentVM.kt" | ask_compass(file_path="...") | Load compass + memory |
 | "What traps exist in flavors?" | get_compass or search_knowledge(type_filter="Pattern") | Tribal knowledge |
 | "Why did we choose StateFlow?" | recall_memory (by symbol/title) | Past decision |

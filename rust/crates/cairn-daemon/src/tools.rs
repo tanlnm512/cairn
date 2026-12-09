@@ -478,12 +478,14 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "trace_flow",
-            "Execution order for an entry point: ordered chain, branch points, terminal calls.",
+            "Execution order for an entry point: ordered chain, branch points, terminal calls. With story, maps a user story or requirement to its flow: ranked entry candidates, numbered steps with file:line, a Mermaid diagram, and found / not_found / unclear per acceptance criterion; use it for 'does the code match this story'.",
             serde_json::json!({
-                "entry": prop("entry", "string", "Entry-point symbol name (HTTP handler, CLI command, ...)."),
+                "entry": prop("entry", "string", "Entry-point symbol name (HTTP handler, CLI command, ...); with story, picks a candidate by handler name or route label."),
+                "story": prop("story", "string", "User story or requirement text, optionally with acceptance criteria lines; switches to the story report."),
+                "entry_id": prop("entry_id", "string", "Candidate id or symbol id from a previous story report: the entry to trace."),
                 "max_depth": prop_default("max_depth", "integer", "Deepest call hop to follow.", serde_json::json!(8)),
             }),
-            &["entry"],
+            &[],
             true,
             false,
             true,
@@ -819,11 +821,23 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
         }
         "trace_flow" => {
             let conn = ctx.read_conn()?;
+            let max_depth = arg_i64_or(args, "max_depth", 8);
+            if let Some(story) = arg_str(args, "story").filter(|s| !s.trim().is_empty()) {
+                let opts = flow::StoryOptions {
+                    entry: arg_str(args, "entry"),
+                    entry_id: arg_str(args, "entry_id"),
+                    max_depth,
+                    ..Default::default()
+                };
+                return flow::story_flow_text(&conn, &ctx.workspace, story, &opts)
+                    .map_err(|e| ToolFailure(e.to_string()));
+            }
             flow::trace_flow_text(
                 &conn,
-                arg_str(args, "entry")
-                    .ok_or_else(|| ToolFailure("trace_flow requires a string entry".into()))?,
-                arg_i64_or(args, "max_depth", 8),
+                arg_str(args, "entry").ok_or_else(|| {
+                    ToolFailure("trace_flow requires a string entry or story".into())
+                })?,
+                max_depth,
             )
             .map_err(|e| ToolFailure(e.to_string()))
         }
