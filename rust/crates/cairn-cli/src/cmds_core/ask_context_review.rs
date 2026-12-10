@@ -1,7 +1,6 @@
 //! `cairn ask`, `context` and `review`.
 
 use super::args::{AskArgs, ContextArgs, ReviewArgs};
-use super::init_config::load_config;
 use super::shared::{
     command_error, fresh_conn, negative_answer, read_or_exit, refresh_flag, refresh_with_banner,
     remember_error,
@@ -419,8 +418,6 @@ pub(super) fn review(args: ReviewArgs) -> ExitCode {
     let bundle = cairn_query::tools_km::Bundle::new(crate::cmds_knowledge::knowledge_default_for(
         args.db.as_deref(),
     ));
-    let config = load_config(ws);
-    let registry = cairn_query::graph::merged_registry(&config.taint_sources, &config.taint_sinks);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
     let mut refresh_fn = |conn: &mut Connection| refresh_with_banner(conn, &db, refresh);
     if args.pre_submit {
@@ -429,7 +426,6 @@ pub(super) fn review(args: ReviewArgs) -> ExitCode {
             &workspace_str,
             &bundle,
             args.fuzzy,
-            &registry,
             &mut refresh_fn,
         ) {
             Ok(result) => result,
@@ -462,7 +458,6 @@ pub(super) fn review(args: ReviewArgs) -> ExitCode {
         &bundle,
         &base,
         args.fuzzy,
-        &registry,
         &mut refresh_fn,
     ) {
         Ok(pack) => pack,

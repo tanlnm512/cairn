@@ -1,10 +1,6 @@
 # cairn-canonical-dump 1
-[table agent_symbols]
-# columns: agent_id	symbol	memory_id	kind	ts
 [table closure_state]
 # columns: key	value
-[table communities]
-# columns: id	label	size
 [table edges]
 # columns: id	source_id	target_id	target_name	kind	line	column	resolution	source	ref_name	receiver_type	call_arity
 @E|@S|@F|corpus|.github/scripts/bench_compare.py|_baseline_source|function|60|88|0|5|calls|62|0|n|get|dict|1	@S|@F|corpus|.github/scripts/bench_compare.py|_baseline_source|function|60|88|0|5	\N	get	calls	62	0	unresolved	tree_sitter	get	dict	1
@@ -15974,7 +15970,9 @@
 corpus	corpus	.	python	\N	<TS>
 [table schema_meta]
 # columns: key	value
+agent_symbols.drop	applied
 closure_state.table	applied
+communities.drop	applied
 edges.call_arity	applied
 edges.receiver_type	applied
 edges.ref_name	applied
@@ -16003,8 +16001,6 @@ transitive_edges.key	applied
 transitive_edges.target_id	applied
 [table skipped_files]
 # columns: id	repo_id	path	reason	size_bytes	recorded_at
-[table symbol_communities]
-# columns: community_id	symbol_id	structural_degree
 [table symbols]
 # columns: id	file_id	name	qualified_name	kind	line_start	line_end	column_start	column_end	docstring	modifiers	metadata	parameters	return_type	parent_scope	imports_summary	body	source	arity
 @S|@F|corpus|.github/scripts/bench_compare.py|_baseline_source|function|60|88|0|5	@F|corpus|.github/scripts/bench_compare.py	_baseline_source	_baseline_source	function	60	88	0	5	One line naming WHICH baseline the numbers are against and why.	[]	\N	\N	\N	\N	json, os, sys, pathlib.Path, cairn.bench.compare_reports	dataset = baseline.get("dataset")\ndataset = dataset if isinstance(dataset, dict) else {}\nbase_corpus = baseline.get("corpus")\nbase_corpus = base_corpus if isinstance(base_corpus, dict) else {}\nif not rolling:\n        return (\n            f"Baseline **{dataset.get('version', 'DS-v1')}** "\n            f"({base_corpus.get('files', '?')} files) from "\n            f"**{baseline.get('timestamp', 'unknown time')}** -- COLD START: no "\n            f"rolling CI baseline cached yet (the next `main` push mints one); "\n            f"this fallback is the reference-local artifact, so deltas below "\n            f"carry cross-machine noise -- treat them as a prompt to run "\n            f"`cairn bench --compare` locally, not as a verdict;"\n        )\nsha = None\nif ROLLING_SHA.exists():\n        sha = ROLLING_SHA.read_text(encoding="utf-8").strip() or None\nminted = (\n        f"minted on `main` @ `{sha[:12]}`" if sha\n        else "minted on `main` (mint commit unavailable)"\n    )\nreturn (\n        f"Baseline **rolling CI** ({base_corpus.get('files', '?')} files) "\n        f"{minted} "\n        f"({baseline.get('timestamp', 'unknown time')}) -- same hosted "\n        f"runner class, deltas are comparable;"\n    )	tree_sitter	2

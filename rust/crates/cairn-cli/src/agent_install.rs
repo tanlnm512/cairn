@@ -62,11 +62,12 @@ pub const SLASH_COMMANDS: [&str; 5] = [
 ];
 
 const MARKER: &str = "cairn";
-const HOOK_ENTRYPOINTS: [&str; 4] = [
+const HOOK_ENTRYPOINTS: [&str; 5] = [
     "post_edit",
     "session_end",
     "post_tool_failure",
     "session_start",
+    "pre_search",
 ];
 
 /// Outcome of one client installer run, with written paths and verification verdict.

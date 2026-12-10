@@ -125,6 +125,10 @@ async fn keyless_daemon_serves_tools_and_healthz() {
             "trace_flow",
             json!({"entry": "search_symbols", "max_depth": 2}),
         ),
+        (
+            "trace_flow",
+            json!({"story": "# Search symbols\nI want to search symbols by pattern.\nAC1: wildcard patterns match"}),
+        ),
         ("recall_memory", json!({"query": "search_symbols"})),
         ("get_compass", json!({"module": "cairn-daemon"})),
         (
@@ -330,6 +334,50 @@ fn call_text(client: &mut McpClient, tool: &str, args: Value) -> (bool, String) 
         .unwrap_or("")
         .to_string();
     (is_err, text)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_accepted_path_answers_a_matching_query_from_the_cache() {
+    let temp = seeded_store("path-cache");
+    let mut config = DaemonConfig::for_store(temp.0.join("nav-store.kg"));
+    config.api_key = None;
+    config.allow_writes = true;
+    let (addr, handle) = server::serve_config(config, "127.0.0.1:0".parse().unwrap())
+        .await
+        .expect("serve");
+    let mut client = McpClient::connect(addr).expect("connect");
+    client.initialize();
+    let query = "search symbols by wildcard pattern";
+
+    let (err, text) = call_text(
+        &mut client,
+        "record_memory",
+        json!({"type": "path", "tool": "semantic_search", "title": query, "body": "`search_symbols`"}),
+    );
+    assert!(
+        !err && text.contains("Confirmed semantic_search path"),
+        "{text}"
+    );
+
+    let (err, text) = call_text(&mut client, "semantic_search", json!({"query": query}));
+    assert!(
+        !err && text.contains("(cached path, 1 match(es))"),
+        "{text}"
+    );
+    assert!(text.contains("search_symbols"), "{text}");
+    let (_, text) = call_text(
+        &mut client,
+        "semantic_search",
+        json!({"query": query, "cache": false}),
+    );
+    assert!(!text.contains("cached path"), "{text}");
+    let (err, text) = call_text(&mut client, "explore", json!({"query": query}));
+    assert!(
+        !err && text.starts_with("Cached: accepted semantic_search path"),
+        "{text}"
+    );
+
+    handle.stop();
 }
 
 #[tokio::test(flavor = "multi_thread")]

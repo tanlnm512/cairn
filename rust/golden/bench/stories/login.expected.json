@@ -1,0 +1,47 @@
+{
+  "story": "login",
+  "steps": [
+    {
+      "file": "src/routes/users.routes.ts",
+      "symbol": "mountUserRoutes"
+    },
+    {
+      "file": "src/controllers/users.controller.ts",
+      "symbol": "login"
+    },
+    {
+      "file": "src/services/user.service.ts",
+      "symbol": "authenticate"
+    },
+    {
+      "file": "src/repositories/user.repository.ts",
+      "symbol": "findUserByEmail"
+    },
+    {
+      "file": "src/services/password.service.ts",
+      "symbol": "verifyPassword"
+    },
+    {
+      "file": "src/services/user.service.ts",
+      "symbol": "toUserView"
+    },
+    {
+      "file": "src/services/token.service.ts",
+      "symbol": "signToken"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "file": "src/services/user.service.ts",
+      "symbol": "authenticate",
+      "evidence": "if (!user || !verifyPassword(password, user.passwordHash)) {"
+    },
+    {
+      "id": "AC2",
+      "file": "src/services/user.service.ts",
+      "symbol": "toUserView",
+      "evidence": "token: signToken(user.id),"
+    }
+  ]
+}

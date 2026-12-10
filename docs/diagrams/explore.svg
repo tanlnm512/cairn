@@ -83,7 +83,7 @@
           <text x="656" y="196" fill="#2d3142">One hop</text>
           <text x="216" y="468" fill="#2d3142">Source spans</text>
           <text x="392" y="468" fill="#2d3142">Blast radius</text>
-          <text x="568" y="468" fill="#2d3142">Dispatch and taint</text>
+          <text x="568" y="468" fill="#2d3142">Dispatch</text>
           <text x="744" y="468" fill="#bf4520">Tribal memory</text>
         </g>
 

@@ -102,22 +102,6 @@ fn note_failure_signature(conn: &Connection, sig: &str, tool_name: &str) -> rusq
     .map(|n| n - 1)
 }
 
-/// The `--symbols` list; an empty element is a usage error.
-fn parse_symbol_list(usage: &str, symbols: &str) -> Result<Vec<String>, ExitCode> {
-    let list: Vec<String> = symbols.split(',').map(|s| s.trim().to_string()).collect();
-    if list.iter().any(String::is_empty) {
-        return Err(usage_error(
-            usage,
-            "--symbols requires a non-empty comma-separated list.",
-        ));
-    }
-    Ok(list)
-}
-
-fn require_agent_id(usage: &str, agent_id: &str) -> Result<String, ExitCode> {
-    tools_km::validate_agent_id(agent_id).map_err(|e| usage_error(usage, &e.0))
-}
-
 /// `--tier` must name a memory tier.
 fn require_tier(usage: &str, tier: &str) -> Result<(), ExitCode> {
     if tools_km::TIERS.contains(&tier) {
@@ -136,7 +120,6 @@ pub(super) fn memory_search(
     query: &str,
     tier: Option<&str>,
     as_of: Option<&str>,
-    agent: Option<&str>,
     limit: i64,
     db: Option<&str>,
     knowledge: Option<&str>,
@@ -148,9 +131,6 @@ pub(super) fn memory_search(
         return code;
     }
     if let Err(code) = (|| -> Result<(), ExitCode> {
-        if let Some(agent) = agent {
-            require_agent_id(USAGE, agent)?;
-        }
         let db_file = db_path(db);
         // Search records its references, so the store must already exist.
         if !db_file.exists() {
@@ -171,28 +151,6 @@ pub(super) fn memory_search(
                     return Err(usage_error(USAGE, &e.0));
                 }
             };
-        let mut attribution: std::collections::HashMap<String, String> =
-            std::collections::HashMap::new();
-        if let Some(agent) = agent {
-            let result_ids: std::collections::HashSet<String> =
-                results.iter().map(|c| c.concept_id.clone()).collect();
-            match tools_km::shared_recall_entries(
-                &conn,
-                &bundle,
-                agent,
-                query,
-                tier,
-                false,
-                as_of,
-                &result_ids,
-            ) {
-                Ok((extra, shared)) => {
-                    attribution = shared;
-                    results.extend(extra);
-                }
-                Err(e) => return Err(usage_error(USAGE, &e.0)),
-            }
-        }
         if results.is_empty() {
             println!("No memories matching '{query}'.");
             return Ok(());
@@ -200,9 +158,6 @@ pub(super) fn memory_search(
         results.truncate(limit as usize);
         for c in &results {
             println!("{}", memory_line(c, Some(&conn), true, true));
-            if let Some(line) = attribution.get(&c.concept_id) {
-                println!("    {line}");
-            }
         }
         if let Ok(hint) = tools_km::unembedded_memory_hint(&conn, &bundle)
             && !hint.is_empty()
@@ -558,111 +513,6 @@ pub(super) fn memory_purge(
         }
         Err(e) => cli_err(&e.0),
     }
-}
-
-pub(super) fn memory_share(
-    memory_id: Option<&str>,
-    agent_id: &str,
-    symbols: &str,
-    db: Option<&str>,
-) -> ExitCode {
-    const USAGE: &str = "memory share [MEMORY_ID] [OPTIONS]";
-    let (agent_id, symbol_list) = match (
-        require_agent_id(USAGE, agent_id),
-        parse_symbol_list(USAGE, symbols),
-    ) {
-        (Ok(agent_id), Ok(symbol_list)) => (agent_id, symbol_list),
-        (Err(code), _) | (_, Err(code)) => return code,
-    };
-    let bundle = memory_bundle(None, db);
-    let db_file = db_path(db);
-    let conn = match open_db_writable(&db_file) {
-        Ok(conn) => conn,
-        Err(e) => return open_failed(&db_file, e),
-    };
-    match tools_km::share_memory(&bundle, &agent_id, &symbol_list, memory_id, &conn) {
-        Ok(inserted) if inserted > 0 => {
-            println!(
-                "Shared for agent '{agent_id}': {} ({inserted} new row(s)).",
-                symbol_list.join(", ")
-            );
-            ExitCode::SUCCESS
-        }
-        Ok(_) => {
-            println!("Nothing new recorded: agent '{agent_id}' already shares these symbols.");
-            ExitCode::SUCCESS
-        }
-        Err(e) => cli_err(&e.0),
-    }
-}
-
-pub(super) fn memory_check(agent_id: &str, symbols: &str, db: Option<&str>) -> ExitCode {
-    const USAGE: &str = "memory check [OPTIONS]";
-    let (agent_id, symbol_list) = match (
-        require_agent_id(USAGE, agent_id),
-        parse_symbol_list(USAGE, symbols),
-    ) {
-        (Ok(agent_id), Ok(symbol_list)) => (agent_id, symbol_list),
-        (Err(code), _) | (_, Err(code)) => return code,
-    };
-    let db_file = db_path(db);
-    let conn = match open_db_writable(&db_file) {
-        Ok(conn) => conn,
-        Err(e) => return open_failed(&db_file, e),
-    };
-    let ts = cairn_query::tools_km::iso_utc_now();
-    for symbol in &symbol_list {
-        let updated = conn
-            .execute(
-                "UPDATE agent_symbols SET ts = ? \
-                 WHERE agent_id = ? AND symbol = ? AND kind = 'intent' AND memory_id IS NULL",
-                rusqlite::params![ts, agent_id, symbol],
-            )
-            .unwrap_or(0);
-        if updated == 0 {
-            let _ = conn.execute(
-                "INSERT INTO agent_symbols (agent_id, symbol, memory_id, kind, ts) \
-                 VALUES (?, ?, NULL, 'intent', ?)",
-                rusqlite::params![agent_id, symbol, ts],
-            );
-        }
-    }
-    let ro_conn = match open_db_read_only(&db_file) {
-        Ok(conn) => conn,
-        Err(e) => return cli_err(&e.to_string()),
-    };
-    let conflicts = match tools_km::check_overlap(&agent_id, &symbol_list, &ro_conn, 7) {
-        Ok(rows) => rows,
-        Err(e) => return cli_err(&e.0),
-    };
-    if conflicts.is_empty() {
-        println!(
-            "No overlap: no other agent has recent activity on {}.",
-            symbol_list.join(", ")
-        );
-        return ExitCode::SUCCESS;
-    }
-    let mut by_agent: Vec<(String, Vec<String>)> = Vec::new();
-    for row in &conflicts {
-        match by_agent
-            .iter_mut()
-            .find(|(agent, _)| *agent == row.agent_id)
-        {
-            Some((_, syms)) => {
-                if !syms.contains(&row.symbol) {
-                    syms.push(row.symbol.clone());
-                }
-            }
-            None => by_agent.push((row.agent_id.clone(), vec![row.symbol.clone()])),
-        }
-    }
-    for (other_agent, syms) in &by_agent {
-        println!(
-            "Overlap warning: agent '{other_agent}' has recent activity on {}",
-            syms.join(", ")
-        );
-    }
-    ExitCode::SUCCESS
 }
 
 /// Best-effort embed of freshly saved memories; failures defer to `memory embed`.

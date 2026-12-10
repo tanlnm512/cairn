@@ -84,9 +84,6 @@ fn fixture(tag: &str) -> Fixture {
             VALUES ('{now}.0', 'empty_result', 'sess1', '{{"tool": "semantic_search", "query_kind": "semantic_search"}}'),
                    ('{now}.0', 'truncate_result', 'sess1', '{{"tool": "explore", "from_chars": 90000, "to_chars": 40000}}'),
                    ('{now}.0', 'semantic_backend', 'sess1', '{{"tool": "semantic_search", "backend": "hash"}}');
-        INSERT INTO communities (id, label, size) VALUES (1, 'core', 2);
-        INSERT INTO symbol_communities (community_id, symbol_id, structural_degree)
-            VALUES (1, 's1', 3), (1, 's3', 1);
         INSERT INTO knowledge_edges (doc_id, related_id, relation, kind)
             VALUES ('knowledge/business-rule/auth-rule', 'knowledge/spec/auth-spec', 'relates', 'curated');
         INSERT INTO knowledge_doc_refs (doc_id, ref, ref_kind, verified)
@@ -448,16 +445,8 @@ async fn history_tokens_chains_routes_parity() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn communities_database_editor_routes_parity() {
+async fn database_editor_routes_parity() {
     let server = Serving::new("sys");
-
-    let (status, body, _) = server.get("/communities").await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.contains("core"), "{body}");
-
-    let (status, body, _) = server.get("/communities?community=1").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("app.run_app"), "{body}");
 
     let (status, body, _) = server.get("/database").await;
     assert_eq!(status, StatusCode::OK);

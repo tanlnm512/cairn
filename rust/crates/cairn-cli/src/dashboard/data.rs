@@ -1062,83 +1062,6 @@ pub fn get_session_chains(
     })
 }
 
-// --- communities ---
-
-fn table_present(conn: &Connection, table: &str) -> bool {
-    scalar_i64(
-        conn,
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
-        &[&table],
-    )
-    .unwrap_or(0)
-        > 0
-}
-
-const COMMUNITY_HUB_CAP: usize = 3;
-
-/// Persisted communities with size and top hubs in stored id order.
-pub fn get_communities(conn: &Connection) -> Vec<Value> {
-    if !table_present(conn, "communities") {
-        return Vec::new();
-    }
-    let Ok(rows) = cairn_build::communities::community_rows(conn) else {
-        return Vec::new();
-    };
-    rows.into_iter()
-        .map(|(id, label, size)| {
-            let hubs: Vec<Value> =
-                cairn_build::communities::hub_rows(conn, Some(id), COMMUNITY_HUB_CAP)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|hub| {
-                        json!({
-                            "qualified_name": hub.qualified_name,
-                            "structural_degree": hub.structural_degree,
-                        })
-                    })
-                    .collect();
-            json!({
-                "id": id,
-                "label": label,
-                "size": size,
-                "hubs": hubs,
-            })
-        })
-        .collect()
-}
-
-/// One community with its degree-ranked member symbols.
-pub fn get_community_members(conn: &Connection, community_id: i64) -> Option<Value> {
-    if !table_present(conn, "communities") {
-        return None;
-    }
-    let row = query_rows(
-        conn,
-        "SELECT id, label, size FROM communities WHERE id = ?",
-        &[&community_id],
-    )
-    .into_iter()
-    .next()?;
-    let members = query_rows(
-        conn,
-        "SELECT s.qualified_name AS qualified_name,
-                f.path AS path,
-                sc.structural_degree AS structural_degree
-         FROM symbol_communities sc
-         JOIN symbols s ON s.id = sc.symbol_id
-         JOIN files f ON f.id = s.file_id
-         WHERE sc.community_id = ?
-         ORDER BY sc.structural_degree DESC, f.path, s.qualified_name",
-        &[&community_id],
-    );
-    Some(json!({
-        "id": row["id"],
-        "label": row["label"],
-        "size": row["size"],
-        "members": members,
-    }))
-}
-
 // --- editor JSON API ---
 
 pub const EDITOR_DEFAULT_DEPTH: i64 = 2;
@@ -1506,35 +1429,6 @@ mod tests {
         let (preset, cutoff) = resolve_window(None, now);
         assert_eq!(preset, "all");
         assert_eq!(cutoff, None);
-    }
-
-    #[test]
-    fn communities_return_top_k_hubs_per_community() {
-        let conn = memory_conn();
-        conn.execute_batch(
-            "CREATE TABLE communities (id INTEGER PRIMARY KEY, label TEXT, size INTEGER);
-             CREATE TABLE symbol_communities (community_id INTEGER, symbol_id TEXT, structural_degree INTEGER);
-             INSERT INTO files (id, path, repo_id) VALUES (1, 'src/a.rs', 'r1');
-             INSERT INTO symbols (id, name, kind, qualified_name, file_id) VALUES
-                ('s1', 'a', 'function', 'm.a', 1),
-                ('s2', 'b', 'function', 'm.b', 1),
-                ('s3', 'c', 'function', 'm.c', 1),
-                ('s4', 'd', 'function', 'm.d', 1),
-                ('s5', 'e', 'function', 'm.e', 1);
-             INSERT INTO communities (id, label, size) VALUES (1, 'core', 5);
-             INSERT INTO symbol_communities (community_id, symbol_id, structural_degree) VALUES
-                (1, 's1', 1), (1, 's2', 9), (1, 's3', 4), (1, 's4', 7), (1, 's5', 2);",
-        )
-        .unwrap();
-        let rows = get_communities(&conn);
-        assert_eq!(rows.len(), 1);
-        let hubs: Vec<&str> = rows[0]["hubs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|h| h["qualified_name"].as_str().unwrap())
-            .collect();
-        assert_eq!(hubs, vec!["m.b", "m.d", "m.c"]);
     }
 
     #[test]

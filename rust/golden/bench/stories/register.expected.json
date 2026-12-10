@@ -1,0 +1,67 @@
+{
+  "story": "register",
+  "steps": [
+    {
+      "file": "src/routes/users.routes.ts",
+      "symbol": "mountUserRoutes"
+    },
+    {
+      "file": "src/controllers/users.controller.ts",
+      "symbol": "register"
+    },
+    {
+      "file": "src/services/user.service.ts",
+      "symbol": "registerAccount"
+    },
+    {
+      "file": "src/repositories/user.repository.ts",
+      "symbol": "findUserByEmail"
+    },
+    {
+      "file": "src/repositories/user.repository.ts",
+      "symbol": "findUserByUsername"
+    },
+    {
+      "file": "src/services/password.service.ts",
+      "symbol": "hashPassword"
+    },
+    {
+      "file": "src/repositories/user.repository.ts",
+      "symbol": "insertUser"
+    },
+    {
+      "file": "src/services/user.service.ts",
+      "symbol": "toUserView"
+    },
+    {
+      "file": "src/services/token.service.ts",
+      "symbol": "signToken"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "file": "src/services/user.service.ts",
+      "symbol": "registerAccount",
+      "evidence": "if (findUserByEmail(email)) {"
+    },
+    {
+      "id": "AC2",
+      "file": "src/services/user.service.ts",
+      "symbol": "registerAccount",
+      "evidence": "if (findUserByUsername(username)) {"
+    },
+    {
+      "id": "AC3",
+      "file": "src/services/user.service.ts",
+      "symbol": "registerAccount",
+      "evidence": "insertUser(email, username, hashPassword(password))"
+    },
+    {
+      "id": "AC4",
+      "file": "src/services/user.service.ts",
+      "symbol": "toUserView",
+      "evidence": "token: signToken(user.id),"
+    }
+  ]
+}

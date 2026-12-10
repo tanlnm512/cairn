@@ -1,14 +1,13 @@
-//! Graph read commands: def, callers, callees, search, impact, deps, tree, path, taint.
+//! Graph read commands: def, callers, callees, search, impact, deps, tree, path.
 
 use super::args::{
     CalleesArgs, CallersArgs, DefArgs, DepsArgs, FederatedSearchArgs, ImpactArgs, PathArgs,
-    SearchArgs, TaintArgs, TreeArgs,
+    SearchArgs, TreeArgs,
 };
-use super::dataflow_communities_viz::{dataflow_json, missing_dataflow_message, print_dataflow};
-use super::init_config::load_config;
+use super::dataflow_viz::{dataflow_json, missing_dataflow_message, print_dataflow};
 use super::shared::{
     TRAVERSAL_MAX_DEPTH, command_error, conn_store_workspace, fmt_int, fresh_or_exit,
-    namespace_table, negative_answer, read_or_exit, refresh_flag, shorten, str_of, usage_error,
+    namespace_table, negative_answer, refresh_flag, shorten, str_of, usage_error,
 };
 use crate::cli_paths::db_arg;
 use crate::cli_rows;
@@ -29,6 +28,10 @@ const SEARCH_ROW_CAP: usize = 100;
 
 /// Impacted-symbol budget of one `impact` traversal.
 const IMPACT_SYMBOL_CAP: i64 = 500;
+/// Non-test impacted symbols above which each depth lists only a few rows.
+const IMPACT_COMPACT_ABOVE: usize = 100;
+const IMPACT_COMPACT_ROWS: usize = 5;
+const IMPACT_ROWS_PER_DEPTH: usize = 20;
 
 /// A no-match answer: `[]` on stdout under `--json`, `note` on stderr, exit 1.
 fn no_match(as_json: bool, note: String) -> ExitCode {
@@ -381,8 +384,8 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         Ok(d) => d,
         Err(e) => return command_error(&e.to_string()),
     };
-    let impacted: Vec<Value> = result
-        .impacted
+    let (shown, tests_excluded) = split_impacted_tests(&result.impacted, args.include_tests);
+    let impacted: Vec<Value> = shown
         .iter()
         .map(|entry| {
             let mut map = Map::new();
@@ -398,8 +401,8 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         .iter()
         .map(|(symbol, depth)| serde_json::json!({"symbol": symbol, "depth": depth}))
         .collect();
-    let total = result.impacted.len();
-    let empty = total == 0;
+    let total = shown.len();
+    let empty = result.impacted.is_empty();
     let collision = args.guard && !result.cycles.is_empty() && total > args.threshold;
     let fallback = if collision {
         match cairn_build::dataflow::get_dataflow(&conn, &args.symbol) {
@@ -416,6 +419,9 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         }
         object.insert("cycles".into(), Value::Array(cycles));
         object.insert("total".into(), Value::from(total as i64));
+        if tests_excluded > 0 {
+            object.insert("tests_excluded".into(), Value::from(tests_excluded as i64));
+        }
         object.insert("truncated".into(), Value::from(result.truncated));
         if !result.substring_seeds.is_empty() {
             let seeds: Vec<Value> = result
@@ -488,6 +494,17 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         return negative_answer();
     }
     println!("Total impacted: {}", fmt_int(total as i64));
+    if tests_excluded > 0 {
+        println!("Tests excluded: {tests_excluded} (--include-tests lists them)");
+    }
+    let per_depth = if total > IMPACT_COMPACT_ABOVE {
+        println!(
+            "Common name: first {IMPACT_COMPACT_ROWS} per depth shown; --json has the full list."
+        );
+        IMPACT_COMPACT_ROWS
+    } else {
+        IMPACT_ROWS_PER_DEPTH
+    };
     if !dependents.is_empty() {
         let consumers: Vec<String> = dependents
             .iter()
@@ -507,14 +524,14 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
             caps.join(" and the ")
         );
     }
-    let mut depths: Vec<i64> = result.impacted.iter().map(|e| e.depth).collect();
+    let mut depths: Vec<i64> = shown.iter().map(|e| e.depth).collect();
     depths.sort();
     depths.dedup();
     for d in depths {
         let group: Vec<&cairn_query::tools_nav::ImpactEntry> =
-            result.impacted.iter().filter(|e| e.depth == d).collect();
+            shown.iter().filter(|e| e.depth == d).copied().collect();
         println!("\nDepth {d} ({}):", group.len());
-        for entry in group.iter().take(20) {
+        for entry in group.iter().take(per_depth) {
             println!(
                 "  {:<30} {}  ({})",
                 entry.symbol,
@@ -522,11 +539,27 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
                 entry.repo
             );
         }
-        if group.len() > 20 {
-            println!("  ... and {} more", group.len() - 20);
+        if group.len() > per_depth {
+            println!("  ... and {} more", group.len() - per_depth);
         }
     }
     ExitCode::SUCCESS
+}
+
+/// Impacted entries to show, and how many test symbols were left out.
+fn split_impacted_tests(
+    impacted: &[cairn_query::tools_nav::ImpactEntry],
+    include_tests: bool,
+) -> (Vec<&cairn_query::tools_nav::ImpactEntry>, usize) {
+    let is_test = |e: &cairn_query::tools_nav::ImpactEntry| {
+        cairn_query::tools_nav::is_test_symbol(&e.file, &e.symbol, "").is_some()
+    };
+    if include_tests {
+        return (impacted.iter().collect(), 0);
+    }
+    let shown: Vec<_> = impacted.iter().filter(|e| !is_test(e)).collect();
+    let excluded = impacted.len() - shown.len();
+    (shown, excluded)
 }
 
 /// The note naming the substring matches a symbol was seeded from; None when it resolved exactly.
@@ -971,102 +1004,6 @@ pub(super) fn path(args: PathArgs) -> ExitCode {
     }
     if paths.len() > limit {
         eprintln!("Paths capped at {limit}; raise --limit for more.");
-    }
-    ExitCode::SUCCESS
-}
-
-/// taint handler.
-pub(super) fn taint(args: TaintArgs) -> ExitCode {
-    if let Some(max_depth) = args.max_depth
-        && max_depth < 1
-    {
-        return usage_error("--max-depth must be >= 1.");
-    }
-    if args.limit < 1 {
-        return usage_error("--limit must be >= 1.");
-    }
-    let ws = store_paths::resolve_workspace(None);
-    let config = load_config(ws);
-    let registry = cairn_query::graph::merged_registry(&config.taint_sources, &config.taint_sinks);
-    let unknown: Vec<String> = [
-        ("source", &args.from_pattern, &registry.0),
-        ("sink", &args.to_pattern, &registry.1),
-    ]
-    .into_iter()
-    .filter_map(|(kind, pattern, table)| {
-        let categories: Vec<&str> = table.iter().map(|(c, _)| c.as_str()).collect();
-        let names: Vec<&str> = table
-            .iter()
-            .flat_map(|(_, n)| n.iter().map(String::as_str))
-            .collect();
-        if categories.contains(&pattern.as_str()) || names.contains(&pattern.as_str()) {
-            None
-        } else {
-            let mut sorted_categories = categories.to_vec();
-            sorted_categories.sort();
-            Some(format!(
-                "unknown {kind} pattern '{pattern}' (known {kind} categories: {})",
-                if sorted_categories.is_empty() {
-                    "none".to_string()
-                } else {
-                    sorted_categories.join(", ")
-                }
-            ))
-        }
-    })
-    .collect();
-    if !unknown.is_empty() {
-        return usage_error(&unknown.join("; "));
-    }
-    let db = db_arg(&args.db);
-    let conn = match read_or_exit(&db) {
-        Ok(conn) => conn,
-        Err(code) => return code,
-    };
-    let effective_depth = args.max_depth.unwrap_or(CLOSURE_MAX_DEPTH);
-    let limit = args.limit as usize;
-    // Fetches one path past the limit.
-    let paths = match cairn_query::graph::find_paths_registry_limited(
-        &conn,
-        &registry,
-        &args.from_pattern,
-        &args.to_pattern,
-        args.fuzzy,
-        effective_depth,
-        limit + 1,
-    ) {
-        Ok(paths) => paths,
-        Err(e) => return command_error(&e.to_string()),
-    };
-    if paths.is_empty() {
-        eprintln!(
-            "No taint paths from '{}' to '{}'.",
-            args.from_pattern, args.to_pattern
-        );
-        return negative_answer();
-    }
-    // Hops count edges, the unit `--max-depth` uses.
-    for (index, taint_path) in paths.iter().take(limit).enumerate() {
-        println!(
-            "taint path {} ({} -> {}, {} hops):",
-            index + 1,
-            args.from_pattern,
-            args.to_pattern,
-            taint_path.hops.len().saturating_sub(1)
-        );
-        for hop in &taint_path.hops {
-            let line = hop
-                .line
-                .map(|l| l.to_string())
-                .unwrap_or_else(|| "?".into());
-            println!(
-                "  {}:{} {} [{}]",
-                hop.file, line, hop.symbol, hop.resolution
-            );
-        }
-    }
-    if paths.len() > limit {
-        eprintln!("Taint paths capped at {limit}; raise --limit for more.");
     }
     ExitCode::SUCCESS
 }

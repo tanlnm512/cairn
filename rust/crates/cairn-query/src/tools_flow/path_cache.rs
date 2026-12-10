@@ -1,0 +1,716 @@
+//! Path cache: accepted answers (confirmed story flows, recorded explore and semantic_search
+//! paths) kept as `path` memories and matched against a new query before any search runs.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::Connection;
+use yaml_rust2::Yaml;
+use yaml_rust2::yaml::Hash;
+
+use super::story::Sources;
+use super::story_entry::parse_registration;
+use super::story_text::{Vocabulary, concepts};
+use crate::graph::{SymbolRow, find_definition, find_definition_by_id};
+use crate::tools_km::{self, Bundle, Concept, ToolError, ys};
+
+pub(crate) const PATH_TYPE: &str = "path";
+/// Weighted cosine (idf over symbol names) a stored intent needs to answer a new query.
+pub const MATCH_THRESHOLD: f64 = 0.8;
+const CONFIRM_BONUS: f64 = 0.03;
+const REUSE_BONUS: f64 = 0.01;
+const BONUS_CAP: f64 = 0.15;
+const PATH_SCORE: f64 = 0.9;
+/// Titles start with this, so stored ids carry it and a lookup reads only path memories.
+const TITLE_PREFIX: &str = "Path: ";
+const SLUG_MARK: &str = "path-";
+const REF_SESSION: &str = "path-cache";
+const ALL_TOOLS: [&str; 3] = ["story", "explore", "semantic_search"];
+
+/// One stored step: enough to find the symbol again after a rebuild renumbers ids.
+#[derive(Debug, Clone)]
+pub(crate) struct PathStep {
+    pub symbol: String,
+    pub qualified: Option<String>,
+    pub file: String,
+    pub line: i64,
+    pub role: String,
+    pub detail: String,
+    pub depth: usize,
+    pub parent: Option<usize>,
+}
+
+/// A stored step found in the current graph; `text` holds a route's registration lines.
+#[derive(Debug, Clone)]
+pub(crate) struct Located {
+    pub row: SymbolRow,
+    pub line: i64,
+    pub text: Vec<String>,
+}
+
+pub(crate) struct NewPath<'a> {
+    pub tool: &'a str,
+    pub intent: &'a str,
+    pub terms: &'a BTreeMap<String, f64>,
+    pub entry: &'a str,
+    pub steps: Vec<PathStep>,
+}
+
+/// Where a cached answer came from.
+#[derive(Debug, Clone)]
+pub struct Provenance {
+    pub memory: String,
+    pub tool: String,
+    pub intent: String,
+    pub similarity: f64,
+    pub confirmations: i64,
+    pub reuses: i64,
+    pub since: String,
+}
+
+impl Provenance {
+    pub fn line(&self, rerun: &str) -> String {
+        format!(
+            "Cached: accepted {} path {} (match {:.2}, confirmed {}x, reused {}x, since {}); {rerun} searches afresh",
+            self.tool, self.memory, self.similarity, self.confirmations, self.reuses, self.since
+        )
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "memory": self.memory,
+            "tool": self.tool,
+            "intent": self.intent,
+            "similarity": (self.similarity * 10000.0).round() / 10000.0,
+            "confirmations": self.confirmations,
+            "reuses": self.reuses,
+            "since": self.since,
+        })
+    }
+}
+
+pub(crate) struct Hit {
+    pub provenance: Provenance,
+    pub steps: Vec<PathStep>,
+    pub located: Vec<Located>,
+}
+
+/// Outcome of storing an accepted path.
+#[derive(Debug, Clone)]
+pub struct Recorded {
+    pub memory: String,
+    pub confirmations: i64,
+    pub superseded: Option<String>,
+    pub steps: usize,
+}
+
+impl Recorded {
+    pub fn line(&self, what: &str) -> String {
+        let superseded = self
+            .superseded
+            .as_ref()
+            .map(|old| format!("; supersedes {old}"))
+            .unwrap_or_default();
+        format!(
+            "Confirmed {what} -> {} ({} steps, confirmed {}x{superseded})",
+            self.memory, self.steps, self.confirmations
+        )
+    }
+}
+
+/// Lookup behavior: the tools whose paths may answer, and whether a hit or a stale path may
+/// write (reuse refs, expiry).
+pub(crate) struct Lookup<'a> {
+    pub tools: &'a [&'a str],
+    pub writable: bool,
+}
+
+fn now_key() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    tools_km::instant_key(secs)
+}
+
+fn yaml_f64(value: &Yaml) -> Option<f64> {
+    match value {
+        Yaml::Real(text) => text.parse().ok(),
+        Yaml::Integer(i) => Some(*i as f64),
+        _ => None,
+    }
+}
+
+fn ext_i64(concept: &Concept, key: &str) -> i64 {
+    concept.ext(key).and_then(Yaml::as_i64).unwrap_or(0)
+}
+
+fn is_path_id(cid: &str) -> bool {
+    let base = cid.rsplit('/').next().unwrap_or(cid);
+    base.starts_with(SLUG_MARK) || base.contains(&format!("-{SLUG_MARK}"))
+}
+
+/// Latest, currently valid path memories; decay's archive tier no longer answers.
+fn current_paths(bundle: &Bundle) -> Vec<Concept> {
+    let key = now_key();
+    bundle
+        .list_concepts(Some("memory/"))
+        .into_iter()
+        .filter(|cid| is_path_id(cid))
+        .filter_map(|cid| bundle.read_concept(&cid).ok())
+        .filter(|c| {
+            c.ext_str("memory_type") == Some(PATH_TYPE)
+                && c.ext_str("memory_tier") != Some("archived")
+                && tools_km::memory_is_current(c, &key)
+        })
+        .collect()
+}
+
+fn terms_of(concept: &Concept) -> BTreeMap<String, f64> {
+    match concept.ext("path_terms") {
+        Some(Yaml::Hash(hash)) => hash
+            .iter()
+            .filter_map(|(k, v)| Some((k.as_str()?.to_string(), yaml_f64(v)?)))
+            .collect(),
+        _ => BTreeMap::new(),
+    }
+}
+
+fn steps_of(concept: &Concept) -> Vec<PathStep> {
+    let Some(Yaml::Array(items)) = concept.ext("path_steps") else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let Yaml::Hash(hash) = item else {
+                return None;
+            };
+            let get = |key: &str| hash.get(&ys(key));
+            let text = |key: &str| get(key).and_then(Yaml::as_str).map(str::to_string);
+            let number = |key: &str| get(key).and_then(Yaml::as_i64);
+            Some(PathStep {
+                symbol: text("symbol")?,
+                qualified: text("qualified"),
+                file: text("file")?,
+                line: number("line").unwrap_or(0),
+                role: text("role").unwrap_or_else(|| "call".to_string()),
+                detail: text("detail").unwrap_or_default(),
+                depth: usize::try_from(number("depth").unwrap_or(0)).unwrap_or(0),
+                parent: number("parent").and_then(|p| usize::try_from(p).ok()),
+            })
+        })
+        .collect()
+}
+
+fn step_yaml(step: &PathStep) -> Yaml {
+    let mut hash = Hash::new();
+    hash.insert(ys("symbol"), ys(&step.symbol));
+    if let Some(qualified) = &step.qualified {
+        hash.insert(ys("qualified"), ys(qualified));
+    }
+    hash.insert(ys("file"), ys(&step.file));
+    hash.insert(ys("line"), Yaml::Integer(step.line));
+    hash.insert(ys("role"), ys(&step.role));
+    if !step.detail.is_empty() {
+        hash.insert(ys("detail"), ys(&step.detail));
+    }
+    hash.insert(ys("depth"), Yaml::Integer(step.depth as i64));
+    if let Some(parent) = step.parent {
+        hash.insert(ys("parent"), Yaml::Integer(parent as i64));
+    }
+    Yaml::Hash(hash)
+}
+
+/// Concepts of a free-text query, equally weighted.
+pub(crate) fn query_terms(query: &str) -> BTreeMap<String, f64> {
+    concepts(query).into_iter().map(|c| (c, 1.0)).collect()
+}
+
+/// Cosine of the idf-weighted concept vectors.
+pub(crate) fn similarity(
+    a: &BTreeMap<String, f64>,
+    b: &BTreeMap<String, f64>,
+    vocab: &Vocabulary,
+) -> f64 {
+    let weigh = |terms: &BTreeMap<String, f64>| -> BTreeMap<String, f64> {
+        terms
+            .iter()
+            .map(|(c, w)| (c.clone(), w * vocab.idf(c)))
+            .collect()
+    };
+    let (va, vb) = (weigh(a), weigh(b));
+    let dot: f64 = va
+        .iter()
+        .filter_map(|(c, x)| vb.get(c).map(|y| x * y))
+        .sum();
+    let norm = |v: &BTreeMap<String, f64>| v.values().map(|x| x * x).sum::<f64>().sqrt();
+    let denominator = norm(&va) * norm(&vb);
+    if denominator > 0.0 {
+        dot / denominator
+    } else {
+        0.0
+    }
+}
+
+fn reuses(conn: &Connection, memory: &str, carried: i64) -> i64 {
+    let counted: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM memory_refs WHERE memory_path = ?1",
+            [memory],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    counted + carried
+}
+
+fn find_in_file(conn: &Connection, step: &PathStep) -> Option<SymbolRow> {
+    let id: String = conn
+        .query_row(
+            "SELECT s.id FROM symbols s JOIN files f ON f.id = s.file_id \
+             WHERE s.name = ?1 AND f.path = ?2 \
+             ORDER BY (s.qualified_name IS ?3) DESC, abs(coalesce(s.line_start, 0) - ?4), s.id \
+             LIMIT 1",
+            rusqlite::params![step.symbol, step.file, step.qualified, step.line],
+            |r| r.get(0),
+        )
+        .ok()?;
+    find_definition_by_id(conn, &id)
+}
+
+fn verb_aliases(verb: &str) -> Vec<String> {
+    match verb {
+        "DELETE" => vec!["delete".to_string(), "del".to_string()],
+        other => vec![other.to_ascii_lowercase()],
+    }
+}
+
+/// The registration of `verb path` inside the owner's body: its line and source lines.
+fn find_registration(
+    sources: &mut Sources,
+    owner: &SymbolRow,
+    detail: &str,
+) -> Option<(i64, Vec<String>)> {
+    let (verb, path) = detail.split_once(' ')?;
+    let lines = sources.lines(&owner.repo, &owner.file_path)?;
+    let start = owner.line_start.unwrap_or(1);
+    let end = owner.line_end.unwrap_or(start).max(start);
+    let aliases = verb_aliases(verb);
+    (start..=end).find_map(|line| {
+        aliases.iter().find_map(|alias| {
+            let (found, _, text) = parse_registration(lines, line, alias)?;
+            (found == path).then_some((line, text))
+        })
+    })
+}
+
+fn locate(conn: &Connection, sources: &mut Sources, step: &PathStep) -> Option<Located> {
+    let row = find_in_file(conn, step)?;
+    if step.role == "route" {
+        let (line, text) = find_registration(sources, &row, &step.detail)?;
+        return Some(Located { row, line, text });
+    }
+    Some(Located {
+        line: row.line_start.unwrap_or(0),
+        row,
+        text: Vec::new(),
+    })
+}
+
+/// Every step found again, or None when one was renamed, moved or removed.
+fn locate_all(
+    conn: &Connection,
+    sources: &mut Sources,
+    steps: &[PathStep],
+) -> Option<Vec<Located>> {
+    if steps.is_empty() {
+        return None;
+    }
+    steps.iter().map(|s| locate(conn, sources, s)).collect()
+}
+
+/// Close the path's validity now, linking the successor symbol when one is unambiguous.
+fn expire(conn: &Connection, bundle: &Bundle, mut concept: Concept) {
+    let Ok(_lock) = bundle.lock() else {
+        return;
+    };
+    let successor = tools_km::resolve_successor(conn, &concept.body);
+    let valid_from = concept
+        .ext_str("valid_from")
+        .map(str::to_string)
+        .or_else(|| concept.timestamp.clone())
+        .unwrap_or_else(tools_km::iso_utc_now);
+    let until = tools_km::iso_utc_now();
+    let _ = tools_km::write_validity(
+        &mut concept,
+        &valid_from,
+        Some(&until),
+        successor.as_deref(),
+        Some(bundle),
+        Some(conn),
+    );
+}
+
+struct Match {
+    rank: f64,
+    similarity: f64,
+    memory: String,
+    confirmations: i64,
+    reuses: i64,
+    concept: Concept,
+}
+
+/// The best current path for `terms` whose every step still resolves; stale ones expire.
+pub(crate) fn lookup(
+    conn: &Connection,
+    bundle: &Bundle,
+    sources: &mut Sources,
+    terms: &BTreeMap<String, f64>,
+    vocab: &Vocabulary,
+    how: &Lookup<'_>,
+) -> Option<Hit> {
+    best(
+        conn,
+        bundle,
+        sources,
+        current_paths(bundle),
+        terms,
+        vocab,
+        how,
+    )
+}
+
+fn best(
+    conn: &Connection,
+    bundle: &Bundle,
+    sources: &mut Sources,
+    paths: Vec<Concept>,
+    terms: &BTreeMap<String, f64>,
+    vocab: &Vocabulary,
+    how: &Lookup<'_>,
+) -> Option<Hit> {
+    let mut matches: Vec<Match> = paths
+        .into_iter()
+        .filter(|c| how.tools.contains(&c.ext_str("path_tool").unwrap_or("")))
+        .filter_map(|concept| {
+            let similarity = similarity(terms, &terms_of(&concept), vocab);
+            if similarity < MATCH_THRESHOLD {
+                return None;
+            }
+            let memory = tools_km::rel_cid(bundle, &concept.concept_id);
+            let confirmations = ext_i64(&concept, "path_confirmations").max(1);
+            let reuses = reuses(conn, &memory, ext_i64(&concept, "path_reuses"));
+            let bonus = (CONFIRM_BONUS * (confirmations - 1) as f64 + REUSE_BONUS * reuses as f64)
+                .min(BONUS_CAP);
+            Some(Match {
+                rank: similarity + bonus,
+                similarity,
+                memory,
+                confirmations,
+                reuses,
+                concept,
+            })
+        })
+        .collect();
+    matches.sort_by(|a, b| {
+        b.rank
+            .total_cmp(&a.rank)
+            .then_with(|| a.memory.cmp(&b.memory))
+    });
+    for found in matches {
+        let steps = steps_of(&found.concept);
+        let Some(located) = locate_all(conn, sources, &steps) else {
+            if how.writable {
+                expire(conn, bundle, found.concept);
+            }
+            continue;
+        };
+        if how.writable {
+            tools_km::record_internal_reference(conn, &found.memory, "path cache hit", REF_SESSION);
+        }
+        let since = found
+            .concept
+            .ext_str("valid_from")
+            .map(str::to_string)
+            .or_else(|| found.concept.timestamp.clone())
+            .unwrap_or_default();
+        return Some(Hit {
+            provenance: Provenance {
+                tool: found.concept.ext_str("path_tool").unwrap_or("").to_string(),
+                intent: found
+                    .concept
+                    .ext_str("path_intent")
+                    .unwrap_or("")
+                    .to_string(),
+                memory: found.memory,
+                similarity: found.similarity,
+                confirmations: found.confirmations,
+                reuses: found.reuses,
+                since,
+            },
+            steps,
+            located,
+        });
+    }
+    None
+}
+
+/// Free-text lookup for explore and semantic_search: any tool's accepted path may answer.
+pub(crate) fn lookup_query(
+    conn: &Connection,
+    bundle: &Bundle,
+    workspace: &Path,
+    query: &str,
+    writable: bool,
+) -> Option<Hit> {
+    let paths = current_paths(bundle);
+    if paths.is_empty() {
+        return None;
+    }
+    let vocab = Vocabulary::load(conn).ok()?;
+    let mut sources = Sources::new(conn, workspace).ok()?;
+    let how = Lookup {
+        tools: &ALL_TOOLS,
+        writable,
+    };
+    best(
+        conn,
+        bundle,
+        &mut sources,
+        paths,
+        &query_terms(query),
+        &vocab,
+        &how,
+    )
+}
+
+fn body(path: &NewPath<'_>) -> String {
+    let mut out = vec![
+        format!("Accepted {} path for: {}", path.tool, path.intent),
+        format!("Entry: {}", path.entry),
+        String::new(),
+    ];
+    for (i, step) in path.steps.iter().enumerate() {
+        let role = match (step.role.as_str(), step.detail.as_str()) {
+            ("call" | "result", _) => String::new(),
+            (role, "") => format!(" ({role})"),
+            (role, detail) => format!(" ({role} {detail})"),
+        };
+        out.push(format!(
+            "{}. `{}` in `{}`{role}",
+            i + 1,
+            step.symbol,
+            step.file
+        ));
+    }
+    out.join("\n")
+}
+
+/// Store an accepted path as a tribal `path` memory; a current path from the same tool and
+/// entry for a matching intent is superseded and its confirmations and reuses carried over.
+pub(crate) fn record(
+    conn: &Connection,
+    bundle: &Bundle,
+    vocab: &Vocabulary,
+    path: NewPath<'_>,
+) -> Result<Recorded, ToolError> {
+    if path.steps.is_empty() {
+        return Err(ToolError("an accepted path needs at least one step".into()));
+    }
+    let _lock = bundle.lock()?;
+    let previous = current_paths(bundle)
+        .into_iter()
+        .filter(|c| {
+            c.ext_str("path_tool") == Some(path.tool) && c.ext_str("path_entry") == Some(path.entry)
+        })
+        .map(|c| (similarity(path.terms, &terms_of(&c), vocab), c))
+        .filter(|(sim, _)| *sim >= MATCH_THRESHOLD)
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, c)| c);
+    let (confirmations, carried, superseded) = match &previous {
+        Some(old) => {
+            let id = tools_km::rel_cid(bundle, &old.concept_id);
+            let carried = reuses(conn, &id, ext_i64(old, "path_reuses"));
+            (
+                ext_i64(old, "path_confirmations").max(1) + 1,
+                carried,
+                Some(id),
+            )
+        }
+        None => (1, 0, None),
+    };
+    let mut concept = tools_km::create_memory(
+        PATH_TYPE,
+        &format!("{TITLE_PREFIX}{}", path.intent),
+        &body(&path),
+        None,
+        PATH_SCORE,
+        Some(REF_SESSION),
+        Some(vec![PATH_TYPE.to_string(), path.tool.to_string()]),
+        Some(PATH_SCORE),
+        superseded.clone().map(|id| vec![id]),
+        None,
+    )?;
+    let terms: Hash = path
+        .terms
+        .iter()
+        .map(|(c, w)| (ys(c), Yaml::Real(format!("{w:?}"))))
+        .collect();
+    let steps: Vec<Yaml> = path.steps.iter().map(step_yaml).collect();
+    concept.extensions.extend([
+        ("path_tool".to_string(), ys(path.tool)),
+        ("path_intent".to_string(), ys(path.intent)),
+        ("path_entry".to_string(), ys(path.entry)),
+        ("path_terms".to_string(), Yaml::Hash(terms)),
+        ("path_steps".to_string(), Yaml::Array(steps)),
+        (
+            "path_confirmations".to_string(),
+            Yaml::Integer(confirmations),
+        ),
+        ("path_reuses".to_string(), Yaml::Integer(carried)),
+    ]);
+    let memory = tools_km::store_memory(&mut concept, bundle, "tribal", None, Some(conn))?;
+    if let Some(old) = &superseded {
+        tools_km::mark_superseded(bundle, old, &memory)?;
+    }
+    Ok(Recorded {
+        memory,
+        confirmations,
+        superseded,
+        steps: path.steps.len(),
+    })
+}
+
+/// Names from a recorded answer: backtick refs when present, else comma- or line-separated.
+fn answer_names(answer: &str) -> Vec<String> {
+    let quoted = tools_km::extract_symbol_refs(answer);
+    let names: Vec<String> = if quoted.is_empty() {
+        answer
+            .split([',', '\n'])
+            .map(|n| {
+                n.trim()
+                    .trim_start_matches(['-', '*', ' '])
+                    .trim()
+                    .to_string()
+            })
+            .filter(|n| !n.is_empty())
+            .collect()
+    } else {
+        quoted
+    };
+    let mut unique = Vec::new();
+    for name in names {
+        let bare = name.strip_suffix("()").unwrap_or(&name).to_string();
+        if !unique.contains(&bare) {
+            unique.push(bare);
+        }
+    }
+    unique
+}
+
+/// Record an accepted explore / semantic_search answer: `query` -> the symbols that answered it.
+pub fn record_answer_text(
+    conn: &Connection,
+    bundle: &Bundle,
+    tool: &str,
+    query: &str,
+    answer: &str,
+) -> Result<String, ToolError> {
+    if !matches!(tool, "explore" | "semantic_search") {
+        return Err(ToolError(format!(
+            "tool must be explore or semantic_search, got {tool:?}"
+        )));
+    }
+    let mut steps = Vec::new();
+    let mut unknown = Vec::new();
+    for name in answer_names(answer) {
+        let row = find_definition(conn, &name, 1)
+            .map_err(|e| ToolError(e.to_string()))?
+            .into_iter()
+            .next();
+        match row {
+            Some(row) => steps.push(PathStep {
+                symbol: row.name.clone(),
+                qualified: row.qualified_name.clone(),
+                file: row.file_path.clone(),
+                line: row.line_start.unwrap_or(0),
+                role: "result".to_string(),
+                detail: String::new(),
+                depth: 0,
+                parent: None,
+            }),
+            None => unknown.push(name),
+        }
+    }
+    if !unknown.is_empty() {
+        return Err(ToolError(format!(
+            "not in the graph: {}; name the symbols that answered the query",
+            unknown.join(", ")
+        )));
+    }
+    let vocab = Vocabulary::load(conn).map_err(|e| ToolError(e.to_string()))?;
+    let entry = steps.first().map(|s| s.symbol.clone()).unwrap_or_default();
+    let recorded = record(
+        conn,
+        bundle,
+        &vocab,
+        NewPath {
+            tool,
+            intent: query.trim(),
+            terms: &query_terms(query),
+            entry: &entry,
+            steps,
+        },
+    )?;
+    Ok(recorded.line(&format!("{tool} path for '{}'", query.trim())))
+}
+
+/// A cached semantic_search answer: the accepted path's symbols at their current location.
+pub fn cached_search_text(
+    conn: &Connection,
+    bundle: &Bundle,
+    workspace: &Path,
+    query: &str,
+    limit: usize,
+    writable: bool,
+) -> Option<String> {
+    let hit = lookup_query(conn, bundle, workspace, query, writable)?;
+    let shown: Vec<&Located> = hit.located.iter().take(limit.max(1)).collect();
+    let mut out = vec![
+        format!(
+            "=== semantic_search: \"{query}\" (cached path, {} match(es)) ===",
+            shown.len()
+        ),
+        hit.provenance.line("cache=false"),
+    ];
+    for located in shown {
+        let row = &located.row;
+        out.push(format!(
+            "  [cached] {} {}  ({}:{})  [{}]",
+            row.kind,
+            row.qualified_name.as_deref().unwrap_or(&row.name),
+            row.file_path,
+            located.line,
+            row.repo
+        ));
+    }
+    Some(out.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_name_backtick_refs_or_listed_symbols() {
+        assert_eq!(
+            answer_names("Uses `createArticle` then `ArticleRepo.save()`."),
+            ["createArticle", "ArticleRepo.save"]
+        );
+        assert_eq!(
+            answer_names("- login\n- issueToken, login"),
+            ["login", "issueToken"]
+        );
+    }
+}

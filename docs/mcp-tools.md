@@ -19,13 +19,14 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
   write tools fail instead of landing. Bearer-key auth gates every path but
   `GET /healthz` (a key is mandatory on non-loopback binds; see
   [deployment.md](deployment.md)).
-- `initialize` returns a short tool-routing table in the server `instructions` (exact vs partial name, meaning, how X works, before an edit, callers and blast radius, past decisions, docs, wiki and compass, call flow); it names only cataloged tools.
+- `initialize` returns a short tool-routing table in the server `instructions` (exact vs partial name, meaning, how X works, before an edit, callers and blast radius, past decisions, docs, wiki and compass, call flow, story to flow, accepted answers); it names only cataloged tools.
 - Every tool call is instrumented into `tool_metrics` (duration, status,
   payload sizes) — this is what `/history` and `/tokens` on the dashboard show.
 - Calls run over pooled SQLite connections — the read-only flavor for the
   pure read tools, the writable flavor for the ones that may land rows
   (`explore`'s memory credit, `recall_memory`'s read-through refs,
-  `record_memory`, `generate_flow`). `knowledge_add` and
+  `record_memory`, `generate_flow`, and the path-cache reuse refs and
+  expiry of `explore`, `semantic_search` and `trace_flow` with `story`). `knowledge_add` and
   `knowledge_status` write the OKF bundle directly (no SQLite connection).
   Every mutating tool (`record_memory`, `knowledge_add`, `knowledge_status`,
   `generate_flow`) is refused in read-only mode and, on a keyless daemon,
@@ -39,11 +40,11 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 
 | Tool | Purpose |
 |---|---|
-| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer |
+| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; seeds from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it) |
 | `find_definition` | locate a symbol's definition; `find_definition`, `get_callers`, `get_callees` and `impact_analysis` take `name` (one symbol or a comma-separated list) or `names` (a JSON array) for batch lookup |
 | `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates) |
 | `impact_analysis` | recursive blast radius (precise; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
-| `semantic_search` | the hybrid pipeline: BM25 + dense vectors fused by RRF; vectors come from the configured `CAIRN_EMBED_BACKEND` (hash by default, or an OpenAI-compatible embeddings server) |
+| `semantic_search` | the hybrid pipeline: BM25 + dense vectors fused by RRF; vectors come from the configured `CAIRN_EMBED_BACKEND` (hash by default, or an OpenAI-compatible embeddings server); a matching accepted path answers first ([path cache](#path-cache), `cache=false` skips it) |
 | `search_symbols` | FTS5 name search (wildcards, substrings, camelCase) |
 | `repo_map` | deterministic repository orientation with counts, hubs, hotspots, and dropped counts |
 | `file_api` | body-free symbol records for one indexed file; `signature` is null when unavailable |
@@ -64,15 +65,31 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 | `ask_compass` | cross-layer router (graph + wiki + compass + memory) |
 | `get_compass` | 25–35 line navigation guide for a module |
 | `search_knowledge` | search OKF documents (`type_filter="Wiki"` for architecture docs) |
-| `trace_flow` | execution-order trace through the graph |
+| `trace_flow` | execution-order trace through the graph; with `story` (plus optional `entry` / `entry_id`) it maps a user story to its flow: ranked entry candidates, numbered steps with `file:line`, a Mermaid diagram, and found / not_found / unclear per acceptance criterion (the same report as `cairn story`); a confirmed flow matching the story answers first ([path cache](#path-cache), `cache=false` skips it) |
 | `generate_flow` | write a flow compass (+ optional workflow doc). Write tool: needs an API key or `serve --allow-writes` |
 
 **L4 — Memory** (`tools_km/`, 2):
 
 | Tool | Purpose |
 |---|---|
-| `record_memory` | capture decision / pattern / mistake / workaround (redacted + scored; optional `supersedes` concept id replaces a latest same-type memory — a same-title match alone only reports `possible_duplicate`). Write tool: needs an API key or `serve --allow-writes` |
+| `record_memory` | capture decision / pattern / mistake / workaround (redacted + scored; optional `supersedes` concept id replaces a latest same-type memory — a same-title match alone only reports `possible_duplicate`). `type=flow` confirms a story flow (`body`: the story text, optional `entry_id`); `type=path` records an accepted `explore` / `semantic_search` answer (`title`: the query, `body`: the answering symbols, `tool`); both feed the [path cache](#path-cache). Write tool: needs an API key or `serve --allow-writes` |
 | `recall_memory` | symbol/title-keyed hybrid recall; optional `tier` filter (`raw`, `drafts`, `tribal` or `archived`) |
+
+### Path cache
+
+An accepted answer is stored as a `path` memory (tier `tribal`) holding the
+query's weighted concepts, the entry and each step's symbol, file, role and
+line. `trace_flow` with `story` (story paths only), `explore` and
+`semantic_search` (any accepted path) check these first: the best path whose
+concepts match the query (idf-weighted cosine of at least 0.8, a small bonus
+per confirmation and reuse) and whose symbols all still resolve answers
+directly, with a `Cached:` line naming the memory, the match, the counts and
+the date; the search is skipped. Each hit adds a `memory_refs` row. A path
+whose symbol was renamed, moved or removed expires through the memory
+validity window (`valid_until`, plus `successor_symbol` when one successor
+is unambiguous). `cache=false` searches afresh. On a read-only server a hit
+is not counted and nothing expires. The CLI side is `cairn story --confirm`
+and `--no-cache` ([cli-reference.md](cli-reference.md#cairn-story)).
 
 Every other `cairn memory` verb is CLI-only;
 [cli-reference.md](cli-reference.md#memory) lists them. The lifecycle and maintenance verbs, such as `promote`, `demote`, `evolve`,

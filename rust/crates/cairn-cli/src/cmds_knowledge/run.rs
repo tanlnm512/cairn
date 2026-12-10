@@ -15,10 +15,9 @@ use super::docs::{
 };
 use super::helpers::{MEMORY_TYPES, usage_error};
 use super::memory::{
-    memory_batch_critic, memory_capture, memory_check, memory_consolidate, memory_decay,
-    memory_demote, memory_digest, memory_embed, memory_evolve, memory_forget, memory_list,
-    memory_promote, memory_purge, memory_record, memory_reflect, memory_search, memory_share,
-    memory_stats, memory_timeline,
+    memory_batch_critic, memory_capture, memory_consolidate, memory_decay, memory_demote,
+    memory_digest, memory_embed, memory_evolve, memory_forget, memory_list, memory_promote,
+    memory_purge, memory_record, memory_reflect, memory_search, memory_stats, memory_timeline,
 };
 use super::skill::skill_generate;
 use super::task_queue::{task_claim, task_complete, task_drop, task_list, task_show};
@@ -236,7 +235,6 @@ fn run_memory(group: MemoryGroup) -> ExitCode {
             query,
             tier,
             as_of,
-            agent,
             limit,
             db,
             knowledge,
@@ -244,7 +242,6 @@ fn run_memory(group: MemoryGroup) -> ExitCode {
             &query,
             tier.as_deref(),
             as_of.as_deref(),
-            agent.as_deref(),
             limit,
             db.as_deref(),
             knowledge.as_deref(),
@@ -292,13 +289,6 @@ fn run_memory(group: MemoryGroup) -> ExitCode {
             db,
             knowledge,
         } => memory_purge(max_days, dry_run, db.as_deref(), knowledge.as_deref()),
-        MemoryGroup::Share {
-            memory_id,
-            agent,
-            symbols,
-            db,
-        } => memory_share(memory_id.as_deref(), &agent, &symbols, db.as_deref()),
-        MemoryGroup::Check { agent, symbols, db } => memory_check(&agent, &symbols, db.as_deref()),
         MemoryGroup::Reflect { db, knowledge } => {
             memory_reflect(db.as_deref(), knowledge.as_deref())
         }

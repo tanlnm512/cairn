@@ -65,7 +65,7 @@ mod tests {
                 .iter()
                 .filter(|(n, _)| n.starts_with("templates/"))
                 .count(),
-            38
+            37
         );
         assert!(!static_file("/app.css").unwrap().is_empty());
         assert!(static_file("/htmx.min.js").is_some());

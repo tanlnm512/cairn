@@ -87,7 +87,7 @@ fn ensure_cairn_binary() -> Result<PathBuf, Halt> {
     Ok(target_dir().join("release").join("cairn"))
 }
 
-fn path_with_cargo_bin() -> std::ffi::OsString {
+pub(crate) fn path_with_cargo_bin() -> std::ffi::OsString {
     let current = std::env::var_os("PATH").unwrap_or_default();
     let paths = std::iter::once(cargo_bin()).chain(std::env::split_paths(&current));
     std::env::join_paths(paths).unwrap_or(current)

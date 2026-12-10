@@ -1,0 +1,49 @@
+{
+  "gaps": [
+    {
+      "id": "delete-without-author-check",
+      "story": "delete-article",
+      "criterion": "AC2",
+      "description": "Any signed-in user can delete any article: the author check is gone.",
+      "file": "src/services/article.service.ts",
+      "find": "  if (article.authorId !== userId) {\n    throw forbidden(\"only the author can delete this article\");\n  }\n",
+      "replace": ""
+    },
+    {
+      "id": "delete-keeps-comments",
+      "story": "delete-article",
+      "criterion": "AC3",
+      "description": "Deleting an article leaves its comments behind.",
+      "file": "src/services/article.service.ts",
+      "find": "  deleteCommentsForArticle(article.id);\n",
+      "replace": ""
+    },
+    {
+      "id": "follow-self-allowed",
+      "story": "follow-profile",
+      "criterion": "AC2",
+      "description": "A user can follow their own profile.",
+      "file": "src/services/profile.service.ts",
+      "find": "  if (target.id === followerId) {\n    throw unprocessable(\"profile\", \"cannot follow yourself\");\n  }\n",
+      "replace": ""
+    },
+    {
+      "id": "comment-without-auth",
+      "story": "add-comment",
+      "criterion": "AC1",
+      "description": "The comment route no longer requires a signed-in user.",
+      "file": "src/routes/comments.routes.ts",
+      "find": "router.post(\"/articles/:slug/comments\", requireAuth, addComment);",
+      "replace": "router.post(\"/articles/:slug/comments\", addComment);"
+    },
+    {
+      "id": "register-duplicate-email",
+      "story": "register",
+      "criterion": "AC1",
+      "description": "Registration accepts an email that already has an account.",
+      "file": "src/services/user.service.ts",
+      "find": "  if (findUserByEmail(email)) {\n    throw unprocessable(\"email\", \"has already been taken\");\n  }\n",
+      "replace": ""
+    }
+  ]
+}

@@ -60,12 +60,10 @@ pub enum CoreCommand {
     Ask(AskArgs),
     /// Load relevant context (compass + memory + wiki) for a file.
     Context(ContextArgs),
-    /// Trace inter-procedural taint paths from a source to a sink.
-    Taint(TaintArgs),
+    /// Map a user story to its flow: entry candidates, numbered steps, diagram, criteria gaps.
+    Story(StoryArgs),
     /// Show reverse dependents for symbols touched by a git diff.
     Blast(BlastArgs),
-    /// Compute Louvain communities over structural edges.
-    Communities(CommunitiesArgs),
     /// Precomputed dataflow index for public symbols.
     Dataflow {
         #[command(subcommand)]
@@ -296,6 +294,9 @@ pub struct ImpactArgs {
     /// Also traverse unresolved name-only edges.
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
+    /// List test symbols among the impacted (hidden by default).
+    #[arg(long = "include-tests")]
+    pub include_tests: bool,
     /// Flag cycle-carrying results above --threshold as name collisions and fall back to the dataflow index.
     #[arg(long = "guard")]
     pub guard: bool,
@@ -375,28 +376,6 @@ pub struct PathArgs {
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
     pub no_refresh: bool,
-}
-
-#[derive(clap::Args)]
-pub struct TaintArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Source pattern: registry category token or exact call name.
-    #[arg(long = "from")]
-    pub from_pattern: String,
-    /// Sink pattern: registry category token or exact call name.
-    #[arg(long = "to")]
-    pub to_pattern: String,
-    /// Also traverse ambiguous and unresolved edges.
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
-    /// Edge budget between entry and terminator (default: closure depth).
-    #[arg(long = "max-depth")]
-    pub max_depth: Option<i64>,
-    /// Maximum printed paths.
-    #[arg(long = "limit", default_value_t = DEFAULT_PATH_LIMIT)]
-    pub limit: i64,
 }
 
 #[derive(clap::Args)]
@@ -564,6 +543,45 @@ pub struct AskArgs {
 }
 
 #[derive(clap::Args)]
+pub struct StoryArgs {
+    /// Story text, optionally with acceptance criteria lines; `-` reads stdin.
+    pub story: Option<String>,
+    /// Read the story from a file (`-` for stdin).
+    #[arg(long = "file", conflicts_with = "story")]
+    pub file: Option<String>,
+    /// Trace this entry instead of the top candidate: a handler or symbol name, or a route label.
+    #[arg(long = "entry", conflicts_with = "entry_id")]
+    pub entry: Option<String>,
+    /// Trace the candidate or symbol with this id.
+    #[arg(long = "entry-id")]
+    pub entry_id: Option<String>,
+    /// Other entry candidates listed.
+    #[arg(long = "candidates", default_value_t = 3,
+          value_parser = clap::value_parser!(u32).range(0..=50))]
+    pub candidates: u32,
+    /// Deepest call hop traced.
+    #[arg(long = "max-depth", default_value_t = 8,
+          value_parser = clap::value_parser!(i64).range(1..=20))]
+    pub max_depth: i64,
+    /// Store the traced flow as confirmed: later matching stories answer from it until a
+    /// symbol it names is renamed or removed.
+    #[arg(long = "confirm")]
+    pub confirm: bool,
+    /// Search afresh even when a confirmed flow matches the story.
+    #[arg(long = "no-cache")]
+    pub no_cache: bool,
+    /// Knowledge bundle holding confirmed flows (default: the store's `.knowledge`).
+    #[arg(long = "knowledge")]
+    pub knowledge: Option<String>,
+    /// SQLite DB path.
+    #[arg(long = "db")]
+    pub db: Option<String>,
+    /// Emit compact JSON.
+    #[arg(long = "json")]
+    pub as_json: bool,
+}
+
+#[derive(clap::Args)]
 pub struct ContextArgs {
     /// File to load context for.
     pub file_path: String,
@@ -626,16 +644,6 @@ pub struct ReviewArgs {
     /// Diff against the current graph without reindexing.
     #[arg(long = "no-refresh")]
     pub no_refresh: bool,
-}
-
-#[derive(clap::Args)]
-pub struct CommunitiesArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Top-K hubs listed globally and per community.
-    #[arg(long = "top-k", default_value_t = 10, value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..))]
-    pub top_k: usize,
 }
 
 #[derive(clap::Args)]

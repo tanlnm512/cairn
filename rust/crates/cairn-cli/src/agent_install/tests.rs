@@ -872,6 +872,7 @@ fn hook_blocks_bind_the_documented_events() {
         [
             "PostToolUse",
             "PostToolUseFailure",
+            "PreToolUse",
             "SessionEnd",
             "SessionStart"
         ],
@@ -885,6 +886,12 @@ fn hook_blocks_bind_the_documented_events() {
     assert_eq!(
         entrypoints_of(&claude["PostToolUseFailure"]),
         ["post_tool_failure"]
+    );
+    assert_eq!(entrypoints_of(&claude["PreToolUse"]), ["pre_search"]);
+    assert_eq!(
+        claude["PreToolUse"][0]["matcher"],
+        json!("Grep|Glob"),
+        "the search hint binds only the search tools"
     );
     assert_eq!(entrypoints_of(&claude["SessionEnd"]), ["session_end"]);
     assert_eq!(entrypoints_of(&claude["SessionStart"]), ["session_start"]);

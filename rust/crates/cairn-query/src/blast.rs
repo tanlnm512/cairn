@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::graph::{self, TaintPath, TaintRegistryTables, intersect_seeds_registry};
+use crate::graph;
 
 // Fails hung git, not large diffs.
 const GIT_TIMEOUT_S: u64 = 120;
@@ -115,7 +115,6 @@ pub struct BlastResult {
     pub deleted_files: Vec<String>,
     pub truncated: bool,
     pub stale_graph: String,
-    pub taint_paths: Vec<TaintPath>,
 }
 
 impl BlastResult {
@@ -174,11 +173,6 @@ impl BlastResult {
             "deleted_files": self.deleted_files,
             "truncated": self.truncated,
             "stale_graph": self.stale_graph,
-            "taint_paths": self.taint_paths.iter().map(|p| json!({
-                "hops": p.hops.iter()
-                    .map(|h| json!({"file": h.file, "symbol": h.symbol, "resolution": h.resolution}))
-                    .collect::<Vec<_>>(),
-            })).collect::<Vec<_>>(),
         })
     }
 }
@@ -1327,51 +1321,6 @@ pub fn render_blast(result: &BlastResult, output_format: &str) -> Result<String,
     }
 }
 
-/// True when at least one seed symbol has an outgoing call edge to a taint source or sink.
-fn any_seed_touches_taint_endpoint(
-    conn: &Connection,
-    registry: &TaintRegistryTables,
-    seed_names: &HashSet<String>,
-) -> Result<bool, String> {
-    if seed_names.is_empty() {
-        return Ok(false);
-    }
-    let endpoints: HashSet<&str> = registry
-        .0
-        .iter()
-        .chain(registry.1.iter())
-        .flat_map(|(_, names)| names.iter().map(String::as_str))
-        .collect();
-    if endpoints.is_empty() {
-        return Ok(false);
-    }
-    let names: Vec<&str> = seed_names.iter().map(String::as_str).collect();
-    for chunk in names.chunks(400) {
-        let ph = vec!["?"; chunk.len()].join(",");
-        let sql = format!(
-            "SELECT DISTINCT COALESCE(t.name, e.target_name) \
-             FROM edges e \
-             JOIN symbols s ON s.id = e.source_id \
-             LEFT JOIN symbols t ON t.id = e.target_id \
-             WHERE s.name IN ({ph}) AND e.kind IN ('call', 'calls')"
-        );
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let refs: Vec<&dyn rusqlite::ToSql> =
-            chunk.iter().map(|n| n as &dyn rusqlite::ToSql).collect();
-        let rows = stmt
-            .query_map(refs.as_slice(), |r| r.get::<_, Option<String>>(0))
-            .map_err(|e| e.to_string())?;
-        for row in rows {
-            if let Some(target) = row.map_err(|e| e.to_string())?
-                && endpoints.contains(target.as_str())
-            {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
-}
-
 /// Merge pre-refresh and live seeds; returns merged seeds and any remapped pre-refresh ids.
 fn merge_seeds(
     pre_seeds: Vec<BlastSeed>,
@@ -1475,7 +1424,6 @@ pub fn compute_blast(
     base: Option<&str>,
     fuzzy: bool,
     limit: usize,
-    registry: &TaintRegistryTables,
     refresh: &mut dyn FnMut(&mut Connection) -> Result<String, String>,
 ) -> Result<BlastResult, String> {
     let workspace_path = Path::new(workspace)
@@ -1730,12 +1678,6 @@ pub fn compute_blast(
             .or_insert_with(|| cycle.clone());
     }
     let truncated = pre_outcome.truncated || live_outcome.truncated;
-    let seed_names: HashSet<String> = seeds.iter().map(|s| s.name.clone()).collect();
-    let taint_paths = if any_seed_touches_taint_endpoint(conn, registry, &seed_names)? {
-        intersect_seeds_registry(conn, registry, &seed_names, fuzzy).map_err(|e| e.to_string())?
-    } else {
-        Vec::new()
-    };
     let mut deleted: BTreeSet<String> = BTreeSet::new();
     for item in &changed {
         if item.deleted {
@@ -1756,13 +1698,7 @@ pub fn compute_blast(
         deleted_files: deleted.into_iter().collect(),
         truncated,
         stale_graph,
-        taint_paths,
     })
-}
-
-/// The taint-path warning the text/markdown renderers append.
-pub fn taint_warning(paths: &[TaintPath]) -> String {
-    graph::format_taint_warning(paths)
 }
 
 /// One changed-file JSON record; `path` is the effective (new-or-old) path.
@@ -1956,7 +1892,6 @@ mod tests {
         )
         .expect("edit");
 
-        let registry = crate::graph::merged_registry(&[], &[]);
         let mut no_refresh = |_conn: &mut Connection| Ok::<String, String>(String::new());
         let result = compute_blast(
             &mut conn,
@@ -1964,7 +1899,6 @@ mod tests {
             None,
             false,
             500,
-            &registry,
             &mut no_refresh,
         )
         .expect("blast");

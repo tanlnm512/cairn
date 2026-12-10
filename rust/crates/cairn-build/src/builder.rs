@@ -334,7 +334,7 @@ fn populate(
     }
 
     // Continue past the rows about to be cleared: unkeyed symbol-id tables
-    // (closure, communities) must never resolve to a rebuilt row.
+    // (closure, dataflow) must never resolve to a rebuilt row.
     let mut ids = IdGen::continuing(&tx)?;
     // Every id a filtered build empties: the filter's, and the legacy id of a
     // store filed by a relative build.

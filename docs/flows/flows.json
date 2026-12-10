@@ -16,8 +16,8 @@
       "patterns": [
         "nav_golden", "flow_golden", "tools_nav", "callers_text", "callees_text",
         "impact_analysis", "trace_flow", "find_definition", "explore",
-        "blast_radius", "build_pack", "pre_submit", "rationale", "taint",
-        "communities", "search_symbols", "impact_guard"
+        "blast_radius", "build_pack", "pre_submit", "rationale",
+        "search_symbols", "impact_guard"
       ]
     },
     {

@@ -82,11 +82,6 @@ fn run_tool(conn: &rusqlite::Connection, tool: &str, args: &Value, ws: &Path) ->
                     .unwrap_or("mermaid"),
             },
         ),
-        "taint" => cairn_query::tools_flow::taint_warning_text(
-            conn,
-            args["from"].as_str().expect("from"),
-            args["to"].as_str().expect("to"),
-        ),
         other => panic!("no runner for tool {other}"),
     }
     .expect("tool run")
@@ -218,11 +213,4 @@ fn visualize_graph_matches_the_golden_fixture() {
             &ws,
         );
     }
-}
-
-#[test]
-fn taint_matches_the_golden_fixture() {
-    let fixture = fixture("taint");
-    let (store, ws) = flow_artifacts();
-    assert_case(&fixture, None, "taint(file-read -> sql)", &store, &ws);
 }

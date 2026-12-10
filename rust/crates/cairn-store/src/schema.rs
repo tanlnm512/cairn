@@ -220,15 +220,6 @@ CREATE TABLE IF NOT EXISTS memory_validity (
 CREATE INDEX IF NOT EXISTS idx_memory_validity_from ON memory_validity(valid_from);
 CREATE INDEX IF NOT EXISTS idx_memory_validity_until ON memory_validity(valid_until);
 
-CREATE TABLE IF NOT EXISTS agent_symbols (
-    agent_id TEXT NOT NULL,
-    symbol TEXT NOT NULL,
-    memory_id TEXT,
-    kind TEXT NOT NULL,
-    ts TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_agent_symbols_symbol_ts ON agent_symbols(symbol, ts);
-
 CREATE TABLE IF NOT EXISTS dataflow (
     symbol TEXT NOT NULL,
     repo TEXT NOT NULL,
@@ -298,18 +289,6 @@ CREATE TABLE IF NOT EXISTS transitive_edges (
 CREATE INDEX IF NOT EXISTS idx_transitive_source ON transitive_edges(source_id);
 CREATE INDEX IF NOT EXISTS idx_transitive_target ON transitive_edges(target_name);
 CREATE INDEX IF NOT EXISTS idx_transitive_distance ON transitive_edges(distance);
-
-CREATE TABLE IF NOT EXISTS communities (
-    id INTEGER PRIMARY KEY,
-    label TEXT NOT NULL,
-    size INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS symbol_communities (
-    community_id INTEGER NOT NULL,
-    symbol_id TEXT NOT NULL,
-    structural_degree INTEGER NOT NULL
-);
 
 CREATE TABLE IF NOT EXISTS rationale (
     id TEXT PRIMARY KEY,
@@ -433,6 +412,17 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         DROP TABLE transitive_edges; \
         ALTER TABLE transitive_edges_new RENAME TO transitive_edges; \
         UPDATE closure_state SET value = '1' WHERE key = 'stale';",
+    ),
+    (
+        "communities.drop",
+        "DROP TABLE IF EXISTS symbol_communities; \
+        DROP TABLE IF EXISTS communities; \
+        DELETE FROM closure_state WHERE key = 'communities_stale';",
+    ),
+    (
+        "agent_symbols.drop",
+        "DROP INDEX IF EXISTS idx_agent_symbols_symbol_ts; \
+        DROP TABLE IF EXISTS agent_symbols;",
     ),
 ];
 
@@ -616,6 +606,44 @@ mod tests {
         );
         conn.close().expect("close");
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_older_store_loses_the_retired_tables_and_their_marker() {
+        let path = temp_db("retired");
+        Connection::open(&path)
+            .expect("create")
+            .execute_batch(&format!(
+                "{SCHEMA_SQL}
+                 CREATE TABLE communities (id INTEGER PRIMARY KEY, label TEXT, size INTEGER);
+                 CREATE TABLE symbol_communities (community_id INTEGER, symbol_id TEXT, structural_degree INTEGER);
+                 CREATE TABLE agent_symbols (agent_id TEXT, symbol TEXT, memory_id TEXT, kind TEXT, ts TEXT);
+                 CREATE TABLE closure_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE INDEX idx_agent_symbols_symbol_ts ON agent_symbols(symbol, ts);
+                 INSERT INTO communities VALUES (1, 'core', 2);
+                 INSERT INTO closure_state (key, value) VALUES ('communities_stale', '1'), ('dataflow_stale', '1');"
+            ))
+            .expect("old store");
+        let conn = open_initialized(&path).expect("migrate");
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).expect("count") };
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name IN \
+                 ('communities', 'symbol_communities', 'agent_symbols', 'idx_agent_symbols_symbol_ts')"
+            ),
+            0
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM closure_state WHERE key = 'communities_stale'"),
+            0
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM closure_state WHERE key = 'dataflow_stale'"),
+            1,
+            "other markers stay"
+        );
+        conn.close().expect("close");
+        let _ = fs::remove_dir_all(path.parent().expect("temp dir"));
     }
 
     #[test]

@@ -38,7 +38,7 @@ pub fn output_spec(task_kind: &str, facts: &Hash) -> String {
     let specs: &[(&str, &str)] = &[
         (
             "compass-synthesize",
-            "Write a 25-35 line compass file with exactly these 5 sections:\n# What Does This Module Do? / # Common Modification Patterns / # Build-Failure Patterns / # Cross-Module Dependencies / # Tribal Knowledge\nWhen facts.subsystems is non-empty, also emit `# Subsystems` right after the first section: one line per community (label, size, hub symbol).\nOnly reference files/symbols listed in the facts. Use backticks for code.",
+            "Write a 25-35 line compass file with exactly these 5 sections:\n# What Does This Module Do? / # Common Modification Patterns / # Build-Failure Patterns / # Cross-Module Dependencies / # Tribal Knowledge\nOnly reference files/symbols listed in the facts. Use backticks for code.",
         ),
         (
             "compass-revise",

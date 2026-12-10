@@ -1,11 +1,11 @@
-//! Graph query core: definitions, edges, impact, trace, taint, viz scopes.
+//! Graph query core: definitions, edges, impact, trace, symbol paths, viz scopes.
 
 use rusqlite::Connection;
 
 mod cross_repo;
 pub(crate) mod impact;
 mod lexical;
-mod taint;
+mod symbol_path;
 #[cfg(test)]
 mod tests;
 mod trace;
@@ -17,10 +17,8 @@ pub use impact::{
     impact_analysis, impact_analysis_seeded,
 };
 pub use lexical::{is_fts_prefix_pattern, lexical_search_symbols, pattern_to_fts};
-pub use taint::{
-    PATTERN_CAP, PathHop, SymbolPath, TaintHop, TaintPath, TaintRegistryTables, find_paths,
-    find_paths_registry, find_paths_registry_limited, find_symbol_paths, find_symbol_paths_limited,
-    format_taint_warning, intersect_seeds, intersect_seeds_registry, merged_registry,
+pub use symbol_path::{
+    PATTERN_CAP, PathHop, SymbolPath, find_symbol_paths, find_symbol_paths_limited,
     resolve_pattern_symbols, resolve_pattern_symbols_capped,
 };
 pub use trace::{CALLEES_LIMIT, FlowNode, trace_flow, trace_flow_opts};

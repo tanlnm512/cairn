@@ -63,12 +63,10 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "grep",
             "semantic",
             "path",
-            "taint",
             "impact",
             "blast",
             "deps",
             "federated-search",
-            "communities",
             "map",
             "tree",
             "stats",
@@ -76,7 +74,15 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ),
     (
         "Understand & review",
-        &["ask", "context", "pack", "rationale", "review", "viz"],
+        &[
+            "ask",
+            "context",
+            "story",
+            "pack",
+            "rationale",
+            "review",
+            "viz",
+        ],
     ),
     (
         "Knowledge & memory",
@@ -138,6 +144,10 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "ask",
         "Examples:\n  cairn ask \"how does pack budgeting work\"\n  cairn ask --all-repos \"where is the store resolved\"",
+    ),
+    (
+        "story",
+        "Examples:\n  cairn story --file story.md\n  cairn story --json --entry-id <id> \"As a reader I want to comment on an article\"",
     ),
     (
         "pack",

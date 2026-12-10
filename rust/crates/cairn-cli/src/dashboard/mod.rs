@@ -694,58 +694,6 @@ async fn palette_results(State(state): State<AppState>, uri: Uri) -> Response {
         })
 }
 
-// --- route handlers: communities ---
-
-async fn communities(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
-    let params = Params::parse(uri.query().unwrap_or(""));
-    let raw = params.str_or("community").trim().to_string();
-    let community_id = if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
-        raw.parse::<i64>()
-            .ok()
-            .filter(|id| *id >= 0 && *id < i64::MAX)
-    } else {
-        None
-    };
-    let fragment = is_hx_request(&headers);
-    let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
-        return selection_missing_response(params.str_or("store").as_str());
-    };
-    let conn = match open_selected(&selection) {
-        Ok(conn) => conn,
-        Err(err) => return store_open_error_response(err),
-    };
-    let listing = if fragment {
-        Vec::new()
-    } else {
-        data::get_communities(&conn)
-    };
-    let selected = community_id.and_then(|id| data::get_community_members(&conn, id));
-    drop(conn);
-    let mut context = json!({
-        "communities": listing,
-        "selected": selected,
-        "community_id": community_id,
-        "store_key": selection.store_key,
-    });
-    if fragment {
-        context["fragment"] = Value::from(true);
-        return state.render(
-            uri.path(),
-            "communities.html",
-            context,
-            &selection.store_key,
-            StatusCode::OK,
-        );
-    }
-    state.render(
-        uri.path(),
-        "communities.html",
-        context,
-        &selection.store_key,
-        StatusCode::OK,
-    )
-}
-
 // --- route handlers: history / tokens / chains + exports ---
 
 /// RFC 4180 text with minimal quoting and CRLF rows; a formula-leading cell gets a leading apostrophe.
@@ -1926,7 +1874,6 @@ pub fn router(state: AppState) -> Router {
         .route("/graph/neighbors", get(graph_neighbors))
         .route("/graph/inspect", get(graph_inspect))
         .route("/palette/results", get(palette_results))
-        .route("/communities", get(communities))
         .route("/history", get(history))
         .route("/history.csv", get(history_csv))
         .route("/history.json", get(history_json))
@@ -2006,7 +1953,6 @@ mod tests {
             "/graph/neighbors?name=x",
             "/graph/inspect?name=x",
             "/palette/results?q=gr",
-            "/communities",
             "/history",
             "/history.csv",
             "/history.json",

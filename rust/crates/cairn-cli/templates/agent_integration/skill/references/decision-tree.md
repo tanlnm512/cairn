@@ -29,6 +29,7 @@ escalation tool:
 | Blast radius is **depth-2 only** | Recursive callers (breaking change) | `impact_analysis(name)` + `cross_repo_deps(repo)` |
 | Neighborhood is **unordered** | Execution order (what runs when) | `trace_flow(entry)` |
 | Results are **pure L1 structural** | Why/decisions/wiki/tribal knowledge | `ask_compass(query)` or `recall_memory(query)` |
+| Seeds are symbols, not a **feature** | The flow a story or requirement describes, checked against its criteria | `trace_flow(story=...)` |
 | FTS5 seeds are **token-based** | Meaning-based match (synonyms, paraphrases) | `semantic_search(query)` |
 
 These are additive — call them *after* `explore` to go deeper, not instead
@@ -68,6 +69,14 @@ What's your question?
 │    ├─ One hop:    get_callers(name)                        [precise]
 │    └─ Recursive:  impact_analysis(name) + cross_repo_deps  [Rule 6, 9]
 │         └─ Name might be common? cairn impact <X> --guard   [Rule 6]
+│
+├─ "Does the code match this story / requirement?" (pasted or from Jira)
+│    └→ trace_flow(story="<story text with acceptance criteria>")
+│         ├─ Wrong entry? re-run with entry_id from "Other candidates"
+│         ├─ NOT FOUND criterion → read the evidence-free steps, it is a likely gap
+│         ├─ unclear criterion → open the cited step before deciding
+│         └─ User agrees with the flow → record_memory(type="flow", body=<story>)
+│              (a "Cached:" line on a later run names the confirmed flow it reused)
 │
 ├─ "What does X do when it runs"
 │    ├─ One hop:    get_callees(name)                        [precise]

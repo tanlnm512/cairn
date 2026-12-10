@@ -1,8 +1,5 @@
 //! MCP tool surface for the memory, knowledge and compass tools.
 
-use std::collections::{HashMap, HashSet};
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use rusqlite::Connection;
 use yaml_rust2::Yaml;
 
@@ -14,16 +11,16 @@ use super::knowledge_docs::{
     add_document, get_document, refuse_out_of_namespace, resolve_doc_concept_id, update_status,
 };
 use super::knowledge_search::search_knowledge_docs;
-use super::memory::{fmt_score, in_memory_namespace, validate_agent_id};
+use super::memory::fmt_score;
 use super::memory_capture::capture_memory;
-use super::memory_search::{parse_instant, search_memory, unembedded_memory_hint, valid_at};
+use super::memory_search::{search_memory, unembedded_memory_hint};
 use super::refs::{extract_file_refs, extract_symbol_refs};
 use super::router::{
     classify_intent, extract_symbol_token, get_compass_titles, layer_nonempty, query_graph,
     route_knowledge_titles, route_memory_titles, search_wiki,
 };
 use super::scoring::graph_verification;
-use super::util::{ToolError, instant_key, strip_private_data, ys};
+use super::util::{ToolError, strip_private_data, ys};
 use super::workflow::trace_workflow;
 
 fn search_knowledge_data(
@@ -56,14 +53,10 @@ pub fn recall_memory(
     tier: &str,
     include_superseded: bool,
     as_of: Option<&str>,
-    agent: Option<&str>,
     session_id: Option<&str>,
 ) -> Result<String, ToolError> {
-    if let Some(agent) = agent {
-        validate_agent_id(agent)?;
-    }
     let tier = if tier.is_empty() { None } else { Some(tier) };
-    let mut results = search_memory(
+    let results = search_memory(
         conn,
         bundle,
         query,
@@ -72,22 +65,6 @@ pub fn recall_memory(
         include_superseded,
         as_of,
     )?;
-
-    let mut shared_by_id: HashMap<String, String> = HashMap::new();
-    if let Some(agent) = agent {
-        let (extra, attribution) = shared_recall_entries(
-            conn,
-            bundle,
-            agent,
-            query,
-            tier,
-            include_superseded,
-            as_of,
-            &results.iter().map(|c| c.concept_id.clone()).collect(),
-        )?;
-        shared_by_id = attribution;
-        results.extend(extra);
-    }
 
     if results.is_empty() {
         return Ok(format!(
@@ -154,134 +131,12 @@ pub fn recall_memory(
         if let Some(desc) = c.description.as_deref().filter(|d| !d.is_empty()) {
             out.push(format!("    {desc}"));
         }
-        if let Some(attribution) = shared_by_id.get(&c.concept_id) {
-            out.push(format!("    {attribution}"));
-        }
     }
     let hint = unembedded_memory_hint(conn, bundle)?;
     if !hint.is_empty() {
         out.push(hint);
     }
     Ok(out.join("\n"))
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn shared_recall_entries(
-    conn: &Connection,
-    bundle: &Bundle,
-    agent_id: &str,
-    query: &str,
-    tier: Option<&str>,
-    include_superseded: bool,
-    as_of: Option<&str>,
-    result_ids: &HashSet<String>,
-) -> Result<(Vec<Concept>, HashMap<String, String>), ToolError> {
-    let tokens: HashSet<String> = query
-        .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
-        .filter(|t| !t.is_empty())
-        .map(|t| t.to_lowercase())
-        .collect();
-    if tokens.is_empty() {
-        return Ok((Vec::new(), HashMap::new()));
-    }
-    let instant = match as_of {
-        Some(a) => parse_instant(a)
-            .ok_or_else(|| ToolError(format!("as_of must be an ISO-8601 date, got {a:?}")))?,
-        None => SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0),
-    };
-    let query_key = instant_key(instant);
-    let rows: Vec<(String, String, Option<String>)> = {
-        let mut stmt = conn
-            .prepare(
-                "SELECT agent_id, symbol, memory_id FROM agent_symbols \
-                 WHERE kind = 'share' AND agent_id <> ? ORDER BY ts",
-            )
-            .map_err(|e| ToolError(e.to_string()))?;
-        stmt.query_map(rusqlite::params![agent_id], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, Option<String>>(2)?,
-            ))
-        })
-        .map_err(|e| ToolError(e.to_string()))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| ToolError(e.to_string()))?
-    };
-    let found_ids: HashMap<String, String> = result_ids
-        .iter()
-        .map(|cid| {
-            (
-                cid.rsplit('/').next().unwrap_or(cid).to_string(),
-                cid.clone(),
-            )
-        })
-        .collect();
-    let mut attribution: HashMap<String, Vec<(String, String)>> = HashMap::new();
-    let mut pairs_by_memory: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    for (row_agent, symbol, memory_id) in rows {
-        let Some(memory_id) = memory_id else { continue };
-        if !tokens.contains(&symbol.to_lowercase()) {
-            continue;
-        }
-        let key = memory_id
-            .rsplit('/')
-            .next()
-            .unwrap_or(&memory_id)
-            .to_string();
-        let pair = (row_agent, symbol);
-        if let Some(in_results) = found_ids.get(&key) {
-            let pairs = attribution.entry(in_results.clone()).or_default();
-            if !pairs.contains(&pair) {
-                pairs.push(pair);
-            }
-            continue;
-        }
-        match pairs_by_memory.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, pairs)) => {
-                if !pairs.contains(&pair) {
-                    pairs.push(pair);
-                }
-            }
-            None => pairs_by_memory.push((memory_id.clone(), vec![pair])),
-        }
-    }
-    let mut out = Vec::new();
-    for (memory_id, pairs) in &pairs_by_memory {
-        let Ok(c) = bundle.read_concept(memory_id) else {
-            continue; // orphaned by a since-deleted memory
-        };
-        if !in_memory_namespace(bundle, &c) {
-            continue; // a share row never makes a non-memory concept recallable
-        }
-        if tier.is_some_and(|t| !c.ext_str("memory_tier").unwrap_or("").starts_with(t)) {
-            continue;
-        }
-        if !include_superseded && !c.ext_bool("memory_is_latest").unwrap_or(true) {
-            continue;
-        }
-        if !valid_at(&c, &query_key) {
-            continue;
-        }
-        attribution.insert(c.concept_id.clone(), pairs.clone());
-        out.push(c);
-    }
-    let mut attribution_fmt: HashMap<String, String> = HashMap::new();
-    for (cid, pairs) in attribution {
-        let mut by_agent: HashMap<String, Vec<String>> = HashMap::new();
-        for (agent, symbol) in pairs {
-            by_agent.entry(agent).or_default().push(symbol);
-        }
-        let parts: Vec<String> = by_agent
-            .into_iter()
-            .map(|(a, syms)| format!("{a} on '{}'", syms.join(", ")))
-            .collect();
-        attribution_fmt.insert(cid, format!("shared by {}", parts.join("; ")));
-    }
-    Ok((out, attribution_fmt))
 }
 
 /// `record_memory`: capture a learning (type: decision|pattern|mistake|workaround).

@@ -15,7 +15,6 @@ mod memory_search;
 mod refs;
 mod router;
 mod scoring;
-mod sharing;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -58,13 +57,15 @@ pub use knowledge_search::{
 pub use memory::{
     DEFAULT_CRITIC_SCORE, STANCES, TIER_ORDER, TIERS, create_memory, decay, delete_memory,
     demote_memory, fmt_score, get_memory, list_memories, parse_memory_timestamp, promote_memory,
-    rel_cid, round3, store_memory, tier_for_score, validate_agent_id, write_validity,
+    rel_cid, round3, store_memory, tier_for_score, write_validity,
 };
+pub(crate) use memory_capture::mark_superseded;
 pub use memory_capture::{CaptureResult, capture_memory};
 pub use memory_lifecycle::{
     BatchCriticResult, EvolveResult, ReflectSummary, archived_secs, batch_critic,
     consolidate_memories, evolve_memory, purge_archived, reflect_store,
 };
+pub(crate) use memory_search::record_internal_reference;
 pub use memory_search::{
     memory_is_current, record_references_batch, search_memory, unembedded_memory_hint,
 };
@@ -74,12 +75,12 @@ pub use refs::{
 };
 pub use router::classify_intent;
 pub use scoring::{compute_score, graph_verification, score_memory};
-pub use sharing::{OverlapRow, check_overlap, share_memory};
 pub use tools::{
     RouteOutcome, ask_compass, get_compass, knowledge_add, knowledge_search, knowledge_status,
-    recall_memory, record_memory, route_query, router_display, search_knowledge,
-    shared_recall_entries, split_csv, trace_workflow_tool,
+    recall_memory, record_memory, route_query, router_display, search_knowledge, split_csv,
+    trace_workflow_tool,
 };
+pub(crate) use util::instant_key;
 pub use util::{
     BASE_STOP_WORDS, ToolError, failure_signature, format_iso_utc, iso_utc_date_now,
     iso_utc_micros, iso_utc_now, parse_iso_ts, simple_tokenize, slugify, strip_private_data,

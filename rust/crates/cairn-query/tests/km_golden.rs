@@ -65,7 +65,6 @@ CREATE TABLE memory_validity (concept_id TEXT PRIMARY KEY, valid_from TEXT NOT N
 CREATE TABLE memory_embeddings (doc_id TEXT NOT NULL, chunk_index INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, chunk TEXT NOT NULL, embedded_at TIMESTAMP, PRIMARY KEY (doc_id, chunk_index, model));
 CREATE TABLE knowledge_embeddings (doc_id TEXT NOT NULL, chunk_index INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, chunk TEXT NOT NULL, embedded_at TIMESTAMP, PRIMARY KEY (doc_id, chunk_index, model));
 CREATE TABLE knowledge_edges (doc_id TEXT NOT NULL, related_id TEXT NOT NULL, relation TEXT NOT NULL, kind TEXT NOT NULL, provenance TEXT, created_at REAL, PRIMARY KEY (doc_id, related_id, relation, kind));
-CREATE TABLE agent_symbols (agent_id TEXT NOT NULL, symbol TEXT NOT NULL, memory_id TEXT, kind TEXT NOT NULL, ts TEXT NOT NULL);
 "#;
 
 fn copy_tree(src: &Path, dst: &Path) {
@@ -366,8 +365,8 @@ fn recall_fixture() -> Fixture {
 #[test]
 fn recall_memory_refs_verified_semantics() {
     let fx = recall_fixture();
-    let out = km::recall_memory(&fx.conn, &fx.bundle, "probe", "", false, None, None, None)
-        .expect("recall");
+    let out =
+        km::recall_memory(&fx.conn, &fx.bundle, "probe", "", false, None, None).expect("recall");
     // gamma is superseded and delta's validity window closed: 2 visible hits.
     assert!(out.starts_with("2 memories matching 'probe':"), "{out}");
     assert!(
@@ -399,7 +398,7 @@ fn recall_memory_refs_verified_semantics() {
 #[test]
 fn recall_memory_superseded_and_as_of_filters() {
     let fx = recall_fixture();
-    let out = km::recall_memory(&fx.conn, &fx.bundle, "probe", "", true, None, None, None)
+    let out = km::recall_memory(&fx.conn, &fx.bundle, "probe", "", true, None, None)
         .expect("recall include_superseded");
     assert!(
         out.contains("[tribal 0.600, refs-verified=n/a (0 refs)] probe gamma memory [SUPERSEDED]"),
@@ -415,16 +414,13 @@ fn recall_memory_superseded_and_as_of_filters() {
         false,
         Some("2025-06-01T00:00:00Z"),
         None,
-        None,
     )
     .expect("recall as_of");
     assert!(past.contains("probe delta memory"), "{past}");
     assert!(!past.contains("probe gamma"), "{past}");
 
-    let tiered = km::recall_memory(
-        &fx.conn, &fx.bundle, "probe", "drafts", false, None, None, None,
-    )
-    .expect("recall tier filter");
+    let tiered = km::recall_memory(&fx.conn, &fx.bundle, "probe", "drafts", false, None, None)
+        .expect("recall tier filter");
     assert!(
         tiered.starts_with("No memories matching 'probe'."),
         "{tiered}"
@@ -434,17 +430,8 @@ fn recall_memory_superseded_and_as_of_filters() {
 #[test]
 fn recall_memory_empty_message() {
     let fx = recall_fixture();
-    let out = km::recall_memory(
-        &fx.conn,
-        &fx.bundle,
-        "zzzunfindable",
-        "",
-        false,
-        None,
-        None,
-        None,
-    )
-    .expect("recall empty");
+    let out = km::recall_memory(&fx.conn, &fx.bundle, "zzzunfindable", "", false, None, None)
+        .expect("recall empty");
     assert_eq!(
         out,
         "No memories matching 'zzzunfindable'. Nothing was recorded under those \
@@ -535,7 +522,7 @@ fn record_recall_roundtrip_and_supersession() {
         .expect("old concept readable");
     assert_eq!(superseded.ext_bool("memory_is_latest"), Some(false));
 
-    let recall = km::recall_memory(&fx.conn, &fx.bundle, "epsilon", "", false, None, None, None)
+    let recall = km::recall_memory(&fx.conn, &fx.bundle, "epsilon", "", false, None, None)
         .expect("recall after supersession");
     // Both latest revisions surface; the superseded one is hidden.
     assert!(
@@ -886,17 +873,8 @@ fn demoted_memory_keeps_its_refs_and_recall_under_the_new_id() {
         .expect("demote")
         .expect("moved");
     assert_ne!(new_path, path);
-    let recall = km::recall_memory(
-        &fx.conn,
-        &fx.bundle,
-        "id move probe",
-        "",
-        false,
-        None,
-        None,
-        None,
-    )
-    .expect("recall");
+    let recall = km::recall_memory(&fx.conn, &fx.bundle, "id move probe", "", false, None, None)
+        .expect("recall");
     assert!(
         recall.contains("1 memories matching") && recall.contains("id move probe"),
         "recall must find the memory under its new id: {recall}"

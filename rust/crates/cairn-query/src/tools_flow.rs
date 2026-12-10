@@ -1,14 +1,24 @@
-//! Flow-family tools: `explore`, `trace_flow`, taint paths, `visualize_graph`, `cross_repo_deps`.
+//! Flow-family tools: `explore`, `trace_flow`, `visualize_graph`, `cross_repo_deps`.
 
 use std::collections::HashSet;
 use std::path::Path;
 
 use rusqlite::Connection;
 
+mod path_cache;
+mod story;
+mod story_entry;
+mod story_gaps;
+mod story_text;
+
+pub use path_cache::{
+    MATCH_THRESHOLD, Provenance, Recorded, cached_search_text, record_answer_text,
+};
+pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow, story_flow_text};
+
 use crate::graph::{
-    TaintPath, cross_repo_deps, find_paths, find_symbol_paths, format_taint_warning, get_callees,
-    get_callers, get_deps_graph, get_impact_graph, get_module_graph, get_repo_graph,
-    get_symbol_graph, intersect_seeds, lexical_search_symbols, resolve_namespaces,
+    cross_repo_deps, find_symbol_paths, get_callees, get_callers, get_deps_graph, get_impact_graph,
+    get_module_graph, get_repo_graph, get_symbol_graph, lexical_search_symbols, resolve_namespaces,
     resolve_pattern_symbols, to_dot, to_json, to_mermaid, trace_flow,
 };
 
@@ -22,6 +32,8 @@ pub struct ExploreOptions {
     pub max_lines: usize,
     pub include_source: bool,
     pub budget_tokens: Option<usize>,
+    /// Seed from an accepted path when one matches the query.
+    pub cache: bool,
 }
 
 impl Default for ExploreOptions {
@@ -30,6 +42,7 @@ impl Default for ExploreOptions {
             max_lines: EXPLORE_MAX_SOURCE_LINES,
             include_source: true,
             budget_tokens: None,
+            cache: true,
         }
     }
 }
@@ -195,17 +208,8 @@ struct Seed {
     name: Option<String>,
 }
 
-/// `explore`: source, call paths, blast radius, dispatch, tribal memory,
-/// taint warning; `bundle`/`read_only`/`session_id` gate the tribal section.
-pub fn explore_text_with_options(
-    conn: &Connection,
-    bundle: Option<&crate::tools_km::Bundle>,
-    workspace: &Path,
-    query: &str,
-    read_only: bool,
-    session_id: Option<&str>,
-    opts: ExploreOptions,
-) -> Result<String, rusqlite::Error> {
+/// Lexical seeds, widened with semantic hits when fusion is on or the lexical set is thin.
+fn search_seeds(conn: &Connection, query: &str) -> Vec<Seed> {
     let seed_rows = lexical_search_symbols(conn, query, None, EXPLORE_MAX_NODES as i64);
     let mut seeds: Vec<Seed> = seed_rows
         .iter()
@@ -239,6 +243,43 @@ pub fn explore_text_with_options(
             }
         }
     }
+    seeds
+}
+
+/// An accepted path's symbols, in path order, as explore seeds.
+fn cached_seeds(hit: &path_cache::Hit) -> Vec<Seed> {
+    let mut seen: HashSet<String> = HashSet::new();
+    hit.located
+        .iter()
+        .filter(|l| seen.insert(l.row.id.clone()))
+        .take(EXPLORE_MAX_NODES)
+        .map(|l| Seed {
+            id: Some(l.row.id.clone()),
+            name: Some(l.row.name.clone()),
+        })
+        .collect()
+}
+
+/// `explore`: source, call paths, blast radius, dispatch, tribal memory;
+/// `bundle`/`read_only`/`session_id` gate the tribal section.
+pub fn explore_text_with_options(
+    conn: &Connection,
+    bundle: Option<&crate::tools_km::Bundle>,
+    workspace: &Path,
+    query: &str,
+    read_only: bool,
+    session_id: Option<&str>,
+    opts: ExploreOptions,
+) -> Result<String, rusqlite::Error> {
+    let cached = if opts.cache {
+        bundle.and_then(|b| path_cache::lookup_query(conn, b, workspace, query, !read_only))
+    } else {
+        None
+    };
+    let seeds: Vec<Seed> = match &cached {
+        Some(hit) => cached_seeds(hit),
+        None => search_seeds(conn, query),
+    };
 
     if seeds.is_empty() {
         return Ok(format!(
@@ -352,10 +393,6 @@ pub fn explore_text_with_options(
     // --- ambiguous dispatch hops for seed names ------------------------------
     let seed_names: Vec<String> = seeds.iter().filter_map(|s| s.name.clone()).collect();
     let dispatch_hops = ambiguous_dispatch(conn, &seed_names)?;
-
-    // --- taint paths intersecting the seeds ----------------------------------
-    let seed_name_set: HashSet<String> = seed_names.iter().cloned().collect();
-    let taint_paths: Vec<TaintPath> = intersect_seeds(conn, &seed_name_set, false)?;
 
     // --- render ---------------------------------------------------------------
     let mut out: Vec<String> = Vec::new();
@@ -539,12 +576,10 @@ pub fn explore_text_with_options(
         }
     }
 
-    if !taint_paths.is_empty() {
-        out.push("=== Taint paths ===".to_string());
-        out.push(format_taint_warning(&taint_paths));
-        out.push(String::new());
-    }
     let mut rendered = out.join("\n");
+    if let Some(hit) = &cached {
+        rendered = format!("{}\n{rendered}", hit.provenance.line("cache=false"));
+    }
     if let Some(budget) = opts.budget_tokens {
         let est = rendered.chars().count() / 4;
         rendered.push_str(&format!("\n[token budget: ~{est} / {budget} tokens]"));
@@ -666,25 +701,6 @@ pub fn trace_flow_text(
         out.push("\n(trace truncated at node limit)".to_string());
     }
     Ok(out.join("\n"))
-}
-
-// --- taint ------------------------------------------------------------------
-
-/// Precise-edge taint trace between a source and sink category-or-name pattern,
-/// rendered as the canonical warning text (empty when no path exists).
-pub fn taint_warning_text(
-    conn: &Connection,
-    from_pattern: &str,
-    to_pattern: &str,
-) -> Result<String, rusqlite::Error> {
-    let paths = find_paths(
-        conn,
-        from_pattern,
-        to_pattern,
-        false,
-        crate::graph::CLOSURE_MAX_DEPTH,
-    )?;
-    Ok(format_taint_warning(&paths))
 }
 
 // --- path -------------------------------------------------------------------

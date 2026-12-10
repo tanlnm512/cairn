@@ -7,7 +7,6 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use cairn_query::blast::{BlastResult, BlastSeed, RadiusRow, compute_blast, render_blast};
-use cairn_query::graph;
 use cairn_query::review::{
     build_pre_submit, capture_review_event, enrich_pack, has_blocking_matches,
 };
@@ -108,7 +107,6 @@ fn pure_deletion_hunk_seeds_deleted_symbol_not_preceding_symbol() {
     let edited = "def alpha():\n    return 1\ndef gamma():\n    return beta()\n";
     std::fs::write(root.join("a.py"), edited).expect("edit");
 
-    let registry = graph::merged_registry(&[], &[]);
     // Refresh removes the deleted symbol and nulls incoming edges, like incremental reindex.
     let mut refresh = |c: &mut Connection| -> Result<String, String> {
         c.execute_batch(
@@ -125,7 +123,6 @@ fn pure_deletion_hunk_seeds_deleted_symbol_not_preceding_symbol() {
         None,
         false,
         500,
-        &registry,
         &mut refresh,
     )
     .expect("blast");
@@ -171,7 +168,6 @@ fn pure_deletion_at_top_of_file_seeds_deleted_symbol() {
 
     std::fs::write(root.join("a.py"), "def caller():\n    return first()\n").expect("edit");
 
-    let registry = graph::merged_registry(&[], &[]);
     let mut refresh = |c: &mut Connection| -> Result<String, String> {
         c.execute_batch(
             "UPDATE edges SET target_id = NULL, resolution = 'unresolved' WHERE target_id = 's-first';
@@ -187,7 +183,6 @@ fn pure_deletion_at_top_of_file_seeds_deleted_symbol() {
         None,
         false,
         500,
-        &registry,
         &mut refresh,
     )
     .expect("blast");
@@ -225,7 +220,6 @@ fn non_utf8_git_diff_preserves_hunks_and_seeds() {
         .to_vec();
     std::fs::write(root.join("a.py"), &baseline).expect("edit");
 
-    let registry = graph::merged_registry(&[], &[]);
     let mut no_refresh = |_c: &mut Connection| Ok::<String, String>(String::new());
     let result = compute_blast(
         &mut conn,
@@ -233,7 +227,6 @@ fn non_utf8_git_diff_preserves_hunks_and_seeds() {
         None,
         false,
         500,
-        &registry,
         &mut no_refresh,
     )
     .expect("blast");
@@ -263,8 +256,6 @@ fn base_diff_maps_head_hunks_correctly_under_dirty_working_tree() {
     // Insert 10 uncommitted lines above everything in the working tree so WT spans shift by +10.
     let wt_src = format!("{}{head_src}", "# pad\n".repeat(10));
     std::fs::write(root.join("a.py"), &wt_src).expect("write wt");
-
-    let registry = graph::merged_registry(&[], &[]);
 
     // Case 1: DB was built at main and refreshed to the dirty working tree.
     let mut conn = open_store(root);
@@ -311,7 +302,6 @@ fn base_diff_maps_head_hunks_correctly_under_dirty_working_tree() {
         Some("main"),
         false,
         500,
-        &registry,
         &mut refresh,
     )
     .expect("blast");
@@ -340,7 +330,6 @@ fn base_diff_maps_head_hunks_correctly_under_dirty_working_tree() {
         Some("main"),
         false,
         500,
-        &registry,
         &mut refresh,
     )
     .expect("blast head");
@@ -387,7 +376,6 @@ fn deleted_file_dependents_keep_exact_pre_refresh_annotation() {
 
     std::fs::remove_file(root.join("gone.py")).expect("delete");
 
-    let registry = graph::merged_registry(&[], &[]);
     // Mirror incremental delete: null incoming cross-file edges and drop the deleted file's rows.
     let mut refresh = |c: &mut Connection| -> Result<String, String> {
         c.execute_batch(
@@ -406,7 +394,6 @@ fn deleted_file_dependents_keep_exact_pre_refresh_annotation() {
         None,
         false,
         500,
-        &registry,
         &mut refresh,
     )
     .expect("blast");
@@ -457,7 +444,6 @@ fn single_hunk_spanning_siblings_seeds_every_innermost_symbol() {
     )
     .expect("seed db");
 
-    let registry = graph::merged_registry(&[], &[]);
     let mut no_refresh = |_c: &mut Connection| Ok::<String, String>(String::new());
     let result = compute_blast(
         &mut conn,
@@ -465,7 +451,6 @@ fn single_hunk_spanning_siblings_seeds_every_innermost_symbol() {
         None,
         false,
         500,
-        &registry,
         &mut no_refresh,
     )
     .expect("blast");
@@ -513,7 +498,6 @@ fn fuzzy_name_collision_row_is_ambiguous_and_scoped_to_matching_name() {
     )
     .expect("seed db");
 
-    let registry = graph::merged_registry(&[], &[]);
     let mut no_refresh = |_c: &mut Connection| Ok::<String, String>(String::new());
     let result = compute_blast(
         &mut conn,
@@ -521,7 +505,6 @@ fn fuzzy_name_collision_row_is_ambiguous_and_scoped_to_matching_name() {
         None,
         true,
         500,
-        &registry,
         &mut no_refresh,
     )
     .expect("blast");
@@ -583,7 +566,6 @@ fn blast_mermaid_prefixes_statement_keywords_without_altering_normal_ids() {
         deleted_files: vec![],
         truncated: false,
         stale_graph: String::new(),
-        taint_paths: vec![],
     };
 
     let mermaid = render_blast(&result, "mermaid").expect("mermaid");
@@ -663,7 +645,6 @@ fn review_pack_keys_compass_and_wiki_by_module_path_not_bare_stem() {
         deleted_files: vec![],
         truncated: false,
         stale_graph: String::new(),
-        taint_paths: vec![],
     };
 
     let pack = enrich_pack(&bundle, blast);
@@ -715,7 +696,6 @@ fn review_pack_keys_compass_and_wiki_by_module_path_not_bare_stem() {
         deleted_files: vec![],
         truncated: false,
         stale_graph: String::new(),
-        taint_paths: vec![],
     };
     let billing_pack = enrich_pack(&bundle, billing_blast);
     assert!(billing_pack.compass.entries[0].found);
@@ -839,14 +819,12 @@ fn pre_submit_rejects_unrelated_short_token_memories_and_matches_relevant_ones()
     )
     .expect("relevant pattern");
 
-    let registry = graph::merged_registry(&[], &[]);
     let mut no_refresh = |_c: &mut Connection| Ok::<String, String>(String::new());
     let pre = build_pre_submit(
         &mut conn,
         &root.to_string_lossy(),
         &bundle,
         false,
-        &registry,
         &mut no_refresh,
     )
     .expect("pre-submit");
@@ -862,11 +840,11 @@ fn pre_submit_rejects_unrelated_short_token_memories_and_matches_relevant_ones()
 }
 
 #[test]
-fn blast_annotates_multi_depth_chains_and_gates_taint_paths_on_seeds() {
-    let scratch = ScratchDir::new("depth-taint");
+fn blast_annotates_multi_depth_chains() {
+    let scratch = ScratchDir::new("depth-chain");
     let root = scratch.path();
     init_repo(root);
-    let baseline = "def leaf():\n    return 1\n\ndef mid():\n    return leaf()\n\ndef top():\n    return mid()\n\ndef tainted_entry():\n    return read_input()\n";
+    let baseline = "def leaf():\n    return 1\n\ndef mid():\n    return leaf()\n\ndef top():\n    return mid()\n";
     std::fs::write(root.join("a.py"), baseline).expect("write");
     git(root, &["add", "."]);
     git(root, &["commit", "-qm", "base"]);
@@ -878,25 +856,16 @@ fn blast_annotates_multi_depth_chains_and_gates_taint_paths_on_seeds() {
          INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end)
            VALUES ('s-leaf', 'f1', 'leaf', 'leaf', 'function', 1, 2),
                   ('s-mid', 'f1', 'mid', 'mid', 'function', 4, 5),
-                  ('s-top', 'f1', 'top', 'top', 'function', 7, 8),
-                  ('s-entry', 'f1', 'tainted_entry', 'tainted_entry', 'function', 10, 11),
-                  ('s-sink-caller', 'f1', 'run_sink', 'run_sink', 'function', 13, 14);
+                  ('s-top', 'f1', 'top', 'top', 'function', 7, 8);
          INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution)
            VALUES ('e1', 's-mid', 's-leaf', 'leaf', 'call', 'exact'),
-                  ('e2', 's-top', 's-mid', 'mid', 'call', 'exact'),
-                  ('e3', 's-entry', NULL, 'read_input', 'call', 'unresolved'),
-                  ('e4', 's-entry', 's-sink-caller', 'run_sink', 'call', 'exact'),
-                  ('e5', 's-sink-caller', NULL, 'exec_sql', 'call', 'unresolved');",
+                  ('e2', 's-top', 's-mid', 'mid', 'call', 'exact');",
     )
     .expect("seed db");
 
-    let registry = (
-        vec![("custom_src".to_string(), vec!["read_input".to_string()])],
-        vec![("custom_sink".to_string(), vec!["exec_sql".to_string()])],
-    );
     let mut no_refresh = |_c: &mut Connection| Ok::<String, String>(String::new());
 
-    // Edit `leaf` (unrelated to taint): multi-depth annotation exact, zero taint paths.
+    // Edit `leaf`: multi-depth annotation exact.
     std::fs::write(root.join("a.py"), baseline.replace("return 1", "return 42"))
         .expect("edit leaf");
     let res_clean = compute_blast(
@@ -905,11 +874,9 @@ fn blast_annotates_multi_depth_chains_and_gates_taint_paths_on_seeds() {
         None,
         false,
         500,
-        &registry,
         &mut no_refresh,
     )
     .expect("blast clean");
-    assert!(res_clean.taint_paths.is_empty());
     let mid = res_clean
         .radius
         .iter()
@@ -928,25 +895,6 @@ fn blast_annotates_multi_depth_chains_and_gates_taint_paths_on_seeds() {
         (top.depth, top.depends_on.as_slice()),
         (1, &["mid".to_string()][..])
     );
-
-    // Edit `tainted_entry` (calls taint source): taint path is reported.
-    std::fs::write(
-        root.join("a.py"),
-        baseline.replace("return read_input()", "x = read_input()\n    return x"),
-    )
-    .expect("edit entry");
-    let res_tainted = compute_blast(
-        &mut conn,
-        &root.to_string_lossy(),
-        None,
-        false,
-        500,
-        &registry,
-        &mut no_refresh,
-    )
-    .expect("blast tainted");
-    assert_eq!(res_tainted.taint_paths.len(), 1);
-    assert_eq!(res_tainted.taint_paths[0].hops[0].symbol, "tainted_entry");
 }
 
 #[test]
@@ -984,7 +932,6 @@ fn pure_deletion_skips_pre_refresh_seed_when_db_already_refreshed() {
     )
     .expect("symbols");
 
-    let registry = graph::merged_registry(&[], &[]);
     let mut no_refresh = |_c: &mut Connection| Ok::<String, String>(String::new());
     let wt_refreshed = compute_blast(
         &mut conn,
@@ -992,7 +939,6 @@ fn pure_deletion_skips_pre_refresh_seed_when_db_already_refreshed() {
         None,
         false,
         500,
-        &registry,
         &mut no_refresh,
     )
     .expect("worktree blast");
@@ -1014,7 +960,6 @@ fn pure_deletion_skips_pre_refresh_seed_when_db_already_refreshed() {
         Some("main"),
         false,
         500,
-        &registry,
         &mut no_refresh,
     )
     .expect("base blast at HEAD");
@@ -1061,7 +1006,6 @@ fn pure_deletion_skips_pre_refresh_seed_when_db_already_refreshed() {
         Some("main"),
         false,
         500,
-        &registry,
         &mut refresh_to_head,
     )
     .expect("base blast at merge-base");

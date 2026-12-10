@@ -54,6 +54,32 @@ with `--compare` against a recorded baseline) and `cargo xtask closure-bench`
 (closure wall time and peak WAL, with `--compare`).
 Rebuild the release binary first; both compare modes fail on regression.
 
+### Story-to-flow benchmark
+
+`cargo xtask flow-bench` measures how well cairn turns a user story into
+its implementing flow. It builds a temp store for the fixture app under
+`rust/golden/bench/`, runs every available approach (`cairn story` when
+the binary has it, then `ask`, `ask` + `compass flow`, and `pack`) on
+each story, and scores step recall, precision and order against the
+expected answers, acceptance-criterion gaps detected in planted variants,
+false alarms, and token cost (characters / 4) against a grep baseline that
+reads every file matching a story keyword. With `cairn story` available it
+then runs every story twice more, confirming in between (`--confirm`), and
+reports run-1 against run-2 tokens and median wall time (three runs each),
+cache hits and the cached answers' scores under `repeat`; latency is
+reported but never gated.
+
+```bash
+cargo xtask flow-bench             # builds the release binary, writes rust/target/flow-bench/report.json
+cargo xtask flow-bench --compare   # fails when a metric regresses against rust/golden/bench/baseline.json
+cargo xtask flow-bench --record    # re-records the baseline after an intended change
+```
+
+`--debug` drives the debug build, `--cairn-exe <path>` a prebuilt binary,
+and `--tolerance` (default 1.10) bounds token growth under `--compare`.
+The corpus layout and the JSON answer contract are in
+[rust/golden/bench/README.md](rust/golden/bench/README.md).
+
 ## Project layout
 
 The engine is the cargo workspace under `rust/` (one crate per concern:

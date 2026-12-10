@@ -383,6 +383,7 @@ fn catalog_entries() -> Vec<Tool> {
                 "query": prop("query", "string", "Natural-language query."),
                 "limit": prop_default("limit", "integer", "Maximum matches to return (1-1000).", serde_json::json!(20)),
                 "rerank": { "type": "boolean", "description": "Force on/off the cross-encoder rerank stage when enabled.", "nullable": true },
+                "cache": prop_default("cache", "boolean", "Answer from an accepted path (record_memory type=path or flow) when one matches the query; false searches afresh.", Value::Bool(true)),
             }),
             &["query"],
             true,
@@ -464,12 +465,13 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "explore",
-            "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, rationale, and taint warnings.",
+            "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, and rationale.",
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name or natural-language question."),
                 "budget": { "type": "integer", "description": "Optional approximate output token budget." },
                 "include_source": prop_default("include_source", "boolean", "Include source excerpts for matched symbols.", Value::Bool(true)),
                 "max_lines": prop_default("max_lines", "integer", "Maximum source lines across matched files.", serde_json::json!(400)),
+                "cache": prop_default("cache", "boolean", "Seed from an accepted path (record_memory type=path or flow) when one matches the query; false searches afresh.", Value::Bool(true)),
             }),
             &["query"],
             true,
@@ -478,12 +480,15 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "trace_flow",
-            "Execution order for an entry point: ordered chain, branch points, terminal calls.",
+            "Execution order for an entry point: ordered chain, branch points, terminal calls. With story, maps a user story or requirement to its flow: ranked entry candidates, numbered steps with file:line, a Mermaid diagram, and found / not_found / unclear per acceptance criterion; use it for 'does the code match this story'.",
             serde_json::json!({
-                "entry": prop("entry", "string", "Entry-point symbol name (HTTP handler, CLI command, ...)."),
+                "entry": prop("entry", "string", "Entry-point symbol name (HTTP handler, CLI command, ...); with story, picks a candidate by handler name or route label."),
+                "story": prop("story", "string", "User story or requirement text, optionally with acceptance criteria lines; switches to the story report."),
+                "entry_id": prop("entry_id", "string", "Candidate id or symbol id from a previous story report: the entry to trace."),
                 "max_depth": prop_default("max_depth", "integer", "Deepest call hop to follow.", serde_json::json!(8)),
+                "cache": prop_default("cache", "boolean", "With story, answer from a confirmed flow (record_memory type=flow) when one matches; false searches afresh.", Value::Bool(true)),
             }),
-            &["entry"],
+            &[],
             true,
             false,
             true,
@@ -524,7 +529,6 @@ fn catalog_entries() -> Vec<Tool> {
                 "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived.", Value::String(String::new())),
                 "include_superseded": prop_default("include_superseded", "boolean", "Include the full revision history.", Value::Bool(false)),
                 "as_of": { "type": "string", "description": "Point-in-time recall (YYYY-MM-DD).", "nullable": true },
-                "agent": { "type": "string", "description": "Merge shared memories from this agent id.", "nullable": true },
             }),
             &["query"],
             true,
@@ -533,15 +537,17 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "record_memory",
-            "Capture a learning (type: decision|pattern|mistake|workaround); Why:/How to apply: body lines make it durable; stance optional.",
+            "Capture a learning (type: decision|pattern|mistake|workaround); Why:/How to apply: body lines make it durable; stance optional. type=flow confirms a story flow (body: the story text; entry_id optional); type=path records an accepted explore/semantic_search answer (title: the query; body: the answering symbols; tool). Accepted paths answer similar later queries from the path cache and expire when their symbols are renamed or removed.",
             serde_json::json!({
-                "type": prop("type", "string", "decision|pattern|mistake|workaround."),
+                "type": prop("type", "string", "decision|pattern|mistake|workaround, or flow|path for an accepted answer."),
                 "title": prop("title", "string", "Short title."),
                 "body": prop("body", "string", "The learning; Why:/How to apply: lines for decisions/mistakes/workarounds."),
                 "resource": prop_default("resource", "string", "Optional resource path or URL.", Value::String(String::new())),
                 "confidence": prop_default("confidence", "number", "0.0-1.0.", serde_json::json!(0.7)),
                 "stance": { "type": "string", "description": "Optional stance: preferred | tentative | contested.", "nullable": true },
                 "supersedes": prop_default("supersedes", "string", "Concept id of the latest memory this one replaces; a same-title match alone never supersedes.", Value::String(String::new())),
+                "entry_id": prop("entry_id", "string", "type=flow: the story report's candidate id to confirm instead of the top entry."),
+                "tool": prop_default("tool", "string", "type=path: the tool whose answer is accepted (explore | semantic_search).", Value::String("explore".into())),
             }),
             &["type", "title", "body"],
             false,
@@ -707,15 +713,28 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             }
         }
         "semantic_search" => {
-            let conn = ctx.read_conn()?;
+            let query = arg_str(args, "query")
+                .ok_or_else(|| ToolFailure("semantic_search requires a string query".into()))?;
             let limit = arg_i64_or(args, "limit", 20).clamp(1, 1000) as usize;
             let rerank = args.get("rerank").and_then(Value::as_bool);
+            if arg_bool_or(args, "cache", true) {
+                // A writable-capable conn: a hit counts its reuse, a stale path expires.
+                let conn = ctx.conn()?;
+                let cached = flow::cached_search_text(
+                    &conn,
+                    &ctx.bundle(),
+                    &ctx.workspace,
+                    query,
+                    limit,
+                    !ctx.read_only,
+                );
+                if let Some(text) = cached {
+                    return Ok(text);
+                }
+            }
+            let conn = ctx.read_conn()?;
             Ok(search::semantic_search_response(
-                &conn,
-                arg_str(args, "query")
-                    .ok_or_else(|| ToolFailure("semantic_search requires a string query".into()))?,
-                limit,
-                rerank,
+                &conn, query, limit, rerank,
             ))
         }
         "find_definition" => {
@@ -804,6 +823,7 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                     .and_then(Value::as_i64)
                     .filter(|&v| v > 0)
                     .map(|v| v as usize),
+                cache: arg_bool_or(args, "cache", true),
             };
             flow::explore_text_with_options(
                 &conn,
@@ -818,12 +838,30 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             .map_err(|e| ToolFailure(e.to_string()))
         }
         "trace_flow" => {
+            let max_depth = arg_i64_or(args, "max_depth", 8);
+            if let Some(story) = arg_str(args, "story").filter(|s| !s.trim().is_empty()) {
+                // A writable-capable conn: a cache hit counts its reuse, a stale flow expires.
+                let conn = ctx.conn()?;
+                let bundle = ctx.bundle();
+                let opts = flow::StoryOptions {
+                    entry: arg_str(args, "entry"),
+                    entry_id: arg_str(args, "entry_id"),
+                    max_depth,
+                    bundle: Some(&bundle),
+                    cache: arg_bool_or(args, "cache", true),
+                    writable: !ctx.read_only,
+                    ..Default::default()
+                };
+                return flow::story_flow_text(&conn, &ctx.workspace, story, &opts)
+                    .map_err(|e| ToolFailure(e.to_string()));
+            }
             let conn = ctx.read_conn()?;
             flow::trace_flow_text(
                 &conn,
-                arg_str(args, "entry")
-                    .ok_or_else(|| ToolFailure("trace_flow requires a string entry".into()))?,
-                arg_i64_or(args, "max_depth", 8),
+                arg_str(args, "entry").ok_or_else(|| {
+                    ToolFailure("trace_flow requires a string entry or story".into())
+                })?,
+                max_depth,
             )
             .map_err(|e| ToolFailure(e.to_string()))
         }
@@ -864,7 +902,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                 arg_str_or(args, "tier", ""),
                 arg_bool_or(args, "include_superseded", false),
                 arg_str(args, "as_of"),
-                arg_str(args, "agent"),
                 ctx.session_id.as_deref(),
             )
             .map_err(|e| ToolFailure(e.0))
@@ -881,15 +918,36 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                 );
             }
             let conn = ctx.conn()?;
+            let kind = arg_str(args, "type")
+                .ok_or_else(|| ToolFailure("record_memory requires a string type".into()))?;
+            let title = arg_str(args, "title")
+                .ok_or_else(|| ToolFailure("record_memory requires a string title".into()))?;
+            let body = arg_str(args, "body")
+                .ok_or_else(|| ToolFailure("record_memory requires a string body".into()))?;
+            let bundle = ctx.bundle();
+            match kind {
+                "flow" => {
+                    let opts = flow::StoryOptions {
+                        entry_id: arg_str(args, "entry_id"),
+                        writable: true,
+                        ..Default::default()
+                    };
+                    return flow::confirm_story_text(&conn, &bundle, &ctx.workspace, body, &opts)
+                        .map_err(|e| ToolFailure(e.0));
+                }
+                "path" => {
+                    let tool = arg_str_or(args, "tool", "explore");
+                    return flow::record_answer_text(&conn, &bundle, tool, title, body)
+                        .map_err(|e| ToolFailure(e.0));
+                }
+                _ => {}
+            }
             km::record_memory(
                 &conn,
-                &ctx.bundle(),
-                arg_str(args, "type")
-                    .ok_or_else(|| ToolFailure("record_memory requires a string type".into()))?,
-                arg_str(args, "title")
-                    .ok_or_else(|| ToolFailure("record_memory requires a string title".into()))?,
-                arg_str(args, "body")
-                    .ok_or_else(|| ToolFailure("record_memory requires a string body".into()))?,
+                &bundle,
+                kind,
+                title,
+                body,
                 arg_str_or(args, "resource", ""),
                 args.get("confidence")
                     .and_then(Value::as_f64)

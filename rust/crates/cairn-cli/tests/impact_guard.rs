@@ -1,4 +1,5 @@
-//! `cairn impact --guard` suppresses cycle-carrying blowups above the threshold.
+//! `cairn impact --guard` suppresses cycle-carrying blowups above the threshold;
+//! plain `cairn impact` hides test symbols and caps rows for very common names.
 
 mod common;
 
@@ -189,6 +190,79 @@ fn callers_and_impact_share_the_query_layer_row_path() {
     assert!(ok, "{out}");
     let parsed = parse_json(&out);
     assert!(parsed.get("impacted").is_some(), "{out}");
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn impact_hides_tests_and_caps_rows_for_common_names() {
+    let home = std::env::temp_dir().join(format!("cairn-impact-common-{}", std::process::id()));
+    let ws = home.join("ws");
+    let repo = ws.join("repo");
+    std::fs::create_dir_all(repo.join(".git")).expect("scratch repo");
+    std::fs::create_dir_all(repo.join("tests")).expect("tests dir");
+    let callers: String = (0..110)
+        .map(|i| format!("def user_{i}():\n    common()\n\n\n"))
+        .collect();
+    std::fs::write(
+        repo.join("mod.py"),
+        format!("def common():\n    pass\n\n\n{callers}"),
+    )
+    .expect("fixture");
+    std::fs::write(
+        repo.join("tests/test_mod.py"),
+        "from mod import common\n\n\ndef test_common():\n    common()\n",
+    )
+    .expect("test fixture");
+    let db = home.join("store.kg");
+    let db = db.to_str().expect("utf8 path");
+    let (built, out) = cairn(
+        &home,
+        None,
+        None,
+        &[
+            "build",
+            "--workspace",
+            ws.to_str().expect("utf8"),
+            "--db",
+            db,
+        ],
+    );
+    assert!(built, "{out}");
+
+    let impact = |extra: &[&str]| {
+        let mut args = vec!["impact", "common", "--db", db, "--no-refresh"];
+        args.extend_from_slice(extra);
+        cairn(&home, None, None, &args)
+    };
+
+    let (ok, plain) = impact(&[]);
+    assert!(ok, "{plain}");
+    assert!(plain.contains("Total impacted: 110"), "{plain}");
+    assert!(
+        plain.contains("Tests excluded: 1 (--include-tests lists them)"),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("... and 105 more"),
+        "common names list few rows: {plain}"
+    );
+    assert!(!plain.contains("test_common"), "{plain}");
+
+    let (ok, with_tests) = impact(&["--include-tests"]);
+    assert!(ok, "{with_tests}");
+    assert!(with_tests.contains("Total impacted: 111"), "{with_tests}");
+    assert!(!with_tests.contains("Tests excluded"), "{with_tests}");
+
+    let (_, as_json) = impact(&["--json"]);
+    let as_json = parse_json(&as_json);
+    assert_eq!(as_json["total"], 110);
+    assert_eq!(as_json["tests_excluded"], 1);
+    assert_eq!(
+        as_json["impacted"].as_array().expect("rows").len(),
+        110,
+        "json keeps the full list"
+    );
 
     let _ = std::fs::remove_dir_all(&home);
 }

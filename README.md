@@ -128,7 +128,9 @@ cairn init           # register workspace + build the graph (~4s on cairn itself
 
 Already registered? Run `cairn build` for a full rebuild or `cairn update` for
 an incremental git-diff reindex. `cairn install-agents` wires a `post_edit`
-agent hook (`cairn hooks run post_edit`), and `cairn hooks install` (or
+agent hook (`cairn hooks run post_edit`) and, for Claude Code, a `pre_search`
+hook that points a symbol or feature-phrase `Grep`/`Glob` at `cairn def` /
+`cairn story` without blocking it, and `cairn hooks install` (or
 `install-agents --git-hooks`) adds post-commit and post-checkout git hooks so
 the graph stays fresh automatically. `docx` and PDF ingestion run natively in
 the binary.
@@ -243,14 +245,6 @@ fundamentally cannot see.
   validity interval, `--as-of <date>` recall answers point-in-time queries,
   renamed/removed symbols auto-expire their memories (successor-linked, never
   deleted), and `cairn memory timeline <symbol>` shows the history.
-- **Multi-agent coordination** — `cairn memory share` publishes a learning to
-  other agents working the same store; `cairn memory check` warns before
-  editing symbols with another agent's recent activity. Unused sharing keeps
-  single-agent behavior byte-identical.
-- **Security-aware blast radius** — configurable taint sources/sinks
-  (generic defaults, workspace overrides) propagate over precise call edges;
-  `cairn taint --from --to` traces source-to-sink paths and `explore` /
-  `cairn blast` warn when changes intersect one.
 - **Closed review loop** — `cairn review` builds diff-scoped review packs
   (blast radius + memories + compass + wiki), guards pre-submit against
   recorded mistakes, and captures resolved review comments as new memories;
@@ -259,6 +253,13 @@ fundamentally cannot see.
   emits a single token-budgeted context block (ranked sources, blast lines,
   compass, memories); deterministic, offline, no LLM. Measured fit-rate 1.00
   at 99.7% token reduction vs a grep baseline.
+- **Story to flow** — `cairn story` (MCP: `trace_flow` with `story`) takes
+  a pasted user story, picks the route or function that implements it, and
+  returns numbered steps with `file:line` links, a Mermaid diagram and a
+  found / not-found / unclear verdict per acceptance criterion; deterministic,
+  no LLM. `--confirm` (MCP: `record_memory` type=flow) keeps the flow, and a
+  matching story, `explore` or `semantic_search` query answers from it until
+  a symbol it names changes. `cargo xtask flow-bench` measures both.
 - **Cross-repo federation** — `federated_search` and `cairn federated-search`
   merge results across every registered workspace store with per-repo
   attribution; `cairn ask --all-repos` routes questions across the
@@ -317,7 +318,7 @@ four parts.
   lock → scan → parse on a rayon pool (15 languages) → insert → resolve
   through tiers 0-4 → derive, all into a staged store installed by atomic
   rename that carries embeddings and telemetry across. Derived indexes are
-  opt-in (`--with-closure`, `cairn dataflow build`, `cairn communities`);
+  opt-in (`--with-closure`, `cairn dataflow build`);
   incremental `cairn update` is git-diff driven.
 - **Queries are deterministic.** FTS5/BM25 fused with vectors by RRF
   (always on when embeddings exist); precise mode follows only `exact`
@@ -374,11 +375,10 @@ channel runs the same binary. The essentials:
 | `cairn ask "<question>"` | Natural-language query routed across all layers (`--all-repos` routes across every registered store with per-repo attribution) |
 | `cairn federated-search "QUERY"` | Search across every registered workspace store (per-repo attribution, named dropped stores, `--limit`/`--json`); embedding-less stores answer from BM25, and per-store failures surface in the `--json` `errors` map |
 | `cairn pack --task "<text>" --budget <N>` | One-shot token-budgeted context block: ranked sources, blast lines, compass excerpt, memories |
-| `cairn taint --from <src> --to <sink>` | Trace inter-procedural taint paths over precise call edges (`--fuzzy` opt-in, depth-capped) |
 | `cairn review` | Diff-scoped review pack (`--base`), pre-submit memory guard (`--pre-submit [--gate]`), comment capture (`--capture-event`) |
 | `cairn context <file>` | Compass + memory + wiki context for a file |
-| `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `share`/`check` multi-agent verbs, `timeline <symbol>`, `search --as-of <date>`) |
-| `cairn communities` | Louvain subsystem clusters over structural edges (seeded, deterministic; writes the `communities` tables) |
+| `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`) |
+| `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `search --as-of <date>`) |
 | `cairn install-agents` / `cairn uninstall` | Wire / remove agent integration |
 | `cairn doctor` | Health checks (PASS/WARN/FAIL; exit code gates CI) |
 | `cairn report` | Redacted diagnostic bundle for bug reports (never uploads) |

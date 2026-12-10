@@ -1,7 +1,6 @@
 //! `cairn grep`, `map`, `rationale` and `blast`.
 
 use super::args::{BlastArgs, BlastFormat, GrepArgs, MapArgs, RationaleArgs};
-use super::init_config::load_config;
 use super::shared::{
     UNSYNCED, command_error, fresh_or_exit, read_or_exit, refresh_flag, refresh_with_banner,
     usage_error,
@@ -328,8 +327,6 @@ pub(super) fn blast(args: BlastArgs) -> ExitCode {
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);
     let ws = store_paths::resolve_workspace(None);
-    let config = load_config(ws.clone());
-    let registry = cairn_query::graph::merged_registry(&config.taint_sources, &config.taint_sinks);
     let mut conn = match read_or_exit(&db) {
         Ok(conn) => conn,
         Err(code) => return code,
@@ -342,7 +339,6 @@ pub(super) fn blast(args: BlastArgs) -> ExitCode {
         args.base.as_deref(),
         args.fuzzy,
         500,
-        &registry,
         &mut refresh_fn,
     ) {
         Ok(result) => result,
@@ -351,26 +347,8 @@ pub(super) fn blast(args: BlastArgs) -> ExitCode {
     let rendered = if matches!(args.output_format, BlastFormat::Json) {
         json_compat::dumps_sorted(&result.to_json())
     } else {
-        let mut rendered = cairn_query::blast::render_blast(&result, args.output_format.as_str())
-            .unwrap_or_default();
-        if matches!(
-            args.output_format,
-            BlastFormat::Text | BlastFormat::Markdown
-        ) {
-            let warning = cairn_query::blast::taint_warning(&result.taint_paths);
-            if !warning.is_empty() {
-                rendered = format!("{rendered}\n{warning}\n");
-            }
-        }
-        rendered
+        cairn_query::blast::render_blast(&result, args.output_format.as_str()).unwrap_or_default()
     };
-    // A diagram stays pure on stdout: its taint warning is a stderr notice instead.
-    if matches!(args.output_format, BlastFormat::Mermaid) {
-        let warning = cairn_query::blast::taint_warning(&result.taint_paths);
-        if !warning.is_empty() {
-            eprintln!("{warning}");
-        }
-    }
     match &args.output {
         None => println!("{rendered}"),
         Some(path) => {

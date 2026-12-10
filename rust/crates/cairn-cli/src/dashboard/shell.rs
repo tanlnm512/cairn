@@ -8,7 +8,7 @@ pub const LAUNCH_LABEL: &str = "Launch workspace";
 /// Sidebar order; `None` renders the ungrouped workspaces entry.
 const NAV_SECTIONS: [(Option<&str>, &[&str]); 5] = [
     (None, &["workspaces"]),
-    (Some("Explore"), &["projects", "graph", "communities"]),
+    (Some("Explore"), &["projects", "graph"]),
     (Some("Knowledge"), &["knowledge", "wiki", "memory", "tasks"]),
     (Some("Activity"), &["history", "tokens", "chains"]),
     (
@@ -25,7 +25,6 @@ fn nav_label(view_id: &str) -> &'static str {
         "workspaces" => "Workspaces",
         "projects" => "Projects",
         "graph" => "Graph",
-        "communities" => "Communities",
         "history" => "History",
         "tokens" => "Tokens",
         "chains" => "Chains",

@@ -37,7 +37,7 @@ Storage layout: one SQLite store per workspace at
   - `rust/crates/cairn-cli/src/cmds_lifecycle/sync.rs::run_sync` (CLI `sync`; mtime drift)
   - Drift self-repair on read paths: `cmds_core/shared.rs::fresh_conn`/`refresh_probe` → `incremental::repair_changed`
 - Modules/crates: `cairn-build` (scanner, builder, resolver, incremental, closure,
-  dataflow, communities, scip), `cairn-parse`, `cairn-store` (schema, swap)
+  dataflow, scip), `cairn-parse`, `cairn-store` (schema, swap)
 - Steps (full build):
   1. `cmds_core/build_update.rs::build` → `cairn_build::builder::build_graph_with`; build lock via `cairn_store::swap::build_lock`.
   2. Guard: refuse to keep/replace an existing store when the scan finds nothing (`builder.rs`; always on, independent of `--staging`).
@@ -49,7 +49,7 @@ Storage layout: one SQLite store per workspace at
   8. Import edges materialized (`builder.rs::materialize_import_edges`), then configured SCIP indexes applied as an edges-only overlay via `builder.rs::apply_scip_overlay`, degrading to tree-sitter edges on failure (importer in `rust/crates/cairn-build/src/scip/`).
   9. Post-build derivatives (from the CLI build handler): transitive closure `closure.rs::build_transitive_closure`, build-run telemetry `record_build_run`.
   10. Incremental `update`: `incremental.rs::incremental_update` (opens the store under `swap::open_locked`); single-file path `incremental.rs::reindex_paths` (also under the build lock); drift detection `incremental.rs::detect_changed`. After the reindex the handler runs the memory-decay pass (see F6).
-- Data stores: `.kg` SQLite tables `repos, files, symbols, edges, imports, parse_errors, skipped_files, repo_build_state, build_runs, transitive_edges, dataflow, communities, symbol_communities, rationale` (schema in `rust/crates/cairn-store/src/schema.rs`); staged store file + atomic swap (`swap.rs`); optional repo-root `cairn.json` SCIP config (`rust/crates/cairn-build/src/config.rs`; this repo carries none).
+- Data stores: `.kg` SQLite tables `repos, files, symbols, edges, imports, parse_errors, skipped_files, repo_build_state, build_runs, transitive_edges, dataflow, rationale` (schema in `rust/crates/cairn-store/src/schema.rs`); staged store file + atomic swap (`swap.rs`); optional repo-root `cairn.json` SCIP config (`rust/crates/cairn-build/src/config.rs`; this repo carries none).
 - Output surfaces: CLI stdout (summary via `display`/`Rail`); `build_runs` rows feed `cairn metrics --builds` and the dashboard history views.
 - Test touchpoints: `builder_parity.rs`, `builder_scip_overlay.rs`, `incremental_detect.rs`, `incremental_graft.rs`, `resolver_semantics.rs`, `scip_import.rs`, `closure_semantics.rs` (cairn-build/tests); `import_scip_output.rs`, `update_file.rs`, `init_hooks.rs`, `impact_guard.rs` (cairn-cli/tests); `parser_golden.rs` (cairn-parse/tests); inline `#[cfg(test)]` in builder/resolver/scip/embeddings modules.
 - Notes: freshness is enforced pull-style by CLI read commands (`cmds_core/shared.rs` drift probe + repair); `update --file` and `embed` take the same build lock as a full build.
@@ -58,17 +58,18 @@ Storage layout: one SQLite store per workspace at
 
 - Entry points:
   - MCP: `find_definition`, `get_callers`, `get_callees`, `impact_analysis`, `path`, `explore`, `trace_flow`, `visualize_graph`, `repo_map`, `file_api`, plus `search_symbols` — catalog rows in `rust/crates/cairn-daemon/src/tools.rs::catalog`; dispatch arms in `tools.rs::dispatch`.
-  - CLI: `def`, `callers`, `search`, `callees`, `impact`, `path`, `taint`, `grep`, `map`, `tree`, `blast`, `rationale`, `viz`, `pack` (`rust/crates/cairn-cli/src/pack.rs`), `context`, `review`, `dataflow`, `communities` — handlers under `cmds_core/` (`graph_read.rs`, `grep_map_rationale_blast.rs`, `ask_context_review.rs`, `dataflow_communities_viz.rs`).
+  - CLI: `def`, `callers`, `search`, `callees`, `impact`, `path`, `grep`, `map`, `tree`, `blast`, `rationale`, `viz`, `pack` (`rust/crates/cairn-cli/src/pack.rs`), `context`, `story`, `review`, `dataflow` — handlers under `cmds_core/` (`graph_read.rs`, `grep_map_rationale_blast.rs`, `ask_context_review.rs`, `story.rs`, `dataflow_viz.rs`).
   - Dashboard: graph/inspect/suggest/neighbors routes (`dashboard/mod.rs`) over `dashboard/data.rs::inspect_symbol`.
 - Modules/crates: `cairn-query` (`tools_nav.rs`, `tools_search.rs` lexical half, `tools_flow.rs`, `tools_repo.rs`, `graph.rs` + `graph/`, `blast.rs`, `grep.rs`, `review.rs`, `skillgen.rs`), `cairn-cli` (handlers, pack)
 - Steps (get_callers, representative):
   1. MCP `call_tool` (`rust/crates/cairn-daemon/src/server.rs`) → `tools::dispatch` → `nav::callers_text` (`rust/crates/cairn-query/src/tools_nav.rs`).
   2. `callers_data` resolves the symbol by exact `symbols.name` match and reads precise edges from `edges` (resolved `target_id`), retrying fuzzy (name-match, `resolution='unresolved'`) when precise is empty; test-symbol filtering by path patterns. The exact → qualified → substring ladder belongs to `tools_nav.rs::find_definition`, not to `get_callers`.
   3. A banner names any repository an interrupted build left marked `building`; results carry no per-file staleness banner.
-  4. Core traversal lives in `graph.rs` (`get_callers`, `get_callees`) and its submodules: `graph/impact.rs::impact_analysis` (closure fast path via `transitive_edges`, DFS fallback; recursive callers), `graph/trace.rs::trace_flow`, `graph/taint.rs::find_paths`, `graph/viz.rs`.
+  4. Core traversal lives in `graph.rs` (`get_callers`, `get_callees`) and its submodules: `graph/impact.rs::impact_analysis` (closure fast path via `transitive_edges`, DFS fallback; recursive callers), `graph/trace.rs::trace_flow`, `graph/symbol_path.rs::find_symbol_paths`, `graph/viz.rs`.
   5. `explore` (`rust/crates/cairn-query/src/tools_flow.rs`) aggregates: lexical seeds + RRF semantic expansion → 1-hop callers/callees → source spans → depth-2 blast radius → memory + rationale rendering (bundle-aware).
-  6. CLI `impact` (`cmds_core/graph_read.rs`) adds the collision guard: cycles + result size over threshold → fall back to precomputed `dataflow` row (`rust/crates/cairn-build/src/dataflow.rs::get_dataflow`).
-- Data stores: `.kg` tables `symbols, files, edges, imports, transitive_edges, dataflow, rationale, communities`; source files read from the workspace for spans (`tools_flow.rs read_source_spans`).
+  6. `cairn story` and `trace_flow` with `story` run the story pipeline (`rust/crates/cairn-query/src/tools_flow/story.rs`): parse title and criteria (`story_text.rs`) → rank route registrations and name-matched functions (`story_entry.rs`) → trace the picked entry with `graph/trace.rs::trace_flow_opts` in call-site order, collapsing helpers → judge each criterion over the steps' source lines (`story_gaps.rs`). Before ranking, `tools_flow/path_cache.rs` looks for a confirmed flow (a `path` memory written by `cairn story --confirm` or `record_memory` type=flow) whose concepts match the story and whose step symbols all still resolve; a hit replays its steps at their current lines and skips ranking and tracing, a stale one gets `valid_until` (and a `successor_symbol`) through `tools_km::write_validity`. `explore` and `semantic_search` check the same cache, including `record_memory` type=path answers.
+  7. CLI `impact` (`cmds_core/graph_read.rs`) adds the collision guard: cycles + result size over threshold → fall back to precomputed `dataflow` row (`rust/crates/cairn-build/src/dataflow.rs::get_dataflow`).
+- Data stores: `.kg` tables `symbols, files, edges, imports, transitive_edges, dataflow, rationale`; source files read from the workspace for spans (`tools_flow.rs read_source_spans`).
 - Output surfaces: MCP text result (truncation capped, overridable via `CAIRN_MAX_RESULT_CHARS` — see F8); CLI stdout (tables/JSON via `json_compat`); dashboard HTML/JSON fragments.
 - Test touchpoints: `nav_golden.rs`, `flow_golden.rs`, `km_golden.rs` (cairn-query/tests), `daemon_tools.rs` (cairn-daemon/tests), `impact_guard.rs`, `dashboard_parity.rs` (cairn-cli/tests); inline tests in `graph/tests.rs`, `tools_nav/tests.rs`, `blast.rs`, `review.rs`, `grep.rs`, `skillgen.rs`.
 - Notes: precise-vs-fuzzy resolution semantics are the core contract (empty precise ≠ unused). `pack.rs` builds a token-budgeted context pack (seeds → 1-hop expansion → centrality rank → source render); `review.rs::build_pack` assembles the PR review pack with memory guard (`build_pre_submit`).
@@ -129,16 +130,15 @@ Storage layout: one SQLite store per workspace at
 
 - Entry points:
   - MCP: `record_memory`, `recall_memory` (catalog + dispatch in `rust/crates/cairn-daemon/src/tools.rs`).
-  - CLI: `memory record|reflect|evolve|search|timeline|capture|list|stats|digest|promote|decay|embed|batch-critic|forget|demote|purge|consolidate|share|check` (`rust/crates/cairn-cli/src/cmds_knowledge/run.rs::run_memory`).
+  - CLI: `memory record|reflect|evolve|search|timeline|capture|list|stats|digest|promote|decay|embed|batch-critic|forget|demote|purge|consolidate` (`rust/crates/cairn-cli/src/cmds_knowledge/run.rs::run_memory`).
   - Implicit: decay pass runs after every `cairn update` (`rust/crates/cairn-cli/src/cmds_core/build_update.rs`); agent session hooks capture memories (`rust/crates/cairn-cli/src/agent_hooks.rs`, `hooks run` entrypoint in `cmds_system.rs`).
 - Modules/crates: `cairn-query::tools_km` (memory section), `cairn-cli::agent_hooks`
 - Steps:
   1. Record: `record_memory` → `capture_memory`: strip private data → bundle lock → supersession detection (an explicit `supersedes` concept id — same type, latest — replaces the old concept and carries the chain in `memory_supersedes`; a same-type same-title match alone never supersedes, it is reported back as `possible_duplicate`) → `create_memory` → `score_memory` (graph-verification of file/symbol refs, where a body with no refs scores 0.5, and the weighted score counts `critic_score` — weights sum to 1.0 so a ref-less memory at default confidence lands in drafts, not tribal) → tier by score (`tier_for_score`; raw/drafts/tribal/archived) → `store_memory` writes the concept under `.knowledge/memory/<tier>/`.
-  2. Recall: `recall_memory` → `search_memory`: lexical + `memory_embeddings` semantic leg, refs-verified fractions recomputed live, `as_of` point-in-time filter, optional cross-agent merge (`shared_recall_entries`). Read-through refs crediting writes `memory_refs` rows keyed by the MCP session id (`record_references_batch`).
+  2. Recall: `recall_memory` → `search_memory`: lexical + `memory_embeddings` semantic leg, refs-verified fractions recomputed live, `as_of` point-in-time filter. Read-through refs crediting writes `memory_refs` rows keyed by the MCP session id (`record_references_batch`).
   3. Quality loop: `reflect_store` sets each memory's stance and refreshes `memory_refs_baseline` — it never moves tiers; the tier comes from the score. Tier moves happen in `evolve_memory` (drafts→tribal rescore), `batch_critic` (drafts rescored: promote to tribal, keep as drafts, or archive below the raw cutoff — the archive path moves the concept to `memory/archived/`), `promote_memory` / `demote_memory`, and `consolidate_memories`.
   4. Decay/purge: `decay` (raw after 7d / tribal after 90d-default staleness measured from the last recall, falling back to creation time) — invoked by `cairn update` (skippable with `--no-decay`) and `cairn memory decay`; `purge` deletes archived older than N days. Every memory write path (capture, reflect, evolve, consolidate, promote, demote, decay, batch-critic) runs under the bundle lock, and tier moves rewrite `memory_refs`/`memory_embeddings` keys onto the new concept id.
-  5. Sharing: `memory share/check` exchange memory concepts between agents' stores with symbol-scoped overlap checks (`MemoryGroup::Share/Check`; agent-id validation `validate_agent_id`).
-  6. Embedding for semantic recall: `memory embed` → `embed_memory_concepts` (`rust/crates/cairn-build/src/embeddings.rs`).
+  5. Embedding for semantic recall: `memory embed` → `embed_memory_concepts` (`rust/crates/cairn-build/src/embeddings.rs`).
 - Data stores: `.knowledge/memory/{raw,drafts,tribal,archived}/` concept files + update log; `.kg` tables `memory_refs`, `memory_failure_signatures` (recurrence gate for `--recurrence-key`), `memory_embeddings`, `memory_validity`.
 - Output surfaces: MCP text (score/tier/refs-verified); CLI stdout; dashboard `/memory`, `/memory/{tier}/{slug}` routes.
 - Test touchpoints: `km_golden.rs` (cairn-query/tests), `daemon_tools.rs`; inline tests in `tools_km/tests.rs`.
@@ -181,11 +181,11 @@ Storage layout: one SQLite store per workspace at
 
 - Entry points:
   - CLI: `cairn dashboard` (`rust/crates/cairn-cli/src/cmds_dashboard.rs`, default port 8765; loopback guard; serve in the same file).
-  - HTTP: router in `rust/crates/cairn-cli/src/dashboard/mod.rs` — overview `/`, `/workspaces`, `/projects`, `/health`, graph exploration `/graph*`, palette, `/communities`, `/history(.csv|.json)`, `/tokens*`, `/chains`, `/memory`, `/tasks`, `/knowledge*`, `/wiki*`, `/embeddings`, `/database`, `/settings` (+POST save/parity-check), editor endpoints `/editor/*`.
+  - HTTP: router in `rust/crates/cairn-cli/src/dashboard/mod.rs` — overview `/`, `/workspaces`, `/projects`, `/health`, graph exploration `/graph*`, palette, `/history(.csv|.json)`, `/tokens*`, `/chains`, `/memory`, `/tasks`, `/knowledge*`, `/wiki*`, `/embeddings`, `/database`, `/settings` (+POST save/parity-check), editor endpoints `/editor/*`.
 - Modules/crates: `cairn-cli::dashboard` (mod, data, kb, env, settings, markdown, shell, workspaces, assets), reading through `cairn-query`/direct SQL
 - Steps:
   1. `AppState::new` holds optional db path + knowledge dir; stores enumerated from `CAIRN_HOME`.
-  2. Graph/data pages query via `dashboard/data.rs` helpers over `open_store`: symbol inspect/suggest, health, history from `tool_metrics`/`build_runs`, communities, editor payloads.
+  2. Graph/data pages query via `dashboard/data.rs` helpers over `open_store`: symbol inspect/suggest, health, history from `tool_metrics`/`build_runs`, editor payloads.
   3. Knowledge/wiki/memory pages render bundle concepts through `dashboard/kb.rs` + `markdown.rs`; the settings POST writes `~/.cairn/config.json` unless `CAIRN_READ_ONLY` is set (then it refuses and reports that nothing was saved), mirrored with the CLI env/config chain (`dashboard/settings.rs`, parity-checked).
   4. Static assets/templates embedded from `rust/crates/cairn-cli/dashboard-assets/` (`dashboard/assets.rs`); the shell is server-rendered (`dashboard/shell.rs`).
 - Data stores: `.kg` read-only; `.knowledge/` read-only; `~/.cairn/config.json` (settings writes); `~/.cairn/workspaces.json` (store enumeration).

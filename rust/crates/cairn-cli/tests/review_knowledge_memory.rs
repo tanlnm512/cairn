@@ -1106,27 +1106,7 @@ fn memory_usage_errors_exit_two() {
     let fx = Fixture::new("usage");
     let env = [pin("CAIRN_KNOWLEDGE", text(&fx.ws.join(".bundle")))];
     let db = fx.db.as_str();
-    let usage_errors: [&[&str]; 5] = [
-        &[
-            "memory",
-            "share",
-            "--agent",
-            "bad id",
-            "--symbols",
-            "a",
-            "--db",
-            db,
-        ],
-        &[
-            "memory",
-            "check",
-            "--agent",
-            "alice",
-            "--symbols",
-            "a,,b",
-            "--db",
-            db,
-        ],
+    let usage_errors: [&[&str]; 3] = [
         &["memory", "search", "q", "--tier", "bogus", "--db", db],
         &[
             "memory",

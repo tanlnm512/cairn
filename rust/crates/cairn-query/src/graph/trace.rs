@@ -22,6 +22,8 @@ pub struct FlowNode {
     pub repo: String,
     pub depth: i64,
     pub parent: Option<String>,
+    /// Discovery order: callees are walked in call-site line order, so this is execution order.
+    pub seq: usize,
 }
 
 #[derive(Debug, Default)]
@@ -147,6 +149,7 @@ impl<'a> TraceState<'a> {
                     Some(d) => (d.file_path, d.repo, d.kind),
                     None => (c.file_path.clone(), c.repo.clone(), c.callee_kind.clone()),
                 };
+                let seq = self.visited.len();
                 self.visited.insert(
                     cid.clone(),
                     FlowNode {
@@ -157,6 +160,7 @@ impl<'a> TraceState<'a> {
                         repo: crepo,
                         depth: depth + 1,
                         parent: Some(sym_name.to_string()),
+                        seq,
                     },
                 );
                 self.walk(&cid, &cname, depth + 1, max_depth);
@@ -255,6 +259,7 @@ pub fn trace_flow_opts(
             repo: entry_repo,
             depth: 0,
             parent: None,
+            seq: 0,
         },
     );
     let entry_id = state.entry_row_id.clone();

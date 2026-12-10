@@ -7,7 +7,7 @@ command runs through the `cairn` entry point. Pass `--db` / `--workspace`
 explicitly in scripts — `CAIRN_HOME` and friends are read at process start,
 not per call. No read command creates a store: on a missing store every read
 — `def`/`callers`/`search`/`impact`/`tree`/`grep`/`semantic`/`stats`, the
-`knowledge` and `memory` reads, `dataflow build`, `communities`,
+`knowledge` and `memory` reads, `dataflow build`,
 `import-scip` — exits 1 with `no graph DB at … — run \`cairn build\` first`;
 `status` and `metrics` say `store not found at … — run cairn build first`,
 `closure` and `pack` report that they cannot open the store, and `doctor`
@@ -65,10 +65,9 @@ conflict and passing both is a usage error (exit 2).
 | `cairn callees <symbol>` | what this calls (same ladder resolution and row labels as `callers`) |
 | `cairn search <query>` | symbol search (FTS5, `*` wildcards; row count capped, with a note naming the cap when truncating) |
 | `cairn semantic <query>` | hybrid semantic search (`--limit`, `--threshold`, `--include-callers`, `--json`); a failed query embedding is an error (exit 1), never a BM25-only answer |
-| `cairn impact <symbol>` | what breaks if changed — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
+| `cairn impact <symbol>` | what breaks if changed — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
 | `cairn blast` | reverse-dependency radius of a git diff |
 | `cairn map` | deterministic repository orientation map |
-| `cairn communities` | Louvain subsystem clusters over the symbol graph (see [below](#cairn-communities)) |
 | `cairn grep <pattern>` | span-grouped search over indexed files |
 | `cairn rationale` | `NOTE:`/`WHY:`/`HACK:` marker-comment records for a symbol or file (see [below](#cairn-rationale)) |
 | `cairn deps <repo>` | cross-repo dependency map (`--json` names unindexed repos in `unknown_repos`, and text warns `unknown repo '<name>'` on stderr) |
@@ -77,9 +76,76 @@ conflict and passing both is a usage error (exit 2).
 | `cairn federated-search "QUERY"` | cross-store search with per-repo attribution (`--limit`, `--json`); embedding-less stores answer from BM25 even when the embed server is down, `--json` carries a per-store `errors` map, and "No stores are registered." / "No store could be searched." print as `Error:` lines with exit 1 |
 | `cairn pack --task "<text>" --budget <N>` | one-shot token-budgeted context block (`--json`; drops lowest-centrality content first and reports counts) |
 | `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
-| `cairn taint --from <pattern> --to <pattern>` | inter-procedural taint path trace (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1, default 50; an unknown source/sink pattern is a usage error, exit 2) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
+| `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it (see [below](#cairn-story)) |
+
+### `cairn story`
+
+`cairn story` takes story text (an argument, `--file <path>`, or stdin with
+`-`) and returns the flow that implements it, deterministically and offline.
+A `#` heading or the first line is the title; acceptance criteria are the list
+items under an "Acceptance criteria" heading or `AC<n>:` lines anywhere.
+
+1. **Entry.** Every route registration (`router.<verb>("/path", ...handlers)`,
+   read from unresolved verb calls whose first argument is a `/` path) and
+   the functions whose names best match the story are scored: story concepts
+   (title x3, the "I want" clause x2, the rest x0.5) weighted by idf over
+   symbol names, matched against the route path and handler names (x2) and
+   the names in a shallow trace (BM25-saturated), plus a bonus when the
+   route verb fits the title's action. A function something else calls
+   scores half. The top candidate is traced; `--entry <name or label>` or
+   `--entry-id <id>` picks another, and `--candidates N` lists N others.
+2. **Flow.** A route is step 1 (at its registration line), then each
+   handler in order: middleware first, expanded only when its callees touch a
+   story term, then the final handler traced over precise call edges in
+   call-site order (`trace_flow`). Helpers (called from 3+ sites and calling
+   only helpers) are collapsed into one line. Unresolved calls from the steps
+   are listed as the places the flow leaves the repo.
+3. **Criteria.** Each criterion's concepts are matched against windows of
+   one to three source lines of the traced steps (bodies, without the
+   signature line). A concept is *key* when the code vocabulary has it and it
+   is not a title word, a generic word (in more than 20% of symbol names) or a
+   CRUD/presentation verb; an *anchor* is a key concept no other criterion
+   of the story shares. `found`: one window covers half the criterion's
+   weighted concepts, including an anchor when the code knows one.
+   `not_found`: no window holds a key concept, the anchors only ever appear
+   without the criterion's other concepts, or the criterion names a concept
+   cairn recognizes (such as *forbidden* or *yourself*) that nothing in the
+   code has. Anything else is `unclear`.
+
+Text output is the default; `--json` prints compact JSON with `entry`,
+`candidates` (each with an `id` for `--entry-id`), `steps`, `helpers`,
+`exits`, `criteria` (`status` plus `evidence` step, symbol, file, line and
+text, and the `missing` terms) and `mermaid`. Exit 1 when no entry matches.
+The MCP equivalent is `trace_flow` with a `story` argument.
+
+**Confirmed flows.** `--confirm` stores the traced flow as a `path` memory
+(`memory/tribal/path-<title>-<id>.md` in the knowledge bundle: the store's
+`.knowledge`, or `--knowledge <dir>`). It records the story's weighted
+concepts, the entry label and each step's symbol, file, role and line, and
+names every step symbol and file in backticks in its body, so
+`cairn memory` validation and successor lookup see it like any memory.
+Confirming a flow again for the same entry supersedes the earlier path and
+carries its confirmation and reuse counts. The MCP equivalent is
+`record_memory` with `type=flow` and the story text as `body`.
+
+Before ranking entries, `cairn story` looks for a confirmed flow whose
+concepts match the story (idf-weighted cosine of at least 0.8, ranked with a
+small bonus per confirmation and reuse) and whose step symbols all still
+resolve in the same files. A match answers directly: the entry is marked
+`[cached; ...]` and a `Cached:` line names the memory, the match, the
+confirmation and reuse counts and the date (JSON: `cached`); the steps are
+located afresh, the criteria are judged against the current source, and the
+candidate, helper and exit lists are left out. Each hit adds a
+`memory_refs` row (reuse, and freshness for `cairn memory decay`). A
+confirmed flow whose symbol was renamed, moved or removed expires: its
+`valid_until` is set (with `successor_symbol` when exactly one successor
+is found) and the story is searched afresh. `--no-cache` always searches;
+`--entry` and `--entry-id` bypass the cache. Under `CAIRN_READ_ONLY` a hit
+is not counted, nothing expires, and `--confirm` is refused. JSON output
+of `--confirm` adds `confirmed` (memory id, confirmations, superseded id,
+step count).
 
 ### `cairn impact --guard`
 
@@ -111,15 +177,6 @@ conflict and passing both is a usage error (exit 2).
 - `--json` emits the canonical machine shape. Text is the default.
 - `--max-clusters`, `--max-hubs`, and `--max-hotspots` cap their arrays and
   every cap reports how many entries were dropped, including zero.
-
-### `cairn communities`
-
-- Computes deterministic Louvain communities over structural edge kinds only
-  and persists the partition plus per-community hubs to derived tables;
-  prints the community count, global hubs, and per-community hubs.
-- `--db` selects the store; `--top-k` caps the hub lists (default 10,
-  minimum 1).
-- A store with no structural edges prints "no communities found".
 
 ### `cairn grep <pattern>`
 
@@ -199,8 +256,6 @@ Group: `cairn memory …`
 | `record <type> "<title>"` | capture a memory (decision/pattern/mistake/workaround); `--stance` declares a prior stance (see [Memory stance](#memory-stance)) |
 | `reflect` | recompute stances across the store from supersession and citation evidence (see [Memory stance](#memory-stance)) |
 | `search` / `list` / `digest` / `stats` | recall and inspect (`search --as-of <date>` for point-in-time recall, `--limit` caps results; `list` prefixes a memory's title with `(superseded)` once a newer revision replaced it) |
-| `share --agent <id> --symbols a,b,c` | publish a memory to other agents' recall on the shared store |
-| `check --agent <id> --symbols a,b,c` | warn on other agents' recent activity on the symbol set |
 | `timeline <symbol>` | a symbol's memory history with validity intervals and successor links |
 | `evolve` / `promote` / `demote` / `forget` | lifecycle |
 | `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` caps the transcript it sends and spawns its backend with `CAIRN_HOOK_CHILD=1`) |
@@ -260,7 +315,7 @@ contested).
 | `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks`/`--tokens` add telemetry sections, `--unused` lists MCP catalog tools never called; `--tool` filters the tool table and the `--tokens` section, and conflicts with `--builds`/`--quality`/`--contention`/`--tasks`/`--unused` — usage error; `--json` prints `[]` when there are no rows) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads; carries `embed_debt` and redacts secret-shaped and Windows-path strings) |
 | `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance, stale file/symbol references, the deterministic critic on one document. `validate-paths` is a manual command only — it backtick-verifies every concept's file/symbol refs, skips `_tasks/` and zero-reference concepts, reports the stale ones, and with `--mark` sets `stale: true` in their frontmatter (it never touches `valid_until`) |
 | `cairn viz [--export FILE]` | render graph diagrams (`--format mermaid|dot|json`, `--scope symbol|module|impact|repo|deps`); `--scope symbol|impact` requires `--symbol` (exit 2 otherwise); the impact scope's JSON metadata carries `total` and `truncated`; `--export` writes one self-contained HTML file via temp+rename; `--output <file>` and `--embed` (wrap the Mermaid in OKF markdown) both write through temp+rename too; `--embed` needs `--format mermaid` and excludes `--export` |
-| `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work |
+| `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`, `pre_search`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work |
 | `cairn version` | print the installed version |
 | `cairn upgrade [--check]` | detect the install channel from the installed files (installer manifest, uv/pipx/pip venv markers, cargo crates record) and run the matching upgrade command — an unreachable GitHub Releases or an unrecognized channel prints a manual hint and exits 1; `--check` only prints the installed and latest release versions |
 | `cairn sync` | re-index size/mtime-drifted files; with the hash embed backend the reindexed symbols' embed debt prints as "N symbol(s) awaiting embed — run `cairn embed`", and per-file errors exit 1 |
@@ -297,6 +352,15 @@ contested).
   spawns every cairn child with `CAIRN_HOOK_CHILD=1`, so a hook run from
   inside a hook-spawned process tree is itself a no-op. Wrap any spawner of
   agent CLIs that may re-enter cairn with the same export.
+- `pre_search` is the Claude Code `PreToolUse` hook (matcher `Grep|Glob`).
+  When the pattern is shaped like a symbol (`snake_case`, `camelCase`,
+  `PascalCase`, optionally qualified or a glob file stem) and the store holds
+  that name, or reads like a feature description of two or more plain words, it
+  prints `additionalContext` naming the cairn call (`cairn def X` /
+  `callers` / `impact`, or `cairn story "…"`). It never blocks the tool,
+  opens the store read-only, gives up silently after 120 ms, and prints nothing
+  for plain words, `TODO`-style markers, regexes, unknown names or an
+  uninitialized store. Cursor and the other clients get no such hook.
 
 ### Gate and bench subcommands
 

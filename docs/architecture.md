@@ -43,8 +43,8 @@ decoupled task queue. The platform direction is recorded in
 | Engine | Crates | Job |
 |---|---|---|
 | Graph engine | `cairn-store` (schema + connection factory), `cairn-build` (scanner, rayon builder, resolver, incremental/graft, streaming closure, SCIP import), `cairn-parse` (per-language tree-sitter extraction) | scan → parse → resolve → persist the symbol/call graph; see [indexing.md](indexing.md) |
-| Retrieval | `cairn-query` (`tools_search.rs`: FTS5/BM25 + dense vectors fused by RRF over `vec0` ANN tables; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, taint, pack) | the hybrid query path; dense vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference or reranker; native embedding and in-process rerank live behind the `local-embed` feature |
-| Knowledge & memory | `cairn-query` (`tools_km/`, `ingest/`, `tasks/`), dispatched by `cairn-cli` `cmds_knowledge/` | OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity and per-agent sharing, the LLM task queue |
+| Retrieval | `cairn-query` (`tools_search.rs`: FTS5/BM25 + dense vectors fused by RRF over `vec0` ANN tables; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, pack; `tools_flow/story*.rs`: story → entry → flow → per-criterion gap report; `tools_flow/path_cache.rs`: confirmed flows and accepted answers reused until their symbols change) | the hybrid query path; dense vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference or reranker; native embedding and in-process rerank live behind the `local-embed` feature |
+| Knowledge & memory | `cairn-query` (`tools_km/`, `ingest/`, `tasks/`), dispatched by `cairn-cli` `cmds_knowledge/` | OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity, the LLM task queue |
 | Compass & wiki | `cairn-query` (`tools_wiki.rs`, `tools_flow.rs`, `skillgen.rs`) | navigation guides, architecture pages, generated skills; LLM work runs via the task queue, fact-checked by a deterministic critic |
 
 ### Resolution tiers, Rust sources, and worktree behavior
@@ -86,7 +86,7 @@ drift. How to read it and where the layering is headed:
 | Crate | Purpose |
 |---|---|
 | `cairn-store` | `.kg` schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), vec0 helpers, the build lock and staged-swap primitives, canonical dump for parity diffs (`conn.rs`, `schema.rs`, `vec0.rs`, `swap.rs`, `dump.rs`) |
-| `cairn-query` | read path: FTS5 search, definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/taint/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`) |
+| `cairn-query` | read path: FTS5 search, definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`) |
 | `cairn-parse` | per-language tree-sitter symbol/edge extraction (15 languages; the Dart grammar is vendored and Kotlin is pinned to an upstream commit) |
 | `cairn-build` | scanner, rayon builder, resolver, incremental/graft, streaming closure, embeddings build, SCIP import |
 | `cairn-daemon` | streamable-HTTP MCP server, bearer auth, `/healthz`, the launchd/reuse lifecycle (`server.rs`, `auth.rs`, `healthz.rs`, `lifecycle.rs`) |
@@ -109,8 +109,7 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   extension, same file.
 - **Derived**: `dataflow` (precomputed impact), `transitive_edges` (O(1)
   multi-hop calls), `closure_state` (closure staleness flag), `rationale`
-  (marker-comment records), `communities` / `symbol_communities` (written
-  by `cairn communities`).
+  (marker-comment records).
 - **Knowledge relationships**: `knowledge_edges` (doc↔doc rows:
   `doc_id`, `related_id`, `relation`, `kind` = `extracted`/`inferred`/
   `derived`, `provenance`, `created_at` — supersede pairs store both
@@ -119,7 +118,7 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   from OKF frontmatter by `cairn knowledge rebuild`; the frontmatter is
   the durable record, these tables a rebuildable index.
 - **Memory bookkeeping**: `memory_refs`, `memory_validity` (bi-temporal
-  intervals), `agent_symbols` (per-agent sharing), `memory_failure_signatures`.
+  intervals), `memory_failure_signatures`.
 - **Ops/telemetry**: `build_runs`, `tool_metrics`, `events`, `skipped_files`,
   `parse_errors`, `repo_build_state`, `schema_meta`.
 
