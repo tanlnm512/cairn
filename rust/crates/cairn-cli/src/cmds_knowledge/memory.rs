@@ -309,6 +309,95 @@ pub(super) fn memory_stats(knowledge: Option<&str>) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// The whole `memory review` listing when no draft waits; the session_start hook
+/// suppresses exactly this line.
+pub(crate) const NO_DRAFTS: &str = "No drafts awaiting review.";
+/// Drafts the listing shows before pointing at the rest.
+const DRAFTS_SHOWN: usize = 10;
+
+pub(super) fn memory_review(
+    keep: &[String],
+    drop: &[String],
+    db: Option<&str>,
+    knowledge: Option<&str>,
+) -> ExitCode {
+    let bundle = memory_bundle(knowledge, db);
+    let db_file = db_path(db);
+    let conn = if db_file.exists() {
+        match open_db_writable(&db_file) {
+            Ok(conn) => Some(conn),
+            Err(e) => return open_failed(&db_file, e),
+        }
+    } else {
+        None
+    };
+    if keep.is_empty() && drop.is_empty() {
+        return list_drafts(&bundle, conn.as_ref());
+    }
+    let review = match tools_km::review_drafts(&bundle, keep, drop, conn.as_ref()) {
+        Ok(review) => review,
+        Err(e) => return cli_err(&e.0),
+    };
+    if let Some(conn) = &conn
+        && !review.kept.is_empty()
+    {
+        embed_saved_memories(conn, &bundle, &review.kept);
+    }
+    for path in &review.kept {
+        println!("Kept -> {path}");
+    }
+    if !review.dropped.is_empty() {
+        println!(
+            "Dropped {}: {}",
+            review.dropped.len(),
+            review.dropped.join(", ")
+        );
+    }
+    if review.unknown.is_empty() {
+        return ExitCode::SUCCESS;
+    }
+    cli_err(&format!(
+        "no draft matches: {} (list them with `cairn memory review`)",
+        review.unknown.join(", ")
+    ))
+}
+
+/// Expire drafts past their review window, then list the rest one line each.
+fn list_drafts(bundle: &Bundle, conn: Option<&Connection>) -> ExitCode {
+    if let Err(e) = tools_km::expire_drafts(bundle, tools_km::DRAFT_TTL_DAYS, conn) {
+        return cli_err(&e.0);
+    }
+    let drafts = tools_km::pending_drafts(bundle);
+    if drafts.is_empty() {
+        println!("{NO_DRAFTS}");
+        return ExitCode::SUCCESS;
+    }
+    println!(
+        "{} auto-captured memories await review; none is recalled until kept. \
+         Keep or drop each with `cairn memory review --keep <ids> --drop <ids>` \
+         (comma-separated); unreviewed drafts expire after {} days.",
+        drafts.len(),
+        tools_km::DRAFT_TTL_DAYS
+    );
+    for draft in drafts.iter().take(DRAFTS_SHOWN) {
+        let summary = first_line(&draft.body).unwrap_or_default();
+        let summary: String = summary.chars().take(120).collect();
+        println!(
+            "  {}  [{}] {}: {summary}",
+            tools_km::draft_id(bundle, draft),
+            draft.ext_str("memory_type").unwrap_or("memory"),
+            draft.title.as_deref().unwrap_or("")
+        );
+    }
+    if drafts.len() > DRAFTS_SHOWN {
+        println!(
+            "  +{} more: `cairn memory list --tier pending`",
+            drafts.len() - DRAFTS_SHOWN
+        );
+    }
+    ExitCode::SUCCESS
+}
+
 /// The whole `memory digest` output for an empty store; the session_start hook
 /// suppresses exactly this line.
 pub(crate) const EMPTY_DIGEST: &str = "No tribal memories yet.";
@@ -733,7 +822,6 @@ pub(super) fn memory_capture(
 
     let mut recorded = 0usize;
     let mut skipped = 0usize;
-    let mut captured_paths: Vec<String> = Vec::new();
     let mut backend_error: Option<String> = None;
     match run {
         Some(Ok(candidates)) => {
@@ -742,22 +830,16 @@ pub(super) fn memory_capture(
                     skipped += 1;
                     continue;
                 };
-                match tools_km::capture_memory(
+                match tools_km::capture_draft(
                     &conn,
                     &bundle,
                     cand.mtype,
                     cand.title,
                     cand.body,
-                    None,
                     cand.confidence,
                     Some(session_id),
-                    None,
-                    None,
                 ) {
-                    Ok(result) => {
-                        captured_paths.push(result.path);
-                        recorded += 1;
-                    }
+                    Ok(_) => recorded += 1,
                     Err(_) => skipped += 1,
                 }
             }
@@ -765,11 +847,11 @@ pub(super) fn memory_capture(
         Some(Err(reason)) => backend_error = Some(reason),
         None => {}
     }
-    if !captured_paths.is_empty() {
-        embed_saved_memories(&conn, &bundle, &captured_paths);
-    }
     if recorded > 0 {
-        println!("Captured {recorded} memories from session {session_id}.");
+        println!(
+            "Captured {recorded} draft memories from session {session_id}; \
+             review them with `cairn memory review`."
+        );
     }
     if skipped > 0 {
         eprintln!("Skipped {skipped} unrecordable candidate(s) from session {session_id}.");

@@ -11,6 +11,14 @@
    "report --db <STORE_HOME>/missing.kg": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-10T05:38:27.759254+00:00"
+   },
+   "status": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-10T06:59:14.678781+00:00"
+   },
+   "status --knowledge <STORE_HOME>/empty-knowledge": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-10T06:59:14.678781+00:00"
    }
   }
  },
@@ -274,7 +282,7 @@
   {
    "label": "status",
    "exit": 0,
-   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ncompass        2 files\nwiki           1 articles\n  raw             4 (avg 0.60)\n  drafts          3 (avg 0.45)\n  tribal        509 (avg 0.62)\n  archived       25 (avg 0.57)\n",
+   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ncompass        2 files\nwiki           1 articles\n  raw             4 (avg 0.60)\n  drafts          3 (avg 0.45)\n  tribal        509 (avg 0.62)\n  archived       25 (avg 0.57)\n  pending         0 (avg 0.00)\n",
    "stderr": ""
   },
   {
@@ -886,7 +894,7 @@
   {
    "label": "status --knowledge <STORE_HOME>/empty-knowledge",
    "exit": 0,
-   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ncompass        0 files\nwiki           0 articles\n  raw             0 (avg 0.00)\n  drafts          0 (avg 0.00)\n  tribal          0 (avg 0.00)\n  archived        0 (avg 0.00)\n",
+   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ncompass        0 files\nwiki           0 articles\n  raw             0 (avg 0.00)\n  drafts          0 (avg 0.00)\n  tribal          0 (avg 0.00)\n  archived        0 (avg 0.00)\n  pending         0 (avg 0.00)\n",
    "stderr": ""
   },
   {

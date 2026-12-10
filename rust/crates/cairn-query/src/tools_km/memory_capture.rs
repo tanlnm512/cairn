@@ -9,7 +9,8 @@ use yaml_rust2::Yaml;
 use super::bundle::Bundle;
 use super::concept::{Concept, str_of};
 use super::memory::{
-    append_promotion, create_memory, get_memory, rel_cid, set_ext, store_memory, tier_for_score,
+    append_promotion, create_memory, get_memory, is_pending, rel_cid, set_ext, store_memory,
+    tier_for_score,
 };
 use super::scoring::{apply_score, score_memory, seed_refs_baseline};
 use super::util::{ToolError, strip_private_data, ys};
@@ -74,7 +75,7 @@ fn find_supersession_candidate(
         if c.ext_str("memory_type") != Some(type_) {
             continue;
         }
-        if !c.ext_bool("memory_is_latest").unwrap_or(true) {
+        if !c.ext_bool("memory_is_latest").unwrap_or(true) || is_pending(&c) {
             continue;
         }
         candidates.push(c);
@@ -208,6 +209,44 @@ pub fn capture_memory(
         superseded: superseded_id,
         possible_duplicate,
     })
+}
+
+/// Store an auto-captured learning as a pending draft: scored now, recalled
+/// only once a review keeps it.
+pub fn capture_draft(
+    conn: &Connection,
+    bundle: &Bundle,
+    type_: &str,
+    title: &str,
+    body: &str,
+    confidence: f64,
+    session_origin: Option<&str>,
+) -> Result<String, ToolError> {
+    let body = strip_private_data(body);
+    let title = strip_private_data(title);
+    let mut concept = create_memory(
+        type_,
+        &title,
+        &body,
+        None,
+        confidence,
+        session_origin,
+        None,
+        None,
+        None,
+        None,
+    )?;
+    let signals = score_memory(&concept, conn)?;
+    apply_score(&mut concept, &signals);
+    seed_refs_baseline(&mut concept, &signals);
+    if is_session_bookkeeping(&title, &body) {
+        set_ext(
+            &mut concept.extensions,
+            "memory_triage",
+            ys("session-bookkeeping"),
+        );
+    }
+    store_memory(&mut concept, bundle, "pending", None, Some(conn))
 }
 
 /// Capture outcome: stored path, tier, score, the superseded id if any, and a

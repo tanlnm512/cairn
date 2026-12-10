@@ -361,7 +361,7 @@ pub enum MemoryGroup {
     Search {
         /// Query text.
         query: String,
-        /// Limit to one tier: raw|drafts|tribal|archived.
+        /// Limit to one tier: raw|drafts|tribal|archived|pending.
         #[arg(long)]
         tier: Option<String>,
         /// Only memories valid at this ISO-8601 date/time.
@@ -393,6 +393,19 @@ pub enum MemoryGroup {
         /// Origin session id.
         #[arg(long = "session-id", default_value = "hook")]
         session_id: String,
+        #[arg(long, default_value = None)]
+        db: Option<String>,
+        #[arg(long, default_value = None)]
+        knowledge: Option<String>,
+    },
+    /// List auto-captured drafts awaiting review, or keep and drop them.
+    Review {
+        /// Draft ids to keep as tribal memories (comma-separated or repeated).
+        #[arg(long, value_delimiter = ',')]
+        keep: Vec<String>,
+        /// Draft ids to delete (comma-separated or repeated).
+        #[arg(long, value_delimiter = ',')]
+        drop: Vec<String>,
         #[arg(long, default_value = None)]
         db: Option<String>,
         #[arg(long, default_value = None)]

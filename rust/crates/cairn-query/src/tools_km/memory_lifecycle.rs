@@ -9,9 +9,9 @@ use yaml_rust2::Yaml;
 use super::bundle::Bundle;
 use super::concept::{Concept, str_of};
 use super::memory::{
-    DEFAULT_CRITIC_SCORE, append_promotion, create_memory, delete_memory_rows, fmt_score,
-    get_memory, list_memories, parse_memory_timestamp, rel_cid, relink_supersession, round3,
-    set_ext, store_memory, tier_for_score,
+    DEFAULT_CRITIC_SCORE, age_days, append_promotion, create_memory, delete_memory,
+    delete_memory_rows, fmt_score, get_memory, list_memories, parse_memory_timestamp, rel_cid,
+    relink_supersession, round3, set_ext, store_memory, tier_for_score,
 };
 use super::memory_capture::mark_superseded;
 use super::refs::{extract_file_refs, extract_symbol_refs, symbol_exists};
@@ -415,6 +415,100 @@ pub fn consolidate_memories(
         consolidated += group.len();
     }
     Ok(consolidated)
+}
+
+// --- draft review ----------------------------------------
+
+/// Pending drafts, oldest first.
+pub fn pending_drafts(bundle: &Bundle) -> Vec<Concept> {
+    let mut drafts = list_memories(bundle, Some("pending"), None);
+    drafts.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+    drafts
+}
+
+/// The id a review names a draft by: its file stem.
+pub fn draft_id(bundle: &Bundle, concept: &Concept) -> String {
+    let rel = rel_cid(bundle, &concept.concept_id);
+    rel.rsplit('/').next().unwrap_or(&rel).to_string()
+}
+
+/// Review outcome: the kept drafts' new ids, the dropped drafts, and ids matching no draft.
+#[derive(Debug, Default)]
+pub struct DraftReview {
+    pub kept: Vec<String>,
+    pub dropped: Vec<String>,
+    pub unknown: Vec<String>,
+}
+
+/// Keep drafts as tribal memories and delete dropped ones; an id may be a
+/// draft's stem or its full memory id.
+pub fn review_drafts(
+    bundle: &Bundle,
+    keep: &[String],
+    drop: &[String],
+    conn: Option<&Connection>,
+) -> Result<DraftReview, ToolError> {
+    if let Some(both) = keep.iter().find(|id| drop.contains(id)) {
+        return Err(ToolError(format!(
+            "draft '{both}' is both kept and dropped"
+        )));
+    }
+    let _lock = bundle.lock()?;
+    let drafts = pending_drafts(bundle);
+    let find = |id: &str| {
+        let id = id.trim().trim_end_matches(".md");
+        drafts
+            .iter()
+            .find(|c| draft_id(bundle, c) == id || rel_cid(bundle, &c.concept_id) == id)
+    };
+    let mut out = DraftReview::default();
+    for id in keep {
+        let Some(draft) = find(id) else {
+            out.unknown.push(id.clone());
+            continue;
+        };
+        let mut concept = draft.clone();
+        let old_id = rel_cid(bundle, &concept.concept_id);
+        let score = concept.ext_f64("memory_score").unwrap_or(0.0);
+        append_promotion(&mut concept, "reviewed", score);
+        out.kept.push(store_memory(
+            &mut concept,
+            bundle,
+            "tribal",
+            Some(&old_id),
+            conn,
+        )?);
+    }
+    for id in drop {
+        let Some(draft) = find(id) else {
+            out.unknown.push(id.clone());
+            continue;
+        };
+        if delete_memory(bundle, &rel_cid(bundle, &draft.concept_id), conn)? {
+            out.dropped.push(id.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Delete drafts left unreviewed longer than `max_days`; returns the count.
+pub fn expire_drafts(
+    bundle: &Bundle,
+    max_days: i64,
+    conn: Option<&Connection>,
+) -> Result<usize, ToolError> {
+    let _lock = bundle.lock()?;
+    let mut expired = 0;
+    for draft in pending_drafts(bundle) {
+        let old = draft
+            .timestamp
+            .as_deref()
+            .is_some_and(|ts| age_days(ts) > max_days as f64);
+        if old && delete_memory(bundle, &rel_cid(bundle, &draft.concept_id), conn)? {
+            expired += 1;
+        }
+    }
+    Ok(expired)
 }
 
 /// Epoch seconds of a memory's latest move into the archived tier: the last
