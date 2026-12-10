@@ -1,28 +1,26 @@
 ---
-description: Load cairn context before editing a file (compass, definition, callers, cross-repo consumers, impact). Use before any non-trivial edit.
-argument-hint: <file-path>
+description: Load cairn context before editing a symbol with one explore call, widening to its callers only for contract changes. Use before a non-trivial edit.
+argument-hint: <symbol or file-path>
 ---
 
 # Pre-Work Context Loading
 
-Before editing file: $ARGUMENTS
+Before editing: $ARGUMENTS
 
-Prefer MCP tools (the `cairn` server) for reads — they're faster and stay
-within a session. Fall back to the `cairn` CLI only if MCP is unavailable
-(Golden Rule 10: reads via MCP, mutations via CLI).
+1. `explore(query="<symbol>")` -- source, callers and callees, call paths
+   and a depth-2 blast radius in one call. For a file, pass the main symbol
+   it defines or the one you will change; `explore` matches symbol names,
+   not paths or sentences.
+2. Only if the edit changes a public signature or contract (parameters,
+   return type, thrown errors, a route, a payload, a stored format) and the
+   blast radius counts more callers than it names:
+   `get_callers(names=[...])` on the named callers, hop by hop.
+   `impact_analysis("<symbol>")` adds the count per depth, the affected
+   tests and a `Cross-repo:` line; `cross_repo_deps("<repo>")` only when
+   the workspace indexes several repos. For a common name (`get`, `create`,
+   `onCreate`) run `cairn impact <symbol> --guard` instead.
 
-1. `ask_compass(query="what should I know before editing $ARGUMENTS", file_path="$ARGUMENTS")` — load compass + memory + wiki for this file in one router call
-2. `find_definition("<main-symbol>")` — confirm where the file's main symbol lives (derive main-symbol from the filename)
-3. `get_callers("<main-symbol>")` — within-repo dependents (precise by default; auto-retries fuzzy if empty)
-4. `cross_repo_deps("<repo>")` — cross-repo consumers (impact_analysis does NOT cross repos)
-5. `impact_analysis("<main-symbol>")` — within-repo blast radius (precise by default). If the name is common/lifecycle-shaped like `get`/`create`/`onCreate`, run `cairn impact <main-symbol> --guard` instead — see Golden Rule 6
+Without MCP: `cairn ask "$ARGUMENTS"`, `cairn impact <symbol>`.
 
-CLI fallback (if MCP unavailable): `cairn context $ARGUMENTS`, `cairn def`, `cairn callers`, `cairn deps`, `cairn impact`.
-
-Summarize for the user:
-- What module this file belongs to
-- What the compass says about non-obvious patterns
-- Any past memories about this file (search by symbol name)
-- What will break if changes are made (within-repo + cross-repo consumers)
-
-Present the summary as a brief context brief the user should read before coding.
+Give the user a short brief: where the code lives (`file:line`), what calls
+it, and what a change would break.
