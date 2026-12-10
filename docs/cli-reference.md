@@ -78,7 +78,7 @@ conflict and passing both is a usage error (exit 2).
 | `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
-| `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it (see [below](#cairn-story)) |
+| `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache]` / `cairn story --recheck [FLOW] [--all]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it and renders it as a skill; `--recheck` re-runs confirmed flows against the current code (see [below](#cairn-story)) |
 
 ### `cairn story`
 
@@ -145,7 +145,31 @@ is found) and the story is searched afresh. `--no-cache` always searches;
 `--entry` and `--entry-id` bypass the cache. Under `CAIRN_READ_ONLY` a hit
 is not counted, nothing expires, and `--confirm` is refused. JSON output
 of `--confirm` adds `confirmed` (memory id, confirmations, superseded id,
-step count).
+step count, and the flow-skill report lines as `skills`).
+
+**Stored stories and recheck.** A confirmed flow also stores the story
+text, each criterion's verdict, a hash per step over its evidence lines and
+a fingerprint of them all. `cairn story --recheck [FLOW]` (a memory id,
+slug, skill name or title fragment; none or `--all` for every confirmed
+flow) re-runs each stored story from its entry and prints one health line —
+`unchanged`, `changed` (code inside the steps changed), `drifted` (steps
+added or removed, or a criterion found at confirmation is no longer found)
+or `broken` (a step no longer resolves) — with the missing, changed, new
+and removed steps, new gaps and criteria now found. It exits 1 when a flow
+drifted or broke; `--json` prints `{flows: [...]}`.
+
+**Flow skills.** Each confirmed flow renders to
+`.agents/skills/cairn-flow-<slug>/SKILL.md`: a description naming the
+capability, the Mermaid diagram, numbered steps linked to `file:line`, the
+business rules with their evidence, and the story. It carries the
+`cairn-version` stamp, is recorded in `.agents/.cairn-manifest.json` (owner
+`flows`) and is linked into `.claude/`, `.factory/` and `.zcode/` skill
+folders where cairn is installed. `cairn story --confirm`, MCP
+`record_memory` with `type=flow`, `cairn build` and `cairn update` (and
+`update --file`, which the post-edit hook runs, for flows with a step in that
+file) re-render a skill when its fingerprint changes. A flow that can no
+longer be re-derived keeps its skill, marked stale in its description and
+body, and `cairn doctor` warns through a `flow_skills` check.
 
 ### `cairn impact --guard`
 
@@ -258,7 +282,8 @@ Group: `cairn memory …`
 | `search` / `list` / `digest` / `stats` | recall and inspect (`search --as-of <date>` for point-in-time recall, `--limit` caps results; `list` prefixes a memory's title with `(superseded)` once a newer revision replaced it) |
 | `timeline <symbol>` | a symbol's memory history with validity intervals and successor links |
 | `evolve` / `promote` / `demote` / `forget` | lifecycle |
-| `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` caps the transcript it sends and spawns its backend with `CAIRN_HOOK_CHILD=1`) |
+| `review [--keep <ids>] [--drop <ids>]` | list the auto-captured drafts awaiting review, or keep (promote to tribal) and drop them by id (comma-separated); drafts older than 14 days expire when listed; drafts are never recalled, digested or used as cached paths until kept (`recall_memory` with `tier=pending` lists them) |
+| `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` caps the transcript it sends, spawns its backend with `CAIRN_HOOK_CHILD=1` and saves what it extracts as drafts for `review`; the `session_start` hook lists pending drafts and asks the agent to review them with the user) |
 
 ### Memory stance
 
