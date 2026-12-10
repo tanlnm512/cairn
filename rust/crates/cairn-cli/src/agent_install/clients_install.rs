@@ -231,6 +231,13 @@ pub(super) fn install_claude(workspace: &Path, ctx: &InstallCtx) -> InstallResul
                 res.notes
                     .push("Registered MCP globally via `claude mcp add --scope user`.".into());
             }
+            Ok(output) if output.message.contains("already exists") => {
+                res.notes.push(
+                    "MCP server already registered globally (`claude mcp add` found it in the \
+                     user config); no change."
+                        .into(),
+                );
+            }
             Ok(output) => res.fail(
                 "register MCP globally with",
                 "`claude mcp add --scope user`",

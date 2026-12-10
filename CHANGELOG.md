@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `cairn install-agents --refresh` upgrades installs written before the manifest existed. Those releases stamped no ownership marker, so their files were taken for hand-edited or foreign ones: a plain refresh skipped them all, and even `--force` kept the retired `cairn-explorer.md`, `knowledge-steward.md` and `scripts/impact_guard.py`. A file now counts as cairn's and unedited when its body, without frontmatter and marker lines, matches a template body any release shipped, so a refresh replaces such files and removes retired ones; a file that matches none stays without `--force`, and a retired one stays even with it. Uninstall recognises the same files. A global Claude Code install whose `claude mcp add` reports the server already exists in the user config now counts as registered instead of failing the run.
+
 ## [0.25.8] - 2026-12-10
 
 ### Added

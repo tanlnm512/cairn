@@ -371,6 +371,45 @@ fn install_claude_workspace_writes_the_full_asset_set() {
 }
 
 #[test]
+fn refresh_upgrades_unedited_pre_manifest_files_and_keeps_edited_ones() {
+    let env = crate::test_env::EnvScope::new("pre-manifest");
+    let dir = env.dir().join("ws");
+    let commands = dir.join(".claude/commands");
+    let agents = dir.join(".claude/agents");
+    std::fs::create_dir_all(&commands).expect("commands");
+    std::fs::create_dir_all(&agents).expect("agents");
+    let old_command = include_str!("testdata/pre_manifest/cairn-refresh.md");
+    let hand_edited = format!("{old_command}\nAlso rebuild the docs site.\n");
+    std::fs::write(commands.join("cairn-refresh.md"), old_command).expect("old command");
+    std::fs::write(commands.join("cairn-ship.md"), &hand_edited).expect("edited command");
+    std::fs::write(
+        agents.join("knowledge-steward.md"),
+        include_str!("testdata/pre_manifest/knowledge-steward.md"),
+    )
+    .expect("retired agent");
+
+    let report = install(
+        &dir,
+        Some(&["claude".to_string()]),
+        &InstallOptions::new("workspace"),
+    )
+    .expect("refresh");
+    let notes = &report.results[0].notes;
+
+    assert_eq!(
+        std::fs::read_to_string(commands.join("cairn-refresh.md")).expect("refreshed"),
+        claude_command_md("cairn-refresh"),
+        "{notes:?}"
+    );
+    assert!(!agents.join("knowledge-steward.md").exists(), "{notes:?}");
+    assert_eq!(
+        std::fs::read_to_string(commands.join("cairn-ship.md")).expect("kept"),
+        hand_edited
+    );
+    let _ = std::fs::remove_dir_all(env.dir());
+}
+
+#[test]
 fn uninstall_preserves_user_hooks_and_servers() {
     let dir = tmp_dir("claude-user");
     let settings = json!({
@@ -1358,6 +1397,29 @@ fn a_missing_client_cli_is_a_registration_failure_and_is_explained_at_uninstall(
                 "{:?}",
                 res.notes
             );
+        });
+    });
+    let _ = std::fs::remove_dir_all(&_home);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_existing_global_claude_registration_is_not_a_failure() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (_home, ()) = with_fresh_home("cli-exists", |home| {
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        let claude = bin.join("claude");
+        std::fs::write(
+            &claude,
+            "#!/bin/sh\necho 'MCP server cairn already exists in user config' >&2\nexit 1\n",
+        )
+        .expect("fake claude");
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let path_var = bin.to_string_lossy().into_owned();
+        with_env_var("PATH", Some(&path_var), || {
+            let res = install_claude(home, &InstallCtx::new(home, &InstallOptions::new("global")));
+            assert!(res.failed.is_empty(), "{:?}", res.notes);
         });
     });
     let _ = std::fs::remove_dir_all(&_home);
