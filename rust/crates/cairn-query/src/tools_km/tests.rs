@@ -269,7 +269,7 @@ fn search_knowledge_reads_back_embedded_docs() {
     let saved = std::env::var("CAIRN_EMBED_BACKEND").ok();
     unsafe { std::env::set_var("CAIRN_EMBED_BACKEND", "hash") };
 
-    let bundle = scratch_bundle("kmbed");
+    let (_bundle_dir, bundle) = scratch_bundle("kmbed");
     std::fs::create_dir_all(bundle.root.join("knowledge/spec")).expect("spec dir");
     std::fs::write(
         bundle.root.join("knowledge/spec/refund.md"),
@@ -398,14 +398,13 @@ fn lock_open_failure_does_not_defuse_later_locks() {
     std::fs::remove_file(&root).ok();
 }
 
-fn scratch_bundle(tag: &str) -> Bundle {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!("cairn-km-{tag}-{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("root");
-    Bundle::new(root)
+fn scratch_bundle(tag: &str) -> (tempfile::TempDir, Bundle) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("cairn-km-{tag}-"))
+        .tempdir()
+        .expect("bundle dir");
+    let bundle = Bundle::new(dir.path().to_path_buf());
+    (dir, bundle)
 }
 
 fn write_memory(bundle: &Bundle, cid: &str, title: &str, body: &str, exts: &[(&str, Yaml)]) {
@@ -426,7 +425,7 @@ fn write_memory(bundle: &Bundle, cid: &str, title: &str, body: &str, exts: &[(&s
 
 #[test]
 fn reflect_store_sets_verdicts_and_is_idempotent() {
-    let bundle = scratch_bundle("reflect");
+    let (_bundle_dir, bundle) = scratch_bundle("reflect");
     write_memory(
         &bundle,
         "memory/tribal/old",
@@ -492,7 +491,7 @@ fn reflect_store_sets_verdicts_and_is_idempotent() {
 
 #[test]
 fn consolidate_merges_same_title_raws_into_tribal() {
-    let bundle = scratch_bundle("consolidate");
+    let (_bundle_dir, bundle) = scratch_bundle("consolidate");
     write_memory(
         &bundle,
         "memory/raw/one",
@@ -671,7 +670,7 @@ fn guide(resource: &str) -> Concept {
 fn detect_gaps_matches_coverage_on_segment_boundaries() {
     let conn = compass_conn();
     seed_gap_modules(&conn);
-    let bundle = scratch_bundle("gaps");
+    let (_bundle_dir, bundle) = scratch_bundle("gaps");
     let mut concept = guide("app/foo");
     bundle.write_concept(&mut concept).expect("write");
 
@@ -688,7 +687,7 @@ fn detect_gaps_matches_coverage_on_segment_boundaries() {
 fn promoted_memories_are_neither_coverage_nor_guides() {
     let conn = compass_conn();
     seed_gap_modules(&conn);
-    let bundle = scratch_bundle("promoted");
+    let (_bundle_dir, bundle) = scratch_bundle("promoted");
     // A promoted memory carries its source path as the resource, like a guide.
     let mut promoted = guide("app/foo");
     promoted.title = Some("Refund rule".into());
@@ -758,7 +757,7 @@ fn generate_compass_builds_identity_and_kind_summary() {
     }
     conn.execute_batch(&seed).expect("seed");
     conn.execute_batch(&edges).expect("edges");
-    let bundle = scratch_bundle("gencompass");
+    let (_bundle_dir, bundle) = scratch_bundle("gencompass");
     let concept = generate_compass(&conn, &bundle, "app/mod", None).expect("generate");
     assert_eq!(concept.concept_id, "compass/app-mod");
     assert_eq!(concept.title.as_deref(), Some("app / mod"));
@@ -944,7 +943,7 @@ fn promotion_actions(bundle: &Bundle, cid: &str) -> Vec<String> {
 
 #[test]
 fn validate_paths_stale_reports_only_dead_refs() {
-    let bundle = scratch_bundle("stale");
+    let (_bundle_dir, bundle) = scratch_bundle("stale");
     let conn = memory_conn();
     conn.execute_batch("INSERT INTO files VALUES ('r1', 'src/main.py');")
         .expect("seed");
@@ -995,7 +994,7 @@ fn recalled_tribal_memory_survives_decay_with_relative_ref_rows() {
     let _embed_guard = crate::EMBED_ENV_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    let bundle = scratch_bundle("recalldecay");
+    let (_bundle_dir, bundle) = scratch_bundle("recalldecay");
     let conn = memory_conn();
     write_memory(
         &bundle,
@@ -1076,7 +1075,7 @@ fn ref_predicate_ignores_the_separator_of_an_absolute_id() {
 
 #[test]
 fn tier_move_and_delete_carry_legacy_absolute_ref_rows() {
-    let bundle = scratch_bundle("absrefs");
+    let (_bundle_dir, bundle) = scratch_bundle("absrefs");
     let conn = memory_conn();
     write_memory(
         &bundle,
@@ -1144,7 +1143,7 @@ fn tier_move_and_delete_carry_legacy_absolute_ref_rows() {
 
 #[test]
 fn document_ids_are_never_bare_hidden_or_shared() {
-    let bundle = scratch_bundle("docids");
+    let (_bundle_dir, bundle) = scratch_bundle("docids");
     let add = |title: &str, body: &str| {
         add_document(
             &bundle,
@@ -1245,7 +1244,7 @@ fn document_ids_are_never_bare_hidden_or_shared() {
 
 #[test]
 fn delete_memory_refuses_paths_that_leave_the_memory_namespace() {
-    let bundle = scratch_bundle("forgetns");
+    let (_bundle_dir, bundle) = scratch_bundle("forgetns");
     std::fs::create_dir_all(bundle.root.join("compass")).expect("dir");
     std::fs::create_dir_all(bundle.root.join("memory/raw")).expect("dir");
     std::fs::write(
@@ -1281,7 +1280,7 @@ fn delete_memory_refuses_paths_that_leave_the_memory_namespace() {
 
 #[test]
 fn unembedded_hint_counts_memory_rows_under_the_resolved_model() {
-    let bundle = scratch_bundle("hint");
+    let (_bundle_dir, bundle) = scratch_bundle("hint");
     write_memory(
         &bundle,
         "memory/tribal/one",
@@ -1343,7 +1342,7 @@ fn unembedded_hint_counts_memory_rows_under_the_resolved_model() {
 
 #[test]
 fn failed_validity_write_removes_a_freshly_written_memory_file() {
-    let bundle = scratch_bundle("validity");
+    let (_bundle_dir, bundle) = scratch_bundle("validity");
     // No memory_validity table: the projection write fails after the file write.
     let conn = Connection::open_in_memory().expect("mem db");
     let mut fresh = create_memory(
@@ -1393,7 +1392,7 @@ fn failed_validity_write_removes_a_freshly_written_memory_file() {
 
 #[test]
 fn forgetting_a_successor_restores_its_predecessor_and_moves_rekey_links() {
-    let bundle = scratch_bundle("supersede");
+    let (_bundle_dir, bundle) = scratch_bundle("supersede");
     write_memory(
         &bundle,
         "memory/tribal/old-a",
@@ -1437,7 +1436,7 @@ fn forgetting_a_successor_restores_its_predecessor_and_moves_rekey_links() {
 
 #[test]
 fn purge_ages_from_the_archive_date() {
-    let bundle = scratch_bundle("purge");
+    let (_bundle_dir, bundle) = scratch_bundle("purge");
     let created = days_ago(200);
     let exts = |history: Yaml| {
         vec![
@@ -1646,7 +1645,7 @@ fn non_finite_confidence_is_rejected() {
 
 #[test]
 fn tier_metadata_follows_the_stored_tier() {
-    let bundle = scratch_bundle("tiermeta");
+    let (_bundle_dir, bundle) = scratch_bundle("tiermeta");
     let conn = memory_conn();
     let captured = capture_memory(
         &conn,
@@ -1691,7 +1690,7 @@ fn tier_metadata_follows_the_stored_tier() {
 
 #[test]
 fn capture_and_evolve_persist_their_history_entries() {
-    let bundle = scratch_bundle("history");
+    let (_bundle_dir, bundle) = scratch_bundle("history");
     let conn = memory_conn();
     let first = capture_memory(
         &conn,
@@ -1734,7 +1733,7 @@ fn capture_and_evolve_persist_their_history_entries() {
 
 #[test]
 fn consolidate_links_sources_and_moves_their_refs() {
-    let bundle = scratch_bundle("consolidate-links");
+    let (_bundle_dir, bundle) = scratch_bundle("consolidate-links");
     let conn = memory_conn();
     write_memory(
         &bundle,
@@ -1802,7 +1801,7 @@ fn consolidate_links_sources_and_moves_their_refs() {
 
 #[test]
 fn delete_memory_takes_the_bundle_lock() {
-    let bundle = scratch_bundle("forgetlock");
+    let (_bundle_dir, bundle) = scratch_bundle("forgetlock");
     write_memory(
         &bundle,
         "memory/tribal/locked",
@@ -1836,7 +1835,7 @@ fn delete_memory_takes_the_bundle_lock() {
 fn semantic_memory_search_skips_non_memory_concepts() {
     use crate::tools_search::{floats_to_blob, hash_vec};
 
-    let bundle = scratch_bundle("semns");
+    let (_bundle_dir, bundle) = scratch_bundle("semns");
     let _pin = EmbedEnvPin::new(Some("hash"), &bundle.root);
     write_memory(
         &bundle,
@@ -1905,7 +1904,7 @@ fn generate_compass_rejects_a_module_without_symbols() {
              INSERT INTO symbols VALUES ('s1', 1, 'sym1', 'function', 'sym1', 1);",
     )
     .expect("seed");
-    let bundle = scratch_bundle("emptymod");
+    let (_bundle_dir, bundle) = scratch_bundle("emptymod");
     let err = generate_compass(&conn, &bundle, "no/such/module", None).expect_err("no symbols");
     assert_eq!(err.0, "no symbols found for module 'no/such/module'");
     let err = gather_module_facts(&conn, "no/such/module", None)
@@ -1985,7 +1984,7 @@ fn resolve_module_strips_a_dot_slash_prefix() {
     let (repo, module) = resolve_module(&conn, "./app/mod", Some("ra")).expect("explicit repo");
     assert_eq!((repo.as_deref(), module.as_str()), (Some("ra"), "app/mod"));
 
-    let bundle = scratch_bundle("dotslash");
+    let (_bundle_dir, bundle) = scratch_bundle("dotslash");
     let concept = generate_compass(&conn, &bundle, "./app/mod", None).expect("generate");
     assert_eq!(concept.concept_id, "compass/app-mod");
 }
@@ -2074,7 +2073,7 @@ fn critic_section_vocabulary_follows_the_concept_type() {
 
 #[test]
 fn add_document_scrubs_every_string_field() {
-    let bundle = scratch_bundle("scrub");
+    let (_bundle_dir, bundle) = scratch_bundle("scrub");
     let secret_uri = "https://user:s3cr3t@confluence.corp/x".to_string();
     let id = add_document(
         &bundle,
@@ -2130,7 +2129,7 @@ fn promoted_memory_ids_are_recognized_in_both_forms() {
 
 #[test]
 fn promote_memory_rekeys_relinks_and_is_deletable() {
-    let bundle = scratch_bundle("promote-rekey");
+    let (_bundle_dir, bundle) = scratch_bundle("promote-rekey");
     let conn = memory_conn();
     write_memory(
         &bundle,
@@ -2201,7 +2200,7 @@ fn promote_memory_rekeys_relinks_and_is_deletable() {
 
 #[test]
 fn disambiguated_doc_id_has_no_double_dash() {
-    let bundle = scratch_bundle("doc-id-dash");
+    let (_bundle_dir, bundle) = scratch_bundle("doc-id-dash");
     // 60-char slug ends with a hyphen after truncation.
     let title_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b first";
     let title_b = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b second";
@@ -2239,7 +2238,7 @@ fn single_token_knowledge_search_ranks_knowledge_namespace_and_reports_count() {
     let _embed_guard = crate::EMBED_ENV_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    let bundle = scratch_bundle("single-tok-kn");
+    let (_bundle_dir, bundle) = scratch_bundle("single-tok-kn");
     for i in 0..15 {
         write_memory(
             &bundle,
@@ -2275,7 +2274,7 @@ fn lexical_knowledge_search_sorts_direct_and_expanded_hits_by_score() {
     let _embed_guard = crate::EMBED_ENV_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    let bundle = scratch_bundle("lex-exp-sort");
+    let (_bundle_dir, bundle) = scratch_bundle("lex-exp-sort");
     add_test_doc(&bundle, "Alpha Beta Primary", "alpha beta details", "spec");
     add_test_doc(&bundle, "Alpha Secondary", "beta details", "spec");
     add_test_doc(
@@ -2310,7 +2309,7 @@ fn lexical_knowledge_search_sorts_direct_and_expanded_hits_by_score() {
 
 #[test]
 fn delete_document_removes_rows_before_unlink_and_drops_doc_link_tasks() {
-    let bundle = scratch_bundle("del-doc-order");
+    let (_bundle_dir, bundle) = scratch_bundle("del-doc-order");
     let cid_a = add_test_doc(&bundle, "Doc Alpha", "Alpha body.", "spec");
     let cid_b = add_test_doc(&bundle, "Doc Beta", "Beta body.", "spec");
 
@@ -2390,7 +2389,7 @@ fn delete_document_removes_rows_before_unlink_and_drops_doc_link_tasks() {
 
 #[test]
 fn dropping_doc_link_tasks_waits_for_the_bundle_lock() {
-    let bundle = scratch_bundle("doclink-drop-lock");
+    let (_bundle_dir, bundle) = scratch_bundle("doclink-drop-lock");
     let mut facts = Hash::new();
     facts.insert(ys("members"), Yaml::Array(vec![ys("knowledge/spec/a")]));
     let mut task = Concept {
@@ -2554,7 +2553,7 @@ fn doc_islands_pairs_consecutive_disconnected_components() {
         ),
     ];
     for (tag, docs, edges, expected) in cases {
-        let bundle = scratch_bundle(&format!("islands-{tag}"));
+        let (_bundle_dir, bundle) = scratch_bundle(&format!("islands-{tag}"));
         for name in docs {
             add_test_doc(&bundle, name, "body", "spec");
         }
@@ -2628,7 +2627,7 @@ fn generate_flow_workflow_keys_by_the_coverage_key() {
     .expect("seed");
     let facts = gather_flow_facts(&conn, "entry", Some("entry-a")).expect("facts");
     assert_eq!(facts.coverage_key, "entry#a.rs");
-    let bundle = scratch_bundle("flow-workflow-key");
+    let (_bundle_dir, bundle) = scratch_bundle("flow-workflow-key");
     let cid = generate_flow_workflow(&bundle, "entry", &facts, 5).expect("workflow");
     let concept = bundle.read_concept(&cid).expect("concept");
     assert_eq!(concept.resource.as_deref(), Some("entry#a.rs"));
@@ -2696,7 +2695,7 @@ fn workflow_staleness_checks_file_only_steps_and_symbol_file_pairs() {
              INSERT INTO symbols VALUES ('s1', 2, 'moved_fn', 'function', 'b.moved_fn', 1);",
     )
     .expect("seed");
-    let bundle = scratch_bundle("wf-stale");
+    let (_bundle_dir, bundle) = scratch_bundle("wf-stale");
     let cid = add_workflow(
         &bundle,
         "Deploy Check",
@@ -2837,7 +2836,7 @@ fn sync_workflow_rejects_ambiguous_or_substring_entry() {
                  (3, 'rp', 'h1', 'helper', 'calls', 14, 'exact');",
     )
     .expect("seed");
-    let bundle = scratch_bundle("wf-sync-strict");
+    let (_bundle_dir, bundle) = scratch_bundle("wf-sync-strict");
     let ambig_cid = add_workflow(
         &bundle,
         "Ambiguous Flow",
@@ -2929,7 +2928,7 @@ fn sync_workflow_rejects_ambiguous_or_substring_entry() {
 
 #[test]
 fn semantic_knowledge_search_honors_custom_threshold() {
-    let bundle = scratch_bundle("kn-thresh");
+    let (_bundle_dir, bundle) = scratch_bundle("kn-thresh");
     let _pin = EmbedEnvPin::new(Some("hash"), &bundle.root);
     let cid = add_test_doc(&bundle, "Refund policy", "How does the refund work", "spec");
     let conn = Connection::open_in_memory().expect("mem db");
@@ -2979,7 +2978,7 @@ fn unique_ref_id_varies_and_reflect_skips_unparsable_frontmatter() {
         "ref id must carry unique suffix, not suffix length: {id1}, {id2}"
     );
 
-    let bundle = scratch_bundle("broken-fm");
+    let (_bundle_dir, bundle) = scratch_bundle("broken-fm");
     let conn = memory_conn();
     conn.execute("INSERT INTO symbols VALUES ('ok_sym', 'mod.ok_sym')", [])
         .expect("sym");
@@ -3026,7 +3025,7 @@ fn route_query_matches_wiki_compass_knowledge_by_tokens_and_skips_promoted() {
     let _embed_guard = crate::EMBED_ENV_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    let bundle = scratch_bundle("route-tok");
+    let (_bundle_dir, bundle) = scratch_bundle("route-tok");
     let conn = compass_conn();
     conn.execute_batch(
         "CREATE TABLE memory_refs (id TEXT PRIMARY KEY, memory_path TEXT, session_id TEXT, \

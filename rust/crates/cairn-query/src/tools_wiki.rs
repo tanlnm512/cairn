@@ -1414,15 +1414,13 @@ fn graph_derived_wiki(
 mod tests {
     use super::*;
 
-    fn scratch_bundle(tag: &str) -> Bundle {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("cairn-wiki-{tag}-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("bundle dir");
-        Bundle::new(dir)
+    fn scratch_bundle(tag: &str) -> (tempfile::TempDir, Bundle) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cairn-wiki-{tag}-"))
+            .tempdir()
+            .expect("bundle dir");
+        let bundle = Bundle::new(dir.path().to_path_buf());
+        (dir, bundle)
     }
 
     fn manifest_row(page_id: &str, task_id: &str, attempts: i64) -> Value {
@@ -1482,7 +1480,7 @@ mod tests {
 
     #[test]
     fn derived_state_precedence_matches_lifecycle() {
-        let bundle = scratch_bundle("state");
+        let (_bundle_dir, bundle) = scratch_bundle("state");
         let chain: Vec<TaskRec> = Vec::new();
         assert_eq!(
             derived_state(&bundle, "cairn", "p", &chain),
@@ -1517,7 +1515,7 @@ mod tests {
             "promoted (stale: last regeneration failed)",
             "the latest generation's verdict wins over an older drop"
         );
-        let bundle2 = scratch_bundle("state2");
+        let (_bundle2_dir, bundle2) = scratch_bundle("state2");
         seed_task(&bundle2, "t-dropped", "cairn/y", "dropped", None);
         let chain2: Vec<TaskRec> = list_tasks(&bundle2);
         assert_eq!(
@@ -1525,7 +1523,7 @@ mod tests {
             "dropped",
             "a dropped-only chain still reports dropped"
         );
-        let bundle3 = scratch_bundle("state3");
+        let (_bundle3_dir, bundle3) = scratch_bundle("state3");
         seed_task(&bundle3, "t-dropped", "cairn/z", "dropped", None);
         seed_task(&bundle3, "t-done-failed", "cairn/z", "done", Some("failed"));
         let chain3: Vec<TaskRec> = list_tasks(&bundle3);
@@ -1540,7 +1538,7 @@ mod tests {
     /// re-queued as a fresh pending catalog task, not bypassed.
     #[test]
     fn refine_catalog_requeues_an_unusable_catalog_result() {
-        let bundle = scratch_bundle("catalog-requeue");
+        let (_bundle_dir, bundle) = scratch_bundle("catalog-requeue");
         let mut concept = Concept {
             type_: "Task".into(),
             title: Some("wiki-catalog: cairn".into()),
@@ -1596,7 +1594,7 @@ mod tests {
 
     #[test]
     fn retry_requeues_only_failed_pages_and_bumps_attempts() {
-        let bundle = scratch_bundle("retry");
+        let (_bundle_dir, bundle) = scratch_bundle("retry");
         seed_task(
             &bundle,
             "t-failed",
@@ -1633,7 +1631,7 @@ mod tests {
 
     #[test]
     fn enrich_queues_only_promoted_pages_without_live_work() {
-        let bundle = scratch_bundle("enrich");
+        let (_bundle_dir, bundle) = scratch_bundle("enrich");
         seed_task(&bundle, "t-live", "cairn/livepage", "pending", None);
         let mut promoted = Concept {
             type_: "Wiki-Article".into(),
@@ -1675,7 +1673,7 @@ mod tests {
 
     #[test]
     fn queue_pages_drops_superseded_live_task_on_hash_change() {
-        let bundle = scratch_bundle("supersede");
+        let (_bundle_dir, bundle) = scratch_bundle("supersede");
         let p1 = vec![make_page(
             "overview",
             "cairn overview",
@@ -1714,7 +1712,7 @@ mod tests {
 
     #[test]
     fn wiki_tasks_carry_output_spec_and_48_bit_ids() {
-        let bundle = scratch_bundle("wiki-spec");
+        let (_bundle_dir, bundle) = scratch_bundle("wiki-spec");
         let plan = vec![make_page(
             "overview",
             "cairn overview",
@@ -1758,7 +1756,7 @@ mod tests {
     fn generate_wiki_with_critic_rejects_unknown_repo() {
         let conn = Connection::open_in_memory().expect("mem db");
         cairn_store::schema::apply_schema(&conn).expect("schema");
-        let bundle = scratch_bundle("unknown-repo");
+        let (_bundle_dir, bundle) = scratch_bundle("unknown-repo");
         let err = generate_wiki_with_critic(&conn, &bundle, "no-such-repo", Path::new("/tmp"))
             .err()
             .expect("unknown repo must return an error");

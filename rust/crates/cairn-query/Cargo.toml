@@ -28,5 +28,8 @@ optional = true
 default-features = false
 features = ["onnx", "hf-hub-rustls-tls", "ort-download-binaries-rustls-tls"]
 
+[dev-dependencies]
+tempfile = "=3.27.0"
+
 [lints]
 workspace = true

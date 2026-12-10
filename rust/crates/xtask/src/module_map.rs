@@ -1108,19 +1108,16 @@ mod tests {
     const EMPTY_BASELINE: &str =
         r#"{"illegal_imports": [], "oversize_files": [], "extra_writers": []}"#;
 
-    fn fixture(files: &[(&str, &str)]) -> PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "cairn-module-map-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ));
+    fn fixture(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix("cairn-module-map-")
+            .tempdir()
+            .expect("fixture dir");
+        let root = dir.path().to_path_buf();
         fs::create_dir_all(root.join("docs/modules")).expect("docs dir");
         fs::write(root.join(REGISTRY_PATH), REGISTRY).expect("registry");
         write_files(&root, files);
-        root
+        (dir, root)
     }
 
     fn write_files(root: &Path, files: &[(&str, &str)]) {
@@ -1197,14 +1194,14 @@ mod tests {
 
     #[test]
     fn orphans_overlaps_and_missing_paths_are_registry_errors() {
-        let root = fixture(&[("rust/crates/cairn-cli/src/extra.rs", "pub fn x() {}\n")]);
+        let (_dir, root) = fixture(&[("rust/crates/cairn-cli/src/extra.rs", "pub fn x() {}\n")]);
         let found = measure(&root).expect("measurement").errors;
         assert!(
             found.iter().any(|err| err.contains("orphan file")),
             "{found:?}"
         );
 
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         let duplicate = REGISTRY.replace(
             "rust/crates/cairn-query/src/textfmt.rs",
             "rust/crates/cairn-query/src/graph.rs",
@@ -1213,7 +1210,7 @@ mod tests {
         let found = measure(&root);
         assert!(found.is_err());
 
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         let missing = REGISTRY.replace("src/textfmt.rs", "src/absent.rs");
         fs::write(root.join(REGISTRY_PATH), missing).expect("registry");
         let found = measure(&root).expect("measurement").errors;
@@ -1225,7 +1222,7 @@ mod tests {
 
     #[test]
     fn paths_resolve_to_their_owning_module() {
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         let registry = load_registry(&root).expect("registry");
         let rels = scope_files(&root)
             .iter()
@@ -1280,7 +1277,7 @@ mod tests {
 
     #[test]
     fn check_is_clean_when_the_baseline_covers_the_debt() {
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         let covered = r#"{
             "illegal_imports": [{"from": "query.graph", "to": "query.km"}],
             "oversize_files": [],
@@ -1305,7 +1302,7 @@ mod tests {
 
     #[test]
     fn new_debt_fails_and_update_refuses_growth() {
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         with_baseline(&root, EMPTY_BASELINE);
         let found = failures_of(&root);
         assert!(
@@ -1330,7 +1327,7 @@ mod tests {
 
     #[test]
     fn stale_baseline_entries_fail_the_check() {
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         let stale = r#"{
             "illegal_imports": [{"from": "query.graph", "to": "query.km"}],
             "oversize_files": [],
@@ -1346,7 +1343,7 @@ mod tests {
 
     #[test]
     fn cycles_are_illegal_even_when_each_edge_is_allowed() {
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         // graph -> km is illegal (baselined it breaks the km -> graph cycle); without the
         // baseline entry the allowed km -> graph edge closes a cycle on its own.
         with_baseline(&root, EMPTY_BASELINE);
@@ -1372,7 +1369,7 @@ mod tests {
 
     #[test]
     fn oversize_files_are_debt_and_the_exemption_holds() {
-        let root = fixture(&[
+        let (_dir, root) = fixture(&[
             (
                 "rust/crates/cairn-store/src/schema.rs",
                 "const SEED: &str = \"INSERT INTO symbols_fts VALUES (1)\";\nconst WRITE: &str = \"INSERT INTO edges VALUES (1)\";\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n",
@@ -1407,7 +1404,7 @@ mod tests {
 
     #[test]
     fn render_is_deterministic_and_the_default_run_refreshes_the_map() {
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         let covered = r#"{
             "illegal_imports": [{"from": "query.graph", "to": "query.km"}],
             "oversize_files": [],
@@ -1426,7 +1423,7 @@ mod tests {
 
     #[test]
     fn a_stale_map_fails_the_check() {
-        let root = fixture(&[]);
+        let (_dir, root) = fixture(&[]);
         let covered = r#"{
             "illegal_imports": [{"from": "query.graph", "to": "query.km"}],
             "oversize_files": [],
