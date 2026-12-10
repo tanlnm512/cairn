@@ -16,12 +16,21 @@
 |-----------------|-------------|-------------|
 | Blast radius is depth-2 only | Recursive callers (breaking change) | `impact_analysis(name)` + `cross_repo_deps(repo)` |
 | Neighborhood is unordered | Execution order (what runs when) | `trace_flow(entry)` |
+| Question is a user story or requirement | Its flow plus a gap per acceptance criterion | `trace_flow(story="<story text>")` |
 | Results are pure L1 structural | Why/decisions/wiki/tribal knowledge | `ask_compass(query)` or `recall_memory(query)` |
 | FTS5 seeds are token-based | Meaning-based match (synonyms) | `semantic_search(query)` |
 
 Escalations are additive -- call them *after* `explore` to go deeper, not
 instead of it. `explore` already gave you the seed names and file locations
 the escalation tools need.
+
+### Checking code against a story or ticket
+Pass the story text (pasted or fetched from the ticket) as `trace_flow(story=...)`:
+it returns ranked entry candidates, numbered steps with `file:line`, a Mermaid
+diagram, and found / not_found / unclear per acceptance criterion. Re-run with
+`entry` or `entry_id` when the top candidate is wrong. Once the user accepts a
+flow, record it with `record_memory(type="flow", body="<story text>")`; matching
+stories, `explore` and `semantic_search` then answer from it until its symbols change.
 
 ### Before editing a file, ALWAYS:
 1. Call `ask_compass(file_path="<path>")` to load compass + memory context
@@ -101,7 +110,8 @@ graph/compass/memory; `search_knowledge(query, type_filter="Wiki")` queries page
 ## CLI Fallback (if MCP tools are unavailable):
 - `cairn def <symbol>` -- find definition
 - `cairn callers <symbol>` -- who calls this
-- `cairn impact <symbol>` -- what breaks if changed (within-repo)
+- `cairn impact <symbol>` -- what breaks if changed (within-repo; tests hidden unless `--include-tests`)
+- `cairn story --file <story.md>` -- map a user story to its flow and gap report (`--confirm` keeps it)
 - `cairn deps <repo>` -- cross-repo dependency map
 - `cairn context <file>` -- load context for a file
 - `cairn ask "<question>"` -- natural language query across all layers
