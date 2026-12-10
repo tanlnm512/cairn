@@ -43,8 +43,8 @@ decoupled task queue. The platform direction is recorded in
 | Engine | Crates | Job |
 |---|---|---|
 | Graph engine | `cairn-store` (schema + connection factory), `cairn-build` (scanner, rayon builder, resolver, incremental/graft, streaming closure, SCIP import), `cairn-parse` (per-language tree-sitter extraction) | scan → parse → resolve → persist the symbol/call graph; see [indexing.md](indexing.md) |
-| Retrieval | `cairn-query` (`tools_search.rs`: FTS5/BM25 + dense vectors fused by RRF over `vec0` ANN tables; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, pack; `tools_flow/story*.rs`: story → entry → flow → per-criterion gap report; `tools_flow/path_cache.rs`: confirmed flows and accepted answers reused until their symbols change) | the hybrid query path; dense vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference or reranker; native embedding and in-process rerank live behind the `local-embed` feature |
-| Knowledge & memory | `cairn-query` (`tools_km/`, `ingest/`, `tasks/`), dispatched by `cairn-cli` `cmds_knowledge/` | OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity, the LLM task queue |
+| Retrieval | `cairn-query` (`tools_search.rs`: FTS5/BM25 + dense vectors fused by RRF over `vec0` ANN tables; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, pack; `tools_flow/story*.rs`: story → entry → flow → per-criterion gap report; `tools_flow/path_cache.rs`, `tools_flow/confirmed.rs`: confirmed flows and accepted answers reused until their symbols change, with the stored story rechecked by `cairn story --recheck`) | the hybrid query path; dense vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference or reranker; native embedding and in-process rerank live behind the `local-embed` feature |
+| Knowledge & memory | `cairn-query` (`tools_km/`, `ingest/`, `tasks/`), dispatched by `cairn-cli` `cmds_knowledge/` | OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity (session-captured drafts wait in a `pending` tier until reviewed), the LLM task queue |
 | Compass & wiki | `cairn-query` (`tools_wiki.rs`, `tools_flow.rs`, `skillgen.rs`) | navigation guides, architecture pages, generated skills; LLM work runs via the task queue, fact-checked by a deterministic critic |
 
 ### Resolution tiers, Rust sources, and worktree behavior
@@ -90,7 +90,7 @@ drift. How to read it and where the layering is headed:
 | `cairn-parse` | per-language tree-sitter symbol/edge extraction (15 languages; the Dart grammar is vendored and Kotlin is pinned to an upstream commit) |
 | `cairn-build` | scanner, rayon builder, resolver, incremental/graft, streaming closure, embeddings build, SCIP import |
 | `cairn-daemon` | streamable-HTTP MCP server, bearer auth, `/healthz`, the launchd/reuse lifecycle (`server.rs`, `auth.rs`, `healthz.rs`, `lifecycle.rs`) |
-| `cairn-cli` | the `cairn` binary: clap command tree (`cmds_*.rs`), dashboard server, agent-install templates and hook runner |
+| `cairn-cli` | the `cairn` binary: clap command tree (`cmds_*.rs`), dashboard server, versioned agent-install templates (manifest, refresh, flow-skill rendering) and hook runner |
 
 `cairn viz --export FILE` writes one self-contained HTML file.
 
