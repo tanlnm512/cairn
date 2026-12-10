@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::fs_merge::{remove_symlink, write_agent_file};
-use super::templates::carries_marker;
+use super::templates::{has_marker_line, is_marker_line};
 use super::{CAIRN_VERSION, InstallResult};
 
 pub(super) const MANIFEST_FILE: &str = ".cairn-manifest.json";
@@ -130,12 +130,42 @@ impl Manifest {
     }
 }
 
-/// A symlink pointing into a `.agents` hub, or a file carrying the marker line.
+/// A symlink pointing into a `.agents` hub, or a file cairn wrote.
 fn legacy_owned(path: &Path) -> bool {
     match std::fs::read_link(path) {
         Ok(target) => target.components().any(|c| c.as_os_str() == ".agents"),
-        Err(_) => carries_marker(path),
+        Err(_) => std::fs::read_to_string(path).is_ok_and(|text| cairn_written(&text)),
     }
+}
+
+/// Body digests of every agent template cairn released; releases before the
+/// manifest stamped no marker, so the body is what identifies their files.
+const SHIPPED_BODIES: &str = include_str!("shipped_bodies.sha256");
+
+/// True when `text` carries the marker line or is a body some release shipped unedited.
+pub(super) fn cairn_written(text: &str) -> bool {
+    has_marker_line(text) || shipped_body(text)
+}
+
+/// True when `text`, minus the frontmatter and marker lines each release
+/// rendered differently, is a template body cairn shipped.
+fn shipped_body(text: &str) -> bool {
+    let digest = sha256_hex(rendered_body(text).as_bytes());
+    SHIPPED_BODIES.lines().any(|line| line == digest)
+}
+
+fn rendered_body(text: &str) -> String {
+    let after_frontmatter = text
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n").map(|end| &rest[end + 5..]))
+        .unwrap_or(text);
+    after_frontmatter
+        .split('\n')
+        .filter(|line| !is_marker_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
 }
 
 pub(super) fn is_symlink(path: &Path) -> bool {
@@ -372,7 +402,7 @@ pub(super) fn retire_skill_files(skill_dir: &Path, dry_run: bool, res: &mut Inst
 }
 
 /// Remove `path`, left by a pre-manifest release, when it is as shipped: one of
-/// the `shipped` hashes, carrying the marker line, or a link into `.agents/`.
+/// the `shipped` hashes, a file cairn wrote, or a link into `.agents/`.
 pub(super) fn retire(path: &Path, shipped: &[&str], dry_run: bool, res: &mut InstallResult) {
     if is_symlink(path) {
         let into_hub = std::fs::read_link(path)
@@ -385,7 +415,8 @@ pub(super) fn retire(path: &Path, shipped: &[&str], dry_run: bool, res: &mut Ins
     let Ok(bytes) = std::fs::read(path) else {
         return;
     };
-    if !shipped.contains(&sha256_hex(&bytes).as_str()) && !carries_marker(path) {
+    let written = std::str::from_utf8(&bytes).is_ok_and(cairn_written);
+    if !shipped.contains(&sha256_hex(&bytes).as_str()) && !written {
         res.notes.push(format!(
             "kept {}: cairn no longer ships it, but it was edited",
             path.display()

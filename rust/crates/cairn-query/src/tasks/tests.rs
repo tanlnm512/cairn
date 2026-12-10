@@ -1,4 +1,4 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use rusqlite::Connection;
 use yaml_rust2::Yaml;
@@ -21,15 +21,13 @@ use super::record::{
 };
 use super::specs_doclink::{hash_str, normalize_relationships, output_spec, queue_doc_link_tasks};
 
-fn scratch_bundle(tag: &str) -> Bundle {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let dir =
-        std::env::temp_dir().join(format!("cairn-tasks-{tag}-{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("bundle dir");
-    Bundle::new(dir)
+fn scratch_bundle(tag: &str) -> (tempfile::TempDir, Bundle) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("cairn-tasks-{tag}-"))
+        .tempdir()
+        .expect("bundle dir");
+    let bundle = Bundle::new(dir.path().to_path_buf());
+    (dir, bundle)
 }
 
 fn seeded_conn() -> Connection {
@@ -58,7 +56,7 @@ fn facts(pairs: &[(&str, Yaml)]) -> Hash {
 
 #[test]
 fn claim_sets_in_progress_and_marker_roundtrip() {
-    let bundle = scratch_bundle("claim");
+    let (_bundle_dir, bundle) = scratch_bundle("claim");
     // A doc-link completion whose result proposes no edges is held
     // pre-critic: the task stays in-progress with its claim marker.
     let task = create_task(
@@ -91,7 +89,7 @@ fn claim_sets_in_progress_and_marker_roundtrip() {
 
 #[test]
 fn escaping_task_id_is_not_found_and_writes_nowhere() {
-    let bundle = scratch_bundle("escape");
+    let (_bundle_dir, bundle) = scratch_bundle("escape");
     assert!(get_task(&bundle, "../outside").expect("read").is_none());
     assert!(
         claim_task(&bundle, "../../outside", "")
@@ -105,7 +103,7 @@ fn escaping_task_id_is_not_found_and_writes_nowhere() {
 
 #[test]
 fn every_task_result_is_stored_scrubbed() {
-    let bundle = scratch_bundle("scrub");
+    let (_bundle_dir, bundle) = scratch_bundle("scrub");
     let task = create_task(&bundle, "wiki-catalog", "cairn", facts(&[]), 0).expect("create");
     claim_task(&bundle, &task.id, "agent")
         .expect("claim")
@@ -131,7 +129,7 @@ fn every_task_result_is_stored_scrubbed() {
 
 #[test]
 fn critic_failure_leaves_the_task_reclaimable() {
-    let bundle = scratch_bundle("reclaim");
+    let (_bundle_dir, bundle) = scratch_bundle("reclaim");
     // A doc-link completion proposing no edges is held pre-critic: the
     // task stays in-progress with its marker.
     let task = create_task(
@@ -189,7 +187,7 @@ fn critic_failure_leaves_the_task_reclaimable() {
 /// post-transition label; a pre-transition lock failure does not.
 #[test]
 fn revise_child_failures_are_labeled_post_transition() {
-    let bundle = scratch_bundle("post-transition");
+    let (_bundle_dir, bundle) = scratch_bundle("post-transition");
     let task = create_task(&bundle, "memory-decision", "m", facts(&[]), 0).expect("create");
     claim_task(&bundle, &task.id, "agent")
         .expect("claim")
@@ -228,7 +226,7 @@ fn revise_child_failures_are_labeled_post_transition() {
 
 #[test]
 fn drop_by_a_non_owner_is_refused() {
-    let bundle = scratch_bundle("drop-owner");
+    let (_bundle_dir, bundle) = scratch_bundle("drop-owner");
     let task = create_task(&bundle, "compass-synthesize", "m", facts(&[]), 0).expect("create");
     claim_task(&bundle, &task.id, "owner")
         .expect("claim")
@@ -258,7 +256,7 @@ fn drop_by_a_non_owner_is_refused() {
 
 #[test]
 fn result_critic_status_defaults_only_on_an_unreadable_result() {
-    let bundle = scratch_bundle("critic-status");
+    let (_bundle_dir, bundle) = scratch_bundle("critic-status");
     // A stored result without a critic verdict is None, not the default.
     let mut result = Concept {
         type_: "Task-Result".into(),
@@ -285,7 +283,7 @@ fn result_critic_status_defaults_only_on_an_unreadable_result() {
 
 #[test]
 fn list_filters_by_status_and_kind_prefix() {
-    let bundle = scratch_bundle("list");
+    let (_bundle_dir, bundle) = scratch_bundle("list");
     create_task(
         &bundle,
         "wiki-page",
@@ -313,7 +311,7 @@ fn list_filters_by_status_and_kind_prefix() {
 
 #[test]
 fn complete_refuses_pending_and_ownership_mismatch() {
-    let bundle = scratch_bundle("refuse");
+    let (_bundle_dir, bundle) = scratch_bundle("refuse");
     let conn = seeded_conn();
     let task = create_task(
         &bundle,
@@ -342,7 +340,7 @@ fn complete_refuses_pending_and_ownership_mismatch() {
 
 #[test]
 fn complete_compass_pass_promotes_and_fail_spawns_revise() {
-    let bundle = scratch_bundle("critic");
+    let (_bundle_dir, bundle) = scratch_bundle("critic");
     let conn = seeded_conn();
     let task = create_task(
         &bundle,
@@ -422,7 +420,7 @@ fn complete_compass_pass_promotes_and_fail_spawns_revise() {
 
 #[test]
 fn memory_extract_completion_passes_the_critic() {
-    let bundle = scratch_bundle("memextract");
+    let (_bundle_dir, bundle) = scratch_bundle("memextract");
     let conn = seeded_conn();
     let task = create_task(
         &bundle,
@@ -465,7 +463,7 @@ fn memory_extract_completion_passes_the_critic() {
 
 #[test]
 fn exhausted_chain_persists_failed_status() {
-    let bundle = scratch_bundle("exhaust");
+    let (_bundle_dir, bundle) = scratch_bundle("exhaust");
     let conn = seeded_conn();
     let task = create_task(
         &bundle,
@@ -497,7 +495,7 @@ fn exhausted_chain_persists_failed_status() {
 
 #[test]
 fn drop_is_terminal_and_releases_the_marker() {
-    let bundle = scratch_bundle("drop");
+    let (_bundle_dir, bundle) = scratch_bundle("drop");
     let task = create_task(&bundle, "doc-link", "cairn", Hash::new(), 0).expect("create");
     claim_task(&bundle, &task.id, "")
         .expect("claim")
@@ -522,7 +520,7 @@ fn drop_is_terminal_and_releases_the_marker() {
 
 #[test]
 fn wiki_page_completion_promotes_article_and_resolves_sources() {
-    let bundle = scratch_bundle("wiki");
+    let (_bundle_dir, bundle) = scratch_bundle("wiki");
     let conn = seeded_conn();
     let task = create_task(
         &bundle,
@@ -573,7 +571,7 @@ fn wiki_page_completion_promotes_article_and_resolves_sources() {
 
 #[test]
 fn doc_link_completion_gates_and_applies_edges() {
-    let bundle = scratch_bundle("doclink");
+    let (_bundle_dir, bundle) = scratch_bundle("doclink");
     let conn = seeded_conn();
     // two member docs
     for id in ["knowledge/a", "knowledge/b"] {
@@ -707,7 +705,7 @@ Write an architectural wiki article in markdown for the page described in the fa
 
 #[test]
 fn mid_completion_failure_holds_the_task_re_completable() {
-    let bundle = scratch_bundle("held");
+    let (_bundle_dir, bundle) = scratch_bundle("held");
     let conn = seeded_conn();
     let task = create_task(
         &bundle,
@@ -739,13 +737,11 @@ fn mid_completion_failure_holds_the_task_re_completable() {
 
 #[test]
 fn future_dated_marker_mtime_reads_as_fresh() {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("cairn-stale-{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("dir");
-    let marker = dir.join("t.claim");
+    let dir = tempfile::Builder::new()
+        .prefix("cairn-stale-")
+        .tempdir()
+        .expect("dir");
+    let marker = dir.path().join("t.claim");
     std::fs::write(&marker, "").expect("marker");
     // clock skew: mtime one day in the future must not read as stale
     let file = std::fs::OpenOptions::new()
@@ -756,7 +752,6 @@ fn future_dated_marker_mtime_reads_as_fresh() {
         .expect("set mtime");
     assert!(!try_remove_stale_marker(&marker));
     assert!(marker.exists());
-    std::fs::remove_file(&marker).ok();
 }
 
 #[test]
@@ -785,7 +780,7 @@ fn task_ids_use_full_48_bit_entropy() {
 
 #[test]
 fn wiki_page_rejects_empty_or_fenced_sources_footer() {
-    let bundle = scratch_bundle("sources-gate");
+    let (_bundle_dir, bundle) = scratch_bundle("sources-gate");
     let conn = seeded_conn();
 
     let t1 = create_task(
@@ -829,7 +824,7 @@ fn wiki_page_rejects_empty_or_fenced_sources_footer() {
 
 #[test]
 fn losing_completer_does_not_clobber_stored_result() {
-    let bundle = scratch_bundle("result-race");
+    let (_bundle_dir, bundle) = scratch_bundle("result-race");
     let task = create_task(&bundle, "wiki-catalog", "r1", facts(&[]), 0).expect("create");
     claim_task(&bundle, &task.id, "")
         .expect("claim")
@@ -900,7 +895,7 @@ fn losing_completer_does_not_clobber_stored_result() {
 
 #[test]
 fn revise_chain_allows_three_revise_cycles_before_failing() {
-    let bundle = scratch_bundle("revise-bound");
+    let (_bundle_dir, bundle) = scratch_bundle("revise-bound");
     let conn = seeded_conn();
     let mut current =
         create_task(&bundle, "compass-synthesize", "src/x", Hash::new(), 0).expect("create");
@@ -973,7 +968,7 @@ fn doc_link_revise_output_spec_is_removed() {
 
 #[test]
 fn rebuild_knowledge_index_rolls_back_on_write_failure() {
-    let bundle = scratch_bundle("rebuild-tx");
+    let (_bundle_dir, bundle) = scratch_bundle("rebuild-tx");
     let conn = seeded_conn();
     for (id, tag) in [
         ("knowledge/spec/a", "shared"),
@@ -1091,7 +1086,7 @@ fn pending_doc_link_tasks(bundle: &Bundle) -> Vec<Task> {
 
 #[test]
 fn queue_doc_link_tasks_does_not_resurrect_dropped_or_failed_pairs() {
-    let bundle = scratch_bundle("doclink-cover");
+    let (_bundle_dir, bundle) = scratch_bundle("doclink-cover");
     let conn = seeded_conn();
     for id in ["knowledge/spec/a", "knowledge/spec/b"] {
         write_isolated_doc(&bundle, id);
@@ -1119,7 +1114,7 @@ fn queue_doc_link_tasks_does_not_resurrect_dropped_or_failed_pairs() {
 
 #[test]
 fn queue_doc_link_tasks_queues_only_two_member_units_covering_every_island() {
-    let bundle = scratch_bundle("doclink-units");
+    let (_bundle_dir, bundle) = scratch_bundle("doclink-units");
     let conn = seeded_conn();
     for id in ["knowledge/spec/a", "knowledge/spec/b", "knowledge/spec/c"] {
         write_isolated_doc(&bundle, id);
@@ -1146,7 +1141,7 @@ fn queue_doc_link_tasks_queues_only_two_member_units_covering_every_island() {
 
 #[test]
 fn queue_doc_link_tasks_bridges_disconnected_clusters() {
-    let bundle = scratch_bundle("doclink-bridge");
+    let (_bundle_dir, bundle) = scratch_bundle("doclink-bridge");
     let conn = seeded_conn();
     let id = |name: &str| format!("knowledge/spec/{name}");
     for name in ["a1", "a2", "a3", "b1", "b2", "b3"] {

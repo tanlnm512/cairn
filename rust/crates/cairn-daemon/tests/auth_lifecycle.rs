@@ -39,7 +39,7 @@ fn auth_resolution_contract() {
         assert_eq!(auth::resolve_api_key(None), None);
 
         // env > persisted file; the persisted file is the fallback alone.
-        let home = tempfile_dir("auth-home");
+        let (_home_guard, home) = tempfile_dir("auth-home");
         std::fs::create_dir_all(&home).expect("home dir");
         std::env::set_var("CAIRN_HOME", &home);
         assert_eq!(auth::persisted_api_key(), None);
@@ -53,18 +53,16 @@ fn auth_resolution_contract() {
         assert_eq!(auth::persisted_api_key(), None);
         assert_eq!(auth::client_key(), None);
         std::env::remove_var("CAIRN_HOME");
-        std::fs::remove_dir_all(&home).ok();
     }
 }
 
-fn tempfile_dir(tag: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("cairn-lc-{}-{nanos}-{tag}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    dir
+fn tempfile_dir(tag: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("cairn-lc-{tag}-"))
+        .tempdir()
+        .expect("temp dir");
+    let path = dir.path().to_path_buf();
+    (dir, path)
 }
 
 // --- plist template ----------------------------------------------------------
@@ -134,7 +132,7 @@ fn plist_xml_is_launchd_loadable() {
         None,
         false,
     );
-    let dir = tempfile_dir("plist");
+    let (_dir_guard, dir) = tempfile_dir("plist");
     let path = dir.join(format!("{}.plist", lifecycle::LABEL));
     let written = lifecycle::write_plist_file(&path, &plist).expect("write plist");
     assert_eq!(written, path);
@@ -151,12 +149,11 @@ fn plist_xml_is_launchd_loadable() {
             .expect("plutil");
         assert!(status.success(), "plutil -lint rejected {}", path.display());
     }
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
 fn cg_bin_prefers_existing_candidates() {
-    let dir = tempfile_dir("cgbin");
+    let (_dir_guard, dir) = tempfile_dir("cgbin");
     let bin = dir.join("cairn");
     std::fs::write(&bin, b"#!/bin/sh\n").expect("bin stub");
     // env candidate exists -> wins even with a running binary offered.
@@ -184,7 +181,6 @@ fn cg_bin_prefers_existing_candidates() {
         bin.to_string_lossy()
     );
     assert_eq!(cg_bin_from(None, None, None, &dir), "cairn");
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 // --- stray-sweep cmdline classifier ------------------------------------------
@@ -262,7 +258,7 @@ mod strays {
 
     #[test]
     fn strays_are_found_and_killed_only_when_verified() {
-        let dir = tempfile_dir("strays");
+        let (_dir_guard, dir) = tempfile_dir("strays");
         let db_path = dir.join("store.kg");
         std::fs::write(&db_path, b"sqlite").expect("db stub");
 
@@ -313,7 +309,6 @@ mod strays {
         );
         exempt.kill().expect("kill exempt fake");
         let _ = exempt.wait();
-        std::fs::remove_dir_all(&dir).ok();
     }
 }
 
@@ -322,7 +317,7 @@ mod strays {
 #[test]
 fn healthz_payload_carries_the_reuse_guard_fields() {
     let store_src = repo_root().join("rust/golden/spike/search-store.kg");
-    let dir = tempfile_dir("healthz");
+    let (_dir_guard, dir) = tempfile_dir("healthz");
     let db_path = dir.join("store.kg");
     std::fs::copy(&store_src, &db_path).expect("seed store");
     let loopback: std::net::IpAddr = "127.0.0.1".parse().expect("loopback ip");
@@ -377,8 +372,6 @@ fn healthz_payload_carries_the_reuse_guard_fields() {
     assert_eq!(payload["status"], "unhealthy");
     assert_eq!(payload["store_reachable"], false);
     assert_eq!(payload["read_only"], true);
-
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 // --- reuse probe: mcp_url + healthz over the wire -------------------------------
@@ -397,7 +390,7 @@ fn mcp_url_is_the_http_mcp_path() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn healthz_probe_reads_a_live_daemon() {
-    let dir = tempfile_dir("probe");
+    let (_dir_guard, dir) = tempfile_dir("probe");
     let db_path = dir.join("store.kg");
     std::fs::copy(
         repo_root().join("rust/golden/spike/search-store.kg"),
@@ -446,7 +439,7 @@ async fn serve_store(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn host_gate_refuses_non_loopback_hosts_on_a_keyless_daemon() {
-    let dir = tempfile_dir("hostgate");
+    let (_dir_guard, dir) = tempfile_dir("hostgate");
     let (addr, handle) = serve_store(dir.join("keyless.kg"), None).await;
     let (keyed_addr, keyed_handle) = serve_store(dir.join("keyed.kg"), Some("test-key")).await;
     let port = addr.port().to_string();
@@ -553,7 +546,7 @@ fn plist_program_arguments_round_trips_the_written_plist() {
         None,
         false,
     );
-    let dir = tempfile_dir("plistargs");
+    let (_dir_guard, dir) = tempfile_dir("plistargs");
     let path = dir.join("probe.plist");
     lifecycle::write_plist_file(&path, &plist).expect("write plist");
     assert_eq!(
@@ -572,5 +565,4 @@ fn plist_program_arguments_round_trips_the_written_plist() {
         lifecycle::plist_program_arguments(&dir.join("absent.plist")),
         None
     );
-    std::fs::remove_dir_all(&dir).ok();
 }

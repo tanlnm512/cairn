@@ -97,6 +97,7 @@ pub(crate) mod test_env {
                     }
                 }
             }
+            let _ = std::fs::remove_dir_all(&self.dir);
         }
     }
 }

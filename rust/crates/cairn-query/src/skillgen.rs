@@ -1011,17 +1011,13 @@ mod tests {
         assert!(landing_dir(ws, "..").is_err());
     }
 
-    fn scratch_bundle(tag: &str) -> Bundle {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "cairn-skillgen-{tag}-{}-{nanos}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).expect("bundle dir");
-        Bundle::new(dir)
+    fn scratch_bundle(tag: &str) -> (tempfile::TempDir, Bundle) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cairn-skillgen-{tag}-"))
+            .tempdir()
+            .expect("bundle dir");
+        let bundle = Bundle::new(dir.path().to_path_buf());
+        (dir, bundle)
     }
 
     fn seeded_skill_conn() -> Connection {
@@ -1043,7 +1039,7 @@ mod tests {
 
     #[test]
     fn polish_stage_queues_fresh_task_when_draft_changes() {
-        let bundle = scratch_bundle("polish-hash");
+        let (_bundle_dir, bundle) = scratch_bundle("polish-hash");
         let conn = seeded_skill_conn();
         let draft_v1 =
             render_skill("cairn-demo", "v1", &[("Key Symbols", "- `alpha`\n")]).expect("v1");
@@ -1089,7 +1085,7 @@ mod tests {
 
     #[test]
     fn polish_stage_unblocks_after_rejected_or_unavailable_result() {
-        let bundle = scratch_bundle("polish-reject");
+        let (_bundle_dir, bundle) = scratch_bundle("polish-reject");
         let conn = seeded_skill_conn();
         let draft =
             render_skill("cairn-demo", "v1", &[("Key Symbols", "- `alpha`\n")]).expect("v1");
@@ -1178,7 +1174,7 @@ mod tests {
 
     #[test]
     fn compass_body_prefers_exact_module_match() {
-        let bundle = scratch_bundle("compass-exact");
+        let (_bundle_dir, bundle) = scratch_bundle("compass-exact");
         let mut sibling = Concept {
             type_: "Compass".into(),
             title: Some("Alpha Core".into()),

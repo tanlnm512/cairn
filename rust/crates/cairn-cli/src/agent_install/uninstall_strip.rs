@@ -8,7 +8,7 @@ use crate::agent_templates as templates;
 
 use super::fs_merge::{load_json_or_none, remove_symlink, write_agent_file};
 use super::hooks::strip_hook_event;
-use super::templates::{carries_marker, has_marker_line};
+use super::manifest::cairn_written;
 use super::{InstallResult, MARKER};
 
 pub(super) fn rm_if_exists(path: &Path, res: &mut InstallResult) {
@@ -66,7 +66,7 @@ pub(super) fn rm_tree_if_cairn(path: &Path, res: &mut InstallResult) {
         }
         let rel = file.strip_prefix(path).unwrap_or(&file);
         let rel = rel.to_string_lossy().replace('\\', "/");
-        let ours = carries_marker(&file)
+        let ours = std::fs::read_to_string(&file).is_ok_and(|text| cairn_written(&text))
             || templates::read(&format!("skill/{rel}"))
                 .map(|expected| {
                     std::fs::read(&file).is_ok_and(|bytes| bytes == expected.as_bytes())
@@ -142,13 +142,13 @@ fn walk_dirs(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Remove `path` when it is cairn-owned: a symlink into `.agents`, a file
-/// byte-identical to one of `expected`, or a file carrying the marker.
+/// byte-identical to one of `expected`, or a file cairn wrote.
 pub(super) fn rm_if_ours_any(path: &Path, expected: &[&str], res: &mut InstallResult) {
     let Ok(meta) = path.symlink_metadata() else {
         return;
     };
     let matches_template =
-        |text: String| expected.iter().any(|exp| text == *exp) || has_marker_line(&text);
+        |text: String| expected.iter().any(|exp| text == *exp) || cairn_written(&text);
     if meta.file_type().is_symlink() {
         let points_to_agents = std::fs::read_link(path)
             .is_ok_and(|target| target.components().any(|c| c.as_os_str() == ".agents"));

@@ -279,6 +279,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "uuid",
 ]
 
@@ -318,6 +319,7 @@ dependencies = [
  "rmcp",
  "rusqlite",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-util",
 ]
@@ -358,6 +360,7 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "yaml-rust2",
  "zip",
 ]
@@ -369,6 +372,7 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sqlite-vec",
+ "tempfile",
 ]
 
 [[package]]
@@ -3945,6 +3949,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "tree-sitter",
  "tree-sitter-rust",
  "walkdir",

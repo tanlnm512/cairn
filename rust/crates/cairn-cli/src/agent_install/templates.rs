@@ -44,16 +44,16 @@ pub(super) fn stamped(markdown: &str) -> String {
 /// True when `text` has the ownership marker as a whole line; a quoted
 /// mention inside a line does not count.
 pub(super) fn has_marker_line(text: &str) -> bool {
-    text.lines().any(|line| {
-        let line = line.trim();
-        line == GENERATED_MARKER
-            || line
-                .strip_prefix(VERSIONED_MARKER_PREFIX)
-                .and_then(|rest| rest.strip_suffix(" -->"))
-                .is_some_and(|version| {
-                    !version.is_empty() && !version.contains(char::is_whitespace)
-                })
-    })
+    text.lines().any(is_marker_line)
+}
+
+pub(super) fn is_marker_line(line: &str) -> bool {
+    let line = line.trim();
+    line == GENERATED_MARKER
+        || line
+            .strip_prefix(VERSIONED_MARKER_PREFIX)
+            .and_then(|rest| rest.strip_suffix(" -->"))
+            .is_some_and(|version| !version.is_empty() && !version.contains(char::is_whitespace))
 }
 
 /// True when the text file at `path` carries the cairn ownership marker line.

@@ -542,24 +542,18 @@ mod tests {
 
     use super::*;
 
-    fn temp_db(tag: &str) -> std::path::PathBuf {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let unique = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "cairn-store-schema-{tag}-{}-{nanos}-{unique}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("temp dir");
-        dir.join("t.kg")
+    fn temp_db(tag: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cairn-store-schema-{tag}-"))
+            .tempdir()
+            .expect("temp dir");
+        let path = dir.path().join("t.kg");
+        (dir, path)
     }
 
     #[test]
     fn open_existing_never_creates_and_brings_an_older_store_up_to_date() {
-        let path = temp_db("existing");
+        let (_path_dir, path) = temp_db("existing");
         let dir = path.parent().expect("temp dir");
         let missing = dir.join("missing.kg");
         assert!(
@@ -605,12 +599,11 @@ mod tests {
             (1, 268435456, 5000)
         );
         conn.close().expect("close");
-        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn an_older_store_loses_the_retired_tables_and_their_marker() {
-        let path = temp_db("retired");
+        let (_path_dir, path) = temp_db("retired");
         Connection::open(&path)
             .expect("create")
             .execute_batch(&format!(
@@ -643,12 +636,11 @@ mod tests {
             "other markers stay"
         );
         conn.close().expect("close");
-        let _ = fs::remove_dir_all(path.parent().expect("temp dir"));
     }
 
     #[test]
     fn fresh_store_column_order_matches_the_migrated_layout() {
-        let path = temp_db("columns");
+        let (_path_dir, path) = temp_db("columns");
         let conn = open_initialized(&path).expect("open writable");
         let cols = |table: &str| -> Vec<String> {
             let mut stmt = conn
@@ -758,19 +750,18 @@ mod tests {
 
     #[test]
     fn apply_schema_sets_user_version_to_migration_count() {
-        let path = temp_db("user-version");
+        let (_path_dir, path) = temp_db("user-version");
         let conn = open_initialized(&path).expect("open initialized");
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .expect("user_version");
         assert_eq!(version, MIGRATIONS.len() as i64);
         conn.close().expect("close");
-        let _ = fs::remove_dir_all(path.parent().expect("parent"));
     }
 
     #[test]
     fn reopening_an_up_to_date_store_commits_nothing() {
-        let path = temp_db("reopen");
+        let (_path_dir, path) = temp_db("reopen");
         open_initialized(&path)
             .expect("first open")
             .close()
@@ -793,12 +784,11 @@ mod tests {
             "a writable open of an up-to-date store must not commit anything"
         );
         watcher.close().expect("close watcher");
-        let _ = fs::remove_dir_all(path.parent().expect("parent"));
     }
 
     /// A store carrying the narrow `transitive_edges` primary key and one row.
-    fn narrow_key_store(tag: &str) -> std::path::PathBuf {
-        let path = temp_db(tag);
+    fn narrow_key_store(tag: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let (dir, path) = temp_db(tag);
         Connection::open(&path)
             .expect("open raw")
             .execute_batch(
@@ -815,7 +805,7 @@ mod tests {
                  INSERT INTO transitive_edges VALUES ('s1', 'parse', 'p1', 1);",
             )
             .expect("seed old store");
-        path
+        (dir, path)
     }
 
     /// Sorted names of the `idx_transitive_*` indexes the open store carries.
@@ -842,22 +832,20 @@ mod tests {
         expected.push("idx_transitive_target_id".to_string());
         expected.sort();
 
-        let fresh = temp_db("te-indexes-fresh");
+        let (_fresh_dir, fresh) = temp_db("te-indexes-fresh");
         let conn = open_initialized(&fresh).expect("open fresh");
         assert_eq!(transitive_indexes(&conn), expected, "fresh store");
         conn.close().expect("close fresh");
-        let _ = fs::remove_dir_all(fresh.parent().expect("parent"));
 
-        let old = narrow_key_store("te-indexes-upgrade");
+        let (_old_dir, old) = narrow_key_store("te-indexes-upgrade");
         let upgraded = open_existing(&old).expect("upgrade old store");
         assert_eq!(transitive_indexes(&upgraded), expected, "migrated store");
         upgraded.close().expect("close upgraded");
-        let _ = fs::remove_dir_all(old.parent().expect("parent"));
     }
 
     #[test]
     fn transitive_edges_key_keeps_distinct_targets_sharing_a_name() {
-        let fresh = temp_db("te-fresh");
+        let (_fresh_dir, fresh) = temp_db("te-fresh");
         let conn = open_initialized(&fresh).expect("open fresh");
         conn.execute(
             "INSERT OR IGNORE INTO transitive_edges (source_id, target_name, target_id, distance) \
@@ -889,10 +877,9 @@ mod tests {
             .expect("count");
         assert_eq!(count, 3);
         conn.close().expect("close fresh");
-        let _ = fs::remove_dir_all(fresh.parent().expect("parent"));
 
         // An older store built with the narrow primary key upgrades in place.
-        let old = narrow_key_store("te-upgrade");
+        let (_old_dir, old) = narrow_key_store("te-upgrade");
         let upgraded = open_existing(&old).expect("upgrade old store");
         upgraded
             .execute(
@@ -914,6 +901,5 @@ mod tests {
             .expect("stale");
         assert_eq!(stale, "1");
         upgraded.close().expect("close upgraded");
-        let _ = fs::remove_dir_all(old.parent().expect("parent"));
     }
 }
