@@ -537,7 +537,7 @@ fn catalog_entries() -> Vec<Tool> {
             "Recall past decisions, patterns, mistakes, and workarounds by symbol or title tokens, with live refs-verified fractions. Use before editing; use search_knowledge for wiki/compass content.",
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name or title tokens."),
-                "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived.", Value::String(String::new())),
+                "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived|pending (auto-captured, awaiting review).", Value::String(String::new())),
                 "include_superseded": prop_default("include_superseded", "boolean", "Include the full revision history.", Value::Bool(false)),
                 "as_of": { "type": "string", "description": "Point-in-time recall (YYYY-MM-DD).", "nullable": true },
             }),
