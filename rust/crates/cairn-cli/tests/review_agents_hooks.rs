@@ -839,3 +839,156 @@ fn dry_run_does_not_probe_the_daemon() {
         let _ = holder.wait();
     }
 }
+
+/// The install manifest at `base`.
+fn manifest(base: &Path) -> serde_json::Value {
+    read_json(&base.join(".agents").join(".cairn-manifest.json"))
+}
+
+/// Rewrite `rel` under `base` and record its new hash, as an older cairn would have written it.
+fn record_as_written(base: &Path, rel: &str, content: &str, client: &str, kind: &str) {
+    use sha2::Digest as _;
+    let path = base.join(rel);
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+    std::fs::write(&path, content).expect("write");
+    let sha: String = sha2::Sha256::digest(content.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut value = manifest(base);
+    value["files"][rel] = serde_json::json!({
+        "client": client, "kind": kind, "version": "0.0.1", "sha256": sha,
+    });
+    write_json(&base.join(".agents").join(".cairn-manifest.json"), &value);
+}
+
+fn set_manifest_version(base: &Path, version: &str) {
+    let mut value = manifest(base);
+    value["cairn_version"] = serde_json::json!(version);
+    write_json(&base.join(".agents").join(".cairn-manifest.json"), &value);
+}
+
+#[test]
+fn install_agents_refresh_updates_cairn_files_keeps_hand_edits_and_removes_stale_ones() {
+    let fx = Fixture::new("agents-refresh");
+    let (_dir, path) = empty_path(&fx.home);
+    let version = env!("CARGO_PKG_VERSION");
+    let install = |args: &[&str]| run(&fx.home, &fx.ws, args, None, &[("PATH", &path)]);
+
+    let (code, out) = install(&["install-agents", "--client", "claude", "-y"]);
+    assert_eq!(code, Some(0), "{out}");
+    let skill = fx.ws.join(".agents/skills/cairn/SKILL.md");
+    let read = |p: &Path| std::fs::read_to_string(p).expect("read");
+    assert!(
+        read(&skill).contains(&format!("\ncairn-version: {version}\n---\n")),
+        "frontmatter carries the version"
+    );
+    assert!(
+        read(&fx.ws.join("CLAUDE.md"))
+            .starts_with(&format!("<!-- cairn:generated cairn-version={version} -->")),
+        "a file without frontmatter carries it in the marker"
+    );
+    let recorded = manifest(&fx.ws);
+    assert_eq!(recorded["cairn_version"], version);
+    assert_eq!(recorded["clients"], serde_json::json!(["claude"]));
+    assert_eq!(
+        recorded["files"][".agents/skills/cairn/SKILL.md"]["version"],
+        version
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        recorded["files"][".claude/commands/cairn.md"]["kind"],
+        "link"
+    );
+
+    set_manifest_version(&fx.ws, "0.0.1");
+    record_as_written(
+        &fx.ws,
+        ".agents/skills/cairn/SKILL.md",
+        "older skill\n",
+        "shared",
+        "file",
+    );
+    record_as_written(
+        &fx.ws,
+        ".agents/skills/cairn/references/retired.md",
+        "no longer shipped\n",
+        "shared",
+        "file",
+    );
+    let retired_script = fx.ws.join(".agents/skills/cairn/scripts/impact_guard.py");
+    std::fs::create_dir_all(retired_script.parent().expect("parent")).expect("dir");
+    std::fs::write(&retired_script, "<!-- cairn:generated -->\nprint(1)\n").expect("script");
+    let edited = fx.ws.join(".agents/commands/cairn-ship.md");
+    let mine = format!("{}\nmy team's extra step\n", read(&edited));
+    std::fs::write(&edited, &mine).expect("hand edit");
+
+    let (code, out) = install(&["install-agents", "--refresh"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        read(&skill).contains(&format!("cairn-version: {version}")),
+        "an unchanged older file is updated: {out}"
+    );
+    assert_eq!(read(&edited), mine, "a hand edit is never overwritten");
+    assert!(
+        out.contains("kept:    1 hand-edited") && out.contains("cairn-ship.md"),
+        "{out}"
+    );
+    assert!(
+        !fx.ws
+            .join(".agents/skills/cairn/references/retired.md")
+            .exists()
+    );
+    assert!(
+        !retired_script.parent().expect("scripts").exists(),
+        "a file only an older release shipped is removed with its directory: {out}"
+    );
+    assert_eq!(manifest(&fx.ws)["cairn_version"], version);
+
+    let (code, out) = install(&["install-agents", "--refresh", "--force"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(!read(&edited).contains("my team's extra step"), "{out}");
+}
+
+#[test]
+fn install_agents_copy_records_copies_that_refresh_keeps_as_copies() {
+    let fx = Fixture::new("agents-copy");
+    let (_dir, path) = empty_path(&fx.home);
+    let install = |args: &[&str]| run(&fx.home, &fx.ws, args, None, &[("PATH", &path)]);
+
+    let (code, out) = install(&["install-agents", "--client", "claude", "-y", "--copy"]);
+    assert_eq!(code, Some(0), "{out}");
+    let command = fx.ws.join(".claude/commands/cairn.md");
+    let is_copy = |p: &Path| p.symlink_metadata().expect("meta").file_type().is_file();
+    assert!(is_copy(&command));
+    assert!(is_copy(&fx.ws.join(".claude/skills/cairn/SKILL.md")));
+    assert!(
+        !fx.ws
+            .join(".claude/skills/cairn")
+            .symlink_metadata()
+            .expect("meta")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        manifest(&fx.ws)["files"][".claude/commands/cairn.md"]["kind"],
+        "copy"
+    );
+
+    record_as_written(
+        &fx.ws,
+        ".claude/commands/cairn.md",
+        "older command\n",
+        "claude",
+        "copy",
+    );
+
+    let (code, out) = install(&["install-agents", "--refresh"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(is_copy(&command), "a copied install stays copied: {out}");
+    assert_eq!(
+        std::fs::read_to_string(&command).expect("command"),
+        std::fs::read_to_string(fx.ws.join(".agents/commands/cairn.md")).expect("hub"),
+        "the copy is refreshed from the hub rendering"
+    );
+}

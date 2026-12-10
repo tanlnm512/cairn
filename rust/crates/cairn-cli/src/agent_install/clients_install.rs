@@ -11,6 +11,7 @@ use super::fs_merge::{
     write_file, write_tree,
 };
 use super::hooks::{broken_cairn_hooks, claude_hooks_block, cursor_hooks_json};
+use super::manifest::{Kind, RETIRED_AGENTS, retire};
 use super::paths_config::{
     agy_config_path, agy_mcp_config_json, auth_headers, daemon_mcp_url, mcp_config_json,
     opencode_format_mcp_config_json, which, zcode_mcp_config_json,
@@ -22,7 +23,7 @@ use super::templates::{
 use super::uninstall_strip::{
     rm_if_exists, rm_if_ours, rm_if_ours_any, rm_tree_if_cairn, rmdir_if_empty, strip_mcp_zcode,
 };
-use super::{InstallResult, SLASH_COMMANDS};
+use super::{InstallCtx, InstallResult, SLASH_COMMANDS};
 
 pub(super) fn uninstall_bases(ws: &Path, scope: &str) -> Vec<PathBuf> {
     match scope {
@@ -36,18 +37,16 @@ fn link_shared_assets(
     base: &Path,
     client_dir: &str,
     agents_subdir: &str,
-    force: bool,
+    ctx: &InstallCtx,
     res: &mut InstallResult,
-    dry_run: bool,
 ) {
     let client_root = base.join(client_dir);
     let agents_rel = Path::new("..").join("..").join(".agents");
     link_or_write_dir(
         &agents_rel.join("skills").join("cairn"),
         &client_root.join("skills").join("cairn"),
-        force,
+        ctx,
         res,
-        dry_run,
     );
     for name in SLASH_COMMANDS {
         let fname = format!("{name}.md");
@@ -55,9 +54,8 @@ fn link_shared_assets(
             &agents_rel.join("commands").join(&fname),
             &client_root.join("commands").join(&fname),
             &claude_command_md(name),
-            force,
+            ctx,
             res,
-            dry_run,
         );
     }
     for (agent, tmpl) in [
@@ -68,11 +66,28 @@ fn link_shared_assets(
             &agents_rel.join("agents").join(agent),
             &client_root.join(agents_subdir).join(agent),
             &claude_agent_md(tmpl),
-            force,
+            ctx,
             res,
-            dry_run,
         );
     }
+    for retired in RETIRED_AGENTS {
+        retire(
+            &client_root.join(agents_subdir).join(retired),
+            &[],
+            ctx.dry_run,
+            res,
+        );
+    }
+}
+
+/// Write an instruction file when it is absent or cairn's own; a file cairn did not write stays.
+fn write_instructions(path: &Path, content: &str, ctx: &InstallCtx, res: &mut InstallResult) {
+    if path.exists() && ctx.prior.entry(&ctx.base, path).is_none() {
+        res.skipped
+            .push(format!("{} (exists; not overwritten)", path.display()));
+        return;
+    }
+    write_file(path, content, ctx, res);
 }
 
 pub(super) fn uninstall_shared_assets(
@@ -141,31 +156,22 @@ fn repair_global_hooks_if_broken(
     }
 }
 
-pub(super) fn install_claude(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_claude(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("claude");
-    let base = if scope == "global" {
-        home_dir()
-    } else {
-        workspace.to_path_buf()
-    };
+    let base = ctx.base.clone();
 
-    if scope == "workspace" {
+    if ctx.scope == "workspace" {
         if !merge_json_file(
             &base.join(".mcp.json"),
             &mcp_config_json(),
-            force,
+            ctx.force,
             &mut res,
             "mcpServers",
-            dry_run,
+            ctx.dry_run,
         ) {
             return res;
         }
-    } else if dry_run {
+    } else if ctx.dry_run {
         res.notes.push(
             "[dry-run] Would register MCP globally via `claude mcp add --scope user`.".into(),
         );
@@ -220,33 +226,32 @@ pub(super) fn install_claude(
         );
     }
 
-    link_shared_assets(&base, ".claude", "agents", force, &mut res, dry_run);
+    link_shared_assets(&base, ".claude", "agents", ctx, &mut res);
     let hooks_merger = json!({ "hooks": claude_hooks_block() });
     if !merge_json_file(
         &base.join(".claude").join("settings.json"),
         &hooks_merger,
-        force,
+        ctx.force,
         &mut res,
         "claude",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
-    if scope == "workspace" {
+    if ctx.scope == "workspace" {
         repair_global_hooks_if_broken(
             &home_dir().join(".claude").join("settings.json"),
             &hooks_merger,
             "claude",
             &mut res,
-            dry_run,
+            ctx.dry_run,
         );
-        let claude_md = workspace.join("CLAUDE.md");
-        if !claude_md.exists() {
-            write_file(&claude_md, &claude_instructions(), false, &mut res, dry_run);
-        } else {
-            res.skipped
-                .push(format!("{} (exists; not overwritten)", claude_md.display()));
-        }
+        write_instructions(
+            &workspace.join("CLAUDE.md"),
+            &claude_instructions(),
+            ctx,
+            &mut res,
+        );
     }
     res
 }
@@ -402,12 +407,7 @@ pub(super) fn truncate_200(text: &str) -> String {
     text.trim().chars().take(200).collect()
 }
 
-pub(super) fn install_claude_desktop(
-    _workspace: &Path,
-    _force: bool,
-    _dry_run: bool,
-    _scope: &str,
-) -> InstallResult {
+pub(super) fn install_claude_desktop(_workspace: &Path, _ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("claude-desktop");
     res.notes.push(
         "Claude Desktop supports no remote/URL MCP registration — unsupported, \
@@ -417,34 +417,24 @@ pub(super) fn install_claude_desktop(
     res
 }
 
-pub(super) fn install_cursor(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_cursor(_workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("cursor");
-    let base = if scope == "global" {
-        home_dir()
-    } else {
-        workspace.to_path_buf()
-    };
+    let base = ctx.base.clone();
     if !merge_json_file(
         &base.join(".cursor").join("mcp.json"),
         &mcp_config_json(),
-        force,
+        ctx.force,
         &mut res,
         "mcpServers",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
     write_file(
         &base.join(".cursor").join("rules").join("cairn.mdc"),
         &stamped(&template("cursor/cairn.mdc")),
-        force,
+        ctx,
         &mut res,
-        dry_run,
     );
     write_file(
         &base
@@ -452,9 +442,8 @@ pub(super) fn install_cursor(
             .join("subagents")
             .join("cairn-explorer.json"),
         &template("cursor/cairn-explorer.json"),
-        force,
+        ctx,
         &mut res,
-        dry_run,
     );
     write_file(
         &base
@@ -462,28 +451,27 @@ pub(super) fn install_cursor(
             .join("subagents")
             .join("knowledge-steward.json"),
         &template("cursor/knowledge-steward.json"),
-        force,
+        ctx,
         &mut res,
-        dry_run,
     );
     let hooks_merger = cursor_hooks_json();
     if !merge_json_file(
         &base.join(".cursor").join("hooks.json"),
         &hooks_merger,
-        force,
+        ctx.force,
         &mut res,
         "cursor",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
-    if scope == "workspace" {
+    if ctx.scope == "workspace" {
         repair_global_hooks_if_broken(
             &home_dir().join(".cursor").join("hooks.json"),
             &hooks_merger,
             "cursor",
             &mut res,
-            dry_run,
+            ctx.dry_run,
         );
     }
     res.notes
@@ -491,22 +479,13 @@ pub(super) fn install_cursor(
     res
 }
 
-pub(super) fn install_droid(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_droid(_workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("droid");
-    let base = if scope == "global" {
-        home_dir()
-    } else {
-        workspace.to_path_buf()
-    };
-    link_shared_assets(&base, ".factory", "droids", force, &mut res, dry_run);
+    let base = ctx.base.clone();
+    link_shared_assets(&base, ".factory", "droids", ctx, &mut res);
 
     if which("droid").is_some() {
-        if dry_run {
+        if ctx.dry_run {
             res.notes.push(
                 "Would register MCP via `droid mcp add` (falls back to \
                  .factory/mcp.json on failure)."
@@ -549,7 +528,7 @@ pub(super) fn install_droid(
                 if !merge_json_file(
                     &base.join(".factory").join("mcp.json"),
                     &mcp_config_json(),
-                    force,
+                    ctx.force,
                     &mut res,
                     "mcpServers",
                     false,
@@ -567,10 +546,10 @@ pub(super) fn install_droid(
         if !merge_json_file(
             &base.join(".factory").join("mcp.json"),
             &mcp_config_json(),
-            force,
+            ctx.force,
             &mut res,
             "mcpServers",
-            dry_run,
+            ctx.dry_run,
         ) {
             return res;
         }
@@ -585,23 +564,14 @@ pub(super) fn install_droid(
     res
 }
 
-pub(super) fn install_zcode(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_zcode(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("zcode");
-    let base = if scope == "global" {
-        home_dir()
-    } else {
-        workspace.to_path_buf()
-    };
-    let mcp_path = if scope == "global" {
+    let base = ctx.base.clone();
+    let mcp_path = if ctx.scope == "global" {
         // The registration lives in the user-level CLI config; the
         // workspace-shaped config is cleared of it.
         let workspace_shaped = base.join(".zcode").join("config.json");
-        if strip_mcp_zcode(&workspace_shaped, &mut res, dry_run) && !dry_run {
+        if strip_mcp_zcode(&workspace_shaped, &mut res, ctx.dry_run) && !ctx.dry_run {
             res.notes.push(format!(
                 "Stripped a stale cairn entry from {} (moved to ~/.zcode/cli/config.json).",
                 workspace_shaped.display()
@@ -614,49 +584,43 @@ pub(super) fn install_zcode(
     if !merge_json_file(
         &mcp_path,
         &zcode_mcp_config_json(),
-        force,
+        ctx.force,
         &mut res,
         "zcode",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
 
-    link_shared_assets(&base, ".zcode", "agents", force, &mut res, dry_run);
+    link_shared_assets(&base, ".zcode", "agents", ctx, &mut res);
 
-    if scope == "workspace" {
-        let agents_md = workspace.join("AGENTS.md");
-        if !agents_md.exists() {
-            write_file(&agents_md, &agents_instructions(), false, &mut res, dry_run);
-        } else {
-            res.skipped
-                .push(format!("{} (exists; not overwritten)", agents_md.display()));
-        }
+    if ctx.scope == "workspace" {
+        write_instructions(
+            &workspace.join("AGENTS.md"),
+            &agents_instructions(),
+            ctx,
+            &mut res,
+        );
     }
     res.notes
         .push("ZCode hook schema differs; use `cairn hooks install` for git automation.".into());
     res
 }
 
-pub(super) fn install_agy(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_agy(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("agy");
     let cfg = agy_config_path();
     if !merge_json_file(
         &cfg,
         &agy_mcp_config_json(),
-        force,
+        ctx.force,
         &mut res,
         "mcpServers",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
-    let hub_skill = agents_hub_dir(workspace, scope)
+    let hub_skill = agents_hub_dir(workspace, &ctx.scope)
         .join("skills")
         .join("cairn");
     let agy_skill = home_dir()
@@ -664,10 +628,10 @@ pub(super) fn install_agy(
         .join("config")
         .join("skills")
         .join("cairn");
-    link_or_write_dir(&hub_skill, &agy_skill, force, &mut res, dry_run);
+    link_or_write_dir(&hub_skill, &agy_skill, ctx, &mut res);
     res.notes
         .push(format!("Global MCP config: {}", cfg.display()));
-    if scope == "workspace" {
+    if ctx.scope == "workspace" {
         res.notes.push(
             "agy reads only a global MCP config; the global path was written \
              even though workspace scope was requested."
@@ -690,21 +654,16 @@ pub(super) fn opencode_config_path(workspace: &Path, scope: &str) -> PathBuf {
     }
 }
 
-pub(super) fn install_opencode(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_opencode(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("opencode");
-    let p = opencode_config_path(workspace, scope);
+    let p = opencode_config_path(workspace, &ctx.scope);
     if !merge_json_file(
         &p,
         &opencode_format_mcp_config_json(),
-        force,
+        ctx.force,
         &mut res,
         "opencode",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
@@ -725,21 +684,16 @@ pub(super) fn kilo_config_path(workspace: &Path, scope: &str) -> PathBuf {
     }
 }
 
-pub(super) fn install_kilo(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_kilo(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("kilo");
-    let p = kilo_config_path(workspace, scope);
+    let p = kilo_config_path(workspace, &ctx.scope);
     if !merge_json_file(
         &p,
         &opencode_format_mcp_config_json(),
-        force,
+        ctx.force,
         &mut res,
         "kilo",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
@@ -768,39 +722,32 @@ pub(super) fn omp_agents_dir(workspace: &Path, scope: &str) -> PathBuf {
     }
 }
 
-pub(super) fn install_omp(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_omp(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("omp");
-    let mcp_path = omp_mcp_path(workspace, scope);
+    let mcp_path = omp_mcp_path(workspace, &ctx.scope);
     if !merge_json_file(
         &mcp_path,
         &mcp_config_json(),
-        force,
+        ctx.force,
         &mut res,
         "mcpServers",
-        dry_run,
+        ctx.dry_run,
     ) {
         return res;
     }
     note_mcp_merge(&mut res, &mcp_path, "under the `mcpServers` key.");
-    let agents_dir = omp_agents_dir(workspace, scope);
+    let agents_dir = omp_agents_dir(workspace, &ctx.scope);
     write_file(
         &agents_dir.join("cairn-explorer.md"),
         &omp_agent_md("cursor/cairn-explorer.json"),
-        force,
+        ctx,
         &mut res,
-        dry_run,
     );
     write_file(
         &agents_dir.join("knowledge-steward.md"),
         &omp_agent_md("cursor/knowledge-steward.json"),
-        force,
+        ctx,
         &mut res,
-        dry_run,
     );
     res.notes.push(
         "Skill (golden rules + tool-behaviors) may reach omp via the \
@@ -810,37 +757,29 @@ pub(super) fn install_omp(
     res
 }
 
-pub(super) fn install_cross_tool(
-    workspace: &Path,
-    force: bool,
-    dry_run: bool,
-    scope: &str,
-) -> InstallResult {
+pub(super) fn install_cross_tool(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     let mut res = InstallResult::new("cross-tool");
-    let hub = agents_hub_dir(workspace, scope);
-    write_tree(&hub.join("skills").join("cairn"), force, &mut res, dry_run);
+    let hub = agents_hub_dir(workspace, &ctx.scope);
+    write_tree(&hub.join("skills").join("cairn"), Kind::File, ctx, &mut res);
     for name in SLASH_COMMANDS {
         write_file(
             &hub.join("commands").join(format!("{name}.md")),
             &claude_command_md(name),
-            force,
+            ctx,
             &mut res,
-            dry_run,
         );
     }
     write_file(
         &hub.join("agents").join("cairn-explorer.md"),
         &claude_agent_md("cursor/cairn-explorer.json"),
-        force,
+        ctx,
         &mut res,
-        dry_run,
     );
     write_file(
         &hub.join("agents").join("knowledge-steward.md"),
         &claude_agent_md("cursor/knowledge-steward.json"),
-        force,
+        ctx,
         &mut res,
-        dry_run,
     );
     res
 }

@@ -6,21 +6,23 @@ use serde_json::Value;
 
 use super::clients_install::{
     install_agy, install_claude, install_claude_desktop, install_cross_tool, install_cursor,
-    install_droid, install_kilo, install_omp, install_opencode, install_zcode,
+    install_droid, install_kilo, install_omp, install_opencode, install_zcode, uninstall_bases,
 };
 use super::clients_uninstall::{
     uninstall_agy, uninstall_claude, uninstall_claude_desktop, uninstall_cross_tool,
     uninstall_cursor, uninstall_droid, uninstall_kilo, uninstall_omp, uninstall_opencode,
     uninstall_zcode,
 };
+use super::detect::check_installed_for_scope;
 use super::detect::{cairn_entry_in, detect_clients, registration_entry, registration_url};
 use super::git_hooks::{
     NO_GIT_REPOS_GUIDANCE, NO_HOOKS_WRITTEN_GUIDANCE, apply_git_hooks, discover_hook_repos,
     git_hook_lines, repos_with_hooks,
 };
-use super::{CLIENTS, Detection, InstallReport, InstallResult};
+use super::manifest;
+use super::{CLIENTS, Detection, InstallCtx, InstallOptions, InstallReport, InstallResult};
 
-type InstallerFn = fn(&Path, bool, bool, &str) -> InstallResult;
+type InstallerFn = fn(&Path, &InstallCtx) -> InstallResult;
 
 fn installer_for(client: &str) -> Option<InstallerFn> {
     match client {
@@ -186,26 +188,36 @@ fn embedded_key_note(path: &str, dry_run: bool) -> String {
     }
 }
 
-/// Install selected agent clients and verify their registrations.
+/// Install selected agent clients, record what they wrote in the install
+/// manifest, and verify their registrations.
 pub fn install(
     workspace: &Path,
     clients: Option<&[String]>,
-    force: bool,
-    dry_run: bool,
-    include_git_hooks: bool,
-    scope: &str,
+    opts: &InstallOptions,
 ) -> Result<InstallReport, String> {
     let detections = detect_clients(workspace);
     let targets = resolve_targets(clients, &detections)?;
+    let dry_run = opts.dry_run;
+    let include_git_hooks = opts.git_hooks;
+    let ctx = InstallCtx::new(workspace, opts);
 
-    let cross = (!targets.is_empty()).then(|| install_cross_tool(workspace, force, dry_run, scope));
+    let mut cross = (!targets.is_empty()).then(|| install_cross_tool(workspace, &ctx));
 
     let mut results: Vec<InstallResult> = Vec::new();
     for client in &targets {
         match installer_for(client) {
-            Some(installer) => results.push(installer(workspace, force, dry_run, scope)),
+            Some(installer) => results.push(installer(workspace, &ctx)),
             None => continue,
         }
+    }
+    if cross.is_some() {
+        let recorded: Vec<&str> = targets
+            .iter()
+            .copied()
+            .filter(|c| *c != "claude-desktop")
+            .collect();
+        let mut all: Vec<&mut InstallResult> = results.iter_mut().chain(cross.as_mut()).collect();
+        manifest::commit(&ctx.base, &ctx.prior, &recorded, &mut all, dry_run);
     }
     if !dry_run {
         verify_results(&mut results);
@@ -278,6 +290,9 @@ pub fn uninstall(
     }
     let force_all = clients.is_some_and(|list| list.iter().any(|c| c == "all"));
     let cross = (!targets.is_empty()).then(|| uninstall_cross_tool(workspace, scope, force_all));
+    for base in uninstall_bases(workspace, scope) {
+        manifest::forget(&base, &targets);
+    }
     Ok(InstallReport {
         detections,
         results,
@@ -286,4 +301,21 @@ pub fn uninstall(
         git_hooks_error: None,
         git_hooks_notes: Vec::new(),
     })
+}
+
+/// The clients to refresh for `scope`: those its manifest records, else those
+/// whose cairn files an install from before manifests left behind.
+pub fn refresh_clients(workspace: &Path, scope: &str) -> Vec<String> {
+    let base = InstallCtx::new(workspace, &InstallOptions::new(scope)).base;
+    if let Some(recorded) = manifest::load(&base).filter(|m| !m.clients.is_empty()) {
+        return recorded.clients.into_iter().collect();
+    }
+    // agy's config is global only, so a workspace refresh must not relink it.
+    check_installed_for_scope(workspace, scope)
+        .into_iter()
+        .filter(|(client, installed)| {
+            *installed && client != "claude-desktop" && (scope == "global" || client != "agy")
+        })
+        .map(|(client, _)| client)
+        .collect()
 }

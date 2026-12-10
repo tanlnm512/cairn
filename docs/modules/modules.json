@@ -1138,6 +1138,7 @@
         "rust/crates/cairn-cli/src/agent_install/fs_merge.rs",
         "rust/crates/cairn-cli/src/agent_install/git_hooks.rs",
         "rust/crates/cairn-cli/src/agent_install/hooks.rs",
+        "rust/crates/cairn-cli/src/agent_install/manifest.rs",
         "rust/crates/cairn-cli/src/agent_install/orchestrate.rs",
         "rust/crates/cairn-cli/src/agent_install/paths_config.rs",
         "rust/crates/cairn-cli/src/agent_install/templates.rs",

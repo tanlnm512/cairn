@@ -6,12 +6,14 @@ use serde_json::{Map, Value};
 
 use crate::agent_templates as templates;
 
+use super::CAIRN_VERSION;
 use super::paths_config::daemon_mcp_url;
 
 /// Ownership marker stamped into every markdown file cairn writes, alone on
 /// its own line: a file carrying that line is cairn-owned and removed by
-/// uninstall.
+/// uninstall. Without frontmatter to hold `cairn-version`, the line carries it.
 pub(super) const GENERATED_MARKER: &str = "<!-- cairn:generated -->";
+const VERSIONED_MARKER_PREFIX: &str = "<!-- cairn:generated cairn-version=";
 
 pub(super) fn template(rel: &str) -> String {
     templates::read(rel)
@@ -19,25 +21,39 @@ pub(super) fn template(rel: &str) -> String {
         .to_string()
 }
 
-/// `markdown` with the ownership marker after its frontmatter, else at the top.
+/// `markdown` stamped as cairn-owned at this version: a `cairn-version`
+/// frontmatter field and the marker line after the frontmatter, else a
+/// versioned marker line at the top.
 pub(super) fn stamped(markdown: &str) -> String {
+    let versioned_top = || format!("{VERSIONED_MARKER_PREFIX}{CAIRN_VERSION} -->\n\n{markdown}");
     let Some(rest) = markdown.strip_prefix("---\n") else {
-        return format!("{GENERATED_MARKER}\n\n{markdown}");
+        return versioned_top();
     };
     match rest.find("\n---\n") {
         Some(end) => {
-            let head = &markdown[..4 + end + 5];
-            let body = markdown[head.len()..].trim_start_matches('\n');
-            format!("{head}\n{GENERATED_MARKER}\n\n{body}")
+            let fields = &rest[..end];
+            let body = rest[end + 5..].trim_start_matches('\n');
+            format!(
+                "---\n{fields}\ncairn-version: {CAIRN_VERSION}\n---\n\n{GENERATED_MARKER}\n\n{body}"
+            )
         }
-        None => format!("{GENERATED_MARKER}\n\n{markdown}"),
+        None => versioned_top(),
     }
 }
 
 /// True when `text` has the ownership marker as a whole line; a quoted
 /// mention inside a line does not count.
 pub(super) fn has_marker_line(text: &str) -> bool {
-    text.lines().any(|line| line.trim() == GENERATED_MARKER)
+    text.lines().any(|line| {
+        let line = line.trim();
+        line == GENERATED_MARKER
+            || line
+                .strip_prefix(VERSIONED_MARKER_PREFIX)
+                .and_then(|rest| rest.strip_suffix(" -->"))
+                .is_some_and(|version| {
+                    !version.is_empty() && !version.contains(char::is_whitespace)
+                })
+    })
 }
 
 /// True when the text file at `path` carries the cairn ownership marker line.
