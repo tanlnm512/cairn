@@ -119,6 +119,12 @@ it isn't running; `install-agents` writes this with your generated key):
 
 Claude Desktop has no URL MCP surface and is reported unsupported.
 
+After `cairn upgrade`, refresh the installed skill, commands and agents with
+`cairn install-agents --refresh` (add `--all-workspaces` for every indexed
+workspace). It updates the files cairn wrote, removes ones it no longer ships,
+and keeps any you edited (`--force` overwrites them); `cairn doctor` and the
+Claude Code session-start hook say when a refresh is due.
+
 ### 3. Index your repository
 
 ```bash

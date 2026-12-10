@@ -898,14 +898,14 @@ flowchart TD
     V --> G["Git hooks: post-commit · post-checkout →<br/>cairn update --repo R --diff-ref RANGE"]
 ```
 
-Skill files and agents live once in the hub; clients that can symlink into it do, the rest get copies. `cairn doctor --fix` repoints registrations that still point at the removed stdio or SSE transports.
+Skill files and agents live once in the hub; clients that can symlink into it do, the rest get copies. `.agents/.cairn-manifest.json` records every file an install wrote, its kind (`file`, `link` or `copy`), the cairn version and a SHA-256, so `cairn install-agents --refresh` updates unchanged files, keeps hand-edited ones and removes the ones a release stopped shipping. `cairn doctor --fix` repoints registrations that still point at the removed stdio or SSE transports.
 
 Agent hook entrypoints (`cairn hooks run <entrypoint>`):
 
 | Entrypoint | Runs | Purpose |
 |---|---|---|
 | `post_edit` | `cairn update [--file P]` | keep the graph fresh while the agent edits |
-| `session_start` | `cairn memory digest --limit 5` → printed as context | recall recent memory at the start of a session |
+| `session_start` | install manifests read for drift, then `cairn memory digest --limit 5` → printed as context | ask the user to refresh agent files older than the binary; recall recent memory at the start of a session |
 | `session_end` | transcript → `cairn memory capture --session-transcript-stdin --session-id S` | capture what the session learned |
 | `post_tool_failure` | `cairn memory record mistake … --confidence 0.3 --recurrence-key K` | record a mistake, gated against repeats |
 | `pre_search` | read-only symbol lookup, no child process | `PreToolUse` on `Grep\|Glob`: hint `cairn def` / `story` as `additionalContext`, never block |
@@ -1157,7 +1157,7 @@ Source: `rust/crates/cairn-query/src/{review,skillgen,ingest}.rs` (module header
 
 ### 7.1 `cairn doctor` — the check catalog
 
-Thirteen checks run in a fixed order against a read-only connection; each yields PASS, WARN or FAIL with a detail and a hint. The exit code is 0 unless any row is FAIL.
+Fourteen checks run in a fixed order against a read-only connection; each yields PASS, WARN or FAIL with a detail and a hint. The exit code is 0 unless any row is FAIL.
 
 | # | Check | Inspects | Status rule |
 |---|---|---|---|
@@ -1174,6 +1174,7 @@ Thirteen checks run in a fixed order against a read-only connection; each yields
 | 11 | `config` | 13 `CAIRN_*` knobs; the embedding and key ones with their source (env, file, default) | PASS only |
 | 12 | `daemon` | remembered bind + `/healthz` | PASS both when absent and when serving |
 | 13 | `environment` | agent-client registrations and hook configs | stale SSE / stdio registration or broken hooks → FAIL |
+| 14 | `agent_files` | the workspace and global install manifests | older than the binary, from before manifests, or hand-edited → WARN |
 
 A missing or unopenable store short-circuits to `schema` FAIL plus WARN rows for everything else. `--fix` rewrites stale **user-owned** registrations and hook configs (a `.bak` first; it refuses a file modified in the last 60 s and never touches workspace-owned configs), then re-runs the environment check. Doctor never spawns a process and never repairs the store itself.
 
