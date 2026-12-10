@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::path_cache::{self, Hit, Lookup, NewPath, PathStep, Provenance, Recorded};
+use super::path_cache::{self, Hit, Lookup, NewPath, PathStep, Provenance, Recorded, StoryRecord};
 use super::story_entry::{Candidate, Entry, Route, candidates};
 use super::story_gaps::{Status, Verdict, judge};
 use super::story_text::{ParsedStory, Vocabulary, concepts, parse_story};
@@ -83,6 +83,13 @@ impl Sources {
         root.join(path)
     }
 
+    /// The file's path relative to the workspace; None when it lies outside.
+    pub fn workspace_path(&self, repo: &str, path: &str) -> Option<String> {
+        let full = self.resolve(repo, path);
+        let rel = full.strip_prefix(&self.workspace).ok()?;
+        Some(rel.to_string_lossy().replace('\\', "/"))
+    }
+
     pub fn lines(&mut self, repo: &str, path: &str) -> Option<&[String]> {
         let key = (repo.to_string(), path.to_string());
         if !self.files.contains_key(&key) {
@@ -123,6 +130,7 @@ pub(crate) struct Exit {
 /// The pipeline's answer for one story.
 #[derive(Debug)]
 pub struct StoryFlow {
+    text: String,
     story: ParsedStory,
     candidates: Vec<Candidate>,
     shown: usize,
@@ -402,7 +410,7 @@ fn static_role(role: &str) -> &'static str {
 }
 
 /// The accepted path's entry, rebuilt from its located steps.
-fn cached_entry(hit: &Hit) -> Option<Candidate> {
+pub(crate) fn cached_entry(hit: &Hit) -> Option<Candidate> {
     let first = hit.located.first()?;
     let stored = hit.steps.first()?;
     if stored.role != "route" {
@@ -431,7 +439,7 @@ fn cached_entry(hit: &Hit) -> Option<Candidate> {
     })
 }
 
-fn replay(sources: &mut Sources, hit: &Hit) -> Vec<Step> {
+pub(crate) fn replay(sources: &mut Sources, hit: &Hit) -> Vec<Step> {
     hit.steps
         .iter()
         .zip(&hit.located)
@@ -486,6 +494,7 @@ pub fn story_flow(
             let steps = replay(&mut sources, &hit);
             let verdicts = judge(&story, &steps, &vocab);
             return Ok(StoryFlow {
+                text: text.to_string(),
                 story,
                 shown: 0,
                 candidates: Vec::new(),
@@ -501,15 +510,59 @@ pub fn story_flow(
     }
     let ranked = candidates(conn, &mut sources, &story, &vocab)?;
     let entry = pick(conn, &ranked, opts)?;
+    let mut flow = trace(
+        conn,
+        &mut sources,
+        text,
+        story,
+        &vocab,
+        entry,
+        opts.max_depth,
+    );
+    flow.shown = opts.candidates;
+    flow.candidates = ranked;
+    Ok(flow)
+}
+
+/// Trace the story from `entry` (a confirmed flow's own entry), skipping the ranking.
+pub(crate) fn trace_entry(
+    conn: &Connection,
+    workspace: &Path,
+    text: &str,
+    entry: Candidate,
+    max_depth: i64,
+) -> Result<StoryFlow, rusqlite::Error> {
+    let vocab = Vocabulary::load(conn)?;
+    let mut sources = Sources::new(conn, workspace)?;
+    Ok(trace(
+        conn,
+        &mut sources,
+        text,
+        parse_story(text),
+        &vocab,
+        Some((entry, "entry")),
+        max_depth,
+    ))
+}
+
+fn trace(
+    conn: &Connection,
+    sources: &mut Sources,
+    text: &str,
+    story: ParsedStory,
+    vocab: &Vocabulary,
+    entry: Option<(Candidate, &'static str)>,
+    max_depth: i64,
+) -> StoryFlow {
     let mut builder = Builder {
         conn,
-        sources: &mut sources,
+        sources,
         helpers: Helpers {
             conn,
             memo: HashMap::new(),
         },
         story_concepts: story.weights.keys().cloned().collect(),
-        max_depth: opts.max_depth.clamp(1, 20),
+        max_depth: max_depth.clamp(1, 20),
         steps: Vec::new(),
         helper_names: Vec::new(),
         truncated: false,
@@ -522,12 +575,13 @@ pub fn story_flow(
     let verdicts = if steps.is_empty() {
         Vec::new()
     } else {
-        judge(&story, &steps, &vocab)
+        judge(&story, &steps, vocab)
     };
-    Ok(StoryFlow {
+    StoryFlow {
+        text: text.to_string(),
         story,
-        shown: opts.candidates,
-        candidates: ranked,
+        shown: 0,
+        candidates: Vec::new(),
         entry,
         steps,
         helpers,
@@ -535,7 +589,26 @@ pub fn story_flow(
         verdicts,
         truncated,
         cached: None,
-    })
+    }
+}
+
+/// The source a step covers, hashed with where it sits.
+pub(crate) fn step_hash(step: &Step) -> String {
+    let mut text = format!("{}:{}\n", step.file, step.line);
+    for (n, line) in &step.evidence_lines {
+        text.push_str(&format!("{n}\t{line}\n"));
+    }
+    sha256_hex(&text)
+}
+
+/// One hash over every step's source: equal only while the flow's code is unchanged.
+pub(crate) fn fingerprint(steps: &[Step]) -> String {
+    sha256_hex(&steps.iter().map(step_hash).collect::<Vec<_>>().join("\n"))
+}
+
+fn sha256_hex(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
 /// `story_flow` rendered as the text report (the MCP surface).
@@ -579,6 +652,19 @@ fn mermaid_label(step: &Step) -> String {
     label.replace('"', "#quot;")
 }
 
+pub(crate) fn mermaid(steps: &[Step]) -> String {
+    let mut out = vec!["flowchart TD".to_string()];
+    for step in steps {
+        out.push(format!("  s{}[\"{}\"]", step.n, mermaid_label(step)));
+    }
+    for step in steps {
+        if let Some(parent) = step.parent {
+            out.push(format!("  s{parent} --> s{}", step.n));
+        }
+    }
+    out.join("\n")
+}
+
 impl StoryFlow {
     /// True when an entry was picked and traced.
     pub fn traced(&self) -> bool {
@@ -608,7 +694,14 @@ impl StoryFlow {
                 detail: s.detail.clone(),
                 depth: s.depth,
                 parent: s.parent,
+                id: Some(s.id.clone()),
+                hash: Some(step_hash(s)),
             })
+            .collect();
+        let criteria = self
+            .verdicts
+            .iter()
+            .map(|v| (v.id.clone(), v.status.as_str().to_string()))
             .collect();
         path_cache::record(
             conn,
@@ -620,21 +713,34 @@ impl StoryFlow {
                 terms: &self.story.weights,
                 entry: &entry.label(),
                 steps,
+                story: Some(StoryRecord {
+                    text: &self.text,
+                    criteria,
+                    fingerprint: fingerprint(&self.steps),
+                }),
             },
         )
     }
 
+    pub(crate) fn steps(&self) -> &[Step] {
+        &self.steps
+    }
+
+    pub(crate) fn verdicts(&self) -> &[Verdict] {
+        &self.verdicts
+    }
+
+    /// The text of the criterion with `id`.
+    pub(crate) fn criterion(&self, id: &str) -> Option<&str> {
+        self.story
+            .criteria
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.text.as_str())
+    }
+
     pub fn mermaid(&self) -> String {
-        let mut out = vec!["flowchart TD".to_string()];
-        for step in &self.steps {
-            out.push(format!("  s{}[\"{}\"]", step.n, mermaid_label(step)));
-        }
-        for step in &self.steps {
-            if let Some(parent) = step.parent {
-                out.push(format!("  s{parent} --> s{}", step.n));
-            }
-        }
-        out.join("\n")
+        mermaid(&self.steps)
     }
 
     fn words(&self, concepts: &[String]) -> String {
@@ -965,5 +1071,53 @@ mod tests {
         assert!(renamed.cached().is_none());
         assert!(renamed.steps.iter().any(|s| s.symbol == "eraseItem"));
         assert!(expired.ext_str("valid_until").is_some());
+    }
+
+    #[test]
+    fn a_recheck_reports_changed_code_new_gaps_and_lost_anchors_against_the_stored_story() {
+        use crate::tools_flow::{Health, confirmed_flows, recheck};
+        let (dir, conn) = fixture();
+        let bundle = Bundle::new(dir.join(".knowledge"));
+        let story =
+            "# Delete an item\n\nAC1: Deleting an item that does not exist returns not found.\n";
+        let fresh = story_flow(&conn, &dir, story, &StoryOptions::default()).expect("fresh");
+        fresh.confirm(&conn, &bundle).expect("confirm");
+        let flows = confirmed_flows(&bundle);
+        assert_eq!(flows.len(), 1);
+        assert_eq!(flows[0].story.as_deref(), Some(story));
+        let check = || recheck(&conn, &dir, &confirmed_flows(&bundle)[0], 8).expect("recheck");
+        assert_eq!(check().health, Health::Unchanged, "{:?}", check());
+
+        std::fs::write(
+            dir.join("items.ts"),
+            ITEMS.replace(
+                "  if (!item) {\n    throw notFound(\"item\");\n  }\n",
+                "  audit(item);\n  audit(item);\n  audit(item);\n",
+            ),
+        )
+        .expect("edit");
+        conn.execute_batch("DELETE FROM edges WHERE id = 'e3';")
+            .expect("reindex");
+        let drifted = check();
+        assert_eq!(drifted.health, Health::Drifted, "{drifted:?}");
+        assert!(
+            drifted.changed.iter().any(|c| c.starts_with("removeItem")),
+            "{drifted:?}"
+        );
+        assert_eq!(drifted.removed, ["notFound (items.ts)"]);
+        assert_eq!(drifted.new_gaps.len(), 1, "{drifted:?}");
+        assert!(drifted.new_gaps[0].starts_with("AC1 "), "{drifted:?}");
+
+        conn.execute_batch("UPDATE symbols SET name = 'eraseItem' WHERE id = 'del';")
+            .expect("rename");
+        let broken = check();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(broken.health, Health::Broken, "{broken:?}");
+        assert!(
+            broken
+                .missing
+                .contains(&"deleteItem (items.ts)".to_string()),
+            "{broken:?}"
+        );
     }
 }

@@ -26,7 +26,7 @@ escalation tool:
 
 | explore's limit | You need... | Escalate to |
 |-----------------|-------------|-------------|
-| Blast radius is **depth-2 only** | Recursive callers (breaking change) | `impact_analysis(name)` + `cross_repo_deps(repo)` |
+| Blast radius is **depth-2 only** | Recursive callers (breaking change) | `impact_analysis(name)` (+ `cross_repo_deps(repo)` across repos, Rule 9) |
 | Neighborhood is **unordered** | Execution order (what runs when) | `trace_flow(entry)` |
 | Results are **pure L1 structural** | Why/decisions/wiki/tribal knowledge | `ask_compass(query)` or `recall_memory(query)` |
 | Seeds are symbols, not a **feature** | The flow a story or requirement describes, checked against its criteria | `trace_flow(story=...)` |
@@ -49,7 +49,7 @@ What's your question?
 │    ├─ Enough? → done (most common)
 │    │
 │    ├─ Need recursive blast radius?
-│    │    └→ impact_analysis(seed) + cross_repo_deps(repo)   [Rule 9]
+│    │    └→ impact_analysis(seed)       (+ cross_repo_deps if several repos, Rule 9)
 │    │
 │    ├─ Need ordered execution chain?
 │    │    └→ trace_flow(entry)                               [downward]
@@ -66,11 +66,13 @@ What's your question?
 │         └→ nothing? search_symbols(pattern)                [Rule 1]
 │
 ├─ "Who calls X" / "what breaks if I change X"
+│    ├─ Default:    explore("X")    ← callers with source, depth-2 blast radius
 │    ├─ One hop:    get_callers(name)                        [precise]
-│    └─ Recursive:  impact_analysis(name) + cross_repo_deps  [Rule 6, 9]
+│    └─ Recursive:  impact_analysis(name)                    [Rule 6]
+│         └─ Several repos indexed? + cross_repo_deps(repo)   [Rule 9]
 │         └─ Name might be common? cairn impact <X> --guard   [Rule 6]
 │
-├─ "Does the code match this story / requirement?" (pasted or from Jira)
+├─ "Does the code match this story / requirement?" (pasted, or a file the user names)
 │    └→ trace_flow(story="<story text with acceptance criteria>")
 │         ├─ Wrong entry? re-run with entry_id from "Other candidates"
 │         ├─ NOT FOUND criterion → read the evidence-free steps, it is a likely gap
@@ -85,9 +87,13 @@ What's your question?
 ├─ "Why did we choose..." / past decisions
 │    └→ recall_memory(query)    [symbol/title-keyed, Rule on recall]
 │
-└─ Business rules / specs / policy / "impact of changing X" (PO view)
-     └→ knowledge_search(query)
-          └→ read affects_repos → cross_repo_deps + impact_analysis
+├─ "Where is the business rule for X?"
+│    └→ explore("<one code word from the rule>")   (symbol names, not sentences)
+│         └─ no hit holds the check? semantic_search(query), then read the cited line
+│
+└─ Business change, PO view ("what does story Y touch", "impact of changing X")
+     ├─ Story text in hand → trace_flow(story=...)
+     └─ A symbol named     → impact_analysis(name)
 ```
 
 ## The precise/fuzzy axis (applies to all traversal tools)
@@ -111,17 +117,16 @@ precise result empty?
 **Empty precise ≠ "no callers"** — it means "no *resolvable* callers."
 Before concluding a symbol is unused, always retry with `fuzzy=true`.
 
-## Pre-edit checklist (always, in this order)
-
-Before touching code, run this sequential chain — each step depends on the
-previous:
+## Before an edit
 
 ```
-1. ask_compass(file_path="<path>")   ← compass + wiki + memory for the file
-2. find_definition(symbol)            ← pin down exactly what you're changing
-3. get_callers(symbol)                ← who depends on it (precise)        [Rule 1]
-4. cross_repo_deps(repo)              ← cross-repo blast radius
-5. impact_analysis(symbol)            ← recursive, if the change is breaking [Rule 6]
+explore(symbol)                       ← source, callers/callees, depth-2 blast radius
+  └ public signature or contract changes, blast radius wider than explore named?
+       get_callers(names=[...])        ← the next hop, by name           [Rule 1]
+       impact_analysis(symbol)         ← count per depth + tests         [Rule 6]
+         └ several repos indexed? cross_repo_deps(repo)                  [Rule 9]
 ```
 
-Skip steps 4-5 only for non-breaking edits to a single file with no callers.
+`ask_compass(file_path=...)` adds compass, wiki and memory notes for a file;
+reach for it when the area has compass coverage and `explore` left the
+"why" open.

@@ -15,6 +15,8 @@ Inputs and the recorded baseline of `cargo xtask flow-bench`.
   `file` with `replace` in a temp copy, which breaks exactly one
   `criterion` of `story`.
 - `baseline.json` — the recorded report `--compare` gates against.
+- `agent-eval/` — tasks and baseline of `cargo xtask agent-eval`, which runs
+  a real agent on this fixture (local only; see its README).
 
 `cargo test -p xtask flow_bench` checks the corpus contract: every expected
 symbol is defined in its file, every evidence line is present, the answer

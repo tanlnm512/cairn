@@ -55,15 +55,17 @@ pub use knowledge_search::{
     KnowledgeHit, search_knowledge_docs, search_knowledge_docs_with_threshold,
 };
 pub use memory::{
-    DEFAULT_CRITIC_SCORE, STANCES, TIER_ORDER, TIERS, create_memory, decay, delete_memory,
-    demote_memory, fmt_score, get_memory, list_memories, parse_memory_timestamp, promote_memory,
-    rel_cid, round3, store_memory, tier_for_score, write_validity,
+    DEFAULT_CRITIC_SCORE, DRAFT_TTL_DAYS, STANCES, TIER_ORDER, TIERS, create_memory, decay,
+    delete_memory, demote_memory, fmt_score, get_memory, is_pending, list_memories,
+    parse_memory_timestamp, promote_memory, rel_cid, round3, store_memory, tier_for_score,
+    write_validity,
 };
 pub(crate) use memory_capture::mark_superseded;
-pub use memory_capture::{CaptureResult, capture_memory};
+pub use memory_capture::{CaptureResult, capture_draft, capture_memory};
 pub use memory_lifecycle::{
-    BatchCriticResult, EvolveResult, ReflectSummary, archived_secs, batch_critic,
-    consolidate_memories, evolve_memory, purge_archived, reflect_store,
+    BatchCriticResult, DraftReview, EvolveResult, ReflectSummary, archived_secs, batch_critic,
+    consolidate_memories, draft_id, evolve_memory, expire_drafts, pending_drafts, purge_archived,
+    reflect_store, review_drafts,
 };
 pub(crate) use memory_search::record_internal_reference;
 pub use memory_search::{

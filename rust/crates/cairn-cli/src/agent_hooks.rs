@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::agent_install::spawn_with_timeout;
-use crate::cmds_knowledge::EMPTY_DIGEST;
+use crate::cmds_knowledge::{EMPTY_DIGEST, NO_DRAFTS};
 use cairn_query::tools_km::{failure_signature, strip_private_data};
 
 mod search_hint;
@@ -247,12 +247,28 @@ fn session_start() {
     if !store_initialized() {
         return;
     }
+    let workspace = crate::store_paths::resolve_workspace(None);
+    if let Some(notice) =
+        crate::agent_install::session_notice(&workspace, crate::agent_install::CAIRN_VERSION)
+    {
+        println!("{notice}");
+    }
+    let drafts = run_cairn(&["memory", "review"], Duration::from_secs(15), None);
+    match channel(&drafts, NO_DRAFTS) {
+        Channel::Context => print!(
+            "cairn: memories auto-captured in earlier sessions are drafts. Show these to the \
+             user, ask which to keep, then run the `cairn memory review` command below with \
+             their answer.\n{drafts}"
+        ),
+        Channel::Diagnostic => log_human(&drafts),
+        Channel::Silent => {}
+    }
     let out = run_cairn(
         &["memory", "digest", "--limit", "5"],
         Duration::from_secs(15),
         None,
     );
-    match digest_channel(&out) {
+    match channel(&out, EMPTY_DIGEST) {
         Channel::Context => print!("{out}"),
         Channel::Diagnostic => log_human(&out),
         Channel::Silent => {}
@@ -266,10 +282,11 @@ enum Channel {
     Silent,
 }
 
-/// Where the digest output goes: the agent's context, stderr, or nowhere.
-fn digest_channel(out: &str) -> Channel {
+/// Where a session-start listing goes: the agent's context, stderr, or nowhere
+/// (`empty` is the listing's nothing-to-show line).
+fn channel(out: &str, empty: &str) -> Channel {
     let text = out.trim();
-    if text.is_empty() || text == EMPTY_DIGEST {
+    if text.is_empty() || text == empty {
         Channel::Silent
     } else if text.starts_with("error: ") {
         Channel::Diagnostic
@@ -449,13 +466,19 @@ mod tests {
     #[test]
     fn digest_output_routes_to_context_stderr_or_nowhere() {
         assert_eq!(
-            digest_channel("  [0.92, refs-verified=1.0] Always run pre-commit\n"),
+            channel(
+                "  [0.92, refs-verified=1.0] Always run pre-commit\n",
+                EMPTY_DIGEST
+            ),
             Channel::Context
         );
         for silent in ["", "\n", "No tribal memories yet.\n"] {
-            assert_eq!(digest_channel(silent), Channel::Silent, "{silent:?}");
+            assert_eq!(channel(silent, EMPTY_DIGEST), Channel::Silent, "{silent:?}");
         }
-        assert_eq!(digest_channel("error: timed out\n"), Channel::Diagnostic);
+        assert_eq!(
+            channel("error: timed out\n", EMPTY_DIGEST),
+            Channel::Diagnostic
+        );
     }
 
     #[test]

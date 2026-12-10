@@ -10,7 +10,7 @@ use crate::tools_search::{cosine_scan, embed_query, rrf_fuse, semantic_env, sema
 
 use super::bundle::Bundle;
 use super::concept::{Concept, scalar_repr};
-use super::memory::{in_memory_namespace, rel_cid, set_ext};
+use super::memory::{in_memory_namespace, is_pending, rel_cid, set_ext};
 use super::util::{
     BASE_STOP_WORDS, ToolError, instant_key, iso_utc_now, parse_iso_ts, simple_tokenize,
     strip_private_data, unique_ref_id, ys,
@@ -47,9 +47,11 @@ pub(super) fn valid_at(concept: &Concept, query_key: &str) -> bool {
     true
 }
 
-/// True when `concept` is both the latest version and valid at `query_key`.
+/// True when `concept` is the latest version, reviewed, and valid at `query_key`.
 pub fn memory_is_current(concept: &Concept, query_key: &str) -> bool {
-    concept.ext_bool("memory_is_latest").unwrap_or(true) && valid_at(concept, query_key)
+    concept.ext_bool("memory_is_latest").unwrap_or(true)
+        && !is_pending(concept)
+        && valid_at(concept, query_key)
 }
 
 fn visible(
@@ -59,6 +61,10 @@ fn visible(
     query_key: &str,
 ) -> bool {
     if tier.is_some_and(|t| !concept.ext_str("memory_tier").unwrap_or("").starts_with(t)) {
+        return false;
+    }
+    // Drafts answer only an explicit tier=pending ask.
+    if tier.is_none() && is_pending(concept) {
         return false;
     }
     if !include_superseded && !concept.ext_bool("memory_is_latest").unwrap_or(true) {

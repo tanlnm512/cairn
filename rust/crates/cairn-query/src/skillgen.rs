@@ -485,6 +485,16 @@ pub fn render_skill(
     description: &str,
     sections: &[(&str, &str)],
 ) -> Result<String, String> {
+    render_skill_fields(name, description, &[], sections)
+}
+
+/// `render_skill` with extra frontmatter fields after `name` and `description`.
+pub fn render_skill_fields(
+    name: &str,
+    description: &str,
+    fields: &[(&str, Yaml)],
+    sections: &[(&str, &str)],
+) -> Result<String, String> {
     if name.trim().is_empty() {
         return Err("skill name must be non-empty".into());
     }
@@ -500,6 +510,9 @@ pub fn render_skill(
     let mut fm = Hash::new();
     fm.insert(ys("name"), ys(name));
     fm.insert(ys("description"), ys(description));
+    for (key, value) in fields {
+        fm.insert(ys(*key), value.clone());
+    }
     let frontmatter = emit_yaml(&Yaml::Hash(fm)).trim().to_string();
     let mut lines: Vec<String> = vec![format!("# {name}"), String::new()];
     for (heading, markdown) in sections {
@@ -510,6 +523,173 @@ pub fn render_skill(
     }
     let body = lines.join("\n").trim_end_matches('\n').to_string() + "\n";
     Ok(format!("---\n{frontmatter}\n---\n\n{body}"))
+}
+
+// --- flow skills ----------------------------------------
+
+/// One numbered step of a confirmed flow.
+#[derive(Debug, Clone)]
+pub struct FlowDocStep {
+    pub n: usize,
+    pub depth: usize,
+    pub symbol: String,
+    /// `file:line`.
+    pub location: String,
+    /// The location relative to the skill directory, when it sits in the workspace.
+    pub link: Option<String>,
+    pub role: String,
+}
+
+/// One business rule: a story criterion and where the traced code enforces it.
+#[derive(Debug, Clone)]
+pub struct FlowDocRule {
+    pub id: String,
+    pub text: String,
+    pub status: String,
+    pub evidence: Option<String>,
+}
+
+/// A confirmed flow ready to render as a skill.
+#[derive(Debug, Clone)]
+pub struct FlowDoc {
+    pub name: String,
+    pub slug: String,
+    pub title: String,
+    pub entry: String,
+    pub memory: String,
+    pub fingerprint: Option<String>,
+    /// Why the flow can no longer be re-derived; None while it can.
+    pub stale: Option<String>,
+    pub mermaid: Option<String>,
+    pub steps: Vec<FlowDocStep>,
+    pub rules: Vec<FlowDocRule>,
+    pub story: Option<String>,
+}
+
+/// The frontmatter a flow skill carries besides `name` and `description`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FlowSkillMeta {
+    pub memory: Option<String>,
+    pub fingerprint: Option<String>,
+    pub stale: bool,
+    pub version: Option<String>,
+}
+
+/// The SKILL.md text for a confirmed flow.
+pub fn render_flow_skill(doc: &FlowDoc) -> String {
+    let recheck = format!("cairn story --recheck {}", doc.slug);
+    let summary = format!(
+        "Business flow \"{}\" (entry {}, {} steps). Use for questions about it: how it \
+         works, where its business rules are enforced, what breaks if its code changes, or \
+         whether a story or requirement matches it.",
+        doc.title,
+        doc.entry,
+        doc.steps.len()
+    );
+    let description = match &doc.stale {
+        Some(_) => format!("STALE (the code changed; run `{recheck}`). {summary}"),
+        None => summary,
+    };
+    let mut fields = vec![("cairn-flow-memory", ys(&doc.memory))];
+    if let Some(fingerprint) = &doc.fingerprint {
+        fields.push(("cairn-flow-fingerprint", ys(fingerprint)));
+    }
+    if doc.stale.is_some() {
+        fields.push(("cairn-flow-stale", Yaml::Boolean(true)));
+    }
+    let mut sections: Vec<(&str, String)> = Vec::new();
+    if let Some(reason) = &doc.stale {
+        sections.push((
+            "Stale",
+            format!(
+                "{reason}. The steps below are as last confirmed and may be wrong. Run \
+                 `{recheck}`, review the new flow with the user, and confirm the story again."
+            ),
+        ));
+    }
+    let mut flow = format!("Entry: {}", doc.entry);
+    if let Some(mermaid) = &doc.mermaid {
+        flow.push_str(&format!("\n\n```mermaid\n{mermaid}\n```"));
+    }
+    sections.push(("Flow", flow));
+    sections.push((
+        "Steps",
+        doc.steps
+            .iter()
+            .map(|step| {
+                let at = match &step.link {
+                    Some(link) => format!("[{}]({link})", step.location),
+                    None => step.location.clone(),
+                };
+                let role = if step.role.is_empty() {
+                    String::new()
+                } else {
+                    format!(" — {}", step.role)
+                };
+                format!(
+                    "{}{}. `{}` {at}{role}",
+                    "   ".repeat(step.depth),
+                    step.n,
+                    step.symbol
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    ));
+    if !doc.rules.is_empty() {
+        sections.push((
+            "Business rules",
+            doc.rules
+                .iter()
+                .map(|rule| {
+                    let evidence = rule
+                        .evidence
+                        .as_ref()
+                        .map(|e| format!(" — {e}"))
+                        .unwrap_or_default();
+                    format!("- {} ({}): {}{evidence}", rule.id, rule.status, rule.text)
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ));
+    }
+    if let Some(story) = &doc.story {
+        let fence = if story.contains("```") { "~~~" } else { "```" };
+        sections.push(("Story", format!("{fence}text\n{}\n{fence}", story.trim())));
+    }
+    sections.push((
+        "Keeping it current",
+        format!(
+            "Rendered by cairn from the confirmed flow {}. `cairn update` re-renders it when \
+             the code changes; `{recheck}` reports drift and new gaps against the story.",
+            doc.memory
+        ),
+    ));
+    let refs: Vec<(&str, &str)> = sections.iter().map(|(h, m)| (*h, m.as_str())).collect();
+    render_skill_fields(&doc.name, &description, &fields, &refs)
+        .expect("a flow skill has a name, a description and named sections")
+}
+
+/// The flow fields of a SKILL.md's frontmatter; None when it has none.
+pub fn flow_skill_meta(text: &str) -> Option<FlowSkillMeta> {
+    let rest = text.strip_prefix("---\n")?;
+    let (meta, _body) = rest.split_once("\n---\n")?;
+    let docs = yaml_rust2::YamlLoader::load_from_str(meta).ok()?;
+    let Yaml::Hash(hash) = docs.into_iter().next()? else {
+        return None;
+    };
+    let text_of = |key: &str| match hash.get(&ys(key)) {
+        Some(Yaml::String(s)) => Some(s.clone()),
+        Some(Yaml::Real(s)) => Some(s.clone()),
+        _ => None,
+    };
+    let memory = text_of("cairn-flow-memory")?;
+    Some(FlowSkillMeta {
+        memory: Some(memory),
+        fingerprint: text_of("cairn-flow-fingerprint"),
+        stale: hash.get(&ys("cairn-flow-stale")) == Some(&Yaml::Boolean(true)),
+        version: text_of("cairn-version"),
+    })
 }
 
 /// Inline (heading, markdown) sections.

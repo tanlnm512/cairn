@@ -13,7 +13,7 @@ server. SKILL.md keeps only a name index — come here for the details.
 - `find_definition(name | names, limit=50)` -- Where a symbol is defined (file:line, kind, qualified name). Use it to resolve an ambiguous name before `get_callers`/`impact_analysis`; use `search_symbols` for wildcard discovery.
 - `get_callers(name | names, fuzzy=false, limit=200, compact=false)` -- Direct callers (one hop); use `impact_analysis` for the transitive blast radius. Precise by default; fuzzy re-enables name-only matching. `compact=true` groups callers under file headers to reduce tokens.
 - `get_callees(name | names, fuzzy=false, limit=200, compact=false)` -- Direct callees (one hop); use `trace_flow` for ordered execution from an entry point. Precise drops stdlib/external; fuzzy includes them. `compact=true` groups callees under file headers to reduce tokens.
-- `impact_analysis(name | names, depth=3, fuzzy=false, limit=500)` -- Transitive callers: what breaks if this changes (within-repo; pair with `cross_repo_deps`; skip for leaf functions, use `get_callers`). For a collision-guarded or precomputed-dataflow answer use the CLI instead: `cairn impact <symbol> --guard`, `cairn dataflow lookup <symbol>`. See `references/golden-rules.md` Rule 6 before calling this on a common/lifecycle name.
+- `impact_analysis(name | names, depth=3, fuzzy=false, limit=500)` -- Transitive callers: what breaks if this changes (within one repo; its `Cross-repo:` line names dependent repos, and `cross_repo_deps` maps them when several repos are indexed; skip for leaf functions, use `get_callers`). For a collision-guarded or precomputed-dataflow answer use the CLI instead: `cairn impact <symbol> --guard`, `cairn dataflow lookup <symbol>`. See `references/golden-rules.md` Rule 6 before calling this on a common/lifecycle name.
 - `search_symbols(pattern, kind="", compact=false)` -- Lexical BM25 FTS5 symbol search. `compact=true` groups matches under file headers to reduce tokens.
 - `repo_map()` -- Deterministic repository orientation map with directory clusters, counts, hubs, hotspots, and dropped counts.
 - `file_api(path)` -- Body-free symbol records for one indexed file. A null signature means no signature signal was stored.
@@ -40,7 +40,7 @@ Lifecycle verbs (digest, evolve, promote, demote, forget, decay) are CLI-only:
 - `ask_compass(query, file_path="")` -- Natural language across all layers (the entry point). Pass `file_path` alone for auto-context loading (compass + wiki + memory for a file).
 
 ## Layer 5: Knowledge Documents
-- `knowledge_add(title, body, doc_type, tags, affects_modules, affects_repos)` -- Ingest a business document (policy, spec, design doc). The PO's ingestion path.
+- `knowledge_add(title, body, doc_type, tags, affects_modules, affects_repos)` -- Ingest a business document (policy, spec, design doc).
 - `knowledge_search(query, limit)` -- Search knowledge docs by meaning + bridge to code graph via affects_repos
 - `knowledge_status(doc_id, new_status)` -- Update doc_status (active → superseded → archived)
 - `trace_workflow(ref)` -- Trace ordered procedural workflow steps referenced by a knowledge doc

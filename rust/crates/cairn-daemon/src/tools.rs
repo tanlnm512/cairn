@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rmcp::model::{Tool, ToolAnnotations};
+use rusqlite::Connection;
 use serde_json::Value;
 
 use cairn_query::tools_federation as federations;
@@ -14,6 +15,9 @@ use cairn_query::tools_repo as repo;
 use cairn_query::tools_search as search;
 
 use crate::conn_pool::{ConnLease, ConnPool};
+
+/// Called with the store, bundle and workspace after a flow is confirmed.
+pub type FlowConfirmedHook = fn(&Connection, &km::Bundle, &Path) -> Vec<String>;
 
 /// Per-call context a server instance resolves once and dispatch threads through.
 #[derive(Clone)]
@@ -27,6 +31,7 @@ pub struct ToolCtx {
     /// `mcp-<pid>-<date>` when writable; None gates recall's read-through refs write.
     pub session_id: Option<String>,
     conns: Arc<ConnPool>,
+    flow_confirmed: Option<FlowConfirmedHook>,
 }
 
 impl ToolCtx {
@@ -34,6 +39,11 @@ impl ToolCtx {
     /// daemon needs the explicit --allow-writes opt-in.
     pub fn with_write_gate(mut self, keyed: bool, allow_writes: bool) -> Self {
         self.writes_allowed = keyed || allow_writes;
+        self
+    }
+
+    pub fn with_flow_confirmed(mut self, hook: Option<FlowConfirmedHook>) -> Self {
+        self.flow_confirmed = hook;
         self
     }
 
@@ -66,6 +76,7 @@ impl ToolCtx {
             writes_allowed: false,
             session_id,
             conns: Arc::new(ConnPool::new(db_path, read_only)),
+            flow_confirmed: None,
         }
     }
 
@@ -526,7 +537,7 @@ fn catalog_entries() -> Vec<Tool> {
             "Recall past decisions, patterns, mistakes, and workarounds by symbol or title tokens, with live refs-verified fractions. Use before editing; use search_knowledge for wiki/compass content.",
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name or title tokens."),
-                "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived.", Value::String(String::new())),
+                "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived|pending (auto-captured, awaiting review).", Value::String(String::new())),
                 "include_superseded": prop_default("include_superseded", "boolean", "Include the full revision history.", Value::Bool(false)),
                 "as_of": { "type": "string", "description": "Point-in-time recall (YYYY-MM-DD).", "nullable": true },
             }),
@@ -932,8 +943,16 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                         writable: true,
                         ..Default::default()
                     };
-                    return flow::confirm_story_text(&conn, &bundle, &ctx.workspace, body, &opts)
-                        .map_err(|e| ToolFailure(e.0));
+                    let mut reply =
+                        flow::confirm_story_text(&conn, &bundle, &ctx.workspace, body, &opts)
+                            .map_err(|e| ToolFailure(e.0))?;
+                    if let Some(hook) = ctx.flow_confirmed {
+                        for line in hook(&conn, &bundle, &ctx.workspace) {
+                            reply.push('\n');
+                            reply.push_str(&line);
+                        }
+                    }
+                    return Ok(reply);
                 }
                 "path" => {
                     let tool = arg_str_or(args, "tool", "explore");

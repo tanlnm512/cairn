@@ -15,6 +15,27 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
+/// Re-render the skills of confirmed flows whose code changed; a skill write never
+/// fails the command that triggered it.
+pub(super) fn refresh_flow_skills(
+    workspace: &Path,
+    db: &str,
+    knowledge: &Path,
+    changed: Option<&[String]>,
+) {
+    if display::env_flag("CAIRN_READ_ONLY") {
+        return;
+    }
+    let Ok(conn) = cairn_store::conn::open_read_only(Path::new(db)) else {
+        return;
+    };
+    let bundle = cairn_query::tools_km::Bundle::new(knowledge);
+    let sync = crate::agent_install::sync_flow_skills(workspace, &conn, &bundle, changed);
+    for line in sync.lines() {
+        println!("{line}");
+    }
+}
+
 /// `f"{share:.0%}"`.
 fn fmt_pct(share: f64) -> String {
     format!("{:.0}%", share * 100.0)
@@ -200,6 +221,12 @@ pub(super) fn build(args: BuildArgs) -> ExitCode {
                 eprintln!("Warning: could not register workspace {workspace}: {e}");
             }
             record_full_build(&db, started, &summary, &timings);
+            refresh_flow_skills(
+                &store_paths::resolve_path(Path::new(&workspace)),
+                &db,
+                &crate::cmds_knowledge::knowledge_default_for(args.db.as_deref()),
+                None,
+            );
             ExitCode::SUCCESS
         }
     }
@@ -548,6 +575,12 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
                 ..Default::default()
             },
         );
+        refresh_flow_skills(
+            Path::new(&workspace),
+            &db,
+            Path::new(&knowledge),
+            Some(std::slice::from_ref(&rel_path)),
+        );
         return code;
     }
 
@@ -645,6 +678,8 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
             ..Default::default()
         },
     );
+
+    refresh_flow_skills(Path::new(&workspace), &db, Path::new(&knowledge), None);
 
     // Memory decay: archive stale raw/tribal memories after the reindex.
     if args.no_decay {

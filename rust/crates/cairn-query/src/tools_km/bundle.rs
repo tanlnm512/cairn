@@ -145,7 +145,12 @@ impl Bundle {
     ) -> Result<Vec<(usize, Concept)>, ToolError> {
         let query_lower = query.to_lowercase();
         let mut results: Vec<(usize, Concept)> = Vec::new();
+        let drafts_asked = prefix.is_some_and(|p| p.starts_with(PENDING_PREFIX));
         for cid in self.list_concepts(prefix) {
+            // Unreviewed drafts stay out of every search that does not ask for them.
+            if !drafts_asked && cid.starts_with(PENDING_PREFIX) {
+                continue;
+            }
             let concept = match self.read_concept(&cid) {
                 Ok(c) => c,
                 Err(_) => continue,
@@ -193,6 +198,7 @@ impl Bundle {
     }
 }
 
+const PENDING_PREFIX: &str = "memory/pending/";
 const BUNDLE_LOCK_TIMEOUT_S: f64 = 5.0;
 // The default timeout renders as str(5.0)
 const BUNDLE_LOCK_TIMEOUT_TEXT: &str = "5.0";

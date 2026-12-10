@@ -839,3 +839,368 @@ fn dry_run_does_not_probe_the_daemon() {
         let _ = holder.wait();
     }
 }
+
+/// The install manifest at `base`.
+fn manifest(base: &Path) -> serde_json::Value {
+    read_json(&base.join(".agents").join(".cairn-manifest.json"))
+}
+
+/// Rewrite `rel` under `base` and record its new hash, as an older cairn would have written it.
+fn record_as_written(base: &Path, rel: &str, content: &str, client: &str, kind: &str) {
+    use sha2::Digest as _;
+    let path = base.join(rel);
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+    std::fs::write(&path, content).expect("write");
+    let sha: String = sha2::Sha256::digest(content.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut value = manifest(base);
+    value["files"][rel] = serde_json::json!({
+        "client": client, "kind": kind, "version": "0.0.1", "sha256": sha,
+    });
+    write_json(&base.join(".agents").join(".cairn-manifest.json"), &value);
+}
+
+fn set_manifest_version(base: &Path, version: &str) {
+    let mut value = manifest(base);
+    value["cairn_version"] = serde_json::json!(version);
+    write_json(&base.join(".agents").join(".cairn-manifest.json"), &value);
+}
+
+#[test]
+fn install_agents_refresh_updates_cairn_files_keeps_hand_edits_and_removes_stale_ones() {
+    let fx = Fixture::new("agents-refresh");
+    let (_dir, path) = empty_path(&fx.home);
+    let version = env!("CARGO_PKG_VERSION");
+    let install = |args: &[&str]| run(&fx.home, &fx.ws, args, None, &[("PATH", &path)]);
+
+    let (code, out) = install(&["install-agents", "--client", "claude", "-y"]);
+    assert_eq!(code, Some(0), "{out}");
+    let skill = fx.ws.join(".agents/skills/cairn/SKILL.md");
+    let read = |p: &Path| std::fs::read_to_string(p).expect("read");
+    assert!(
+        read(&skill).contains(&format!("\ncairn-version: {version}\n---\n")),
+        "frontmatter carries the version"
+    );
+    assert!(
+        read(&fx.ws.join("CLAUDE.md"))
+            .starts_with(&format!("<!-- cairn:generated cairn-version={version} -->")),
+        "a file without frontmatter carries it in the marker"
+    );
+    let recorded = manifest(&fx.ws);
+    assert_eq!(recorded["cairn_version"], version);
+    assert_eq!(recorded["clients"], serde_json::json!(["claude"]));
+    assert_eq!(
+        recorded["files"][".agents/skills/cairn/SKILL.md"]["version"],
+        version
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        recorded["files"][".claude/commands/cairn.md"]["kind"],
+        "link"
+    );
+
+    set_manifest_version(&fx.ws, "0.0.1");
+    record_as_written(
+        &fx.ws,
+        ".agents/skills/cairn/SKILL.md",
+        "older skill\n",
+        "shared",
+        "file",
+    );
+    record_as_written(
+        &fx.ws,
+        ".agents/skills/cairn/references/retired.md",
+        "no longer shipped\n",
+        "shared",
+        "file",
+    );
+    let retired_script = fx.ws.join(".agents/skills/cairn/scripts/impact_guard.py");
+    std::fs::create_dir_all(retired_script.parent().expect("parent")).expect("dir");
+    std::fs::write(&retired_script, "<!-- cairn:generated -->\nprint(1)\n").expect("script");
+    let edited = fx.ws.join(".agents/commands/cairn-ship.md");
+    let mine = format!("{}\nmy team's extra step\n", read(&edited));
+    std::fs::write(&edited, &mine).expect("hand edit");
+    let retired_agent = fx.ws.join(".agents/agents/cairn-explorer.md");
+    std::fs::write(
+        &retired_agent,
+        "---\nname: cairn-explorer\n---\n\n<!-- cairn:generated -->\n",
+    )
+    .expect("retired agent");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        "../../.agents/agents/cairn-explorer.md",
+        fx.ws.join(".claude/agents/cairn-explorer.md"),
+    )
+    .expect("retired link");
+    let old_instructions = "<!-- cairn:generated -->\n\nolder instructions\n";
+    std::fs::write(fx.ws.join("CLAUDE.md"), old_instructions).expect("old CLAUDE.md");
+    let mut unrecorded = manifest(&fx.ws);
+    unrecorded["files"]
+        .as_object_mut()
+        .expect("files")
+        .remove("CLAUDE.md");
+    write_json(
+        &fx.ws.join(".agents").join(".cairn-manifest.json"),
+        &unrecorded,
+    );
+
+    let (code, out) = install(&["install-agents", "--refresh"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        read(&skill).contains(&format!("cairn-version: {version}")),
+        "an unchanged older file is updated: {out}"
+    );
+    assert_eq!(read(&edited), mine, "a hand edit is never overwritten");
+    assert!(
+        out.contains("kept:    1 hand-edited") && out.contains("cairn-ship.md"),
+        "{out}"
+    );
+    assert!(
+        !fx.ws
+            .join(".agents/skills/cairn/references/retired.md")
+            .exists()
+    );
+    assert!(
+        !retired_script.parent().expect("scripts").exists(),
+        "a file only an older release shipped is removed with its directory: {out}"
+    );
+    assert!(!retired_agent.exists(), "a retired agent is removed: {out}");
+    assert!(
+        fx.ws
+            .join(".claude/agents/cairn-explorer.md")
+            .symlink_metadata()
+            .is_err(),
+        "a link to a retired agent is removed: {out}"
+    );
+    assert_eq!(read(&fx.ws.join("CLAUDE.md")), old_instructions);
+    assert_eq!(manifest(&fx.ws)["cairn_version"], version);
+
+    let (code, out) = install(&["install-agents", "--refresh", "--force"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(!read(&edited).contains("my team's extra step"), "{out}");
+    assert!(
+        read(&fx.ws.join("CLAUDE.md")).contains("cairn-version="),
+        "--force replaces instructions an unrecorded release stamped: {out}"
+    );
+}
+
+#[test]
+fn install_agents_copy_records_copies_that_refresh_keeps_as_copies() {
+    let fx = Fixture::new("agents-copy");
+    let (_dir, path) = empty_path(&fx.home);
+    let install = |args: &[&str]| run(&fx.home, &fx.ws, args, None, &[("PATH", &path)]);
+
+    let (code, out) = install(&["install-agents", "--client", "claude", "-y", "--copy"]);
+    assert_eq!(code, Some(0), "{out}");
+    let command = fx.ws.join(".claude/commands/cairn.md");
+    let is_copy = |p: &Path| p.symlink_metadata().expect("meta").file_type().is_file();
+    assert!(is_copy(&command));
+    assert!(is_copy(&fx.ws.join(".claude/skills/cairn/SKILL.md")));
+    assert!(
+        !fx.ws
+            .join(".claude/skills/cairn")
+            .symlink_metadata()
+            .expect("meta")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        manifest(&fx.ws)["files"][".claude/commands/cairn.md"]["kind"],
+        "copy"
+    );
+
+    record_as_written(
+        &fx.ws,
+        ".claude/commands/cairn.md",
+        "older command\n",
+        "claude",
+        "copy",
+    );
+
+    let (code, out) = install(&["install-agents", "--refresh"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(is_copy(&command), "a copied install stays copied: {out}");
+    assert_eq!(
+        std::fs::read_to_string(&command).expect("command"),
+        std::fs::read_to_string(fx.ws.join(".agents/commands/cairn.md")).expect("hub"),
+        "the copy is refreshed from the hub rendering"
+    );
+}
+
+#[test]
+fn session_start_and_doctor_report_agent_files_older_than_the_binary() {
+    let fx = Fixture::new("agents-drift");
+    fx.build();
+    let (_dir, path) = empty_path(&fx.home);
+    let ws = fx.ws.to_string_lossy().into_owned();
+    let (code, out) = run(
+        &fx.home,
+        &fx.ws,
+        &["install-agents", "--client", "claude", "-y"],
+        None,
+        &[("PATH", &path)],
+    );
+    assert_eq!(code, Some(0), "{out}");
+    let doctor = || {
+        let (_, out) = run(
+            &fx.home,
+            &fx.repo,
+            &["doctor", "--json", "--db", &fx.db],
+            None,
+            &[("CAIRN_WORKSPACE", &ws)],
+        );
+        read_json_text(&out)["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .find(|c| c["name"] == "agent_files")
+            .cloned()
+            .expect("agent_files check")
+    };
+
+    let (_, out) = run_hook(&fx, "session_start", "{}", &[]);
+    assert!(!out.contains("install-agents --refresh"), "{out}");
+    assert_eq!(doctor()["status"], "PASS");
+
+    set_manifest_version(&fx.ws, "0.0.1");
+    let (code, out) = run_hook(&fx, "session_start", "{}", &[]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("workspace 0.0.1"), "{out}");
+    assert!(out.contains("Ask the user"), "{out}");
+    assert!(out.contains("`cairn install-agents --refresh`"), "{out}");
+    assert!(
+        out.contains("`cairn install-agents --refresh --all-workspaces`"),
+        "{out}"
+    );
+    let check = doctor();
+    assert_eq!(check["status"], "WARN", "{check}");
+    assert!(
+        check["hint"]
+            .as_str()
+            .is_some_and(|h| h.contains("cairn install-agents --refresh")),
+        "{check}"
+    );
+}
+
+const FLOW_SOURCE: &str = "class Forbidden(Exception):\n    pass\n\n\n\
+def delete_item(item_id, user):\n    item = find_item(item_id)\n    if item.owner != user:\n        \
+raise Forbidden(\"only the owner may delete an item\")\n    remove_item(item)\n\n\n\
+def find_item(item_id):\n    return None\n\n\n\
+def remove_item(item):\n    return item\n";
+
+#[test]
+fn a_confirmed_flow_renders_a_linked_skill_that_follows_its_code() {
+    let fx = Fixture::new("flow-skill");
+    std::fs::write(fx.repo.join("mod.py"), FLOW_SOURCE).expect("source");
+    fx.build();
+    let (_dir, path) = empty_path(&fx.home);
+    let ws = fx.ws.to_string_lossy().into_owned();
+    let env = [("CAIRN_WORKSPACE", ws.as_str()), ("PATH", path.as_str())];
+    let (code, out) = run(
+        &fx.home,
+        &fx.ws,
+        &["install-agents", "--client", "claude", "-y"],
+        None,
+        &env,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    let story = "# Delete an item\n\nAC1: Only the owner may delete an item.\n";
+    let (code, out) = run(
+        &fx.home,
+        &fx.ws,
+        &[
+            "story",
+            story,
+            "--entry",
+            "delete_item",
+            "--confirm",
+            "--db",
+            &fx.db,
+        ],
+        None,
+        &env,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("Flow skill cairn-flow-delete-an-item: rendered"),
+        "{out}"
+    );
+
+    let hub = fx
+        .ws
+        .join(".agents/skills/cairn-flow-delete-an-item/SKILL.md");
+    let skill = std::fs::read_to_string(&hub).expect("flow skill");
+    for part in [
+        "name: cairn-flow-delete-an-item",
+        "cairn-version: ",
+        "```mermaid",
+        "`delete_item`",
+        "`remove_item`",
+        "AC1 (enforced): Only the owner may delete an item.",
+        story.trim(),
+    ] {
+        assert!(skill.contains(part), "{part:?} missing from:\n{skill}");
+    }
+    let link = fx
+        .ws
+        .join(".claude/skills/cairn-flow-delete-an-item/SKILL.md");
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .expect("link")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read_to_string(&link).expect("linked skill"), skill);
+    assert_eq!(
+        manifest(&fx.ws)["files"][".agents/skills/cairn-flow-delete-an-item/SKILL.md"]["client"],
+        "flows"
+    );
+
+    let source = fx.repo.join("mod.py");
+    std::fs::write(
+        &source,
+        FLOW_SOURCE.replace("    return item\n", "    return [item]\n"),
+    )
+    .expect("edit");
+    let (ok, out) = fx.update_file(&source);
+    assert!(ok, "{out}");
+    let refreshed = std::fs::read_to_string(&hub).expect("refreshed skill");
+    assert_ne!(
+        refreshed, skill,
+        "an edit inside the flow re-renders its skill"
+    );
+    assert!(!refreshed.contains("STALE"), "{refreshed}");
+
+    std::fs::write(&source, FLOW_SOURCE.replace("find_item", "fetch_item")).expect("rename");
+    let (ok, out) = fx.update_file(&source);
+    assert!(ok, "{out}");
+    let stale = std::fs::read_to_string(&hub).expect("stale skill");
+    assert!(stale.contains("cairn-flow-stale: true"), "{stale}");
+    assert!(
+        stale.contains("No longer in the code: find_item (mod.py)"),
+        "{stale}"
+    );
+    let (_, out) = run(
+        &fx.home,
+        &fx.repo,
+        &["doctor", "--json", "--db", &fx.db],
+        None,
+        &env,
+    );
+    let check = read_json_text(&out)["checks"]
+        .as_array()
+        .expect("checks")
+        .iter()
+        .find(|c| c["name"] == "flow_skills")
+        .cloned()
+        .expect("flow_skills check");
+    assert_eq!(check["status"], "WARN", "{check}");
+    assert!(
+        check["hint"]
+            .as_str()
+            .is_some_and(|h| h.contains("cairn story --recheck delete-an-item")),
+        "{check}"
+    );
+}

@@ -157,6 +157,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "review",
         "Examples:\n  cairn review --base main\n  cairn review --pre-submit",
     ),
+    (
+        "install-agents",
+        "Examples:\n  cairn install-agents --client claude --scope workspace\n  cairn install-agents --refresh --all-workspaces",
+    ),
 ];
 
 /// A subcommand that shows in the root listing (clap's auto `help` excluded).

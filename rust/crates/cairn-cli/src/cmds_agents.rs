@@ -2,12 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, IsTerminal, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cairn_daemon::lifecycle as lc;
 
-use crate::agent_install::{self, Detection};
+use crate::agent_install::{self, Detection, InstallOptions, InstallReport};
 use crate::display;
 use crate::picker::{self, PickOneOutcome, PickOutcome, PickerItem};
 
@@ -19,6 +19,9 @@ pub struct InstallAgentsArgs {
     pub dry_run: bool,
     pub git_hooks: bool,
     pub yes: bool,
+    pub refresh: bool,
+    pub all_workspaces: bool,
+    pub copy: bool,
 }
 
 pub struct UninstallAgentsArgs {
@@ -100,6 +103,9 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
     if !validate_clients(&args.clients) || !validate_scope(&args.scope, &INSTALL_SCOPES) {
         return ExitCode::from(USAGE_ERROR);
     }
+    if args.refresh {
+        return run_refresh(&args);
+    }
     let ws = crate::store_paths::resolve_workspace(args.workspace.as_deref().map(Path::new));
     let detections = agent_install::detect_clients(&ws);
     let installed_map = agent_install::check_installed(&ws);
@@ -150,7 +156,9 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
                 Some(detected.iter().map(|c| c.to_string()).collect())
             } else if not_yet.is_empty() {
                 println!("All detected clients already have cairn installed for this scope.");
-                println!("Use --force to overwrite, or --client <name> to target a specific one.");
+                println!(
+                    "Use --refresh to update their files, --force to overwrite, or --client <name> to target a specific one."
+                );
                 return ExitCode::SUCCESS;
             } else {
                 println!(
@@ -204,14 +212,14 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
     }
 
     println!("Scope: {scope}");
-    let Ok(report) = agent_install::install(
-        &ws,
-        target_clients.as_deref(),
+    let opts = InstallOptions {
+        scope: scope.clone(),
         force,
-        args.dry_run,
-        include_git,
-        &scope,
-    ) else {
+        dry_run: args.dry_run,
+        git_hooks: include_git,
+        copy: args.copy,
+    };
+    let Ok(report) = agent_install::install(&ws, target_clients.as_deref(), &opts) else {
         return ExitCode::FAILURE;
     };
 
@@ -246,52 +254,7 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
         if args.dry_run { " (dry-run)" } else { "" }
     );
     println!();
-    for res in &report.results {
-        println!("=== {} ===", res.client);
-        if !res.written.is_empty() {
-            println!("  wrote:   {}", res.written.len());
-            for p in res.written.iter().take(8) {
-                println!("    {p}");
-            }
-            if res.written.len() > 8 {
-                println!("    ... and {} more", res.written.len() - 8);
-            }
-        }
-        if !res.skipped.is_empty() {
-            println!(
-                "  skipped: {} (use --force to overwrite)",
-                res.skipped.len()
-            );
-        }
-        for note in &res.notes {
-            println!("  note: {note}");
-        }
-        if res.verification_status == "pass" {
-            println!("  verify: PASS ({})", res.verification_detail);
-        } else if res.verification_status == "fail" {
-            println!("  verify: FAIL — {}", res.verification_detail);
-        }
-        println!();
-    }
-
-    if let Some(cross) = &report.cross_tool {
-        let loc = if scope == "global" {
-            "~/.agents/"
-        } else {
-            ".agents/"
-        };
-        println!("=== cross-tool ({loc}) ===");
-        println!("  wrote: {}", cross.written.len());
-        if !cross.skipped.is_empty() {
-            println!(
-                "  skipped: {} (use --force to overwrite)",
-                cross.skipped.len()
-            );
-        }
-        for note in &cross.notes {
-            println!("  note: {note}");
-        }
-    }
+    print_install_results(&report, &scope);
     if !report.git_hooks_installed.is_empty() {
         println!();
         let verb = if args.dry_run {
@@ -309,6 +272,147 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
         "Done. Registrations point at the shared daemon; run `cairn connect` if it is not running."
     );
     if report_failed(&report) {
+        println!("Some requested changes failed; see the FAILED notes above.");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+/// Per-client and cross-tool sections of an install report.
+fn print_install_results(report: &InstallReport, scope: &str) {
+    for res in &report.results {
+        println!("=== {} ===", res.client);
+        print_changes(res);
+        if res.verification_status == "pass" {
+            println!("  verify: PASS ({})", res.verification_detail);
+        } else if res.verification_status == "fail" {
+            println!("  verify: FAIL — {}", res.verification_detail);
+        }
+        println!();
+    }
+    if let Some(cross) = &report.cross_tool {
+        let loc = if scope == "global" {
+            "~/.agents/"
+        } else {
+            ".agents/"
+        };
+        println!("=== cross-tool ({loc}) ===");
+        print_changes(cross);
+    }
+}
+
+fn print_changes(res: &agent_install::InstallResult) {
+    if !res.written.is_empty() {
+        println!("  wrote:   {}", res.written.len());
+        for p in res.written.iter().take(8) {
+            println!("    {p}");
+        }
+        if res.written.len() > 8 {
+            println!("    ... and {} more", res.written.len() - 8);
+        }
+    }
+    if !res.skipped.is_empty() {
+        println!(
+            "  skipped: {} (unchanged or not cairn's)",
+            res.skipped.len()
+        );
+    }
+    if !res.kept.is_empty() {
+        println!(
+            "  kept:    {} hand-edited (use --force to overwrite)",
+            res.kept.len()
+        );
+        for p in &res.kept {
+            println!("    {p}");
+        }
+    }
+    for note in &res.notes {
+        println!("  note: {note}");
+    }
+}
+
+/// Install-agents --refresh: re-run the recorded installs of this workspace
+/// (or every indexed one) and the global scope, without prompts.
+fn run_refresh(args: &InstallAgentsArgs) -> ExitCode {
+    let current = crate::store_paths::resolve_workspace(args.workspace.as_deref().map(Path::new));
+    let workspaces: Vec<PathBuf> = if args.all_workspaces {
+        crate::store_paths::load_registry()
+            .into_keys()
+            .map(PathBuf::from)
+            .filter(|ws| ws.is_dir())
+            .collect()
+    } else {
+        vec![current.clone()]
+    };
+    let scopes: Vec<&str> = match args.scope.as_deref() {
+        Some(scope) => vec![scope],
+        None => vec!["global", "workspace"],
+    };
+    let mut runs: Vec<(PathBuf, &str)> = Vec::new();
+    if scopes.contains(&"global") {
+        runs.push((current, "global"));
+    }
+    if scopes.contains(&"workspace") {
+        runs.extend(workspaces.into_iter().map(|ws| (ws, "workspace")));
+    }
+
+    let mut refreshed = 0;
+    let mut failed = false;
+    let mut kept = 0;
+    for (ws, scope) in runs {
+        let clients = agent_install::refresh_clients(&ws, scope);
+        if clients.is_empty() {
+            continue;
+        }
+        refreshed += 1;
+        let place = if scope == "global" {
+            crate::cli_paths::home_dir()
+        } else {
+            ws.clone()
+        };
+        println!(
+            "Refreshing {} ({scope}{}): {}",
+            place.display(),
+            if args.dry_run { ", dry-run" } else { "" },
+            clients.join(", ")
+        );
+        println!();
+        let opts = InstallOptions {
+            scope: scope.to_string(),
+            force: args.force,
+            dry_run: args.dry_run,
+            git_hooks: false,
+            copy: args.copy,
+        };
+        match agent_install::install(&ws, Some(&clients), &opts) {
+            Ok(report) => {
+                print_install_results(&report, scope);
+                println!();
+                failed |= report_failed(&report);
+                kept += report
+                    .results
+                    .iter()
+                    .chain(report.cross_tool.iter())
+                    .map(|r| r.kept.len())
+                    .sum::<usize>();
+            }
+            Err(e) => {
+                display::error(&e);
+                failed = true;
+            }
+        }
+    }
+    if refreshed == 0 {
+        println!("No cairn agent install found to refresh. Run `cairn install-agents` first.");
+        return ExitCode::SUCCESS;
+    }
+    if kept > 0 {
+        println!(
+            "Kept {kept} hand-edited file(s); re-run with --force to overwrite them with cairn {}.",
+            agent_install::CAIRN_VERSION
+        );
+    }
+    if failed {
         println!("Some requested changes failed; see the FAILED notes above.");
         return ExitCode::FAILURE;
     }
@@ -504,8 +608,8 @@ fn choice_from_line(line: &str, values: &[&str]) -> Option<String> {
 
 const INSTALL_OPTION_ROWS: [(&str, &str); 2] = [
     (
-        "Overwrite existing cairn files (--force)",
-        "refresh existing configs, skills, and hooks",
+        "Overwrite hand-edited files (--force)",
+        "unchanged cairn files are refreshed either way",
     ),
     (
         "Install git hooks",

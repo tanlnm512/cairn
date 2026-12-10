@@ -120,7 +120,7 @@ pub enum SystemCommand {
         /// Where to write configs: 'workspace' (./.claude/) or 'global' (~/.claude/).
         #[arg(long)]
         scope: Option<String>,
-        /// Overwrite existing cairn files.
+        /// Also overwrite files edited since cairn wrote them, and files cairn did not write.
         #[arg(long)]
         force: bool,
         /// Show what would be written; change nothing.
@@ -132,6 +132,19 @@ pub enum SystemCommand {
         /// Skip the interactive prompt; install for detected clients that don't already have cairn.
         #[arg(short = 'y', long)]
         yes: bool,
+        /// Re-run the recorded installs (this workspace and global) without prompts: update cairn's unchanged files, remove ones it no longer ships, keep hand-edited ones.
+        #[arg(long, conflicts_with_all = ["clients", "git_hooks"])]
+        refresh: bool,
+        /// With --refresh: refresh every indexed workspace.
+        #[arg(
+            long = "all-workspaces",
+            requires = "refresh",
+            conflicts_with = "workspace"
+        )]
+        all_workspaces: bool,
+        /// Copy shared skills, commands and agents into client folders instead of symlinking them to .agents/.
+        #[arg(long)]
+        copy: bool,
     },
     /// Remove cairn entries from AI client configs.
     #[command(name = "uninstall-agents")]
@@ -437,6 +450,9 @@ pub fn run(command: SystemCommand) -> ExitCode {
             dry_run,
             git_hooks,
             yes,
+            refresh,
+            all_workspaces,
+            copy,
         } => cmds_agents::run_install(cmds_agents::InstallAgentsArgs {
             clients,
             workspace,
@@ -445,6 +461,9 @@ pub fn run(command: SystemCommand) -> ExitCode {
             dry_run,
             git_hooks,
             yes,
+            refresh,
+            all_workspaces,
+            copy,
         }),
         SystemCommand::UninstallAgents {
             clients,

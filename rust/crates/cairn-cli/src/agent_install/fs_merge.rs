@@ -12,10 +12,11 @@ use super::hooks::{
     entry_commands, entry_entrypoints, looks_like_cairn_hook, strip_cairn_entries,
     strip_hook_event, superseded_hook_events,
 };
+use super::manifest::{Entry, Kind, Ownership, is_symlink, retire_skill_files};
 use super::orchestrate::note_embedded_key_in;
 use super::templates::stamped;
 use super::uninstall_strip::rm_tree_if_cairn;
-use super::{InstallResult, MARKER};
+use super::{InstallCtx, InstallResult, MARKER};
 
 /// An installed client file: synced, the replaced file's permission bits.
 const SYNCED_PRESERVING: AtomicOpts = AtomicOpts {
@@ -103,24 +104,59 @@ fn strip_jsonc(text: &str) -> String {
     out
 }
 
-pub(super) fn write_file(
-    path: &Path,
-    content: &str,
-    force: bool,
-    res: &mut InstallResult,
-    dry_run: bool,
-) {
-    if path.exists() && !force {
-        res.add(path, true);
-        return;
+/// Write a cairn-rendered file, unless it exists and is not cairn's to replace.
+pub(super) fn write_file(path: &Path, content: &str, ctx: &InstallCtx, res: &mut InstallResult) {
+    write_owned(path, content, Kind::File, ctx, res);
+}
+
+fn write_owned(path: &Path, content: &str, kind: Kind, ctx: &InstallCtx, res: &mut InstallResult) {
+    let entry = Entry::content(res.owner(), kind, content.as_bytes());
+    if path.symlink_metadata().is_ok() {
+        let unchanged =
+            !is_symlink(path) && std::fs::read(path).is_ok_and(|bytes| bytes == content.as_bytes());
+        if unchanged {
+            res.add(path, true);
+            res.own(ctx, path, entry);
+            return;
+        }
+        if !may_replace(path, ctx, res) {
+            return;
+        }
     }
-    if dry_run {
+    if ctx.dry_run {
         res.written.push(format!("would write {}", path.display()));
+        res.own(ctx, path, entry);
         return;
     }
     match write_agent_file(path, content) {
-        Ok(()) => res.add(path, false),
+        Ok(()) => {
+            res.add(path, false);
+            res.own(ctx, path, entry);
+        }
         Err(e) => res.fail("write", &path.display().to_string(), &e.to_string()),
+    }
+}
+
+/// Whether the existing `path` may be replaced: cairn's own unchanged or
+/// pre-manifest file, or anything under --force. A hand-edited file is kept
+/// with its record carried forward; a foreign one is skipped.
+fn may_replace(path: &Path, ctx: &InstallCtx, res: &mut InstallResult) -> bool {
+    if ctx.force {
+        return true;
+    }
+    match ctx.prior.ownership(&ctx.base, path) {
+        Ownership::Unmodified | Ownership::Legacy => true,
+        Ownership::Modified => {
+            res.kept.push(path.display().to_string());
+            if let Some(entry) = ctx.prior.entry(&ctx.base, path) {
+                res.own(ctx, path, entry.clone());
+            }
+            false
+        }
+        Ownership::Foreign => {
+            res.add(path, true);
+            false
+        }
     }
 }
 
@@ -133,10 +169,13 @@ pub fn agents_hub_dir(workspace: &Path, scope: &str) -> PathBuf {
     }
 }
 
-pub(super) fn write_tree(dest_dir: &Path, force: bool, res: &mut InstallResult, dry_run: bool) {
+/// Write the skill tree into `dest_dir` as `kind` files and retire the files
+/// earlier releases shipped there.
+pub(super) fn write_tree(dest_dir: &Path, kind: Kind, ctx: &InstallCtx, res: &mut InstallResult) {
     for (rel, content) in templates::skill_tree() {
-        write_file(&dest_dir.join(rel), &stamped(content), force, res, dry_run);
+        write_owned(&dest_dir.join(rel), &stamped(content), kind, ctx, res);
     }
+    retire_skill_files(dest_dir, ctx.dry_run, res);
 }
 
 fn create_dir_symlink(link_target: &Path, dest: &Path) -> std::io::Result<()> {
@@ -183,27 +222,32 @@ pub(super) fn remove_symlink(path: &Path) -> std::io::Result<()> {
     }
 }
 
-fn prepare_symlink_slot(dest: &Path, force: bool, res: &mut InstallResult, dry_run: bool) -> bool {
-    if let Ok(meta) = dest.symlink_metadata() {
-        if dest.exists() && !force {
-            res.add(dest, true);
-            return false;
-        }
-        if dry_run {
-            res.written.push(format!("would write {}", dest.display()));
-            return false;
-        }
-        if meta.file_type().is_symlink() {
-            let _ = remove_symlink(dest);
-        } else if meta.is_file() {
-            let _ = std::fs::remove_file(dest);
-        } else if meta.is_dir() {
-            let mut scratch = InstallResult::new("");
-            rm_tree_if_cairn(dest, &mut scratch);
-        }
-    } else if dry_run {
-        res.written.push(format!("would write {}", dest.display()));
+/// True when hub files should be copied to `dest` rather than linked: asked
+/// for, or how the recorded install placed them.
+fn wants_copy(dest: &Path, ctx: &InstallCtx) -> bool {
+    ctx.copy
+        || ctx.prior.has_copies_under(&ctx.base, dest)
+        || ctx
+            .prior
+            .entry(&ctx.base, dest)
+            .is_some_and(|e| e.kind == Kind::Copy)
+}
+
+/// Clear `dest` for a new link or copy; false when it must stay (or, in a dry
+/// run, once the planned write is reported).
+fn clear_slot(dest: &Path, planned: Entry, ctx: &InstallCtx, res: &mut InstallResult) -> bool {
+    if dest.symlink_metadata().is_ok() && !may_replace(dest, ctx, res) {
         return false;
+    }
+    if ctx.dry_run {
+        res.written.push(format!("would write {}", dest.display()));
+        res.own(ctx, dest, planned);
+        return false;
+    }
+    if is_symlink(dest) {
+        let _ = remove_symlink(dest);
+    } else if dest.is_file() {
+        let _ = std::fs::remove_file(dest);
     }
     if let Some(parent) = dest.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -211,39 +255,79 @@ fn prepare_symlink_slot(dest: &Path, force: bool, res: &mut InstallResult, dry_r
     true
 }
 
+/// Point `dest_dir` at the hub skill tree: a symlink, else a copied tree
+/// synced file by file.
 pub(super) fn link_or_write_dir(
     link_target: &Path,
     dest_dir: &Path,
-    force: bool,
+    ctx: &InstallCtx,
     res: &mut InstallResult,
-    dry_run: bool,
 ) {
-    if !prepare_symlink_slot(dest_dir, force, res, dry_run) {
+    let copy = wants_copy(dest_dir, ctx);
+    let link = Entry::link(res.owner(), link_target);
+    if !copy && std::fs::read_link(dest_dir).is_ok_and(|t| t == link_target) {
+        res.add(dest_dir, true);
+        res.own(ctx, dest_dir, link);
         return;
     }
-    if !dest_dir.exists() && create_dir_symlink(link_target, dest_dir).is_ok() {
+    if dest_dir.is_dir() && !is_symlink(dest_dir) {
+        if ctx.force && !copy && !ctx.dry_run {
+            rm_tree_if_cairn(dest_dir, &mut InstallResult::new(""));
+        }
+        if dest_dir.exists() {
+            write_tree(dest_dir, Kind::Copy, ctx, res);
+            return;
+        }
+    }
+    if copy {
+        if is_symlink(dest_dir) && !clear_slot(dest_dir, link, ctx, res) {
+            return;
+        }
+        write_tree(dest_dir, Kind::Copy, ctx, res);
+        return;
+    }
+    if !clear_slot(dest_dir, link.clone(), ctx, res) {
+        return;
+    }
+    if create_dir_symlink(link_target, dest_dir).is_ok() {
         res.add(dest_dir, false);
+        res.own(ctx, dest_dir, link);
         return;
     }
-    write_tree(dest_dir, force, res, dry_run);
+    write_tree(dest_dir, Kind::Copy, ctx, res);
 }
 
+/// Point `dest_file` at its hub file: a symlink, else a copy of `hub_content`.
 pub(super) fn link_or_write_file(
     link_target: &Path,
     dest_file: &Path,
-    fallback_content: &str,
-    force: bool,
+    hub_content: &str,
+    ctx: &InstallCtx,
     res: &mut InstallResult,
-    dry_run: bool,
 ) {
-    if !prepare_symlink_slot(dest_file, force, res, dry_run) {
+    let copy = wants_copy(dest_file, ctx);
+    let link = Entry::link(res.owner(), link_target);
+    if copy {
+        if is_symlink(dest_file) && !clear_slot(dest_file, link, ctx, res) {
+            return;
+        }
+        write_owned(dest_file, hub_content, Kind::Copy, ctx, res);
         return;
     }
-    if !dest_file.exists() && create_file_symlink(link_target, dest_file).is_ok() {
+    if std::fs::read_link(dest_file).is_ok_and(|t| t == link_target) {
+        res.add(dest_file, true);
+        res.own(ctx, dest_file, link);
+        return;
+    }
+    if !clear_slot(dest_file, link.clone(), ctx, res) {
+        return;
+    }
+    if create_file_symlink(link_target, dest_file).is_ok() {
         res.add(dest_file, false);
+        res.own(ctx, dest_file, link);
         return;
     }
-    write_file(dest_file, fallback_content, force, res, dry_run);
+    write_owned(dest_file, hub_content, Kind::Copy, ctx, res);
 }
 
 /// Copy `path` to `backup` with its permission bits; false when either step fails.

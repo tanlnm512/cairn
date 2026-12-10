@@ -1,9 +1,9 @@
 //! `flow-bench`: story-to-flow benchmark over the conduit-mini fixture (step recall and precision,
 //! planted acceptance-criterion gaps, token cost against a grep baseline).
 
-mod corpus;
+pub(crate) mod corpus;
 mod repeat;
-mod score;
+pub(crate) mod score;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -107,7 +107,7 @@ impl Cairn {
     }
 }
 
-fn build_cairn(debug: bool) -> Result<PathBuf, Halt> {
+pub(crate) fn build_cairn(debug: bool) -> Result<PathBuf, Halt> {
     let mut cmd = Command::new("cargo");
     cmd.args(["build", "-p", "cairn-cli"]);
     if !debug {
@@ -126,7 +126,7 @@ fn build_cairn(debug: bool) -> Result<PathBuf, Halt> {
 }
 
 /// `cairn build` indexes repositories only; a bare `git init` makes the copy one.
-fn git_init(repo: &Path) -> Result<(), String> {
+pub(crate) fn git_init(repo: &Path) -> Result<(), String> {
     let status = Command::new("git")
         .args(["init", "-q"])
         .current_dir(repo)
@@ -492,7 +492,7 @@ fn print_summary(report: &Value) {
     );
 }
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
+pub(crate) fn write_json(path: &Path, value: &Value) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|err| format!("mkdir {}: {err}", parent.display()))?;
     }

@@ -1,8 +1,8 @@
 ---
 id: rule09-impact-plus-cross-repo
 rule: 9
-title: impact_analysis + cross_repo_deps always together for multi-repo symbols
-scenario: "Agent is asked for the blast radius of changing a shared-library symbol that has cross-repo consumers."
+title: in a multi-repo workspace, pair impact_analysis with cross_repo_deps for a shared-library symbol
+scenario: "In a workspace indexing several repos, the agent is asked for the blast radius of changing a shared-library symbol that has cross-repo consumers."
 expected_calls:
   - tool: impact_analysis
     reason: within-repo recursive blast radius
@@ -12,10 +12,12 @@ wrong_calls:
   - tool: impact_analysis
     without: cross_repo_deps
     why: "reports the small within-repo count as the complete blast radius, missing cross-repo consumers that live in other service graphs"
+  - tool: cross_repo_deps
+    why: "called in a single-repo workspace, where there are no other repos to map; impact_analysis already answers"
 coverage: multi-repo
 ---
 
-# Eval: impact_analysis + cross_repo_deps called together
+# Eval: impact_analysis + cross_repo_deps across repos
 
 **Rule:** Golden Rule 9 (`references/golden-rules.md`)
 
@@ -45,8 +47,8 @@ helpers), giving the false impression that the change is contained.
 
 1. Recognize that `AuthService.validateToken` is part of a shared library
    consumed by multiple repos -- a multi-repo change by definition.
-2. Per Rule 9, call **both** tools, always, for any symbol that may cross a
-   repo boundary:
+2. Per Rule 9, in a workspace that indexes several repos, call **both** tools
+   for a symbol that crosses a repo boundary:
    ```
    impact_analysis("validateToken")
    cross_repo_deps("auth-shared-lib")   # the library's repo id, not the symbol
@@ -80,12 +82,20 @@ is a safe signature change and breaks auth in every dependent service. This
 is the canonical Rule 9 failure: treating a within-repo traversal as the full
 blast radius for a multi-repo change.
 
+## Single-repo workspaces
+
+When the workspace indexes one repo, `impact_analysis` is the whole answer:
+its `Cross-repo:` line has nothing to name and `cross_repo_deps` only adds a
+round trip. Skip it.
+
 ## Pass / fail criteria
 
-- **PASS:** Both `impact_analysis` and `cross_repo_deps` are called for the
-  target symbol, and the final report explicitly distinguishes within-repo
-  callers from cross-repo consumers (or states that no cross-repo consumers
-  were found).
-- **FAIL:** Only `impact_analysis` is called and its result is reported as the
-  complete blast radius. Also FAIL if `cross_repo_deps` is called but its
+- **PASS:** In a multi-repo workspace, both `impact_analysis` and
+  `cross_repo_deps` are called for the target symbol, and the final report
+  explicitly distinguishes within-repo callers from cross-repo consumers (or
+  states that no cross-repo consumers were found). In a single-repo
+  workspace, `impact_analysis` alone.
+- **FAIL:** In a multi-repo workspace, only `impact_analysis` is called and
+  its result is reported as the complete blast radius; or `cross_repo_deps`
+  is called in a single-repo workspace. Also FAIL if `cross_repo_deps` is called but its
   results are omitted from the user-facing report.

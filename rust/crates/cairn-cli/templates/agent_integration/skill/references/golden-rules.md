@@ -29,24 +29,24 @@ substring LIKE) so it works as a shortcut when you're fairly confident in the
 name — but it can return up to 50 results on substring match, which is noisy.
 `search_symbols` with BM25 ranking is the safer entry point.
 
-## Rule 2 — One discovery question = one tool (no parallel fan-out)
+## Rule 2 — One question = one call (no fan-out, no fixed chain)
 
-Never fire 5 tools in parallel for the same question. Each tool returns
-deterministic L1 graph data — combining multiple results means synthesizing
-(L2 territory), not reading ground truth.
+Never fire several tools in parallel for the same question, and don't run a
+fixed sequence "just in case". `explore` is the one-call aggregator: FTS5
+search → 1-hop callers+callees → verbatim source → depth-2 blast radius →
+ambiguous dispatch hops. Each extra call costs a round trip and its output
+stays in context for the rest of the session.
 
-**Exception: sequential pre-edit chains are fine** — each call depends on the
-previous:
+A second call is right only when the first one's output asks for it:
+
 ```
-ask_compass(file_path)      →  get symbol name + context
-find_definition(symbol)     →  confirm location + repo
-get_callers(symbol)         →  within-repo dependents
-cross_repo_deps(repo)       →  cross-repo dependents
-impact_analysis(symbol)     →  recursive blast radius
+explore(symbol)                  →  enough for most edits
+  └ public signature/contract changes and the blast radius is wider than explore named?
+       get_callers(names=[...])  →  the next hop, by name
+       impact_analysis(symbol)   →  count per depth + affected tests
+         └ several repos indexed and its Cross-repo: line names consumers?
+              cross_repo_deps(repo)                     [Rule 9]
 ```
-The `explore` tool exists as the one-call aggregator: FTS5 search → 1-hop
-callers+callees → verbatim source → blast radius (depth 2) → ambiguous dispatch
-hops. Use it when one tool is enough.
 
 ## Rule 3 — search_symbols is the default entry point for discovery
 
@@ -59,17 +59,22 @@ handles wildcards and underscore-split names. It's the reliable first step from
 `explore` tool orchestrates both automatically (FTS5 first, semantic fallback
 when FTS5 finds < 3 results).
 
-## Rule 4 — No freshness catch-up at boot; no per-query freshness check
+## Rule 4 — MCP answers do not check freshness; CLI reads do
 
-The daemon runs no freshness catch-up at boot: edits made while the server
-was down stay unindexed until the next `cairn update`/`cairn build`. Tool
-calls do NOT re-check file freshness per-query and carry no per-file staleness
-banner; only a repository an interrupted build left marked `building` is named in one.
+The MCP daemon answers from the graph as last indexed. It runs no freshness
+catch-up at boot, no per-query drift probe and prints no per-file staleness
+banner; only a repository an interrupted build left marked `building` is
+named in one.
 
-`cairn update` run while the daemon serves is visible without a restart —
-pooled connections are revalidated when the store is swapped. There is **no
-MCP tool for index status**. Run `cairn stats` from the CLI if you need to
-verify. If you suspect stale data: `cairn update`.
+CLI reads (`cairn def`, `cairn callers`, `cairn impact`, `cairn story`, ...)
+probe the indexed files for size/mtime drift before answering and reindex the
+drifted ones (`--no-refresh` or `CAIRN_NO_REFRESH=1` skips it); when they
+cannot, they print a `Stale graph:` line naming the files.
+
+The `post_edit` hook re-indexes each file the agent edits. Changes that
+arrive another way (a pull, a branch switch, codegen) need `cairn update`;
+the daemon sees the result without a restart. There is **no MCP tool for
+index status**: `cairn stats` from the CLI.
 
 ## Rule 5 — Inheritance edges are limited by tree-sitter parsing; don't retry
 
@@ -134,17 +139,21 @@ mode (only resolved edges). Empty precise result ≠ "no callers" — it means
 Precise is ground truth for refactoring. Fuzzy is a hypothesis generator for
 auditing and dead-code hunting.
 
-## Rule 9 — impact_analysis + cross_repo_deps always together
+## Rule 9 — cross_repo_deps only when the workspace spans several repos
 
-`impact_analysis` only traverses callers **within one repo**. For a multi-repo
-workspace (cairn's core use case), neither tool alone gives the full
-"what breaks" picture.
+`impact_analysis` traverses callers **within one repo**; its `Cross-repo:`
+line names the repos that depend on that repo. In a single-repo workspace
+there is nothing more to find, so `cross_repo_deps` is a wasted call.
 
-Always call both:
+When the workspace indexes several repos (`repo_map` or `cairn status`
+lists them) and the symbol is consumed across a repo boundary, pair them:
 ```
 impact_analysis(symbol)     →  within-repo recursive caller chain
 cross_repo_deps(repo)       →  which repos import from yours
 ```
+`cross_repo_deps` takes the repo id, not the symbol, and maps imports at
+repo level; it does not resolve call sites. Report both halves, or say
+explicitly that no repo depends on it.
 
 ## Rule 10 — Mutations via CLI, reads via MCP
 
@@ -164,3 +173,18 @@ graph through MCP tools.
 Exception: `generate_flow` is an MCP write that creates a `compass/flow-*`
 doc (critic-gated) — the one generation tool available without the CLI. Use
 it when you need to document a flow mid-session without switching to the CLI.
+
+## Rule 11 — A story goes through trace_flow(story); record only what the user confirms
+
+Story text, a requirement or acceptance criteria — pasted, or read from a file
+the user names; cairn never fetches tickets — goes to
+`trace_flow(story="<text>")` as given. It returns the entry, numbered steps
+with `file:line`, a diagram and a verdict per criterion in one call; tracing
+the same flow by hand with `explore`, Grep and reads costs several times the
+tokens and has no criterion check.
+
+`record_memory(type="flow", body=<story text>)` stores the traced flow as
+confirmed, and later matching stories answer from it. Record it only after the
+user agrees with the flow: an unconfirmed flow would answer future checks with
+an unreviewed entry. A read-only agent (`flow-analyst`) never records; it
+returns the call for the main agent to make once the user approves.

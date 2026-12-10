@@ -9,6 +9,7 @@ use super::clients_install::{
     truncate_200, uninstall_bases, uninstall_shared_assets,
 };
 use super::detect::{hooks_have_cairn, json_has_cairn};
+use super::manifest::{RETIRED_AGENTS, RETIRED_CURSOR_SUBAGENTS, retire};
 use super::paths_config::{agy_config_path, claude_desktop_config_path, which};
 use super::templates::{
     agents_instructions, claude_agent_md, claude_command_md, claude_instructions, omp_agent_md,
@@ -18,7 +19,7 @@ use super::uninstall_strip::{
     rm_if_ours, rm_if_ours_any, rm_tree_if_cairn, rmdir_if_empty, strip_hooks_matching, strip_mcp,
     strip_mcp_kilo, strip_mcp_opencode, strip_mcp_zcode,
 };
-use super::{InstallResult, SLASH_COMMANDS};
+use super::{FLOW_ANALYST, FLOW_ANALYST_MD, InstallResult, SLASH_COMMANDS};
 
 fn mcp_remove_user_scope(res: &mut InstallResult) {
     if which("claude").is_none() {
@@ -83,22 +84,15 @@ pub(super) fn uninstall_cursor(ws: &Path, res: &mut InstallResult, scope: &str) 
             &template("cursor/cairn.mdc"),
             res,
         );
+        let subagents = base.join(".cursor").join("subagents");
         rm_if_ours(
-            &base
-                .join(".cursor")
-                .join("subagents")
-                .join("cairn-explorer.json"),
-            &template("cursor/cairn-explorer.json"),
+            &subagents.join("flow-analyst.json"),
+            &template(FLOW_ANALYST),
             res,
         );
-        rm_if_ours(
-            &base
-                .join(".cursor")
-                .join("subagents")
-                .join("knowledge-steward.json"),
-            &template("cursor/knowledge-steward.json"),
-            res,
-        );
+        for (retired, shipped) in RETIRED_CURSOR_SUBAGENTS {
+            retire(&subagents.join(retired), shipped, false, res);
+        }
         strip_hooks_matching(&base.join(".cursor").join("hooks.json"), res);
         rmdir_if_empty(&base.join(".cursor").join("rules"), res);
         rmdir_if_empty(&base.join(".cursor").join("subagents"), res);
@@ -213,15 +207,13 @@ pub(super) fn uninstall_omp(ws: &Path, res: &mut InstallResult, scope: &str) {
         strip_mcp(&omp_mcp_path(ws, s), res);
         let agents_dir = omp_agents_dir(ws, s);
         rm_if_ours(
-            &agents_dir.join("cairn-explorer.md"),
-            &omp_agent_md("cursor/cairn-explorer.json"),
+            &agents_dir.join(FLOW_ANALYST_MD),
+            &omp_agent_md(FLOW_ANALYST),
             res,
         );
-        rm_if_ours(
-            &agents_dir.join("knowledge-steward.md"),
-            &omp_agent_md("cursor/knowledge-steward.json"),
-            res,
-        );
+        for retired in RETIRED_AGENTS {
+            retire(&agents_dir.join(retired), &[], false, res);
+        }
     }
 }
 
@@ -307,15 +299,18 @@ pub(super) fn uninstall_cross_tool(
             );
         }
         rm_if_ours(
-            &agents_dir.join("agents").join("cairn-explorer.md"),
-            &claude_agent_md("cursor/cairn-explorer.json"),
+            &agents_dir.join("agents").join(FLOW_ANALYST_MD),
+            &claude_agent_md(FLOW_ANALYST),
             &mut res,
         );
-        rm_if_ours(
-            &agents_dir.join("agents").join("knowledge-steward.md"),
-            &claude_agent_md("cursor/knowledge-steward.json"),
-            &mut res,
-        );
+        for retired in RETIRED_AGENTS {
+            retire(
+                &agents_dir.join("agents").join(retired),
+                &[],
+                false,
+                &mut res,
+            );
+        }
         rmdir_if_empty(&agents_dir.join("commands"), &mut res);
         rmdir_if_empty(&agents_dir.join("agents"), &mut res);
         rmdir_if_empty(&agents_dir.join("skills"), &mut res);

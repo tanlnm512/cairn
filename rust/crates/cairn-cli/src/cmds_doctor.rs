@@ -19,7 +19,9 @@ use crate::json_compat;
 use crate::store_paths;
 
 use embed_server::check_embed_server;
-use environment::{check_config, check_daemon, check_environment};
+use environment::{
+    check_agent_files, check_config, check_daemon, check_environment, check_flow_skills,
+};
 use fix::{apply_doctor_fixes, fix_summary_lines};
 use store_checks::{
     check_ann, check_concurrency, check_edge_signals, check_embeddings, check_freshness,
@@ -139,6 +141,7 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
             "store not found at {db} -- run `cairn init` + `cairn build` first"
         ));
         degraded.push(check_environment(db));
+        degraded.push(check_agent_files());
         return degraded;
     }
     let conn = match open_store(path) {
@@ -146,6 +149,7 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
         Err(e) => {
             let mut degraded = db_unavailable_results(&e.to_string());
             degraded.push(check_environment(db));
+            degraded.push(check_agent_files());
             return degraded;
         }
     };
@@ -153,6 +157,7 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
     if schema.status == FAIL {
         let mut degraded = db_unavailable_with_schema(schema);
         degraded.push(check_environment(db));
+        degraded.push(check_agent_files());
         return degraded;
     }
     let mut results = vec![schema, check_embeddings(&conn), check_ann(&conn)];
@@ -169,6 +174,8 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
     results.push(check_config());
     results.push(check_daemon());
     results.push(check_environment(db));
+    results.push(check_agent_files());
+    results.extend(check_flow_skills());
     results
 }
 

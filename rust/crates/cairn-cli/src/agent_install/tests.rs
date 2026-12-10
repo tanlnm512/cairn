@@ -29,12 +29,12 @@ use super::paths_config::{
 use super::spawn_with_timeout;
 use super::templates::{
     GENERATED_MARKER, agents_instructions, claude_agent_md, claude_command_md, claude_instructions,
-    instructions_body, omp_agent_md, stamped, subagent_def,
+    has_marker_line, instructions_body, omp_agent_md, stamped, subagent_def,
 };
 #[cfg(unix)]
 use super::uninstall_strip::strip_mcp;
 use super::uninstall_strip::{rm_if_ours, strip_hooks_matching};
-use super::{CLIENTS, InstallResult};
+use super::{CLIENTS, InstallCtx, InstallOptions, InstallResult};
 
 use crate::agent_templates;
 
@@ -72,18 +72,21 @@ fn subagent_templates_only_name_catalog_tools() {
         .into_iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    for template_name in [
-        "cursor/cairn-explorer.json",
-        "cursor/knowledge-steward.json",
-    ] {
-        let sub = subagent_def(template_name);
-        let tools = sub["tools"].as_array().expect("tools array");
-        let unknown: Vec<&str> = tools
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|name| !catalog.iter().any(|known| known == name))
-            .collect();
-        assert!(unknown.is_empty(), "{template_name}: {unknown:?}");
+    let sub = subagent_def("cursor/flow-analyst.json");
+    let tools = sub["tools"].as_array().expect("tools array");
+    let unknown: Vec<&str> = tools
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|name| !catalog.iter().any(|known| known == name))
+        .collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+    let rendered = claude_agent_md("cursor/flow-analyst.json");
+    let tools_line = rendered
+        .lines()
+        .find(|line| line.starts_with("tools: "))
+        .expect("tools line");
+    for writer in ["Write", "Edit", "Bash", "record_memory", "generate_flow"] {
+        assert!(!tools_line.contains(writer), "{tools_line}");
     }
 }
 
@@ -262,7 +265,10 @@ fn install_aborts_the_client_when_the_config_backup_fails() {
     let path = dir.join("opencode.json");
     std::fs::write(&path, b"{not json").expect("seed");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
-    let res = install_opencode(&dir, false, false, "workspace");
+    let res = install_opencode(
+        &dir,
+        &InstallCtx::new(&dir, &InstallOptions::new("workspace")),
+    );
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
     assert_eq!(std::fs::read(&path).expect("bytes"), b"{not json");
     assert_eq!(res.notes.len(), 1, "{:?}", res.notes);
@@ -312,10 +318,7 @@ fn install_claude_workspace_writes_the_full_asset_set() {
     let report = install(
         &dir,
         Some(&["claude".to_string()]),
-        false,
-        false,
-        false,
-        "workspace",
+        &InstallOptions::new("workspace"),
     )
     .expect("install");
     let res = &report.results[0];
@@ -331,7 +334,7 @@ fn install_claude_workspace_writes_the_full_asset_set() {
     let command = std::fs::read_to_string(dir.join(".claude/commands/cairn.md")).expect("cmd");
     assert!(command.starts_with("---\ndescription: "), "{command}");
     // Subagents and hooks.
-    assert!(dir.join(".claude/agents/cairn-explorer.md").exists());
+    assert!(dir.join(".claude/agents/flow-analyst.md").exists());
     let settings = read_config(&dir.join(".claude/settings.json"));
     assert_eq!(
         settings["hooks"]["PostToolUse"][0]["matcher"],
@@ -485,16 +488,13 @@ fn omp_installs_flat_mcp_and_agents() {
     let report = install(
         &dir,
         Some(&["omp".to_string()]),
-        false,
-        false,
-        false,
-        "workspace",
+        &InstallOptions::new("workspace"),
     )
     .expect("install");
     let mcp = read_config(&dir.join(".omp/mcp.json"));
     assert_eq!(mcp["mcpServers"]["cairn"]["url"], daemon_mcp_url_for_test());
-    assert!(dir.join(".omp/agents/cairn-explorer.md").exists());
-    let agent = std::fs::read_to_string(dir.join(".omp/agents/cairn-explorer.md")).expect("agent");
+    assert!(dir.join(".omp/agents/flow-analyst.md").exists());
+    let agent = std::fs::read_to_string(dir.join(".omp/agents/flow-analyst.md")).expect("agent");
     assert!(agent.starts_with("---\nname: "), "{agent}");
     assert_eq!(report.results[0].client, "omp");
     let report = uninstall(&dir, Some(&["omp".to_string()]), "workspace").expect("uninstall");
@@ -514,10 +514,7 @@ fn cross_tool_tree_installs_and_uninstalls_by_template_bytes() {
     let report = install(
         &dir,
         Some(&["kilo".to_string()]),
-        false,
-        false,
-        false,
-        "workspace",
+        &InstallOptions::new("workspace"),
     )
     .expect("install");
     assert!(report.cross_tool.is_some());
@@ -615,10 +612,9 @@ fn instruction_files_embed_the_shared_body() {
     // CLAUDE.md / AGENTS.md composition reuses the extracted instruction body.
     let claude = claude_instructions();
     assert!(claude.contains("# Codebase Intelligence (Cairn)"));
-    assert!(claude.contains("## Workflow: explore-first"));
+    assert!(claude.contains(instructions_body().as_str()));
     let agents = agents_instructions();
     assert!(agents.contains("# Codebase Intelligence System"));
-    assert!(agents.contains("- Name: `cairn` (auto-connected at session start)"));
     assert!(agents.contains(instructions_body().as_str()));
 }
 
@@ -674,16 +670,13 @@ fn shared_agents_hub_symlinks_workspace_and_global_clients() {
         install(
             &dir,
             Some(&["claude".to_string(), "zcode".to_string()]),
-            false,
-            false,
-            false,
-            "workspace",
+            &InstallOptions::new("workspace"),
         )
         .expect("install ws");
 
         assert!(dir.join(".agents/skills/cairn/SKILL.md").exists());
         assert!(dir.join(".agents/commands/cairn.md").exists());
-        assert!(dir.join(".agents/agents/cairn-explorer.md").exists());
+        assert!(dir.join(".agents/agents/flow-analyst.md").exists());
 
         #[cfg(unix)]
         {
@@ -726,10 +719,7 @@ fn shared_agents_hub_symlinks_workspace_and_global_clients() {
         install(
             home,
             Some(&["agy".to_string(), "droid".to_string()]),
-            false,
-            false,
-            false,
-            "global",
+            &InstallOptions::new("global"),
         )
         .expect("install global");
         assert!(home.join(".agents/skills/cairn/SKILL.md").exists());
@@ -782,10 +772,7 @@ fn hook_binary_validation_and_global_repair() {
         let report = install(
             &ws,
             Some(&["claude".to_string()]),
-            false,
-            false,
-            false,
-            "workspace",
+            &InstallOptions::new("workspace"),
         )
         .expect("install ws");
         assert!(
@@ -1141,7 +1128,16 @@ fn write_failures_are_recorded_instead_of_vanishing() {
     // A directory where a generated file belongs makes the rename fail.
     let blocked = dir.join(".cursor").join("rules").join("cairn.mdc");
     std::fs::create_dir_all(&blocked).expect("blocked slot");
-    let res = install_cursor(&dir, true, false, "workspace");
+    let res = install_cursor(
+        &dir,
+        &InstallCtx::new(
+            &dir,
+            &InstallOptions {
+                force: true,
+                ..InstallOptions::new("workspace")
+            },
+        ),
+    );
     let shown = blocked.display().to_string();
     assert!(
         res.failed
@@ -1165,10 +1161,10 @@ fn write_failures_are_recorded_instead_of_vanishing() {
     let report = install(
         &dir,
         Some(&["cursor".to_string()]),
-        true,
-        false,
-        false,
-        "workspace",
+        &InstallOptions {
+            force: true,
+            ..InstallOptions::new("workspace")
+        },
     )
     .expect("install");
     assert!(
@@ -1279,12 +1275,12 @@ fn uninstall_removes_marker_bearing_files_and_keeps_foreign_ones() {
     );
     for generated in [
         claude_command_md("cairn"),
-        claude_agent_md("cursor/cairn-explorer.json"),
-        omp_agent_md("cursor/cairn-explorer.json"),
+        claude_agent_md("cursor/flow-analyst.json"),
+        omp_agent_md("cursor/flow-analyst.json"),
         claude_instructions(),
         agents_instructions(),
     ] {
-        assert!(generated.contains(GENERATED_MARKER), "{generated}");
+        assert!(has_marker_line(&generated), "{generated}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1297,7 +1293,7 @@ fn zcode_global_install_stays_out_of_the_workspace() {
             &json!({"mcp": {"servers": {"cairn": {"url": "stale"}, "user": {"url": "u"}}}}),
         );
         let ws = tmp_dir("zcode-global-ws");
-        let res = install_zcode(&ws, false, false, "global");
+        let res = install_zcode(&ws, &InstallCtx::new(&ws, &InstallOptions::new("global")));
         assert!(
             !ws.join("AGENTS.md").exists(),
             "global scope writes no workspace file"
@@ -1324,7 +1320,10 @@ fn zcode_global_install_stays_out_of_the_workspace() {
             res.notes
         );
 
-        let _res = install_zcode(&ws, false, false, "workspace");
+        let _res = install_zcode(
+            &ws,
+            &InstallCtx::new(&ws, &InstallOptions::new("workspace")),
+        );
         assert!(
             ws.join("AGENTS.md").exists(),
             "workspace scope still writes it"
@@ -1341,7 +1340,7 @@ fn a_missing_client_cli_is_a_registration_failure_and_is_explained_at_uninstall(
         std::fs::create_dir_all(&empty_path).expect("dir");
         let path_var = empty_path.to_string_lossy().into_owned();
         with_env_var("PATH", Some(&path_var), || {
-            let res = install_claude(home, false, false, "global");
+            let res = install_claude(home, &InstallCtx::new(home, &InstallOptions::new("global")));
             assert!(!res.failed.is_empty(), "{:?}", res.notes);
             assert!(
                 res.notes
@@ -1587,10 +1586,11 @@ fn dry_run_lists_hook_repos_and_the_embedded_key_note() {
         let report = install(
             &dir,
             Some(&["opencode".to_string()]),
-            false,
-            true,
-            true,
-            "workspace",
+            &InstallOptions {
+                dry_run: true,
+                git_hooks: true,
+                ..InstallOptions::new("workspace")
+            },
         )
         .expect("install");
         assert_eq!(report.git_hooks_installed, ["repo"], "planned, not written");

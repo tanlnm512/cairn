@@ -19,20 +19,20 @@ pub const TEMPLATES: &[(&str, &str)] = &[
         include_str!("../templates/agent_integration/commands/cairn-refresh.md"),
     ),
     (
-        "commands/cairn-ship.md",
-        include_str!("../templates/agent_integration/commands/cairn-ship.md"),
+        "commands/cairn-story.md",
+        include_str!("../templates/agent_integration/commands/cairn-story.md"),
     ),
     (
-        "cursor/cairn-explorer.json",
-        include_str!("../templates/agent_integration/cursor/cairn-explorer.json"),
+        "commands/cairn-ship.md",
+        include_str!("../templates/agent_integration/commands/cairn-ship.md"),
     ),
     (
         "cursor/cairn.mdc",
         include_str!("../templates/agent_integration/cursor/cairn.mdc"),
     ),
     (
-        "cursor/knowledge-steward.json",
-        include_str!("../templates/agent_integration/cursor/knowledge-steward.json"),
+        "cursor/flow-analyst.json",
+        include_str!("../templates/agent_integration/cursor/flow-analyst.json"),
     ),
     (
         "skill/SKILL.md",
@@ -45,6 +45,12 @@ pub const TEMPLATES: &[(&str, &str)] = &[
     (
         "skill/evals/rule01-ambiguous-name.md",
         include_str!("../templates/agent_integration/skill/evals/rule01-ambiguous-name.md"),
+    ),
+    (
+        "skill/evals/rule02-one-explore-before-edit.md",
+        include_str!(
+            "../templates/agent_integration/skill/evals/rule02-one-explore-before-edit.md"
+        ),
     ),
     (
         "skill/evals/rule06-impact-common-name.md",
@@ -65,6 +71,10 @@ pub const TEMPLATES: &[(&str, &str)] = &[
     (
         "skill/evals/rule10-mutations-via-cli.md",
         include_str!("../templates/agent_integration/skill/evals/rule10-mutations-via-cli.md"),
+    ),
+    (
+        "skill/evals/rule11-story-flow.md",
+        include_str!("../templates/agent_integration/skill/evals/rule11-story-flow.md"),
     ),
     (
         "skill/references/cli-fallback.md",
@@ -114,11 +124,11 @@ mod tests {
     #[test]
     fn skill_tree_covers_the_whole_vendored_package() {
         let paths: Vec<&str> = TEMPLATES.iter().map(|(name, _)| *name).collect();
-        assert_eq!(paths.len(), 22);
+        assert_eq!(paths.len(), 24);
         assert!(paths.iter().all(|p| p.starts_with("skill/")
             || p.starts_with("commands/")
             || p.starts_with("cursor/")));
-        assert_eq!(skill_tree().count(), 14);
+        assert_eq!(skill_tree().count(), 16);
     }
 
     #[test]

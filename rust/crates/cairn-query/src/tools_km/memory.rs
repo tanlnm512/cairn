@@ -15,7 +15,7 @@ use super::util::{
     ToolError, err, iso_utc_date_now, iso_utc_now, parse_iso_ts, slugify, unique_suffix, ys,
 };
 
-pub const TIERS: &[&str] = &["raw", "drafts", "tribal", "archived"];
+pub const TIERS: &[&str] = &["raw", "drafts", "tribal", "archived", "pending"];
 pub const STANCES: &[&str] = &["preferred", "tentative", "contested"];
 pub const TIER_ORDER: &[&str] = &["tribal", "drafts", "raw", "archived"];
 
@@ -24,6 +24,7 @@ fn tier_dir(tier: &str) -> &'static str {
         "raw" => "memory/raw",
         "drafts" => "memory/drafts",
         "tribal" => "memory/tribal",
+        "pending" => "memory/pending",
         _ => "memory/archived",
     }
 }
@@ -33,8 +34,17 @@ fn tier_type_prefix(tier: &str) -> &'static str {
         "raw" => "Raw",
         "drafts" => "Draft",
         "archived" => "Archived",
+        "pending" => "Pending",
         _ => "Tribal",
     }
+}
+
+/// Days an auto-captured draft waits for review before it is dropped.
+pub const DRAFT_TTL_DAYS: i64 = 14;
+
+/// True for an auto-captured draft no one has reviewed yet: never recalled.
+pub fn is_pending(concept: &Concept) -> bool {
+    concept.ext_str("memory_tier") == Some("pending")
 }
 
 /// Map a memory score to a tier.
@@ -702,7 +712,7 @@ fn last_recalled(conn: &Connection, memory_path: &str) -> Option<String> {
     .flatten()
 }
 
-fn age_days(ts: &str) -> f64 {
+pub(super) fn age_days(ts: &str) -> f64 {
     let Some(secs) = parse_memory_timestamp(ts) else {
         return 0.0;
     };

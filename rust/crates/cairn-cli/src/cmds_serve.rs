@@ -166,6 +166,7 @@ pub fn run_foreground(args: ServeForegroundArgs) -> ExitCode {
         api_key: cairn_daemon::auth::resolve_daemon_api_key(args.api_key.as_deref()),
         allow_writes: args.allow_writes,
         compact: args.compact,
+        flow_confirmed: Some(crate::agent_install::flow_skill_hook),
     };
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,

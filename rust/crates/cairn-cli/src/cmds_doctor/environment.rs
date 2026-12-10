@@ -59,6 +59,87 @@ pub(super) fn check_config() -> CheckResult {
     )
 }
 
+/// Installed agent files against this binary: their recorded version and hand edits.
+pub(super) fn check_agent_files() -> CheckResult {
+    let workspace = crate::store_paths::resolve_workspace(None);
+    let installs = agent_install::agent_installs(&workspace);
+    if installs.is_empty() {
+        return result("agent_files", PASS, "no cairn agent files installed", None);
+    }
+    let stale = agent_install::outdated(&installs, agent_install::CAIRN_VERSION);
+    if !stale.is_empty() {
+        return result(
+            "agent_files",
+            WARN,
+            format!(
+                "written by an older cairn ({}) than this binary ({})",
+                agent_install::describe(&stale),
+                agent_install::CAIRN_VERSION
+            ),
+            Some(format!(
+                "run `{}` (this workspace) or `{}` (every indexed workspace)",
+                agent_install::REFRESH_WORKSPACE,
+                agent_install::REFRESH_ALL
+            )),
+        );
+    }
+    let edited: Vec<String> = installs
+        .iter()
+        .flat_map(|install| {
+            install
+                .hand_edited()
+                .into_iter()
+                .map(move |file| format!("{} {file}", install.scope))
+        })
+        .collect();
+    if !edited.is_empty() {
+        return result(
+            "agent_files",
+            WARN,
+            format!(
+                "{} hand-edited file(s) a refresh keeps: {}",
+                edited.len(),
+                edited.join(", ")
+            ),
+            Some(format!(
+                "`{} --force` replaces them with cairn's version",
+                agent_install::REFRESH_WORKSPACE
+            )),
+        );
+    }
+    let scopes: Vec<&str> = installs.iter().map(|i| i.scope).collect();
+    result(
+        "agent_files",
+        PASS,
+        format!(
+            "{} current with cairn {}",
+            scopes.join(" and "),
+            agent_install::CAIRN_VERSION
+        ),
+        None,
+    )
+}
+
+/// Flow skills whose flow can no longer be re-derived; None when none is stale.
+pub(super) fn check_flow_skills() -> Option<CheckResult> {
+    let workspace = crate::store_paths::resolve_workspace(None);
+    let stale = agent_install::stale_flow_skills(&workspace);
+    let first = stale.first()?;
+    Some(result(
+        "flow_skills",
+        WARN,
+        format!(
+            "{} stale flow skill(s): {}; the code they describe changed",
+            stale.len(),
+            stale.join(", ")
+        ),
+        Some(format!(
+            "run `cairn story --recheck {}`, review the flow, and confirm the story again",
+            first.trim_start_matches("cairn-flow-")
+        )),
+    ))
+}
+
 pub(super) fn check_daemon() -> CheckResult {
     let (d_port, d_host) = cairn_daemon::lifecycle::daemon_bind();
     let port = d_port.unwrap_or(cairn_daemon::lifecycle::DEFAULT_PORT);

@@ -30,7 +30,65 @@ fn story_text(args: &StoryArgs) -> Result<String, String> {
     }
 }
 
+fn knowledge_path(args: &StoryArgs) -> String {
+    args.knowledge.clone().unwrap_or_else(|| {
+        crate::cmds_knowledge::knowledge_default_for(args.db.as_deref())
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+/// `--recheck`: the selected confirmed flows re-run against the current code; exits
+/// non-zero when one drifted or broke.
+fn recheck(args: &StoryArgs, selector: &str) -> ExitCode {
+    let db = db_arg(&args.db);
+    let conn = match read_or_exit(&db) {
+        Ok(conn) => conn,
+        Err(code) => return code,
+    };
+    let workspace = conn_store_workspace(&db);
+    let bundle = cairn_query::tools_km::Bundle::new(knowledge_path(args));
+    let flows: Vec<_> = cairn_query::tools_flow::confirmed_flows(&bundle)
+        .into_iter()
+        .filter(|flow| selector.is_empty() || flow.selected_by(selector))
+        .collect();
+    if flows.is_empty() && !selector.is_empty() {
+        return command_error(&format!(
+            "no confirmed flow matches '{selector}'; `cairn story --recheck` lists them all"
+        ));
+    }
+    let mut checks = Vec::new();
+    for flow in &flows {
+        match cairn_query::tools_flow::recheck(&conn, Path::new(&workspace), flow, args.max_depth) {
+            Ok(check) => checks.push(check),
+            Err(err) => return command_error(&err.to_string()),
+        }
+    }
+    if args.as_json {
+        let flows: Vec<serde_json::Value> = checks.iter().map(|c| c.to_json()).collect();
+        println!(
+            "{}",
+            cairn_query::json_compat::dumps_compact(&serde_json::json!({ "flows": flows }))
+        );
+    } else if checks.is_empty() {
+        println!("No confirmed flows. Confirm one with `cairn story --confirm`.");
+    } else {
+        for check in &checks {
+            println!("{}", check.to_text());
+        }
+    }
+    if checks.iter().any(|c| c.drifted()) {
+        negative_answer()
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 pub(super) fn story(args: StoryArgs) -> ExitCode {
+    if let Some(selector) = args.recheck.as_deref() {
+        let selector = if args.all { "" } else { selector };
+        return recheck(&args, selector);
+    }
     let text = match story_text(&args) {
         Ok(text) if !text.trim().is_empty() => text,
         Ok(_) => return usage_error("the story is empty"),
@@ -42,12 +100,8 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
         Err(code) => return code,
     };
     let workspace = conn_store_workspace(&db);
-    let knowledge = args.knowledge.clone().unwrap_or_else(|| {
-        crate::cmds_knowledge::knowledge_default_for(args.db.as_deref())
-            .to_string_lossy()
-            .into_owned()
-    });
-    let bundle = cairn_query::tools_km::Bundle::new(knowledge);
+    let knowledge = knowledge_path(&args);
+    let bundle = cairn_query::tools_km::Bundle::new(&knowledge);
     let read_only = display::env_flag("CAIRN_READ_ONLY");
     if args.confirm && read_only {
         return usage_error("--confirm writes the knowledge store; unset CAIRN_READ_ONLY");
@@ -73,6 +127,13 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
         },
         _ => None,
     };
+    let skills = match &confirmed {
+        Some(_) => {
+            crate::agent_install::sync_flow_skills(Path::new(&workspace), &conn, &bundle, None)
+                .lines()
+        }
+        None => Vec::new(),
+    };
     if args.as_json {
         let mut value = flow.to_json();
         if let Some(recorded) = &confirmed {
@@ -81,6 +142,7 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
                 "confirmations": recorded.confirmations,
                 "superseded": recorded.superseded,
                 "steps": recorded.steps,
+                "skills": skills,
             });
         }
         println!("{}", cairn_query::json_compat::dumps_compact(&value));
@@ -88,6 +150,9 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
         println!("{}", flow.to_text());
         if let Some(recorded) = &confirmed {
             println!("{}", recorded.line("story flow"));
+        }
+        for line in &skills {
+            println!("{line}");
         }
     }
     if flow.traced() {

@@ -1218,7 +1218,8 @@ fn memory_capture_records_only_candidates_meeting_the_output_spec() {
     let (out, _) = capture_with(&fx, "claude", SPEC_LINES, "one turn");
     assert!(out.ok(), "{}", out.report());
     assert!(
-        out.stdout.contains("Captured 1 memories from session s1."),
+        out.stdout
+            .contains("Captured 1 draft memories from session s1;"),
         "{}",
         out.stdout
     );
@@ -1231,6 +1232,93 @@ fn memory_capture_records_only_candidates_meeting_the_output_spec() {
     let files = memory_files(&fx.ws.join(".knowledge"));
     assert_eq!(files.len(), 1, "{files:?}");
     assert!(files[0].contains("title: Use one"), "{}", files[0]);
+}
+
+#[test]
+#[cfg(unix)]
+fn captured_drafts_stay_out_of_recall_until_a_review_keeps_them() {
+    let fx = Fixture::new("capture-review");
+    let (out, _) = capture_with(&fx, "claude", SPEC_LINES, "one turn");
+    assert!(out.ok(), "{}", out.report());
+    let bundle = fx.ws.join(".knowledge");
+    let pending = "memory_tier: pending\nmemory_type: decision\n";
+    seed_memory(
+        &bundle,
+        "pending",
+        "unwanted",
+        "Use two",
+        "Call two.",
+        pending,
+    );
+    seed_memory(
+        &bundle,
+        "pending",
+        "forgotten",
+        "Use three",
+        "Call three.",
+        &format!("{pending}timestamp: '2020-01-01T00:00:00Z'\n"),
+    );
+    let search = |query: &str| {
+        let found = run(&fx, &["memory", "search", query, "--db", &fx.db], &[]);
+        assert!(found.ok(), "{}", found.report());
+        result_lines(&found.stdout)
+    };
+    assert_eq!(search("one"), 0, "a draft is never recalled");
+
+    let hook_env = [
+        pin("CAIRN_WORKSPACE", text(&fx.ws)),
+        pin("CAIRN_DB", fx.db.clone()),
+        pin("CAIRN_KNOWLEDGE", text(&bundle)),
+    ];
+    let started = run_cairn(
+        &fx.home,
+        Some(&fx.repo),
+        &hook_env,
+        &["hooks", "run", "session_start"],
+        Some("{}"),
+    );
+    assert!(started.ok(), "{}", started.report());
+    assert!(
+        started.stdout.contains("ask which to keep"),
+        "{}",
+        started.report()
+    );
+    assert!(started.stdout.contains("Use one"), "{}", started.stdout);
+    assert!(
+        !started.stdout.contains("Use three"),
+        "a draft past its review window expires: {}",
+        started.stdout
+    );
+    let id = started
+        .stdout
+        .lines()
+        .find(|line| line.contains("Use one"))
+        .and_then(|line| line.split_whitespace().next())
+        .expect("draft id")
+        .to_string();
+
+    let reviewed = run(
+        &fx,
+        &[
+            "memory", "review", "--keep", &id, "--drop", "unwanted", "--db", &fx.db,
+        ],
+        &[],
+    );
+    assert!(reviewed.ok(), "{}", reviewed.report());
+    assert!(
+        reviewed.stdout.contains("Kept -> memory/tribal/"),
+        "{}",
+        reviewed.stdout
+    );
+    assert_eq!(search("one"), 1, "a kept draft is recalled");
+    assert_eq!(search("two"), 0, "a dropped draft is gone");
+    let listed = run(&fx, &["memory", "review", "--db", &fx.db], &[]);
+    assert_eq!(
+        listed.stdout.trim(),
+        "No drafts awaiting review.",
+        "{}",
+        listed.report()
+    );
 }
 
 #[test]

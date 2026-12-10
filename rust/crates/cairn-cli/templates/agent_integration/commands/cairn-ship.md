@@ -1,24 +1,19 @@
 ---
-description: Capture learnings after finishing a task by refreshing the graph and recording decisions, patterns, and mistakes. Use when work is done.
+description: Capture what this session learned as cairn memories (decisions, patterns, mistakes, workarounds). Use when work is done and something is worth keeping.
 ---
 
 # Post-Work Knowledge Capture
 
-After completing a coding task. Golden Rule 10: reads + per-item writes via MCP,
-bulk mutations via CLI.
+Hooks already re-index edited files. If files changed another way this
+session (a pull, a branch switch, codegen), run `cairn update` first.
 
-1. Run `cairn update` to refresh the graph with any code changes (mutation — CLI only)
-2. Analyze what was done in this session:
-   - What files were changed?
-   - What decisions were made?
-   - Were there any errors or gotchas encountered?
-3. For each learning, call `record_memory(type, title, body, confidence)` (MCP write tool):
-   Types: decision, pattern, mistake, workaround
-   IMPORTANT: the title should contain the key symbol name, because recall_memory
-   is symbol/title-keyed, not full-text. Good: "ApiFactory uses per-flavor base URLs".
-   Bad: "we changed how URLs work". Future sessions search by symbol.
-4. Run `cairn memory batch-critic` to process pending drafts (bulk mutation — CLI only)
-5. If any memory scored above 0.7, suggest:
-   `cairn memory promote <path>` (files it as a compass/wiki concept — CLI only)
+1. Look at what was done: files changed, decisions made, errors and gotchas
+   hit.
+2. For each learning worth keeping, call
+   `record_memory(type, title, body, confidence)` with type `decision`,
+   `pattern`, `mistake` or `workaround`. Put the key symbol name in the
+   title, since `recall_memory` matches titles and symbols first. Good:
+   "ApiFactory uses per-flavor base URLs". Bad: "we changed how URLs work".
+3. Skip it when nothing non-obvious was learned.
 
-Report what was captured and any memories worth promoting.
+Report what was recorded.

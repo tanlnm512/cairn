@@ -119,6 +119,20 @@ it isn't running; `install-agents` writes this with your generated key):
 
 Claude Desktop has no URL MCP surface and is reported unsupported.
 
+After `cairn upgrade`, refresh the installed skill, commands and agents with
+`cairn install-agents --refresh` (add `--all-workspaces` for every indexed
+workspace). It updates the files cairn wrote, removes ones it no longer ships,
+and keeps any you edited (`--force` overwrites them); `cairn doctor` and the
+Claude Code session-start hook say when a refresh is due.
+
+The install writes a short routing table into `CLAUDE.md` / `AGENTS.md`
+(`explore` for how-it-works, what-breaks and business-rule questions,
+`trace_flow` for stories), the `cairn` skill, the slash commands
+(`/cairn-prep`, `/cairn-story`, `/cairn-ship`, `/cairn-refresh`,
+`/cairn-audit`) and one read-only `flow-analyst` subagent that traces a
+story or a rule across the graph. Cairn never fetches tickets: paste the story
+text or pass a file.
+
 ### 3. Index your repository
 
 ```bash
@@ -241,7 +255,9 @@ fundamentally cannot see.
   API across registered repos; `impact_analysis` reports consumer reach.
 - **Code-grounded memory** — decisions / patterns / mistakes / workarounds,
   symbol-keyed, recalled alongside graph results; promotion and decay
-  lifecycles keep it honest. Bi-temporal semantics: every memory carries a
+  lifecycles keep it honest. What the session-end hook captures is held as
+  drafts that recall never returns; `cairn memory review` keeps or drops them
+  (the session-start hook asks), and unreviewed drafts expire after 14 days. Bi-temporal semantics: every memory carries a
   validity interval, `--as-of <date>` recall answers point-in-time queries,
   renamed/removed symbols auto-expire their memories (successor-linked, never
   deleted), and `cairn memory timeline <symbol>` shows the history.
@@ -257,9 +273,12 @@ fundamentally cannot see.
   a pasted user story, picks the route or function that implements it, and
   returns numbered steps with `file:line` links, a Mermaid diagram and a
   found / not-found / unclear verdict per acceptance criterion; deterministic,
-  no LLM. `--confirm` (MCP: `record_memory` type=flow) keeps the flow, and a
-  matching story, `explore` or `semantic_search` query answers from it until
-  a symbol it names changes. `cargo xtask flow-bench` measures both.
+  no LLM. `--confirm` (MCP: `record_memory` type=flow) keeps the flow with its
+  story, and a matching story, `explore` or `semantic_search` query answers from
+  it until a symbol it names changes. `cairn story --recheck` re-runs every
+  confirmed story against the current code (unchanged, changed, drifted or
+  broken), and each confirmed flow is rendered as a `cairn-flow-<slug>` skill
+  that follows the code. `cargo xtask flow-bench` measures both.
 - **Cross-repo federation** — `federated_search` and `cairn federated-search`
   merge results across every registered workspace store with per-repo
   attribution; `cairn ask --all-repos` routes questions across the
@@ -377,9 +396,9 @@ channel runs the same binary. The essentials:
 | `cairn pack --task "<text>" --budget <N>` | One-shot token-budgeted context block: ranked sources, blast lines, compass excerpt, memories |
 | `cairn review` | Diff-scoped review pack (`--base`), pre-submit memory guard (`--pre-submit [--gate]`), comment capture (`--capture-event`) |
 | `cairn context <file>` | Compass + memory + wiki context for a file |
-| `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`) |
-| `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `search --as-of <date>`) |
-| `cairn install-agents` / `cairn uninstall` | Wire / remove agent integration |
+| `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`); `--recheck [FLOW]` re-verifies confirmed flows and exits 1 on drift |
+| `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `search --as-of <date>`, `review` for captured drafts) |
+| `cairn install-agents` / `cairn uninstall` | Wire / remove agent integration (`--refresh` updates installed files after an upgrade) |
 | `cairn doctor` | Health checks (PASS/WARN/FAIL; exit code gates CI) |
 | `cairn report` | Redacted diagnostic bundle for bug reports (never uploads) |
 
@@ -517,6 +536,7 @@ Repo dev gates and the frozen-oracle replays are the `xtask` crate:
 cargo xtask                       # list the dev gates and oracle replays
 cargo xtask parity --store self   # oracle replay against the release binary
 make ci-local                     # clean-room CI replication in a Linux container
+cargo xtask agent-eval --compare  # local only: scores a real Claude Code run, spends tokens
 ```
 
 Releases are cut by tagging `vX.Y.Z`: the tag-triggered workflows publish the

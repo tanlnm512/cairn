@@ -1,6 +1,7 @@
 # Cairn: CLI Fallback
 
-If MCP tools are unavailable, use CLI commands (`cairn` is on PATH in the venv):
+If MCP tools are unavailable, use the `cairn` CLI. Its reads reindex drifted
+files before answering (`--no-refresh` skips that):
 
 - `cairn def <symbol>` -- find definition
 - `cairn callers <symbol>` -- who calls this

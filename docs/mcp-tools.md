@@ -73,7 +73,7 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 | Tool | Purpose |
 |---|---|
 | `record_memory` | capture decision / pattern / mistake / workaround (redacted + scored; optional `supersedes` concept id replaces a latest same-type memory — a same-title match alone only reports `possible_duplicate`). `type=flow` confirms a story flow (`body`: the story text, optional `entry_id`); `type=path` records an accepted `explore` / `semantic_search` answer (`title`: the query, `body`: the answering symbols, `tool`); both feed the [path cache](#path-cache). Write tool: needs an API key or `serve --allow-writes` |
-| `recall_memory` | symbol/title-keyed hybrid recall; optional `tier` filter (`raw`, `drafts`, `tribal` or `archived`) |
+| `recall_memory` | symbol/title-keyed hybrid recall; optional `tier` filter (`raw`, `drafts`, `tribal`, `archived` or `pending`); auto-captured drafts awaiting `cairn memory review` are returned only for `tier=pending` |
 
 ### Path cache
 

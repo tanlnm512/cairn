@@ -79,7 +79,7 @@ pub(crate) struct Step {
     pub(crate) symbol: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(crate) struct Criterion {
     pub(crate) id: String,
     pub(crate) file: String,
@@ -87,19 +87,20 @@ pub(crate) struct Criterion {
     pub(crate) evidence: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(crate) struct Expected {
     pub(crate) steps: Vec<Step>,
     pub(crate) criteria: Vec<Criterion>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Story {
     pub(crate) name: String,
     pub(crate) text: String,
     pub(crate) expected: Expected,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(crate) struct Gap {
     pub(crate) id: String,
     pub(crate) story: String,
@@ -218,7 +219,11 @@ fn is_criterion_line(line: &str) -> bool {
         .is_some_and(|(head, _)| !head.is_empty() && head.chars().all(|c| c.is_ascii_digit()))
 }
 
-fn check_symbol(files: &[(String, String)], file: &str, symbol: &str) -> Result<String, String> {
+pub(crate) fn check_symbol(
+    files: &[(String, String)],
+    file: &str,
+    symbol: &str,
+) -> Result<String, String> {
     let body = files
         .iter()
         .find(|(rel, _)| rel == file)

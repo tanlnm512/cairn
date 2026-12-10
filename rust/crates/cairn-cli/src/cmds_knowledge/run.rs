@@ -17,7 +17,8 @@ use super::helpers::{MEMORY_TYPES, usage_error};
 use super::memory::{
     memory_batch_critic, memory_capture, memory_consolidate, memory_decay, memory_demote,
     memory_digest, memory_embed, memory_evolve, memory_forget, memory_list, memory_promote,
-    memory_purge, memory_record, memory_reflect, memory_search, memory_stats, memory_timeline,
+    memory_purge, memory_record, memory_reflect, memory_review, memory_search, memory_stats,
+    memory_timeline,
 };
 use super::skill::skill_generate;
 use super::task_queue::{task_claim, task_complete, task_drop, task_list, task_show};
@@ -260,6 +261,12 @@ fn run_memory(group: MemoryGroup) -> ExitCode {
             db.as_deref(),
             knowledge.as_deref(),
         ),
+        MemoryGroup::Review {
+            keep,
+            drop,
+            db,
+            knowledge,
+        } => memory_review(&keep, &drop, db.as_deref(), knowledge.as_deref()),
         MemoryGroup::Stats { knowledge } => memory_stats(knowledge.as_deref()),
         MemoryGroup::Digest {
             limit,

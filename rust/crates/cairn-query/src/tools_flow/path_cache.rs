@@ -39,6 +39,10 @@ pub(crate) struct PathStep {
     pub detail: String,
     pub depth: usize,
     pub parent: Option<usize>,
+    /// Symbol id when the path was recorded; ids change on a rebuild, so it is a hint only.
+    pub id: Option<String>,
+    /// Hash of the step's source when the path was recorded.
+    pub hash: Option<String>,
 }
 
 /// A stored step found in the current graph; `text` holds a route's registration lines.
@@ -55,6 +59,15 @@ pub(crate) struct NewPath<'a> {
     pub terms: &'a BTreeMap<String, f64>,
     pub entry: &'a str,
     pub steps: Vec<PathStep>,
+    pub story: Option<StoryRecord<'a>>,
+}
+
+/// What a confirmed story keeps to be re-checked later: its text, each criterion's
+/// verdict, and a fingerprint of the code its steps cover.
+pub(crate) struct StoryRecord<'a> {
+    pub text: &'a str,
+    pub criteria: Vec<(String, String)>,
+    pub fingerprint: String,
 }
 
 /// Where a cached answer came from.
@@ -142,7 +155,7 @@ fn yaml_f64(value: &Yaml) -> Option<f64> {
     }
 }
 
-fn ext_i64(concept: &Concept, key: &str) -> i64 {
+pub(crate) fn ext_i64(concept: &Concept, key: &str) -> i64 {
     concept.ext(key).and_then(Yaml::as_i64).unwrap_or(0)
 }
 
@@ -154,6 +167,14 @@ fn is_path_id(cid: &str) -> bool {
 /// Latest, currently valid path memories; decay's archive tier no longer answers.
 fn current_paths(bundle: &Bundle) -> Vec<Concept> {
     let key = now_key();
+    path_memories(bundle)
+        .into_iter()
+        .filter(|c| tools_km::memory_is_current(c, &key))
+        .collect()
+}
+
+/// Every unarchived path memory, current or expired.
+fn path_memories(bundle: &Bundle) -> Vec<Concept> {
     bundle
         .list_concepts(Some("memory/"))
         .into_iter()
@@ -162,9 +183,25 @@ fn current_paths(bundle: &Bundle) -> Vec<Concept> {
         .filter(|c| {
             c.ext_str("memory_type") == Some(PATH_TYPE)
                 && c.ext_str("memory_tier") != Some("archived")
-                && tools_km::memory_is_current(c, &key)
         })
         .collect()
+}
+
+/// The latest confirmed story flows, including those expired since: a re-check still
+/// reports them.
+pub(crate) fn story_paths(bundle: &Bundle) -> Vec<Concept> {
+    path_memories(bundle)
+        .into_iter()
+        .filter(|c| {
+            c.ext_str("path_tool") == Some("story")
+                && c.ext_bool("memory_is_latest").unwrap_or(true)
+        })
+        .collect()
+}
+
+/// True while no step of the path has failed to resolve.
+pub(crate) fn is_current(concept: &Concept) -> bool {
+    tools_km::memory_is_current(concept, &now_key())
 }
 
 fn terms_of(concept: &Concept) -> BTreeMap<String, f64> {
@@ -177,7 +214,7 @@ fn terms_of(concept: &Concept) -> BTreeMap<String, f64> {
     }
 }
 
-fn steps_of(concept: &Concept) -> Vec<PathStep> {
+pub(crate) fn steps_of(concept: &Concept) -> Vec<PathStep> {
     let Some(Yaml::Array(items)) = concept.ext("path_steps") else {
         return Vec::new();
     };
@@ -199,6 +236,8 @@ fn steps_of(concept: &Concept) -> Vec<PathStep> {
                 detail: text("detail").unwrap_or_default(),
                 depth: usize::try_from(number("depth").unwrap_or(0)).unwrap_or(0),
                 parent: number("parent").and_then(|p| usize::try_from(p).ok()),
+                id: text("id"),
+                hash: text("hash"),
             })
         })
         .collect()
@@ -219,6 +258,12 @@ fn step_yaml(step: &PathStep) -> Yaml {
     hash.insert(ys("depth"), Yaml::Integer(step.depth as i64));
     if let Some(parent) = step.parent {
         hash.insert(ys("parent"), Yaml::Integer(parent as i64));
+    }
+    if let Some(id) = &step.id {
+        hash.insert(ys("id"), ys(id));
+    }
+    if let Some(digest) = &step.hash {
+        hash.insert(ys("hash"), ys(digest));
     }
     Yaml::Hash(hash)
 }
@@ -305,7 +350,7 @@ fn find_registration(
     })
 }
 
-fn locate(conn: &Connection, sources: &mut Sources, step: &PathStep) -> Option<Located> {
+pub(crate) fn locate(conn: &Connection, sources: &mut Sources, step: &PathStep) -> Option<Located> {
     let row = find_in_file(conn, step)?;
     if step.role == "route" {
         let (line, text) = find_registration(sources, &row, &step.detail)?;
@@ -570,6 +615,23 @@ pub(crate) fn record(
         ),
         ("path_reuses".to_string(), Yaml::Integer(carried)),
     ]);
+    if let Some(story) = &path.story {
+        let criteria = story
+            .criteria
+            .iter()
+            .map(|(id, status)| {
+                let mut hash = Hash::new();
+                hash.insert(ys("id"), ys(id));
+                hash.insert(ys("status"), ys(status));
+                Yaml::Hash(hash)
+            })
+            .collect();
+        concept.extensions.extend([
+            ("path_story".to_string(), ys(story.text)),
+            ("path_criteria".to_string(), Yaml::Array(criteria)),
+            ("path_fingerprint".to_string(), ys(&story.fingerprint)),
+        ]);
+    }
     let memory = tools_km::store_memory(&mut concept, bundle, "tribal", None, Some(conn))?;
     if let Some(old) = &superseded {
         tools_km::mark_superseded(bundle, old, &memory)?;
@@ -639,6 +701,8 @@ pub fn record_answer_text(
                 detail: String::new(),
                 depth: 0,
                 parent: None,
+                id: Some(row.id.clone()),
+                hash: None,
             }),
             None => unknown.push(name),
         }
@@ -661,6 +725,7 @@ pub fn record_answer_text(
             terms: &query_terms(query),
             entry: &entry,
             steps,
+            story: None,
         },
     )?;
     Ok(recorded.line(&format!("{tool} path for '{}'", query.trim())))

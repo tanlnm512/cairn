@@ -80,6 +80,26 @@ and `--tolerance` (default 1.10) bounds token growth under `--compare`.
 The corpus layout and the JSON answer contract are in
 [rust/golden/bench/README.md](rust/golden/bench/README.md).
 
+### Agent eval (local only)
+
+`cargo xtask agent-eval` runs headless Claude Code on the same fixture with
+the current skill, agents, hooks and instructions installed and the cairn
+MCP server attached, then scores each task ("what breaks if I change X",
+"where is the business rule for X", checking a story against the code) on
+answer correctness, cairn calls against Grep/Glob/Read scans, tool calls,
+tokens and wall time. It spends model tokens, so it runs only on request on
+a developer machine; CI never runs it and the command refuses to start
+under `CI`. Use it before and after changing agent-facing text.
+
+```bash
+cargo xtask agent-eval --model haiku --tasks rule-follow-self   # cheap smoke run
+cargo xtask agent-eval --compare   # fails on a regression against rust/golden/bench/agent-eval/baseline.json
+cargo xtask agent-eval --record    # re-records the baseline after an intended change
+```
+
+Tasks, scoring and every flag are in
+[rust/golden/bench/agent-eval/README.md](rust/golden/bench/agent-eval/README.md).
+
 ## Project layout
 
 The engine is the cargo workspace under `rust/` (one crate per concern:
