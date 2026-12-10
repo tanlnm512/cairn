@@ -19,20 +19,20 @@ pub const TEMPLATES: &[(&str, &str)] = &[
         include_str!("../templates/agent_integration/commands/cairn-refresh.md"),
     ),
     (
-        "commands/cairn-ship.md",
-        include_str!("../templates/agent_integration/commands/cairn-ship.md"),
+        "commands/cairn-story.md",
+        include_str!("../templates/agent_integration/commands/cairn-story.md"),
     ),
     (
-        "cursor/cairn-explorer.json",
-        include_str!("../templates/agent_integration/cursor/cairn-explorer.json"),
+        "commands/cairn-ship.md",
+        include_str!("../templates/agent_integration/commands/cairn-ship.md"),
     ),
     (
         "cursor/cairn.mdc",
         include_str!("../templates/agent_integration/cursor/cairn.mdc"),
     ),
     (
-        "cursor/knowledge-steward.json",
-        include_str!("../templates/agent_integration/cursor/knowledge-steward.json"),
+        "cursor/flow-analyst.json",
+        include_str!("../templates/agent_integration/cursor/flow-analyst.json"),
     ),
     (
         "skill/SKILL.md",

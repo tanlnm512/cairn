@@ -11,19 +11,19 @@ use super::fs_merge::{
     write_file, write_tree,
 };
 use super::hooks::{broken_cairn_hooks, claude_hooks_block, cursor_hooks_json};
-use super::manifest::{Kind, RETIRED_AGENTS, retire};
+use super::manifest::{Kind, RETIRED_AGENTS, RETIRED_CURSOR_SUBAGENTS, retire};
 use super::paths_config::{
     agy_config_path, agy_mcp_config_json, auth_headers, daemon_mcp_url, mcp_config_json,
     opencode_format_mcp_config_json, which, zcode_mcp_config_json,
 };
 use super::templates::{
-    agents_instructions, claude_agent_md, claude_command_md, claude_instructions, omp_agent_md,
-    stamped, template,
+    agents_instructions, carries_marker, claude_agent_md, claude_command_md, claude_instructions,
+    omp_agent_md, stamped, template,
 };
 use super::uninstall_strip::{
     rm_if_exists, rm_if_ours, rm_if_ours_any, rm_tree_if_cairn, rmdir_if_empty, strip_mcp_zcode,
 };
-use super::{InstallCtx, InstallResult, SLASH_COMMANDS};
+use super::{FLOW_ANALYST, FLOW_ANALYST_MD, InstallCtx, InstallResult, SLASH_COMMANDS};
 
 pub(super) fn uninstall_bases(ws: &Path, scope: &str) -> Vec<PathBuf> {
     match scope {
@@ -58,18 +58,13 @@ fn link_shared_assets(
             res,
         );
     }
-    for (agent, tmpl) in [
-        ("cairn-explorer.md", "cursor/cairn-explorer.json"),
-        ("knowledge-steward.md", "cursor/knowledge-steward.json"),
-    ] {
-        link_or_write_file(
-            &agents_rel.join("agents").join(agent),
-            &client_root.join(agents_subdir).join(agent),
-            &claude_agent_md(tmpl),
-            ctx,
-            res,
-        );
-    }
+    link_or_write_file(
+        &agents_rel.join("agents").join(FLOW_ANALYST_MD),
+        &client_root.join(agents_subdir).join(FLOW_ANALYST_MD),
+        &claude_agent_md(FLOW_ANALYST),
+        ctx,
+        res,
+    );
     for retired in RETIRED_AGENTS {
         retire(
             &client_root.join(agents_subdir).join(retired),
@@ -80,9 +75,11 @@ fn link_shared_assets(
     }
 }
 
-/// Write an instruction file when it is absent or cairn's own; a file cairn did not write stays.
+/// Write an instruction file when it is absent or cairn's own; a file cairn did
+/// not write stays. `--force` also replaces one an unrecorded release stamped.
 fn write_instructions(path: &Path, content: &str, ctx: &InstallCtx, res: &mut InstallResult) {
-    if path.exists() && ctx.prior.entry(&ctx.base, path).is_none() {
+    let unrecorded = path.exists() && ctx.prior.entry(&ctx.base, path).is_none();
+    if unrecorded && !(ctx.force && carries_marker(path)) {
         res.skipped
             .push(format!("{} (exists; not overwritten)", path.display()));
         return;
@@ -107,17 +104,20 @@ pub(super) fn uninstall_shared_assets(
             res,
         );
     }
-    for (agent, tmpl) in [
-        ("cairn-explorer.md", "cursor/cairn-explorer.json"),
-        ("knowledge-steward.md", "cursor/knowledge-steward.json"),
-    ] {
-        rm_if_ours(
-            &client_root.join(agents_subdir).join(agent),
-            &claude_agent_md(tmpl),
+    rm_if_ours(
+        &client_root.join(agents_subdir).join(FLOW_ANALYST_MD),
+        &claude_agent_md(FLOW_ANALYST),
+        res,
+    );
+    rm_if_exists(&client_root.join(agents_subdir).join("cairn-agent.md"), res);
+    for retired in RETIRED_AGENTS {
+        retire(
+            &client_root.join(agents_subdir).join(retired),
+            &[],
+            false,
             res,
         );
     }
-    rm_if_exists(&client_root.join(agents_subdir).join("cairn-agent.md"), res);
     rmdir_if_empty(&client_root.join("commands"), res);
     rmdir_if_empty(&client_root.join(agents_subdir), res);
     rmdir_if_empty(&client_root.join("skills"), res);
@@ -436,24 +436,16 @@ pub(super) fn install_cursor(_workspace: &Path, ctx: &InstallCtx) -> InstallResu
         ctx,
         &mut res,
     );
+    let subagents = base.join(".cursor").join("subagents");
     write_file(
-        &base
-            .join(".cursor")
-            .join("subagents")
-            .join("cairn-explorer.json"),
-        &template("cursor/cairn-explorer.json"),
+        &subagents.join("flow-analyst.json"),
+        &template(FLOW_ANALYST),
         ctx,
         &mut res,
     );
-    write_file(
-        &base
-            .join(".cursor")
-            .join("subagents")
-            .join("knowledge-steward.json"),
-        &template("cursor/knowledge-steward.json"),
-        ctx,
-        &mut res,
-    );
+    for (retired, shipped) in RETIRED_CURSOR_SUBAGENTS {
+        retire(&subagents.join(retired), shipped, ctx.dry_run, &mut res);
+    }
     let hooks_merger = cursor_hooks_json();
     if !merge_json_file(
         &base.join(".cursor").join("hooks.json"),
@@ -738,17 +730,14 @@ pub(super) fn install_omp(workspace: &Path, ctx: &InstallCtx) -> InstallResult {
     note_mcp_merge(&mut res, &mcp_path, "under the `mcpServers` key.");
     let agents_dir = omp_agents_dir(workspace, &ctx.scope);
     write_file(
-        &agents_dir.join("cairn-explorer.md"),
-        &omp_agent_md("cursor/cairn-explorer.json"),
+        &agents_dir.join(FLOW_ANALYST_MD),
+        &omp_agent_md(FLOW_ANALYST),
         ctx,
         &mut res,
     );
-    write_file(
-        &agents_dir.join("knowledge-steward.md"),
-        &omp_agent_md("cursor/knowledge-steward.json"),
-        ctx,
-        &mut res,
-    );
+    for retired in RETIRED_AGENTS {
+        retire(&agents_dir.join(retired), &[], ctx.dry_run, &mut res);
+    }
     res.notes.push(
         "Skill (golden rules + tool-behaviors) may reach omp via the \
          .agents/skills/ fallback (omp discovers `.agent[s]/skills`)."
@@ -770,16 +759,18 @@ pub(super) fn install_cross_tool(workspace: &Path, ctx: &InstallCtx) -> InstallR
         );
     }
     write_file(
-        &hub.join("agents").join("cairn-explorer.md"),
-        &claude_agent_md("cursor/cairn-explorer.json"),
+        &hub.join("agents").join(FLOW_ANALYST_MD),
+        &claude_agent_md(FLOW_ANALYST),
         ctx,
         &mut res,
     );
-    write_file(
-        &hub.join("agents").join("knowledge-steward.md"),
-        &claude_agent_md("cursor/knowledge-steward.json"),
-        ctx,
-        &mut res,
-    );
+    for retired in RETIRED_AGENTS {
+        retire(
+            &hub.join("agents").join(retired),
+            &[],
+            ctx.dry_run,
+            &mut res,
+        );
+    }
     res
 }

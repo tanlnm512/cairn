@@ -60,13 +60,18 @@ pub const CLIENTS: [&str; 9] = [
 ];
 
 /// Slash commands provided by cairn.
-pub const SLASH_COMMANDS: [&str; 5] = [
+pub const SLASH_COMMANDS: [&str; 6] = [
     "cairn",
     "cairn-prep",
+    "cairn-story",
     "cairn-ship",
     "cairn-audit",
     "cairn-refresh",
 ];
+
+/// The subagent template every client's agent file is rendered from.
+const FLOW_ANALYST: &str = "cursor/flow-analyst.json";
+const FLOW_ANALYST_MD: &str = "flow-analyst.md";
 
 /// The cairn version stamped into, and recorded for, every file an install writes.
 pub const CAIRN_VERSION: &str = env!("CARGO_PKG_VERSION");

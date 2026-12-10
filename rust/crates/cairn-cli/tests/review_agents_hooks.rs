@@ -922,6 +922,29 @@ fn install_agents_refresh_updates_cairn_files_keeps_hand_edits_and_removes_stale
     let edited = fx.ws.join(".agents/commands/cairn-ship.md");
     let mine = format!("{}\nmy team's extra step\n", read(&edited));
     std::fs::write(&edited, &mine).expect("hand edit");
+    let retired_agent = fx.ws.join(".agents/agents/cairn-explorer.md");
+    std::fs::write(
+        &retired_agent,
+        "---\nname: cairn-explorer\n---\n\n<!-- cairn:generated -->\n",
+    )
+    .expect("retired agent");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        "../../.agents/agents/cairn-explorer.md",
+        fx.ws.join(".claude/agents/cairn-explorer.md"),
+    )
+    .expect("retired link");
+    let old_instructions = "<!-- cairn:generated -->\n\nolder instructions\n";
+    std::fs::write(fx.ws.join("CLAUDE.md"), old_instructions).expect("old CLAUDE.md");
+    let mut unrecorded = manifest(&fx.ws);
+    unrecorded["files"]
+        .as_object_mut()
+        .expect("files")
+        .remove("CLAUDE.md");
+    write_json(
+        &fx.ws.join(".agents").join(".cairn-manifest.json"),
+        &unrecorded,
+    );
 
     let (code, out) = install(&["install-agents", "--refresh"]);
     assert_eq!(code, Some(0), "{out}");
@@ -943,11 +966,24 @@ fn install_agents_refresh_updates_cairn_files_keeps_hand_edits_and_removes_stale
         !retired_script.parent().expect("scripts").exists(),
         "a file only an older release shipped is removed with its directory: {out}"
     );
+    assert!(!retired_agent.exists(), "a retired agent is removed: {out}");
+    assert!(
+        fx.ws
+            .join(".claude/agents/cairn-explorer.md")
+            .symlink_metadata()
+            .is_err(),
+        "a link to a retired agent is removed: {out}"
+    );
+    assert_eq!(read(&fx.ws.join("CLAUDE.md")), old_instructions);
     assert_eq!(manifest(&fx.ws)["cairn_version"], version);
 
     let (code, out) = install(&["install-agents", "--refresh", "--force"]);
     assert_eq!(code, Some(0), "{out}");
     assert!(!read(&edited).contains("my team's extra step"), "{out}");
+    assert!(
+        read(&fx.ws.join("CLAUDE.md")).contains("cairn-version="),
+        "--force replaces instructions an unrecorded release stamped: {out}"
+    );
 }
 
 #[test]

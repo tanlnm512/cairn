@@ -319,7 +319,31 @@ const RETIRED_SKILL_FILES: &[(&str, &[&str])] = &[(
 )];
 
 /// Agent files earlier releases wrote next to the current ones.
-pub(super) const RETIRED_AGENTS: &[&str] = &["cairn-agent.md"];
+pub(super) const RETIRED_AGENTS: &[&str] = &[
+    "cairn-agent.md",
+    "cairn-explorer.md",
+    "knowledge-steward.md",
+];
+
+/// Cursor subagent files earlier releases wrote, with the hashes they shipped
+/// with: JSON has no room for the marker line.
+pub(super) const RETIRED_CURSOR_SUBAGENTS: &[(&str, &[&str])] = &[
+    (
+        "cairn-explorer.json",
+        &[
+            "1f7dd84495cd5138ea56ab527657224ee6d49031956f1a4744ae4151327daa91",
+            "af13dc9d1f1ce4bec2e463baca46bff20b84a6cd8946e2ce5a92a081edd7be19",
+        ],
+    ),
+    (
+        "knowledge-steward.json",
+        &[
+            "eb3f7eaf23dc49d1d3e61c7b532e03444fffb2b2176f972e346cf7904e0332a4",
+            "87394cd42ef8712af8e7ff009aa903d9d2b7554f659da2a0282c08e56beccb52",
+            "19f2ea7200fbb0f2344227a1b380f403851afaaa1cb1ab864834c667f715abff",
+        ],
+    ),
+];
 
 /// Remove files a pre-manifest release left in `skill_dir` when they are as shipped.
 pub(super) fn retire_skill_files(skill_dir: &Path, dry_run: bool, res: &mut InstallResult) {
@@ -329,14 +353,19 @@ pub(super) fn retire_skill_files(skill_dir: &Path, dry_run: bool, res: &mut Inst
 }
 
 /// Remove `path`, left by a pre-manifest release, when it is as shipped: one of
-/// the `shipped` hashes or carrying the marker line.
+/// the `shipped` hashes, carrying the marker line, or a link into `.agents/`.
 pub(super) fn retire(path: &Path, shipped: &[&str], dry_run: bool, res: &mut InstallResult) {
+    if is_symlink(path) {
+        let into_hub = std::fs::read_link(path)
+            .is_ok_and(|target| target.components().any(|c| c.as_os_str() == ".agents"));
+        if into_hub {
+            remove_retired(path, dry_run, res, remove_symlink);
+        }
+        return;
+    }
     let Ok(bytes) = std::fs::read(path) else {
         return;
     };
-    if is_symlink(path) {
-        return;
-    }
     if !shipped.contains(&sha256_hex(&bytes).as_str()) && !carries_marker(path) {
         res.notes.push(format!(
             "kept {}: cairn no longer ships it, but it was edited",
@@ -344,12 +373,21 @@ pub(super) fn retire(path: &Path, shipped: &[&str], dry_run: bool, res: &mut Ins
         ));
         return;
     }
+    remove_retired(path, dry_run, res, |p| std::fs::remove_file(p));
+}
+
+fn remove_retired(
+    path: &Path,
+    dry_run: bool,
+    res: &mut InstallResult,
+    remove: impl Fn(&Path) -> std::io::Result<()>,
+) {
     if dry_run {
         res.written
             .push(format!("would remove stale {}", path.display()));
         return;
     }
-    match std::fs::remove_file(path) {
+    match remove(path) {
         Ok(()) => {
             res.written
                 .push(format!("removed stale {}", path.display()));

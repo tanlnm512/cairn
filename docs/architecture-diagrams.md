@@ -885,7 +885,7 @@ Source: `rust/crates/cairn-cli/src/{cli,help}.rs`, `rust/crates/cairn-cli/src/cm
 
 ```mermaid
 flowchart TD
-    A["cairn install-agents<br/>pick clients · scope (workspace or global) · force · git hooks"] --> HUB["Write the shared hub<br/>.agents/  (in the workspace or in ~)<br/>skills/cairn · 5 slash commands<br/>agents: cairn-explorer, knowledge-steward"]
+    A["cairn install-agents<br/>pick clients · scope (workspace or global) · force · git hooks"] --> HUB["Write the shared hub<br/>.agents/  (in the workspace or in ~)<br/>skills/cairn · 6 slash commands<br/>agent: flow-analyst"]
     HUB --> C["Per-client registration<br/>MCP entry → http://127.0.0.1:9876/mcp, plus a bearer key"]
     C --> C1["Claude Code<br/>.mcp.json · .claude/settings.json hooks · CLAUDE.md"]
     C --> C2["Cursor<br/>.cursor/mcp.json · rules · subagents · hooks.json"]

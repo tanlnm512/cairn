@@ -230,26 +230,21 @@ pub(super) fn instructions_body() -> String {
 /// CLAUDE.md instruction file content.
 pub fn claude_instructions() -> String {
     stamped(&format!(
-        "# Codebase Intelligence (Cairn)\n\nThis workspace is connected to the \
-         cairn knowledge system. Use these tools\nto understand the codebase \
-         before making changes. Start with the router, drill\ndown with \
-         layer-specific tools.\n\n{}\n\n{}",
-        transport_note(),
-        instructions_body()
+        "# Codebase Intelligence (Cairn)\n\nThis workspace has a local code \
+         graph (cairn), served by the `cairn` MCP server.\n\n{}\n\n## MCP \
+         server\n{}\n",
+        instructions_body(),
+        transport_note()
     ))
 }
 
 /// AGENTS.md instruction file content.
 pub fn agents_instructions() -> String {
     stamped(&format!(
-        "# Codebase Intelligence System\n\nThis workspace uses a local \
-         knowledge graph (cairn) for codebase intelligence.\nAll AI coding \
-         agents working in this workspace should use these tools.\n\n## MCP \
-         Server\n- Name: `cairn` (auto-connected at session start)\n{}\n- 26 \
-         tools across 4 layers: graph + federation (13), knowledge base + \
-         compass (5), memory (2), knowledge docs + wiki (6)\n  (`explore` is \
-         the recommended first call -- it aggregates the graph layer)\n\n{}",
-        transport_note(),
-        instructions_body()
+        "# Codebase Intelligence System\n\nThis workspace has a local code \
+         graph (cairn), served by the `cairn` MCP server. Every coding agent \
+         working here should use it.\n\n{}\n\n## MCP server\n{}\n",
+        instructions_body(),
+        transport_note()
     ))
 }

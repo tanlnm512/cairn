@@ -72,18 +72,21 @@ fn subagent_templates_only_name_catalog_tools() {
         .into_iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    for template_name in [
-        "cursor/cairn-explorer.json",
-        "cursor/knowledge-steward.json",
-    ] {
-        let sub = subagent_def(template_name);
-        let tools = sub["tools"].as_array().expect("tools array");
-        let unknown: Vec<&str> = tools
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|name| !catalog.iter().any(|known| known == name))
-            .collect();
-        assert!(unknown.is_empty(), "{template_name}: {unknown:?}");
+    let sub = subagent_def("cursor/flow-analyst.json");
+    let tools = sub["tools"].as_array().expect("tools array");
+    let unknown: Vec<&str> = tools
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|name| !catalog.iter().any(|known| known == name))
+        .collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+    let rendered = claude_agent_md("cursor/flow-analyst.json");
+    let tools_line = rendered
+        .lines()
+        .find(|line| line.starts_with("tools: "))
+        .expect("tools line");
+    for writer in ["Write", "Edit", "Bash", "record_memory", "generate_flow"] {
+        assert!(!tools_line.contains(writer), "{tools_line}");
     }
 }
 
@@ -331,7 +334,7 @@ fn install_claude_workspace_writes_the_full_asset_set() {
     let command = std::fs::read_to_string(dir.join(".claude/commands/cairn.md")).expect("cmd");
     assert!(command.starts_with("---\ndescription: "), "{command}");
     // Subagents and hooks.
-    assert!(dir.join(".claude/agents/cairn-explorer.md").exists());
+    assert!(dir.join(".claude/agents/flow-analyst.md").exists());
     let settings = read_config(&dir.join(".claude/settings.json"));
     assert_eq!(
         settings["hooks"]["PostToolUse"][0]["matcher"],
@@ -490,8 +493,8 @@ fn omp_installs_flat_mcp_and_agents() {
     .expect("install");
     let mcp = read_config(&dir.join(".omp/mcp.json"));
     assert_eq!(mcp["mcpServers"]["cairn"]["url"], daemon_mcp_url_for_test());
-    assert!(dir.join(".omp/agents/cairn-explorer.md").exists());
-    let agent = std::fs::read_to_string(dir.join(".omp/agents/cairn-explorer.md")).expect("agent");
+    assert!(dir.join(".omp/agents/flow-analyst.md").exists());
+    let agent = std::fs::read_to_string(dir.join(".omp/agents/flow-analyst.md")).expect("agent");
     assert!(agent.starts_with("---\nname: "), "{agent}");
     assert_eq!(report.results[0].client, "omp");
     let report = uninstall(&dir, Some(&["omp".to_string()]), "workspace").expect("uninstall");
@@ -609,10 +612,9 @@ fn instruction_files_embed_the_shared_body() {
     // CLAUDE.md / AGENTS.md composition reuses the extracted instruction body.
     let claude = claude_instructions();
     assert!(claude.contains("# Codebase Intelligence (Cairn)"));
-    assert!(claude.contains("## Workflow: explore-first"));
+    assert!(claude.contains(instructions_body().as_str()));
     let agents = agents_instructions();
     assert!(agents.contains("# Codebase Intelligence System"));
-    assert!(agents.contains("- Name: `cairn` (auto-connected at session start)"));
     assert!(agents.contains(instructions_body().as_str()));
 }
 
@@ -674,7 +676,7 @@ fn shared_agents_hub_symlinks_workspace_and_global_clients() {
 
         assert!(dir.join(".agents/skills/cairn/SKILL.md").exists());
         assert!(dir.join(".agents/commands/cairn.md").exists());
-        assert!(dir.join(".agents/agents/cairn-explorer.md").exists());
+        assert!(dir.join(".agents/agents/flow-analyst.md").exists());
 
         #[cfg(unix)]
         {
@@ -1273,8 +1275,8 @@ fn uninstall_removes_marker_bearing_files_and_keeps_foreign_ones() {
     );
     for generated in [
         claude_command_md("cairn"),
-        claude_agent_md("cursor/cairn-explorer.json"),
-        omp_agent_md("cursor/cairn-explorer.json"),
+        claude_agent_md("cursor/flow-analyst.json"),
+        omp_agent_md("cursor/flow-analyst.json"),
         claude_instructions(),
         agents_instructions(),
     ] {
