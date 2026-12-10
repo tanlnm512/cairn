@@ -5,12 +5,17 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
+mod confirmed;
 mod path_cache;
 mod story;
 mod story_entry;
 mod story_gaps;
 mod story_text;
 
+pub use confirmed::{
+    ConfirmedFlow, FlowSkill, Health, Recheck, confirmed_flows, flow_fingerprint, flow_skill,
+    recheck,
+};
 pub use path_cache::{
     MATCH_THRESHOLD, Provenance, Recorded, cached_search_text, record_answer_text,
 };
