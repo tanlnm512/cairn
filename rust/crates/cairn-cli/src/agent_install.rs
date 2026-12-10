@@ -4,6 +4,7 @@ mod clients_install;
 mod clients_uninstall;
 mod detect;
 mod drift;
+mod flow_skills;
 mod fs_merge;
 mod git_hooks;
 mod hooks;
@@ -27,6 +28,7 @@ pub use drift::{
     AgentInstall, REFRESH_ALL, REFRESH_WORKSPACE, agent_installs, describe, outdated, refresh_hint,
     session_notice,
 };
+pub use flow_skills::{FlowSkillSync, flow_skill_hook, stale_flow_skills, sync_flow_skills};
 pub(crate) use fs_merge::copy_to_backup;
 pub use fs_merge::{agents_hub_dir, already_installed};
 pub use git_hooks::{

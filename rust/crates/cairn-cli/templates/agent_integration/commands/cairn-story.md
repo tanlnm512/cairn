@@ -24,4 +24,6 @@ available; otherwise run the loop yourself:
    the story text; steps to leave out → drop them from the report.
 4. Only when the user confirms, record the flow:
    `record_memory(type="flow", title="<story title>", body="<story text as traced>", entry_id="<id when not the top entry>")`
-   (CLI: `cairn story --file <path> --confirm`).
+   (CLI: `cairn story --file <path> --confirm`). The flow becomes the
+   `cairn-flow-<slug>` skill; `cairn story --recheck <slug>` later reports
+   drift and new gaps against the stored story.

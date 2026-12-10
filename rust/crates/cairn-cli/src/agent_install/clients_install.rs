@@ -8,10 +8,12 @@ use crate::cli_paths::home_dir;
 
 use super::fs_merge::{
     agents_hub_dir, link_or_write_dir, link_or_write_file, merge_json_file, note_mcp_merge,
-    write_file, write_tree,
+    remove_symlink, write_file, write_tree,
 };
 use super::hooks::{broken_cairn_hooks, claude_hooks_block, cursor_hooks_json};
-use super::manifest::{Kind, RETIRED_AGENTS, RETIRED_CURSOR_SUBAGENTS, retire};
+use super::manifest::{
+    FLOW_SKILL_PREFIX, Kind, RETIRED_AGENTS, RETIRED_CURSOR_SUBAGENTS, is_symlink, retire,
+};
 use super::paths_config::{
     agy_config_path, agy_mcp_config_json, auth_headers, daemon_mcp_url, mcp_config_json,
     opencode_format_mcp_config_json, which, zcode_mcp_config_json,
@@ -118,10 +120,37 @@ pub(super) fn uninstall_shared_assets(
             res,
         );
     }
+    remove_flow_skill_links(&client_root.join("skills"), res);
     rmdir_if_empty(&client_root.join("commands"), res);
     rmdir_if_empty(&client_root.join(agents_subdir), res);
     rmdir_if_empty(&client_root.join("skills"), res);
     rmdir_if_empty(&client_root, res);
+}
+
+/// Remove the client's links (or copies) of the hub's flow skills; the hub keeps them.
+fn remove_flow_skill_links(skills: &Path, res: &mut InstallResult) {
+    let Ok(entries) = std::fs::read_dir(skills) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(FLOW_SKILL_PREFIX)
+        {
+            continue;
+        }
+        let skill = dir.join("SKILL.md");
+        if is_symlink(&skill) {
+            if remove_symlink(&skill).is_ok() {
+                res.written.push(format!("removed {}", skill.display()));
+            }
+        } else if carries_marker(&skill) {
+            rm_if_exists(&skill, res);
+        }
+        rmdir_if_empty(&dir, res);
+    }
 }
 
 fn repair_global_hooks_if_broken(

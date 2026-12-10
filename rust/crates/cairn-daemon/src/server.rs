@@ -39,6 +39,8 @@ pub struct DaemonConfig {
     pub allow_writes: bool,
     /// Omit `outputSchema` and `structuredContent` duplication for token-saving wire mode.
     pub compact: bool,
+    /// Runs after `record_memory` confirms a flow; its lines extend the reply.
+    pub flow_confirmed: Option<tools::FlowConfirmedHook>,
 }
 
 impl DaemonConfig {
@@ -57,6 +59,7 @@ impl DaemonConfig {
             api_key: auth::resolve_api_key(None),
             allow_writes: false,
             compact: false,
+            flow_confirmed: None,
         }
     }
 }
@@ -364,7 +367,8 @@ pub async fn serve_config(
         &config.knowledge_path,
         config.read_only,
     )
-    .with_write_gate(config.api_key.is_some(), config.allow_writes);
+    .with_write_gate(config.api_key.is_some(), config.allow_writes)
+    .with_flow_confirmed(config.flow_confirmed);
     let healthz_state = Arc::new(
         healthz::HealthzState::new(config.db_path.to_string_lossy(), config.read_only)
             .with_api_key(config.api_key.clone()),

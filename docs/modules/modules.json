@@ -470,6 +470,7 @@
       "title": "Flow tools: trace_flow, the story-to-flow pipeline, the accepted-path cache",
       "paths": [
         "rust/crates/cairn-query/src/tools_flow.rs",
+        "rust/crates/cairn-query/src/tools_flow/confirmed.rs",
         "rust/crates/cairn-query/src/tools_flow/path_cache.rs",
         "rust/crates/cairn-query/src/tools_flow/story.rs",
         "rust/crates/cairn-query/src/tools_flow/story_entry.rs",
@@ -486,6 +487,7 @@
       "writes": [],
       "may_import": [
         "query.graph",
+        "query.skillgen",
         "query.util",
         "store.*"
       ],
@@ -1136,6 +1138,7 @@
         "rust/crates/cairn-cli/src/agent_install/clients_uninstall.rs",
         "rust/crates/cairn-cli/src/agent_install/detect.rs",
         "rust/crates/cairn-cli/src/agent_install/drift.rs",
+        "rust/crates/cairn-cli/src/agent_install/flow_skills.rs",
         "rust/crates/cairn-cli/src/agent_install/fs_merge.rs",
         "rust/crates/cairn-cli/src/agent_install/git_hooks.rs",
         "rust/crates/cairn-cli/src/agent_install/hooks.rs",

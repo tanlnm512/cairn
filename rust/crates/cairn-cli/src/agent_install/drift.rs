@@ -59,7 +59,7 @@ pub fn agent_installs(workspace: &Path) -> Vec<AgentInstall> {
         .collect()
 }
 
-fn predates_manifest(base: &Path) -> bool {
+pub(super) fn predates_manifest(base: &Path) -> bool {
     [".agents", ".claude"]
         .iter()
         .any(|dir| base.join(dir).join("skills/cairn/SKILL.md").exists())

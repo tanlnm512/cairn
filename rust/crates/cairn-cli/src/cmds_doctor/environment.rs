@@ -120,6 +120,26 @@ pub(super) fn check_agent_files() -> CheckResult {
     )
 }
 
+/// Flow skills whose flow can no longer be re-derived; None when none is stale.
+pub(super) fn check_flow_skills() -> Option<CheckResult> {
+    let workspace = crate::store_paths::resolve_workspace(None);
+    let stale = agent_install::stale_flow_skills(&workspace);
+    let first = stale.first()?;
+    Some(result(
+        "flow_skills",
+        WARN,
+        format!(
+            "{} stale flow skill(s): {}; the code they describe changed",
+            stale.len(),
+            stale.join(", ")
+        ),
+        Some(format!(
+            "run `cairn story --recheck {}`, review the flow, and confirm the story again",
+            first.trim_start_matches("cairn-flow-")
+        )),
+    ))
+}
+
 pub(super) fn check_daemon() -> CheckResult {
     let (d_port, d_host) = cairn_daemon::lifecycle::daemon_bind();
     let port = d_port.unwrap_or(cairn_daemon::lifecycle::DEFAULT_PORT);

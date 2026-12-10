@@ -14,6 +14,8 @@ use super::{CAIRN_VERSION, InstallResult};
 pub(super) const MANIFEST_FILE: &str = ".cairn-manifest.json";
 /// Owner recorded for files in the shared `.agents/` hub.
 pub(super) const SHARED: &str = "shared";
+/// Directory-name prefix of the skills rendered from confirmed flows.
+pub(super) const FLOW_SKILL_PREFIX: &str = "cairn-flow-";
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(super) struct Manifest {
@@ -188,8 +190,21 @@ pub(super) fn commit(
     results: &mut [&mut InstallResult],
     dry_run: bool,
 ) {
+    commit_as(CAIRN_VERSION, base, prior, clients, results, dry_run);
+}
+
+/// `commit` stamping the manifest with `version`: a run that refreshes only some
+/// files must not claim the install is current.
+pub(super) fn commit_as(
+    version: &str,
+    base: &Path,
+    prior: &Manifest,
+    clients: &[&str],
+    results: &mut [&mut InstallResult],
+    dry_run: bool,
+) {
     let mut next = Manifest {
-        cairn_version: CAIRN_VERSION.to_string(),
+        cairn_version: version.to_string(),
         clients: prior.clients.clone(),
         files: BTreeMap::new(),
     };
@@ -278,13 +293,17 @@ fn sweep(base: &Path, path: &Path, entry: &Entry, dry_run: bool, res: &mut Insta
     }
 }
 
-/// Remove the now-empty directories above `path` that sit inside a `cairn` directory.
+/// Remove the now-empty directories above `path` that sit inside a `cairn` or flow
+/// skill directory.
 fn prune_cairn_dirs(base: &Path, path: &Path) {
     let mut dir = path.parent();
     while let Some(current) = dir {
-        let inside_cairn = current
-            .strip_prefix(base)
-            .is_ok_and(|rel| rel.components().any(|c| c.as_os_str() == "cairn"));
+        let inside_cairn = current.strip_prefix(base).is_ok_and(|rel| {
+            rel.components().any(|c| {
+                let name = c.as_os_str().to_string_lossy();
+                name == "cairn" || name.starts_with(FLOW_SKILL_PREFIX)
+            })
+        });
         if !inside_cairn || std::fs::remove_dir(current).is_err() {
             return;
         }

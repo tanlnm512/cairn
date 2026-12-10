@@ -570,6 +570,14 @@ pub struct StoryArgs {
     /// Search afresh even when a confirmed flow matches the story.
     #[arg(long = "no-cache")]
     pub no_cache: bool,
+    /// Re-run confirmed flows against the current code and report drift and new gaps: the
+    /// flow named by memory id, slug or title, or every confirmed flow.
+    #[arg(long = "recheck", value_name = "FLOW", num_args = 0..=1, default_missing_value = "",
+          conflicts_with_all = ["story", "file", "confirm", "entry", "entry_id", "no_cache"])]
+    pub recheck: Option<String>,
+    /// With --recheck: every confirmed flow.
+    #[arg(long = "all", requires = "recheck")]
+    pub all: bool,
     /// Knowledge bundle holding confirmed flows (default: the store's `.knowledge`).
     #[arg(long = "knowledge")]
     pub knowledge: Option<String>,

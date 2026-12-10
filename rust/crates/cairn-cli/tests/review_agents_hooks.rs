@@ -1083,3 +1083,124 @@ fn session_start_and_doctor_report_agent_files_older_than_the_binary() {
         "{check}"
     );
 }
+
+const FLOW_SOURCE: &str = "class Forbidden(Exception):\n    pass\n\n\n\
+def delete_item(item_id, user):\n    item = find_item(item_id)\n    if item.owner != user:\n        \
+raise Forbidden(\"only the owner may delete an item\")\n    remove_item(item)\n\n\n\
+def find_item(item_id):\n    return None\n\n\n\
+def remove_item(item):\n    return item\n";
+
+#[test]
+fn a_confirmed_flow_renders_a_linked_skill_that_follows_its_code() {
+    let fx = Fixture::new("flow-skill");
+    std::fs::write(fx.repo.join("mod.py"), FLOW_SOURCE).expect("source");
+    fx.build();
+    let (_dir, path) = empty_path(&fx.home);
+    let ws = fx.ws.to_string_lossy().into_owned();
+    let env = [("CAIRN_WORKSPACE", ws.as_str()), ("PATH", path.as_str())];
+    let (code, out) = run(
+        &fx.home,
+        &fx.ws,
+        &["install-agents", "--client", "claude", "-y"],
+        None,
+        &env,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    let story = "# Delete an item\n\nAC1: Only the owner may delete an item.\n";
+    let (code, out) = run(
+        &fx.home,
+        &fx.ws,
+        &[
+            "story",
+            story,
+            "--entry",
+            "delete_item",
+            "--confirm",
+            "--db",
+            &fx.db,
+        ],
+        None,
+        &env,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("Flow skill cairn-flow-delete-an-item: rendered"),
+        "{out}"
+    );
+
+    let hub = fx
+        .ws
+        .join(".agents/skills/cairn-flow-delete-an-item/SKILL.md");
+    let skill = std::fs::read_to_string(&hub).expect("flow skill");
+    for part in [
+        "name: cairn-flow-delete-an-item",
+        "cairn-version: ",
+        "```mermaid",
+        "`delete_item`",
+        "`remove_item`",
+        "AC1 (enforced): Only the owner may delete an item.",
+        story.trim(),
+    ] {
+        assert!(skill.contains(part), "{part:?} missing from:\n{skill}");
+    }
+    let link = fx
+        .ws
+        .join(".claude/skills/cairn-flow-delete-an-item/SKILL.md");
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .expect("link")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read_to_string(&link).expect("linked skill"), skill);
+    assert_eq!(
+        manifest(&fx.ws)["files"][".agents/skills/cairn-flow-delete-an-item/SKILL.md"]["client"],
+        "flows"
+    );
+
+    let source = fx.repo.join("mod.py");
+    std::fs::write(
+        &source,
+        FLOW_SOURCE.replace("    return item\n", "    return [item]\n"),
+    )
+    .expect("edit");
+    let (ok, out) = fx.update_file(&source);
+    assert!(ok, "{out}");
+    let refreshed = std::fs::read_to_string(&hub).expect("refreshed skill");
+    assert_ne!(
+        refreshed, skill,
+        "an edit inside the flow re-renders its skill"
+    );
+    assert!(!refreshed.contains("STALE"), "{refreshed}");
+
+    std::fs::write(&source, FLOW_SOURCE.replace("find_item", "fetch_item")).expect("rename");
+    let (ok, out) = fx.update_file(&source);
+    assert!(ok, "{out}");
+    let stale = std::fs::read_to_string(&hub).expect("stale skill");
+    assert!(stale.contains("cairn-flow-stale: true"), "{stale}");
+    assert!(
+        stale.contains("No longer in the code: find_item (mod.py)"),
+        "{stale}"
+    );
+    let (_, out) = run(
+        &fx.home,
+        &fx.repo,
+        &["doctor", "--json", "--db", &fx.db],
+        None,
+        &env,
+    );
+    let check = read_json_text(&out)["checks"]
+        .as_array()
+        .expect("checks")
+        .iter()
+        .find(|c| c["name"] == "flow_skills")
+        .cloned()
+        .expect("flow_skills check");
+    assert_eq!(check["status"], "WARN", "{check}");
+    assert!(
+        check["hint"]
+            .as_str()
+            .is_some_and(|h| h.contains("cairn story --recheck delete-an-item")),
+        "{check}"
+    );
+}

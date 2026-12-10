@@ -182,6 +182,7 @@ async fn bearer_gate_admits_healthz_and_keyed_clients_only() {
         knowledge_path: temp.0.join(".knowledge"),
         read_only: false,
         api_key: Some("secret-key".to_string()),
+        flow_confirmed: None,
     };
     let (addr, handle) = server::serve_config(config, "127.0.0.1:0".parse().unwrap())
         .await

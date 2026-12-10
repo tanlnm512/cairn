@@ -19,7 +19,9 @@ use crate::json_compat;
 use crate::store_paths;
 
 use embed_server::check_embed_server;
-use environment::{check_agent_files, check_config, check_daemon, check_environment};
+use environment::{
+    check_agent_files, check_config, check_daemon, check_environment, check_flow_skills,
+};
 use fix::{apply_doctor_fixes, fix_summary_lines};
 use store_checks::{
     check_ann, check_concurrency, check_edge_signals, check_embeddings, check_freshness,
@@ -173,6 +175,7 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
     results.push(check_daemon());
     results.push(check_environment(db));
     results.push(check_agent_files());
+    results.extend(check_flow_skills());
     results
 }
 
