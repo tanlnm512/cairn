@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+mod agent_eval;
 mod baseline;
 mod bump;
 mod check_doc_links;
@@ -42,6 +43,7 @@ const COMMANDS: &[&str] = &[
     "conformance-table",
     "verify-protection",
     "skill-evals",
+    "agent-eval",
     "cli-smoke",
     "scip-fixture",
     "bump",
@@ -73,6 +75,7 @@ fn main() -> ExitCode {
         "conformance-table" => conformance_table::run(rest),
         "verify-protection" => verify_protection::run(rest),
         "skill-evals" => skill_evals::run(rest),
+        "agent-eval" => agent_eval::run(rest),
         "cli-smoke" => cli_smoke::run(rest),
         "scip-fixture" => scip_fixture::run(rest),
         "bump" => bump::run(rest),

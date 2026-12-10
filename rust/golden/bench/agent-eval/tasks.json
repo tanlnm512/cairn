@@ -1,0 +1,124 @@
+{
+  "tasks": [
+    {
+      "id": "impact-require-article",
+      "kind": "impact",
+      "prompt": "What breaks if I change the signature of requireArticle?",
+      "subject": "requireArticle",
+      "expect": [
+        {
+          "file": "src/services/article.service.ts",
+          "symbol": "removeArticle"
+        },
+        {
+          "file": "src/services/article.service.ts",
+          "symbol": "favoriteArticleForUser"
+        },
+        {
+          "file": "src/services/comment.service.ts",
+          "symbol": "postComment"
+        },
+        {
+          "file": "src/controllers/articles.controller.ts",
+          "symbol": "deleteArticle"
+        },
+        {
+          "file": "src/controllers/articles.controller.ts",
+          "symbol": "favoriteArticle"
+        },
+        {
+          "file": "src/controllers/comments.controller.ts",
+          "symbol": "addComment"
+        }
+      ],
+      "acceptable": [
+        "mountArticleRoutes",
+        "mountCommentRoutes"
+      ]
+    },
+    {
+      "id": "impact-find-user-by-email",
+      "kind": "impact",
+      "prompt": "What breaks if I change findUserByEmail?",
+      "subject": "findUserByEmail",
+      "expect": [
+        {
+          "file": "src/services/user.service.ts",
+          "symbol": "registerAccount"
+        },
+        {
+          "file": "src/services/user.service.ts",
+          "symbol": "authenticate"
+        },
+        {
+          "file": "src/controllers/users.controller.ts",
+          "symbol": "register"
+        },
+        {
+          "file": "src/controllers/users.controller.ts",
+          "symbol": "login"
+        }
+      ],
+      "acceptable": [
+        "mountUserRoutes"
+      ]
+    },
+    {
+      "id": "rule-follow-self",
+      "kind": "rule",
+      "prompt": "Where is the business rule that stops a user from following themselves?",
+      "expect": [
+        {
+          "file": "src/services/profile.service.ts",
+          "symbol": "followProfile"
+        }
+      ],
+      "evidence": "if (target.id === followerId) {"
+    },
+    {
+      "id": "rule-delete-author",
+      "kind": "rule",
+      "prompt": "Where is the business rule that only an article's author may delete it?",
+      "expect": [
+        {
+          "file": "src/services/article.service.ts",
+          "symbol": "removeArticle"
+        }
+      ],
+      "evidence": "if (article.authorId !== userId) {"
+    },
+    {
+      "id": "story-create-article",
+      "kind": "story",
+      "story": "create-article",
+      "alternatives": {
+        "AC1": [
+          {
+            "file": "src/middleware/auth.middleware.ts",
+            "symbol": "requireAuth"
+          }
+        ],
+        "AC3": [
+          {
+            "file": "src/lib/slug.ts",
+            "symbol": "slugify"
+          }
+        ]
+      }
+    },
+    {
+      "id": "story-delete-article-gap",
+      "kind": "story",
+      "story": "delete-article",
+      "gap": "delete-without-author-check",
+      "alternatives": {
+        "AC3": [
+          {
+            "file": "src/repositories/comment.repository.ts",
+            "symbol": "deleteCommentsForArticle"
+          }
+        ]
+      }
+    }
+  ]
+}
