@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.8] - 2026-12-10
+
 ### Added
 - Versioned agent installs. Every markdown file `cairn install-agents` writes carries the cairn version (a `cairn-version` frontmatter field, or `<!-- cairn:generated cairn-version=X -->` without frontmatter), and `.agents/.cairn-manifest.json` (`~/.agents/` for the global scope) records each written file with its kind (`file`, `link` into `.agents/`, or `copy`), version and SHA-256. Re-installing updates unchanged cairn files, keeps hand-edited ones and reports them (`--force` overwrites), and removes files a release stopped shipping when unchanged, including the retired `scripts/impact_guard.py`. `cairn install-agents --refresh [--all-workspaces]` re-runs the recorded installs without prompts; `--copy` copies hub files into client folders instead of symlinking them. `cairn doctor` gains an `agent_files` check, the `session_start` hook asks the agent to offer the refresh when the installed files are older than the binary, and `cairn upgrade` prints the refresh commands.
 - Claude Code `PreToolUse` hook on `Grep|Glob` (`cairn hooks run pre_search`, written by `install-agents`). When the pattern is a symbol the store holds (`snake_case`, `camelCase`, `PascalCase`, qualified, or a glob's file stem) it adds `additionalContext` naming `cairn def` / `callers` / `impact`; a feature-like phrase gets `cairn story` / `cairn ask`. It never blocks, opens the store read-only, stays silent past 120 ms, for unknown names, plain words, regexes and an uninitialized store, and honors `CAIRN_HOOK_CHILD`; other clients are untouched. Re-run `install-agents` to add it to an existing install.
