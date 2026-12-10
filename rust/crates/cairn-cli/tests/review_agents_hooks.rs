@@ -992,3 +992,58 @@ fn install_agents_copy_records_copies_that_refresh_keeps_as_copies() {
         "the copy is refreshed from the hub rendering"
     );
 }
+
+#[test]
+fn session_start_and_doctor_report_agent_files_older_than_the_binary() {
+    let fx = Fixture::new("agents-drift");
+    fx.build();
+    let (_dir, path) = empty_path(&fx.home);
+    let ws = fx.ws.to_string_lossy().into_owned();
+    let (code, out) = run(
+        &fx.home,
+        &fx.ws,
+        &["install-agents", "--client", "claude", "-y"],
+        None,
+        &[("PATH", &path)],
+    );
+    assert_eq!(code, Some(0), "{out}");
+    let doctor = || {
+        let (_, out) = run(
+            &fx.home,
+            &fx.repo,
+            &["doctor", "--json", "--db", &fx.db],
+            None,
+            &[("CAIRN_WORKSPACE", &ws)],
+        );
+        read_json_text(&out)["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .find(|c| c["name"] == "agent_files")
+            .cloned()
+            .expect("agent_files check")
+    };
+
+    let (_, out) = run_hook(&fx, "session_start", "{}", &[]);
+    assert!(!out.contains("install-agents --refresh"), "{out}");
+    assert_eq!(doctor()["status"], "PASS");
+
+    set_manifest_version(&fx.ws, "0.0.1");
+    let (code, out) = run_hook(&fx, "session_start", "{}", &[]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("workspace 0.0.1"), "{out}");
+    assert!(out.contains("Ask the user"), "{out}");
+    assert!(out.contains("`cairn install-agents --refresh`"), "{out}");
+    assert!(
+        out.contains("`cairn install-agents --refresh --all-workspaces`"),
+        "{out}"
+    );
+    let check = doctor();
+    assert_eq!(check["status"], "WARN", "{check}");
+    assert!(
+        check["hint"]
+            .as_str()
+            .is_some_and(|h| h.contains("cairn install-agents --refresh")),
+        "{check}"
+    );
+}

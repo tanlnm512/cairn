@@ -247,6 +247,12 @@ fn session_start() {
     if !store_initialized() {
         return;
     }
+    let workspace = crate::store_paths::resolve_workspace(None);
+    if let Some(notice) =
+        crate::agent_install::session_notice(&workspace, crate::agent_install::CAIRN_VERSION)
+    {
+        println!("{notice}");
+    }
     let out = run_cairn(
         &["memory", "digest", "--limit", "5"],
         Duration::from_secs(15),

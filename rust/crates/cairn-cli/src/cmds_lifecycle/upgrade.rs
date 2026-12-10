@@ -122,6 +122,10 @@ pub(super) fn upgrade_for_channel(
     }
     display::success(&format!("Upgraded cairn -> {latest}"));
     daemon_restart_hint();
+    let workspace = crate::store_paths::resolve_workspace(None);
+    for line in crate::agent_install::refresh_hint(&workspace, latest) {
+        display::info(&line);
+    }
     ExitCode::SUCCESS
 }
 

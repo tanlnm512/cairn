@@ -3,6 +3,7 @@
 mod clients_install;
 mod clients_uninstall;
 mod detect;
+mod drift;
 mod fs_merge;
 mod git_hooks;
 mod hooks;
@@ -21,6 +22,10 @@ pub(crate) use clients_install::{TimeoutOutput, spawn_with_timeout};
 pub use detect::{
     check_installed, check_installed_for_scope, detect_clients, registration_entry,
     registration_url,
+};
+pub use drift::{
+    AgentInstall, REFRESH_ALL, REFRESH_WORKSPACE, agent_installs, describe, outdated, refresh_hint,
+    session_notice,
 };
 pub(crate) use fs_merge::copy_to_backup;
 pub use fs_merge::{agents_hub_dir, already_installed};

@@ -114,6 +114,18 @@ impl Manifest {
             .iter()
             .any(|(k, e)| e.kind == Kind::Copy && k.starts_with(&prefix))
     }
+
+    /// Recorded files that no longer hold what cairn wrote.
+    pub(super) fn hand_edited(&self, base: &Path) -> Vec<String> {
+        self.files
+            .iter()
+            .filter(|(k, e)| {
+                let path = resolve(base, k);
+                path.symlink_metadata().is_ok() && !e.matches(&path)
+            })
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
 }
 
 /// A symlink pointing into a `.agents` hub, or a file carrying the marker line.

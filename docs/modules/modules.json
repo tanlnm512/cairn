@@ -1135,6 +1135,7 @@
         "rust/crates/cairn-cli/src/agent_install/clients_install.rs",
         "rust/crates/cairn-cli/src/agent_install/clients_uninstall.rs",
         "rust/crates/cairn-cli/src/agent_install/detect.rs",
+        "rust/crates/cairn-cli/src/agent_install/drift.rs",
         "rust/crates/cairn-cli/src/agent_install/fs_merge.rs",
         "rust/crates/cairn-cli/src/agent_install/git_hooks.rs",
         "rust/crates/cairn-cli/src/agent_install/hooks.rs",
