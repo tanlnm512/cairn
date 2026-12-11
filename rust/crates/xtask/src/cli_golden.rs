@@ -1002,7 +1002,28 @@ fn golden_commands(scratch: &Path) -> Result<Vec<Vec<String>>, Halt> {
         .iter()
         .map(|cmd| cmd.iter().map(|word| (*word).to_string()).collect())
         .chain(scratch_legs)
+        .chain(help_commands())
         .collect())
+}
+
+/// Root help plus every subcommand's help, frozen like any other stdout
+/// contract. Subcommands derive from each COMMANDS entry's first token:
+/// a subcommand's help case lands when its behavioral cases do.
+fn help_commands() -> Vec<Vec<String>> {
+    let mut subs: Vec<&'static str> = Vec::new();
+    for cmd in COMMANDS {
+        if let Some(first) = cmd.first().filter(|word| !word.starts_with('-'))
+            && !subs.contains(first)
+        {
+            subs.push(*first);
+        }
+    }
+    let mut cases = vec![vec!["--help".to_string()]];
+    cases.extend(
+        subs.into_iter()
+            .map(|sub| vec![sub.to_string(), "--help".to_string()]),
+    );
+    cases
 }
 
 // --- running ------------------------------------------------------------------
@@ -1013,7 +1034,7 @@ fn cli_env(scratch: &Path, workspace: &Path) -> Result<Env, Halt> {
     env.remove(&OsString::from("CAIRN_MCP_API_KEY"));
     let userhome = scratch.join("userhome");
     mkdirs(&userhome)?;
-    let pins: [(&str, OsString); 5] = [
+    let pins: [(&str, OsString); 6] = [
         // Pack costs are contracted on the heuristic tokenizer: no cached tokenizer can take over.
         (
             "CAIRN_EMBED_LOCAL_MODEL",
@@ -1025,6 +1046,8 @@ fn cli_env(scratch: &Path, workspace: &Path) -> Result<Env, Halt> {
         // Agent-config probes read $HOME; a scratch home makes every machine a bare runner.
         ("HOME", userhome.into()),
         ("NO_COLOR", "1".into()),
+        // Help and table wrapping must not follow the invoking terminal.
+        ("COLUMNS", "100".into()),
     ];
     for (key, value) in pins {
         env.insert(key.into(), value);

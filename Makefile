@@ -1,7 +1,20 @@
-.PHONY: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink verify-protection release help
+.PHONY: evals gates ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help
 
 evals:
 	cargo xtask skill-evals
+
+# Local bundle for the CI quality-ratchet job (.github/workflows/ci.yml):
+# every doc/flow/skill/module-map gate in one command; make stops on the
+# first failure and that gate's own message names the file.
+gates:
+	@cargo xtask comment-style $(ARGS)
+	@cargo xtask check-doc-links
+	@cargo xtask module-map --check
+	@cargo xtask flow-coverage --check
+	@cargo xtask conformance-table --check
+	@cargo xtask scip-fixture --check
+	@cargo xtask skill-evals
+	@cargo xtask deps-baseline --check
 
 # Clean-room CI replication: run the CI jobs in a bare Linux container via
 # Apple's `container` CLI (Virtualization framework -- no Docker needed).
@@ -47,6 +60,11 @@ module-map-init:
 module-map-shrink:
 	@cargo xtask module-map --update-baseline $(ARGS)
 
+# Runtime-dependency drift gate; regenerates scripts/deps-baseline.json with
+# --update after a recorded decision.
+deps-baseline:
+	@cargo xtask deps-baseline --check $(ARGS)
+
 # Maintainer-only main protection check; gh needs admin-scoped auth.
 # Deliberately not wired into CI.
 PROTECTION_REPO ?= tanlnm512/cairn
@@ -87,9 +105,10 @@ release:
 	@cargo xtask bump --dry-run
 
 help:
-	@echo "Targets: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink verify-protection release help"
+	@echo "Targets: evals gates ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help"
 	@echo ""
 	@echo "  evals                  validate skill eval specs"
+	@echo "  gates                  run the CI quality-ratchet gates locally"
 	@echo "  ci-local               clean-room CI replication in a Linux container"
 	@echo "                         (apple container, not docker)"
 	@echo "  ci-local-rust          clean-room rust gates (fmt/clippy/test/deny)"
@@ -101,6 +120,7 @@ help:
 	@echo "                         (ARGS=--check for the CI mode, --json for machines)"
 	@echo "  module-map-init        seed the module debt baseline (first run only)"
 	@echo "  module-map-shrink      rewrite the module baseline after cleanup; refuses growth"
+	@echo "  deps-baseline          gate external runtime deps against scripts/deps-baseline.json"
 	@echo "  verify-protection      maintainer-only main branch protection check"
 	@echo "                         (ARGS=--json for machine-readable output)"
 	@echo "  release                print the release walkthrough + preview the next bump"

@@ -2,24 +2,10 @@
  "schema": "cairn-rust-golden-cli/1",
  "capture": {
   "reference": "rust/target/release/cairn",
-  "captured_at": "2026-12-09T20:08:00.457394+00:00",
+  "captured_at": "2026-12-11T17:00:24.186363+00:00",
   "env_pins": {
    "CAIRN_EMBED_BACKEND": "hash",
    "CAIRN_RERANK": "0"
-  },
-  "refreshed": {
-   "report --db <STORE_HOME>/missing.kg": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-10T05:38:27.759254+00:00"
-   },
-   "status": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-10T06:59:14.678781+00:00"
-   },
-   "status --knowledge <STORE_HOME>/empty-knowledge": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-10T06:59:14.678781+00:00"
-   }
   }
  },
  "normalization": [
@@ -950,6 +936,210 @@
    "exit": 1,
    "stdout": "",
    "stderr": "Error: event payload field 'resolved' must be a boolean\n"
+  },
+  {
+   "label": "--help",
+   "exit": 0,
+   "stdout": "cairn: local codebase intelligence system.\n\nUsage: cairn [OPTIONS] <COMMAND>\n\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n  -V, --version       Print version\n\nGraph store\n  init              Register this workspace with cairn's central store\n  build             Build (or rebuild) the code graph\n  update            Incremental graph update from git diff (or a single changed file)\n  sync              Manually re-index size/mtime-drifted files\n  import-scip       Import a SCIP index into an already-built graph as an edges-only overlay\n  checkpoint        Checkpoint the graph DB's WAL into the main file (TRUNCATE)\n  embed             Build the semantic embedding index over the symbol graph\n  dataflow          Precomputed dataflow index for public symbols\n\nQuery the graph\n  def               Find where a SYMBOL is defined\n  callers           Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched\n                    sites\n  callees           Find what a SYMBOL calls\n  search            Search symbols by PATTERN (supports * wildcards)\n  grep              Search indexed files and group matches by enclosing symbol\n  semantic          Semantic (concept) search over symbols\n  path              Print shortest structural paths between two symbols\n  impact            Recursive impact analysis: what breaks if SYMBOL changes\n  blast             Show reverse dependents for symbols touched by a git diff\n  deps              Cross-repo dependencies for REPO\n  federated-search  Search every registered store as one merged ranking\n  map               Show directory clusters, hubs, and workspace hotspots\n  tree              Directory/package structure of REPO with symbol counts\n  stats             Show graph statistics\n\nUnderstand & review\n  ask               Natural-language question across all layers\n  context           Load relevant context (compass + memory + wiki) for a file\n  story             Map a user story to its flow: entry candidates, numbered steps, diagram,\n                    criteria gaps\n  pack              Build a deterministic, token-budgeted context pack for a task\n  rationale         Print rationale comments (NOTE/WHY/HACK), ordered by file and line\n  review            Review-context pack and review-loop hooks for a change\n  viz               Generate visual diagrams from the graph\n\nKnowledge & memory\n  knowledge         Business knowledge document ingestion and search\n  memory            Agent memory: decisions, patterns, mistakes, workarounds\n  wiki              Architectural wiki\n  compass           Compass module navigation files\n  skill             Generated codebase skills\n  task              LLM task queue: any agent with the skill processes queued work\n  validate          Check OKF conformance of the .knowledge/ bundle\n  validate-paths    Check all concepts for stale file/symbol references\n  verify            Run the deterministic critic on one knowledge document\n\nSystem\n  config            Show resolved store paths for this workspace (or all registered ones)\n  doctor            Run system health checks; exits 0 on PASS/WARN-only\n  status            System status and health across all layers\n  metrics           Report tool metrics by default;\n                    --builds/--quality/--contention/--tasks/--tokens/--unused render telemetry\n                    sections (combinable)\n  report            Print a redacted diagnostic bundle (versions, doctor checks, recent errors,\n                    config); never uploads\n  connect           Start or reuse the shared HTTP daemon and print its URL\n  dashboard         Start the loopback-only web dashboard\n  serve             Start the HTTP MCP server daemon in the foreground, or manage the shared daemon\n  hooks             Hook management: git hooks, and the agent hook entrypoints\n  install-agents    Wire cairn into AI coding clients\n  uninstall-agents  Remove cairn entries from AI client configs\n  uninstall         Uninstall cairn: agent wiring, hooks, graph store; the binary step reports its\n                    removal\n  upgrade           Detect how this binary was installed and upgrade it to the latest release\n  version           Print the installed cairn version\n\nRun 'cairn <command> --help' for more information on a command.\n",
+   "stderr": ""
+  },
+  {
+   "label": "config --help",
+   "exit": 0,
+   "stdout": "Show resolved store paths for this workspace (or all registered ones)\n\nUsage: cairn config [OPTIONS]\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --list          List all registered workspaces\n      --mcp-config    Print a path-free .mcp.json snippet for agents\n      --db            Print only the resolved graph DB path (machine-readable; for scripting)\n      --json          Emit the resolved store paths as a single JSON object (machine-readable probe)\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "def --help",
+   "exit": 0,
+   "stdout": "Find where a SYMBOL is defined\n\nUsage: cairn def [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to find\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n\nExamples:\n  cairn def build_graph\n  cairn def --json build_graph\n",
+   "stderr": ""
+  },
+  {
+   "label": "callers --help",
+   "exit": 0,
+   "stdout": "Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched sites\n\nUsage: cairn callers [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --fuzzy         Also match unresolved edges by name\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n\nExamples:\n  cairn callers build_graph\n  cairn callers --fuzzy invoke\n",
+   "stderr": ""
+  },
+  {
+   "label": "callees --help",
+   "exit": 0,
+   "stdout": "Find what a SYMBOL calls\n\nUsage: cairn callees [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --fuzzy         Also include unresolved outgoing calls (named-only)\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "search --help",
+   "exit": 0,
+   "stdout": "Search symbols by PATTERN (supports * wildcards)\n\nUsage: cairn search [OPTIONS] <PATTERN>\n\nArguments:\n  <PATTERN>  Name pattern with optional * wildcards\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --kind <KIND>   Filter by kind: class|function|method|...\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n\nExamples:\n  cairn search \"build_graph*\"\n  cairn search --json --kind function \"*pack*\"\n",
+   "stderr": ""
+  },
+  {
+   "label": "impact --help",
+   "exit": 0,
+   "stdout": "Recursive impact analysis: what breaks if SYMBOL changes\n\nUsage: cairn impact [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to analyze\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --depth <DEPTH>          Max traversal depth (1-100) [default: 10]\n      --db <DB>                SQLite DB path\n      --json                   Emit JSON\n      --refresh                Reindex drifted files before answering\n      --no-refresh             Answer from the current graph without reindexing\n      --fuzzy                  Also traverse unresolved name-only edges\n      --include-tests          List test symbols among the impacted (hidden by default)\n      --guard                  Flag cycle-carrying results above --threshold as name collisions and\n                               fall back to the dataflow index\n      --threshold <THRESHOLD>  Impacted-symbol count above which --guard treats a cycle-carrying\n                               result as a collision [default: 100]\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "deps --help",
+   "exit": 0,
+   "stdout": "Cross-repo dependencies for REPO\n\nUsage: cairn deps [OPTIONS] <REPO>\n\nArguments:\n  <REPO>  Repo id to map\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "tree --help",
+   "exit": 0,
+   "stdout": "Directory/package structure of REPO with symbol counts\n\nUsage: cairn tree [OPTIONS] <REPO>\n\nArguments:\n  <REPO>  Repo id to summarize\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "pack --help",
+   "exit": 0,
+   "stdout": "Build a deterministic, token-budgeted context pack for a task\n\nUsage: cairn pack [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --task <TASK>            Task description to pack context for\n      --budget <BUDGET>        Token budget for the rendered pack\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge store directory\n      --json                   Emit the pack result as JSON\n  -h, --help                   Print help\n\nExamples:\n  cairn pack --task \"parse dispatch\" --budget 512\n  cairn pack --json --task \"review the graph builder\" --budget 1024\n",
+   "stderr": ""
+  },
+  {
+   "label": "knowledge --help",
+   "exit": 0,
+   "stdout": "Business knowledge document ingestion and search\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nCommands:\n  add       Store a document as knowledge\n  import    Import documents from a directory\n  ingest    Ingest sources into the knowledge bundle\n  rebuild   Rebuild the knowledge index tables\n  islands   List isolated doc components and their doc-link tasks\n  related   List a doc's relationship neighbors in both index directions\n  chain     Print the doc's upstream/downstream chain\n  search    Search knowledge docs (lexical + semantic + graph bridge)\n  list      List knowledge documents\n  embed     Embed knowledge docs into the per-model vector tables\n  impact    Rank docs by graph impact for a query\n  remove    Remove a knowledge document\n  status    Update a document's lifecycle status\n  export    Export the knowledge bundle as a directory copy or tarball\n  workflow  Workflow documents: ordered, editable procedural knowledge\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "memory --help",
+   "exit": 0,
+   "stdout": "Agent memory: decisions, patterns, mistakes, workarounds\n\nUsage: cairn memory [OPTIONS] <COMMAND>\n\nCommands:\n  record        Capture a learning\n  reflect       Recompute each memory's reference baseline and stance\n  evolve        Evolve drafts into tribal memories\n  search        Search past decisions, patterns, mistakes\n  timeline      Per-symbol history of memories\n  capture       Capture from a review or session event file\n  review        List auto-captured drafts awaiting review, or keep and drop them\n  list          List memories\n  stats         Memory store statistics\n  digest        Digest memories for a context window\n  promote       Promote a memory out of memory/ into a compass or wiki concept\n  decay         Run the decay pass\n  embed         Embed memories for semantic recall\n  batch-critic  Batch quality review of drafts\n  forget        Forget a memory\n  demote        Move a memory to a strictly lower tier\n  purge         Purge expired memories\n  consolidate   Consolidate overlapping memories\n  help          Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "compass --help",
+   "exit": 0,
+   "stdout": "Compass module navigation files\n\nUsage: cairn compass [OPTIONS] <COMMAND>\n\nCommands:\n  generate   Generate a compass from a call-graph trace\n  list       List compass guides\n  validate   Validate compass references against the graph\n  gaps       Report modules without compass coverage\n  flow       Generate a flow compass from a call-graph trace\n  flow-gaps  Report flow-compass gaps\n  help       Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "wiki --help",
+   "exit": 0,
+   "stdout": "Architectural wiki\n\nUsage: cairn wiki [OPTIONS] <COMMAND>\n\nCommands:\n  generate  Plan the wiki and queue page-writing tasks\n  search    Search promoted wiki pages\n  status    Per-page wiki state\n  retry     Re-queue failed pages\n  export    Export promoted pages as markdown\n  enrich    Queue an append-only extension of a promoted page\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "task --help",
+   "exit": 0,
+   "stdout": "LLM task queue: any agent with the skill processes queued work\n\nUsage: cairn task [OPTIONS] <COMMAND>\n\nCommands:\n  list      List queued tasks\n  show      Show one task\n  claim     Claim a task\n  complete  Complete a claimed task with a result file\n  drop      Drop a claimed task\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "status --help",
+   "exit": 0,
+   "stdout": "System status and health across all layers\n\nUsage: cairn status [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge directory path\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "version --help",
+   "exit": 0,
+   "stdout": "Print the installed cairn version\n\nUsage: cairn version [OPTIONS]\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "metrics --help",
+   "exit": 0,
+   "stdout": "Report tool metrics by default; --builds/--quality/--contention/--tasks/--tokens/--unused render\ntelemetry sections (combinable)\n\nUsage: cairn metrics [OPTIONS]\n\nOptions:\n      --color <WHEN>      Color output mode: auto, always, or never (always/never override env\n                          detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>           SQLite DB path\n      --tool <TOOL_NAME>  Filter by tool name\n      --json              Emit JSON\n      --builds            Recent build-run trend with the resolution mix\n      --quality           Retrieval quality: empty-result rate, truncations, backend mix\n      --contention        Lock-contention events grouped by site\n      --tasks             LLM task-queue lifecycle: events by kind and task type\n      --tokens            Estimated token usage (request/response/mean/truncations) per tool\n      --unused            MCP catalog tools with no recorded calls\n  -h, --help              Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "sync --help",
+   "exit": 0,
+   "stdout": "Manually re-index size/mtime-drifted files\n\nUsage: cairn sync [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --workspace <WORKSPACE>  \n      --db <DB>                SQLite DB path\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "grep --help",
+   "exit": 0,
+   "stdout": "Search indexed files and group matches by enclosing symbol\n\nUsage: cairn grep [OPTIONS] <PATTERN>\n\nArguments:\n  <PATTERN>  Pattern to search for\n\nOptions:\n      --color <WHEN>         Color output mode: auto, always, or never (always/never override env\n                             detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>              SQLite DB path\n      --json                 Emit JSON\n  -i, --ignore-case          Ignore case\n      --fixed                Treat PATTERN as a literal\n      --in <PATH_PREFIX>     Only search repository-relative paths under this prefix [default: \"\"]\n      --max-hits <MAX_HITS>  Maximum hits returned [default: 256]\n      --refresh              Reindex drifted files before answering\n      --no-refresh           Answer from the current graph without reindexing\n  -h, --help                 Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "map --help",
+   "exit": 0,
+   "stdout": "Show directory clusters, hubs, and workspace hotspots\n\nUsage: cairn map [OPTIONS]\n\nOptions:\n      --color <WHEN>                 Color output mode: auto, always, or never (always/never\n                                     override env detection) [default: auto] [possible values: auto, \n                                     always, never]\n      --db <DB>                      SQLite DB path\n      --json                         Emit JSON\n      --max-clusters <MAX_CLUSTERS>  Maximum directory clusters per repository [default: 16]\n      --max-hubs <MAX_HUBS>          Maximum in-degree hubs per cluster [default: 3]\n      --max-hotspots <MAX_HOTSPOTS>  Maximum workspace-wide hotspots [default: 12]\n      --refresh                      Reindex drifted files before answering\n      --no-refresh                   Answer from the current graph without reindexing\n  -h, --help                         Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "rationale --help",
+   "exit": 0,
+   "stdout": "Print rationale comments (NOTE/WHY/HACK), ordered by file and line\n\nUsage: cairn rationale [OPTIONS]\n\nOptions:\n      --color <WHEN>         Color output mode: auto, always, or never (always/never override env\n                             detection) [default: auto] [possible values: auto, always, never]\n      --symbol <SYMBOL>      Symbol name or qualified-name substring (case-insensitive)\n      --file <FILE_PATTERN>  File path substring (case-insensitive)\n      --db <DB>              SQLite DB path\n      --json                 Emit JSON rows\n  -h, --help                 Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "semantic --help",
+   "exit": 0,
+   "stdout": "Semantic (concept) search over symbols\n\nUsage: cairn semantic [OPTIONS] <QUERY>\n\nArguments:\n  <QUERY>  Query text\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                SQLite DB path\n      --limit <LIMIT>          Max results [default: 20]\n      --threshold <THRESHOLD>  Min cosine similarity (0..1). Lower = more recall, more noise \n                               [default: 0.3]\n      --json                   Emit JSON\n      --include-callers        Attach each hit's own 1-hop callers/callees (precise-only, capped at\n                               5 each)\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "viz --help",
+   "exit": 0,
+   "stdout": "Generate visual diagrams from the graph\n\nUsage: cairn viz [OPTIONS]\n\nOptions:\n      --color <WHEN>          Color output mode: auto, always, or never (always/never override env\n                              detection) [default: auto] [possible values: auto, always, never]\n      --format <FORMAT>       Output format [default: mermaid] [possible values: mermaid, dot, json]\n      --scope <SCOPE>         Graph scope [default: symbol] [possible values: symbol, module, impact\n                              , repo, deps]\n      --symbol <SYMBOL>       Symbol name (scope=symbol/impact)\n      --module <MODULE>       Module path (scope=module)\n      --repo <REPO>           Repo name (scope=repo)\n      --depth <DEPTH>         Traversal depth (scope=impact, 1-100) [default: 3]\n      --output <OUTPUT>       Write to file instead of stdout\n      --embed                 Wrap in OKF markdown block (Mermaid only, not with --export)\n      --export <EXPORT_PATH>  Write one self-contained HTML file (overrides --format; not valid with\n                              --output or --embed)\n      --db <DB>               SQLite DB path\n      --refresh               Reindex drifted files before reading\n      --no-refresh            Answer from the current graph without reindexing\n  -h, --help                  Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "blast --help",
+   "exit": 0,
+   "stdout": "Show reverse dependents for symbols touched by a git diff\n\nUsage: cairn blast [OPTIONS]\n\nOptions:\n      --color <WHEN>            Color output mode: auto, always, or never (always/never override env\n                                detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                 SQLite DB path\n      --base <BASE>             Compare against this ref's merge base\n      --format <OUTPUT_FORMAT>  Output format [default: text] [possible values: text, markdown, \n                                mermaid, json]\n      --fuzzy                   Also traverse unresolved name-only edges\n      --refresh                 Reindex drifted files before diffing\n      --no-refresh              Answer from the current graph without reindexing\n      --output <OUTPUT>         Write to file instead of stdout\n  -h, --help                    Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "dataflow --help",
+   "exit": 0,
+   "stdout": "Precomputed dataflow index for public symbols\n\nUsage: cairn dataflow [OPTIONS] <COMMAND>\n\nCommands:\n  build   Build the dataflow index\n  lookup  Look up a symbol's dataflow facts\n  help    Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "embed --help",
+   "exit": 0,
+   "stdout": "Build the semantic embedding index over the symbol graph\n\nUsage: cairn embed [OPTIONS]\n\nOptions:\n      --color <WHEN>             Color output mode: auto, always, or never (always/never override\n                                 env detection) [default: auto] [possible values: auto, always, \n                                 never]\n      --db <DB>                  SQLite DB path\n      --batch-size <BATCH_SIZE>  Embedding batch size [default: 64]\n      --limit <LIMIT>            Max symbols to embed (debug)\n      --no-reap                  Skip deleting embedding rows for symbols that no longer exist\n      --download-model           Download the native bge-m3 model weights and exit (local-embed\n                                 builds)\n      --build-index              Force the ANN index rebuild when CAIRN_ANN_BACKEND disables it\n                                 (otherwise every embed rebuilds it)\n      --no-multivector           Store one vector per symbol (the single-vector build)\n  -h, --help                     Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "validate --help",
+   "exit": 0,
+   "stdout": "Check OKF conformance of the .knowledge/ bundle\n\nUsage: cairn validate [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --knowledge <KNOWLEDGE>  Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent\n                               .knowledge)\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "validate-paths --help",
+   "exit": 0,
+   "stdout": "Check all concepts for stale file/symbol references\n\nUsage: cairn validate-paths [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                SQLite DB path (default: the resolved store)\n      --knowledge <KNOWLEDGE>  Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent\n                               .knowledge)\n      --mark                   Mark stale concepts (set stale=true in extensions)\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "verify --help",
+   "exit": 0,
+   "stdout": "Run the deterministic critic on one knowledge document\n\nUsage: cairn verify [OPTIONS] <DOC_PATH>\n\nArguments:\n  <DOC_PATH>  Concept id relative to .knowledge/ without the .md suffix\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                SQLite DB path (default: the resolved store)\n      --knowledge <KNOWLEDGE>  Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent\n                               .knowledge)\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "skill --help",
+   "exit": 0,
+   "stdout": "Generated codebase skills\n\nUsage: cairn skill [OPTIONS] <COMMAND>\n\nCommands:\n  generate  Generate a SKILL.md from SELECTORS (module, directory prefix, or symbol list)\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "ask --help",
+   "exit": 0,
+   "stdout": "Natural-language question across all layers\n\nUsage: cairn ask [OPTIONS] <QUESTION>\n\nArguments:\n  <QUESTION>  Question text\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge bundle path\n      --json                   Emit JSON\n      --all-repos              Route across every registered workspace store\n  -h, --help                   Print help\n\nExamples:\n  cairn ask \"how does pack budgeting work\"\n  cairn ask --all-repos \"where is the store resolved\"\n",
+   "stderr": ""
+  },
+  {
+   "label": "context --help",
+   "exit": 0,
+   "stdout": "Load relevant context (compass + memory + wiki) for a file\n\nUsage: cairn context [OPTIONS] <FILE_PATH>\n\nArguments:\n  <FILE_PATH>  File to load context for\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --knowledge <KNOWLEDGE>  Knowledge bundle path\n      --refresh                Reindex drifted files before answering\n      --no-refresh             Answer from the current graph without reindexing\n  -h, --help                   Print help\n",
+   "stderr": ""
+  },
+  {
+   "label": "review --help",
+   "exit": 0,
+   "stdout": "Review-context pack and review-loop hooks for a change\n\nUsage: cairn review [OPTIONS]\n\nOptions:\n      --color <WHEN>                   Color output mode: auto, always, or never (always/never\n                                       override env detection) [default: auto] [possible values: \n                                       auto, always, never]\n      --db <DB>                        SQLite DB path\n      --base <BASE>                    Build the review pack for the diff against this ref's merge\n                                       base\n      --pre-submit                     Check the diff against recorded mistake and pattern memories\n      --capture-event <CAPTURE_EVENT>  Record a resolved review-comment event JSON as a memory (uses\n                                       none of the diff flags)\n      --gate                           With --pre-submit, exit non-zero when a mistake or pattern\n                                       matches the diff\n      --format <OUTPUT_FORMAT>         Pack rendering format [default: text] [possible values: text, \n                                       markdown]\n      --fuzzy                          Also traverse unresolved name-only edges\n      --refresh                        Reindex drifted files before diffing\n      --no-refresh                     Diff against the current graph without reindexing\n  -h, --help                           Print help\n\nExamples:\n  cairn review --base main\n  cairn review --pre-submit\n",
+   "stderr": ""
   }
  ]
 }

@@ -118,6 +118,8 @@ jobs:
         run: cargo xtask scip-fixture --check
       - name: Validate skill eval specs
         run: cargo xtask skill-evals
+      - name: Runtime dependencies match the baseline
+        run: cargo xtask deps-baseline --check
 
   # --- Dependency review for PRs (supply-chain, complements cargo-deny) ----
   # cargo-deny (rust.yml) audits the full lockfile; this checks the *delta* a

@@ -1,0 +1,32 @@
+# DCO certification for outside contributions: CONTRIBUTING.md asks every
+# contributor to sign off their commits (`git commit -s`). Maintainer PRs
+# (owner / member / collaborator) are exempt -- the rule protects inbound
+# licensing, not the maintainer's own flow.
+name: DCO
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: Every commit carries Signed-off-by
+    runs-on: ubuntu-latest
+    if: ${{ !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check sign-off on every PR commit
+        run: |
+          status=0
+          for sha in $(git rev-list origin/main..HEAD); do
+            if ! git show -s --format='%B' "$sha" | grep -qi 'Signed-off-by:'; then
+              echo "::error::$sha is missing Signed-off-by -- amend with 'git commit -s' (or set 'git config format.signoff true') and force-push"
+              status=1
+            fi
+          done
+          exit $status

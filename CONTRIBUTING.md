@@ -131,6 +131,9 @@ Run `cairn --help` for the full command list; `fuzzy=true` widens precise result
   strongest boundary .
 - Don't introduce new runtime dependencies without a recorded decision — the
   default install is deliberately lightweight (no local inference, no network).
+  The gate is mechanical: `cargo xtask deps-baseline --check` fails on any
+  external dep missing from `scripts/deps-baseline.json`; record the decision,
+  then re-freeze with `cargo xtask deps-baseline --update`.
 
 ## Pull requests
 
