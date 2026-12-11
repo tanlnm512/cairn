@@ -1,0 +1,90 @@
+{
+  "crates": {
+    "cairn-build": [
+      "notify",
+      "prost",
+      "rayon",
+      "regex",
+      "rusqlite",
+      "serde",
+      "serde_json",
+      "sha2",
+      "uuid"
+    ],
+    "cairn-cli": [
+      "axum",
+      "clap",
+      "crossterm",
+      "libc",
+      "minijinja",
+      "regex",
+      "rusqlite",
+      "serde",
+      "serde_json",
+      "sha2",
+      "tokio",
+      "yaml-rust2"
+    ],
+    "cairn-daemon": [
+      "axum",
+      "libc",
+      "rmcp",
+      "rusqlite",
+      "serde_json",
+      "tokio",
+      "tokio-util"
+    ],
+    "cairn-parse": [
+      "serde_json",
+      "sha2",
+      "tree-sitter",
+      "tree-sitter-c",
+      "tree-sitter-c-sharp",
+      "tree-sitter-cpp",
+      "tree-sitter-go",
+      "tree-sitter-java",
+      "tree-sitter-javascript",
+      "tree-sitter-kotlin",
+      "tree-sitter-objc",
+      "tree-sitter-php",
+      "tree-sitter-python",
+      "tree-sitter-ruby",
+      "tree-sitter-rust",
+      "tree-sitter-swift",
+      "tree-sitter-typescript"
+    ],
+    "cairn-query": [
+      "fastembed",
+      "pdf-extract",
+      "quick-xml",
+      "regex",
+      "rusqlite",
+      "serde_json",
+      "sha2",
+      "yaml-rust2",
+      "zip"
+    ],
+    "cairn-store": [
+      "rusqlite",
+      "serde_json",
+      "sqlite-vec"
+    ],
+    "cairn-tree-sitter-dart": [
+      "tree-sitter-language"
+    ],
+    "xtask": [
+      "clap",
+      "prost",
+      "regex",
+      "rusqlite",
+      "serde",
+      "serde_json",
+      "sha2",
+      "tree-sitter",
+      "tree-sitter-rust",
+      "walkdir",
+      "yaml-rust2"
+    ]
+  },
+  "schema": "cairn-deps-baseline/1"
+}

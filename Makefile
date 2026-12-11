@@ -1,4 +1,4 @@
-.PHONY: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink verify-protection release help
+.PHONY: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help
 
 evals:
 	cargo xtask skill-evals
@@ -47,6 +47,11 @@ module-map-init:
 module-map-shrink:
 	@cargo xtask module-map --update-baseline $(ARGS)
 
+# Runtime-dependency drift gate; regenerates scripts/deps-baseline.json with
+# --update after a recorded decision.
+deps-baseline:
+	@cargo xtask deps-baseline --check $(ARGS)
+
 # Maintainer-only main protection check; gh needs admin-scoped auth.
 # Deliberately not wired into CI.
 PROTECTION_REPO ?= tanlnm512/cairn
@@ -87,7 +92,7 @@ release:
 	@cargo xtask bump --dry-run
 
 help:
-	@echo "Targets: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink verify-protection release help"
+	@echo "Targets: evals ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help"
 	@echo ""
 	@echo "  evals                  validate skill eval specs"
 	@echo "  ci-local               clean-room CI replication in a Linux container"
@@ -101,6 +106,7 @@ help:
 	@echo "                         (ARGS=--check for the CI mode, --json for machines)"
 	@echo "  module-map-init        seed the module debt baseline (first run only)"
 	@echo "  module-map-shrink      rewrite the module baseline after cleanup; refuses growth"
+	@echo "  deps-baseline          gate external runtime deps against scripts/deps-baseline.json"
 	@echo "  verify-protection      maintainer-only main branch protection check"
 	@echo "                         (ARGS=--json for machine-readable output)"
 	@echo "  release                print the release walkthrough + preview the next bump"
