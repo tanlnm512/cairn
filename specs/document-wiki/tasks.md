@@ -1,6 +1,7 @@
 # Tasks: document-wiki
 
 **Spec**: [spec.md](spec.md)
+**Delivered**: commit @ 0e2c8e13
 <!-- Full-tier status holder (burndown-free per contracts/run.md).
      - IDs are assigned once and never renumbered; dropped tasks are struck
        with the D-### decision that removed them.
