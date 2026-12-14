@@ -436,6 +436,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "DROP INDEX IF EXISTS idx_agent_symbols_symbol_ts; \
         DROP TABLE IF EXISTS agent_symbols;",
     ),
+    (
+        "edges.resolution_basis",
+        "ALTER TABLE edges ADD COLUMN resolution_basis TEXT",
+    ),
 ];
 
 fn migration_applied(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
@@ -676,6 +680,7 @@ mod tests {
                 "ref_name",
                 "receiver_type",
                 "call_arity",
+                "resolution_basis",
             ]
         );
         assert_eq!(

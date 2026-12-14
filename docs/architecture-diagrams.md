@@ -258,7 +258,7 @@ flowchart TD
     T4 -- "0 candidates" --> U["unresolved<br/>stdlib / external"]
 ```
 
-The first tier that produces candidates decides; later tiers are never consulted for that edge. The resolver also stores its three signals on the row (`ref_name`, `receiver_type`, `call_arity`) so an incremental rebuild can re-resolve with identical inputs. Before tier 0 an alias rewrite maps a local import alias back to the imported path's last segment.
+The first tier that produces candidates decides; later tiers are never consulted for that edge. A candidate declared directly inside a function or method counts only for references in its own file. An `exact` row records the deciding tier in `resolution_basis` (`receiver`, `same_file`, `import`, `same_repo`, `global`); the last two rest on name uniqueness alone. The resolver also stores its three signals on the row (`ref_name`, `receiver_type`, `call_arity`) so an incremental rebuild can re-resolve with identical inputs. Before tier 0 an alias rewrite maps a local import alias back to the imported path's last segment.
 
 Source: `rust/crates/cairn-build/src/resolver.rs`, `docs/indexing.md`.
 
@@ -395,6 +395,7 @@ erDiagram
         text target_name
         text kind "calls extends implements imports contains"
         text resolution "exact ambiguous unresolved"
+        text resolution_basis "tier behind an exact label"
         text ref_name
         text receiver_type
         int call_arity

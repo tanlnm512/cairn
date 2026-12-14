@@ -95,6 +95,10 @@ impl IdGen {
     /// Continue the sequence after every sequence-shaped id already stored,
     /// so a graft never collides with rows from the original build.
     pub(crate) fn continuing(conn: &Connection) -> Result<IdGen, String> {
+        // Only an id next_id can emit can collide: 32 chars, a zero upper half.
+        // Those sort as one contiguous primary-key range, walked from its top.
+        let lowest = format!("{:032x}", 0u64);
+        let highest = format!("{:032x}", u64::MAX);
         let mut max = 0u64;
         for table in [
             "files",
@@ -105,17 +109,18 @@ impl IdGen {
             "parse_errors",
         ] {
             let mut stmt = conn
-                .prepare(&format!("SELECT id FROM {table}"))
+                .prepare(&format!(
+                    "SELECT id FROM {table} WHERE id BETWEEN ?1 AND ?2 ORDER BY id DESC"
+                ))
                 .map_err(rusqlite_err)?;
-            let rows = stmt
-                .query_map([], |r| r.get::<_, String>(0))
+            let mut rows = stmt
+                .query(rusqlite::params![lowest, highest])
                 .map_err(rusqlite_err)?;
-            for id in rows {
-                let id = id.map_err(rusqlite_err)?;
-                if let Some(v) = sequence_id_value(&id)
-                    && v > max
-                {
-                    max = v;
+            while let Some(row) = rows.next().map_err(rusqlite_err)? {
+                let id: String = row.get(0).map_err(rusqlite_err)?;
+                if let Some(v) = sequence_id_value(&id) {
+                    max = max.max(v);
+                    break;
                 }
             }
         }
@@ -123,16 +128,12 @@ impl IdGen {
     }
 }
 
-/// The counter value behind a builder-shaped id; None for hash/uuid-shaped ids.
+/// The counter value behind a builder-shaped id; None for any other shape.
 fn sequence_id_value(id: &str) -> Option<u64> {
-    let stripped = id.trim_start_matches('0');
-    if stripped.is_empty() {
-        return Some(0);
-    }
-    if stripped.len() > 16 || !stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if id.len() != 32 || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
     }
-    u64::from_str_radix(stripped, 16).ok()
+    u64::from_str_radix(&id[16..], 16).ok()
 }
 
 /// repo -> (file_id -> queued signals), in insertion order.
@@ -780,7 +781,7 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
         format!(
             "UPDATE edges SET target_name = COALESCE(target_name, \
                (SELECT name FROM symbols WHERE id = edges.target_id)), \
-             target_id = NULL, resolution = 'unresolved' \
+             target_id = NULL, resolution = 'unresolved', resolution_basis = NULL \
              WHERE target_id IN ({REPO_SYMBOLS})"
         ),
         format!("DELETE FROM edges WHERE source_id IN ({REPO_SYMBOLS})"),

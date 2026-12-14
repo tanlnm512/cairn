@@ -19,7 +19,8 @@ fn fixture() -> Fixture {
            imported_path TEXT, local_alias TEXT);
          CREATE TABLE edges (id TEXT PRIMARY KEY, source_id TEXT, target_id TEXT,
            target_name TEXT, kind TEXT, line INTEGER, column INTEGER, resolution TEXT,
-           ref_name TEXT, receiver_type TEXT, call_arity INTEGER, source TEXT);",
+           ref_name TEXT, receiver_type TEXT, call_arity INTEGER, source TEXT,
+           resolution_basis TEXT);",
     )
     .expect("fixture schema");
     Fixture { conn }
@@ -116,6 +117,16 @@ impl Fixture {
         }
     }
 
+    fn basis(&self, edge_id: &str) -> Option<String> {
+        self.conn
+            .query_row(
+                "SELECT resolution_basis FROM edges WHERE id = ?1",
+                [edge_id],
+                |r| r.get(0),
+            )
+            .expect("edge basis")
+    }
+
     /// (target_id, target_name, resolution) after resolution.
     fn row(&self, edge_id: &str) -> (Option<String>, Option<String>, Option<String>) {
         self.conn
@@ -181,6 +192,9 @@ fn same_file_same_repo_and_global_tiers_pick_uniques() {
         fx.row("e_t4"),
         (None, Some("join".into()), Some("ambiguous".into()))
     );
+    assert_eq!(fx.basis("e_f1").as_deref(), Some("same_file"));
+    assert_eq!(fx.basis("e_t3").as_deref(), Some("same_repo"));
+    assert_eq!(fx.basis("e_t4"), None);
     assert_eq!(
         stats,
         Stats {
@@ -238,10 +252,11 @@ fn import_specificity_scores_longest_match() {
         .edge("e_join", "s_os", "join", "calls");
 
     let ix = ResolverIndexes::build(&fx.conn, Some("r")).expect("indexes");
-    let (id, label) = resolve_edge("join", "f1", "r", &ix, None, None);
+    let (id, label, basis) = resolve_edge("join", "f1", "r", &ix, None, None);
     // "os.path.join" scores the [os, path] prefix window (2); "x.path.join" scores 0.
-    use cairn_build::resolver::Label;
+    use cairn_build::resolver::{Basis, Label};
     assert_eq!((id.as_deref(), label), (Some("s_os"), Label::Exact));
+    assert_eq!(basis, Some(Basis::Import));
 }
 
 #[test]
@@ -256,7 +271,7 @@ fn import_match_offset_never_outscores_the_anchored_match() {
     let ix = ResolverIndexes::build(&fx.conn, Some("r")).expect("indexes");
     // Both hold the [a, Foo] window, so both score the import length (2).
     use cairn_build::resolver::Label;
-    let (id, label) = resolve_edge("run", "f1", "r", &ix, None, None);
+    let (id, label, _) = resolve_edge("run", "f1", "r", &ix, None, None);
     assert_eq!((id, label), (None, Label::Ambiguous));
 }
 
@@ -273,13 +288,13 @@ fn import_multi_match_is_ambiguous_and_miss_falls_through() {
     // "pkg.mod.h": suffix([pkg,mod,h],[pkg,mod])=0, prefix window [pkg,mod] -> 2.
     // "pkg.mod2.h": no prefix window, tail[-1]='mod' != qsegs[0]='pkg.mod2' -> 0.
     use cairn_build::resolver::Label;
-    let (id, label) = resolve_edge("h", "f1", "r", &ix, None, None);
+    let (id, label, _) = resolve_edge("h", "f1", "r", &ix, None, None);
     assert_eq!((id.as_deref(), label), (Some("s_a"), Label::Exact));
 
     // A second candidate scoring equally forces the ambiguous verdict.
     fx.symbol("s_c", "f2", "h", Some("pkg.mod.g"), "function", None);
     let ix = ResolverIndexes::build(&fx.conn, Some("r")).expect("indexes");
-    let (id, label) = resolve_edge("h", "f1", "r", &ix, None, None);
+    let (id, label, _) = resolve_edge("h", "f1", "r", &ix, None, None);
     assert_eq!((id, label), (None, Label::Ambiguous));
 }
 
@@ -301,10 +316,11 @@ fn receiver_dispatch_walks_ancestors_and_falls_through() {
     let ix = ResolverIndexes::build(&fx.conn, Some("r")).expect("indexes");
     // Sub -> Child -> Base walk finds Child.m before Base.m.
     use cairn_build::resolver::Label;
-    let (id, label) = resolve_edge("m", "f1", "r", &ix, Some("Sub"), None);
+    let (id, label, basis) = resolve_edge("m", "f1", "r", &ix, Some("Sub"), None);
     assert_eq!((id.as_deref(), label), (Some("s_child_m"), Label::Exact));
+    assert_eq!(basis, Some(cairn_build::resolver::Basis::Receiver));
     // No receiver: two same-file candidates -> ambiguous.
-    let (id, label) = resolve_edge("m", "f1", "r", &ix, None, None);
+    let (id, label, _) = resolve_edge("m", "f1", "r", &ix, None, None);
     assert_eq!((id, label), (None, cairn_build::resolver::Label::Ambiguous));
 }
 
@@ -322,12 +338,35 @@ fn typed_multi_match_binds_unique_same_file_survivor() {
     let ix = ResolverIndexes::build(&fx.conn, Some("r")).expect("indexes");
     // Both members are typed candidates; only s_m1 shares the source file.
     use cairn_build::resolver::Label;
-    let (id, label) = resolve_edge("m", "f1", "r", &ix, Some("T"), None);
+    let (id, label, _) = resolve_edge("m", "f1", "r", &ix, Some("T"), None);
     assert_eq!((id.as_deref(), label), (Some("s_m1"), Label::Exact));
     // From a third file no same-file survivor exists: name tiers see two
     // same-repo candidates -> ambiguous.
-    let (id, label) = resolve_edge("m", "f3", "r", &ix, Some("T"), None);
+    let (id, label, _) = resolve_edge("m", "f3", "r", &ix, Some("T"), None);
     assert_eq!((id, label), (None, cairn_build::resolver::Label::Ambiguous));
+}
+
+#[test]
+fn a_symbol_declared_inside_a_callable_is_nameable_only_from_its_own_file() {
+    let mut fx = fixture();
+    fx.file("f1", "r", "python")
+        .file("f2", "r", "python")
+        .symbol("s_outer", "f2", "outer", Some("outer"), "function", None)
+        .symbol("s_run", "f2", "run", Some("outer.run"), "function", None)
+        .symbol("s_caller", "f1", "caller", Some("caller"), "function", None);
+    fx.conn
+        .execute(
+            "INSERT INTO edges (id, source_id, target_id, kind) VALUES ('c1', 's_outer', 's_run', 'contains')",
+            [],
+        )
+        .expect("contains edge");
+
+    let ix = ResolverIndexes::build(&fx.conn, Some("r")).expect("indexes");
+    use cairn_build::resolver::Label;
+    let (id, label, _) = resolve_edge("run", "f1", "r", &ix, None, None);
+    assert_eq!((id, label), (None, Label::Unresolved));
+    let (id, label, _) = resolve_edge("run", "f2", "r", &ix, None, None);
+    assert_eq!((id.as_deref(), label), (Some("s_run"), Label::Exact));
 }
 
 #[test]

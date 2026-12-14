@@ -99,7 +99,8 @@ drift. How to read it and where the layering is headed:
 The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
 
 - **Core graph**: `repos`, `files`, `symbols`, `edges` (with
-  `resolution` = `exact` / `ambiguous` / `unresolved`, plus the resolver
+  `resolution` = `exact` / `ambiguous` / `unresolved`, `resolution_basis`
+  = the tier behind an `exact` label, plus the resolver
   signal columns `ref_name` / `receiver_type` / `call_arity`), `imports`.
 - **Search**: `symbols_fts` (FTS5 over symbols, trigger-synced), `term_df`
   (IDF stats for query enrichment).

@@ -61,6 +61,18 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
      for fuzzy queries.
    - `unresolved` — no candidates (stdlib/external).
 
+   A candidate declared directly inside a function or method is nameable
+   only from its own file: every tier ignores it for a reference in another
+   file, so a call to an external `run()` never binds to some test's nested
+   `run`.
+
+   Each `exact` edge records the tier that pinned it in
+   `edges.resolution_basis`: `receiver`, `same_file`, `import`,
+   `same_repo` or `global` (NULL for structural, import and SCIP edges).
+   `same_repo` and `global` rest on name uniqueness alone — the one
+   definition of that name was picked without a type or an import backing
+   it. `cairn report` counts them per language as `exact_name_only`.
+
    The resolver also stores its signals on the edge (`ref_name`,
    `receiver_type`, `call_arity`) so incremental repair can re-resolve
    with the same inputs.

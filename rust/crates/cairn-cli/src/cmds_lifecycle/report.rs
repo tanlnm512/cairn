@@ -218,19 +218,29 @@ pub(super) fn report_resolution(conn: Option<&Connection>) -> Value {
     let Some(conn) = conn else {
         return json!({});
     };
-    let Ok(mut stmt) = conn.prepare(
+    // A store read before its migration ran holds no basis column.
+    let has_basis = conn
+        .prepare("SELECT resolution_basis FROM edges LIMIT 0")
+        .is_ok();
+    let name_only = if has_basis {
+        "SUM(e.resolution = 'exact' AND e.resolution_basis IN ('same_repo','global'))"
+    } else {
+        "0"
+    };
+    let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT f.language AS language, \
                 SUM(e.resolution = 'exact') AS exact_n, \
                 SUM(e.resolution = 'ambiguous') AS ambiguous_n, \
                 SUM(e.resolution = 'unresolved') AS unresolved_n, \
-                SUM(e.resolution = 'external') AS external_n \
+                SUM(e.resolution = 'external') AS external_n, \
+                {name_only} AS name_only_n \
          FROM files f \
          LEFT JOIN symbols s ON s.file_id = f.id \
          LEFT JOIN edges e ON e.source_id = s.id \
               AND e.kind IN ('calls','references') \
               AND e.resolution IN ('exact','ambiguous','unresolved','external') \
-         GROUP BY f.language ORDER BY f.language",
-    ) else {
+         GROUP BY f.language ORDER BY f.language"
+    )) else {
         return json!({});
     };
     let Ok(rows) = stmt.query_map([], |row| {
@@ -240,12 +250,13 @@ pub(super) fn report_resolution(conn: Option<&Connection>) -> Value {
             row.get::<_, Option<i64>>(2)?,
             row.get::<_, Option<i64>>(3)?,
             row.get::<_, Option<i64>>(4)?,
+            row.get::<_, Option<i64>>(5)?,
         ))
     }) else {
         return json!({});
     };
     let mut obj = Map::new();
-    for (language, exact_n, ambiguous_n, unresolved_n, external_n) in rows.flatten() {
+    for (language, exact_n, ambiguous_n, unresolved_n, external_n, name_only_n) in rows.flatten() {
         let language = language.unwrap_or_default();
         let exact = exact_n.unwrap_or(0);
         let ambiguous = ambiguous_n.unwrap_or(0);
@@ -256,6 +267,7 @@ pub(super) fn report_resolution(conn: Option<&Connection>) -> Value {
             language,
             json!({
                 "exact": exact,
+                "exact_name_only": name_only_n.unwrap_or(0),
                 "ambiguous": ambiguous,
                 "unresolved": unresolved,
                 "external": external,
@@ -700,8 +712,12 @@ fn render_report(bundle: &Value) -> String {
     {
         for (language, counts) in resolution {
             let pct = |key: &str| format!("{:.1}%", counts[key].as_f64().unwrap_or(0.0) * 100.0);
+            let name_only = match counts["exact_name_only"].as_i64() {
+                Some(n) if n > 0 => format!(", {n} by name only"),
+                _ => String::new(),
+            };
             lines.push(format!(
-                "{}: {} exact ({}), {} ambiguous ({}), {} unresolved ({})",
+                "{}: {} exact ({}{name_only}), {} ambiguous ({}), {} unresolved ({})",
                 language,
                 counts["exact"],
                 pct("exact_pct"),
