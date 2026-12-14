@@ -69,6 +69,7 @@ fn import_skips_hidden_entries_and_symbolic_links_and_accepts_one_file() {
     fx.write("visible.md", b"# Visible\n\nbody\n");
     fx.write(".hidden.md", b"# Hidden\n\nbody\n");
     fx.write(".hid/nested.md", b"# Nested\n\nbody\n");
+    #[cfg(unix)]
     let outside = fx.write_ws("outside.md", b"# Outside\n\nbody\n");
     #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, fx.docs.join("link.md")).expect("symlink");
