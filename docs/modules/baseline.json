@@ -71,24 +71,8 @@
   ],
   "illegal_imports": [
     {
-      "from": "build.derived",
-      "to": "query.graph"
-    },
-    {
-      "from": "build.embed",
-      "to": "query.km"
-    },
-    {
-      "from": "build.embed",
-      "to": "query.search"
-    },
-    {
       "from": "build.graph",
       "to": "build.incremental"
-    },
-    {
-      "from": "build.graph",
-      "to": "query.util"
     },
     {
       "from": "build.incremental",

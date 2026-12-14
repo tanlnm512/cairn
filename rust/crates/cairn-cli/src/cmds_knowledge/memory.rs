@@ -6,6 +6,7 @@ use super::helpers::{
     round3_text, spawn_agent, usage_error, yaml_scalar_text,
 };
 use crate::cli_paths::db_path;
+use crate::concept_source::BundleConcepts;
 use cairn_query::tasks;
 use cairn_query::textfmt::os_error_text;
 use cairn_query::tools_km::{self, Bundle, Concept};
@@ -606,7 +607,8 @@ pub(super) fn memory_purge(
 
 /// Best-effort embed of freshly saved memories; failures defer to `memory embed`.
 fn embed_saved_memories(conn: &Connection, bundle: &Bundle, paths: &[String]) {
-    if cairn_build::embeddings::embed_memory_concepts(conn, bundle, paths).is_err() {
+    if cairn_build::embeddings::embed_memory_concepts(conn, &BundleConcepts(bundle), paths).is_err()
+    {
         eprintln!(
             "Embedding failed; memories saved without vectors \
              (run `cairn memory embed` to backfill)."
@@ -906,13 +908,20 @@ pub(super) fn memory_embed(
         Err(e) => return open_failed(&db_file, e),
     };
     if reap {
-        match cairn_build::embeddings::reap_orphaned_memory_embeddings(&conn, &bundle) {
+        match cairn_build::embeddings::reap_orphaned_memory_embeddings(
+            &conn,
+            &BundleConcepts(&bundle),
+        ) {
             Ok(reaped) if reaped > 0 => println!("Reaped {reaped} orphaned embedding row(s)."),
             Ok(_) => {}
             Err(e) => return cli_err(&e),
         }
     }
-    match cairn_build::embeddings::embed_memory(&conn, &bundle, batch_size.max(1) as usize) {
+    match cairn_build::embeddings::embed_memory(
+        &conn,
+        &BundleConcepts(&bundle),
+        batch_size.max(1) as usize,
+    ) {
         Ok(summary) => {
             println!(
                 "Embedded {} memory concept(s) with {} \

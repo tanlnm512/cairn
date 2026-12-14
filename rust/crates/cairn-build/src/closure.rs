@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use cairn_query::graph::STRUCTURAL_EDGE_KINDS;
+use cairn_store::schema::STRUCTURAL_EDGE_KINDS;
 use rusqlite::Connection;
 
 /// Default closure depth.

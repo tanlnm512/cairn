@@ -6,6 +6,7 @@ use super::helpers::{
     round3_text, unique_slug, usage_error, yaml_scalar_text,
 };
 use crate::cli_paths::db_path;
+use crate::concept_source::BundleConcepts;
 use crate::display;
 use crate::json_compat;
 use crate::store_paths::resolve_store;
@@ -984,7 +985,7 @@ pub(super) fn knowledge_embed(db: Option<&str>, batch_size: i64) -> ExitCode {
     let mut state = (0usize, 0usize);
     let summary = match cairn_build::embeddings::embed_knowledge(
         &conn,
-        &bundle,
+        &BundleConcepts(&bundle),
         batch_size.max(1) as usize,
         |done, total| {
             state = (done, total);
@@ -1104,7 +1105,7 @@ pub(super) fn knowledge_ingest(
             );
         }
         let embed_pass = |conn: &Connection, bundle: &Bundle| -> Result<usize, String> {
-            cairn_build::embeddings::embed_knowledge(conn, bundle, 32, |_, _| {})
+            cairn_build::embeddings::embed_knowledge(conn, &BundleConcepts(bundle), 32, |_, _| {})
                 .map(|summary| summary.embedded)
         };
         let embed: Option<&ingest::EmbedPass> = embed_available.then_some(&embed_pass);

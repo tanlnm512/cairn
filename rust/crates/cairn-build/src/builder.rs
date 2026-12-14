@@ -5,8 +5,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use cairn_parse::model::ParsedFile;
-use cairn_query::json_compat::dumps_compact;
 use cairn_store::swap;
+use cairn_util::json_compat::dumps_compact;
 use rayon::prelude::*;
 use rusqlite::Connection;
 use serde_json::Value;

@@ -6,6 +6,9 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags};
 
 /// Base DDL; column definitions and their order are the store contract (pinned by the rust/golden dumps).
+/// Structural edges followed by default; service edges need opt-in.
+pub const STRUCTURAL_EDGE_KINDS: [&str; 4] = ["call", "calls", "extends", "implements"];
+
 pub const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS repos (
     id TEXT PRIMARY KEY,
