@@ -61,6 +61,14 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
      for fuzzy queries.
    - `unresolved` — no candidates (stdlib/external).
 
+   Rust (the generic tier, no import or type inference) never walks these
+   tiers by name. A Rust call resolves only when its syntax pins the target:
+   `self.m()`, `Self::f()` and `Type::f()` bind to the one member of that
+   type (`receiver`), and a bare `f()` binds to the one free function `f` of
+   the same file (`same_file`). A method call on any other value, a module
+   path and an imported function stay `unresolved` — never `ambiguous`, never
+   a name-only guess; a SCIP index covers those.
+
    A candidate declared directly inside a function or method is nameable
    only from its own file: every tier ignores it for a reference in another
    file, so a call to an external `run()` never binds to some test's nested

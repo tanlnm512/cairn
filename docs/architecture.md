@@ -52,8 +52,10 @@ decoupled task queue. The platform direction is recorded in
 - The resolver labels every call edge `exact` / `ambiguous` / `unresolved`
   (see [indexing.md](indexing.md)).
 - Rust sources use the generic tree-sitter tier with a pinned grammar. It
-  records definitions and spans, keeps call edges `unresolved`, and records
-  `.rs` files as parser-unavailable skips when the grammar cannot load.
+  records definitions and spans and resolves a call only where its syntax
+  pins the target — a free function of the same file, `self.method()`,
+  `Self::f()` and `Type::f()` — leaving every other call `unresolved`, and
+  records `.rs` files as parser-unavailable skips when the grammar cannot load.
 - `cairn.json` `include_nested_repos` defaults to false. When true, initialized
   submodules and nested child repositories are indexed once under
   parent-prefixed repo ids.

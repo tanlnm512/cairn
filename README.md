@@ -175,9 +175,10 @@ grammar carries them. `.h` headers are sniffed to Objective-C / C++ / C.
 | C# | `.cs` `.csx` | Full |
 | C | `.c` | Full · `.h` sniffed |
 | C++ | `.cpp` `.cc` `.cxx` `.hpp` | Full · `.h` sniffed |
-| Rust | `.rs` | Generic tier · pinned grammar; call edges stay `unresolved` |
+| Rust | `.rs` | Generic tier · pinned grammar; calls resolve within a file and through `self` / `Self::` / `Type::`, the rest stay `unresolved` |
 
-Rust call edges can be upgraded to `exact` by importing a compiler-grade
+The remaining Rust call edges (method calls on a value, imported functions,
+module paths) can be upgraded to `exact` by importing a compiler-grade
 SCIP index (`cairn import-scip`, or a `cairn.json` `scip` key) — see the SCIP
 overlay in [docs/architecture-diagrams.md](docs/architecture-diagrams.md).
 
