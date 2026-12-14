@@ -737,6 +737,40 @@
       "tests": []
     },
     {
+      "id": "query.documents",
+      "title": "Imported document pages: split, import, passage search, read",
+      "paths": [
+        "rust/crates/cairn-query/src/tools_documents.rs",
+        "rust/crates/cairn-query/src/tools_documents/import.rs",
+        "rust/crates/cairn-query/src/tools_documents/keywords.rs",
+        "rust/crates/cairn-query/src/tools_documents/read.rs",
+        "rust/crates/cairn-query/src/tools_documents/search.rs",
+        "rust/crates/cairn-query/src/tools_documents/split.rs"
+      ],
+      "flows": [
+        "F3",
+        "F4"
+      ],
+      "surfaces": [
+        "cairn wiki import/search/show/remove/status",
+        "MCP wiki_search/wiki_read",
+        "dashboard wiki catalog and reading view"
+      ],
+      "writes": [
+        "document_embeddings"
+      ],
+      "may_import": [
+        "query.km",
+        "query.search",
+        "query.ingest",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-query/tests/wiki_documents_ranking.rs"
+      ]
+    },
+    {
       "id": "query.skillgen",
       "title": "Skill generation",
       "paths": [
@@ -845,7 +879,7 @@
     },
     {
       "id": "daemon.tools",
-      "title": "The 24 MCP tools and the connection pool",
+      "title": "The 26 MCP tools and the connection pool",
       "paths": [
         "rust/crates/cairn-daemon/src/conn_pool.rs",
         "rust/crates/cairn-daemon/src/tools.rs"
@@ -854,7 +888,7 @@
         "F8"
       ],
       "surfaces": [
-        "MCP tools/call (24 tools)"
+        "MCP tools/call (26 tools)"
       ],
       "writes": [
         "events",
@@ -1040,6 +1074,7 @@
         "rust/crates/cairn-cli/src/cmds_knowledge/task_queue.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/tests.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/wiki.rs",
+        "rust/crates/cairn-cli/src/cmds_knowledge/wiki_documents.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/workflow.rs"
       ],
       "flows": [
@@ -1100,6 +1135,7 @@
         "rust/crates/cairn-cli/src/cmds_dashboard.rs",
         "rust/crates/cairn-cli/src/dashboard/assets.rs",
         "rust/crates/cairn-cli/src/dashboard/data.rs",
+        "rust/crates/cairn-cli/src/dashboard/documents.rs",
         "rust/crates/cairn-cli/src/dashboard/env.rs",
         "rust/crates/cairn-cli/src/dashboard/kb.rs",
         "rust/crates/cairn-cli/src/dashboard/markdown.rs",
@@ -1124,7 +1160,8 @@
         "store.*"
       ],
       "tests": [
-        "rust/crates/cairn-cli/tests/dashboard_parity.rs"
+        "rust/crates/cairn-cli/tests/dashboard_parity.rs",
+        "rust/crates/cairn-cli/tests/wiki_documents_dashboard.rs"
       ]
     },
     {

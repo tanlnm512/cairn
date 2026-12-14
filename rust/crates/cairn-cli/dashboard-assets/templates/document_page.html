@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_links.html" as links with context %}
+{% block title %}{{ page.title }} — Cairn Dashboard{% endblock %}
+{% block content %}
+<section class="panel panel-doc-view">
+  <nav class="wiki-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ links.url('/wiki') }}">Wiki</a> /
+    <a href="{{ links.url('/wiki') }}">Documents</a> /
+    <span>{{ page.title }}</span>
+  </nav>
+  <h1>{{ page.title }}</h1>
+  <p class="doc-provenance">
+    Imported from <code>{{ page.source }}</code> · {{ page.format }} ·
+    {{ page.passages }} passage{% if page.passages != 1 %}s{% endif %}{% if page.as_written %} · Imported as written (--no-redact): not redacted{% endif %}
+  </p>
+  {#- The contents nav comes first in reading order: from 1100px the
+      stylesheet hides the summary and app.js's matchMedia listener holds
+      the docked nav open; below that it stays a collapsed disclosure. -#}
+  <div class="doc-layout">
+    {% if toc %}
+    <nav class="wiki-toc doc-toc" aria-label="On this page">
+      <details class="doc-contents">
+        <summary>Contents</summary>
+        <ul>
+          {% for item in toc %}
+          <li class="doc-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text }}</a></li>
+          {% endfor %}
+        </ul>
+      </details>
+    </nav>
+    {% endif %}
+    <div class="wiki-article doc-article">
+      <div class="wiki-body doc-body">
+        {{ html | safe }}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='/app.js') }}?v={{ asset_version }}"></script>{% endblock %}

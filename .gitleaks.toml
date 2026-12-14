@@ -1,0 +1,13 @@
+# Gitleaks: default rules, plus an allowlist for the redaction-marker false
+# positive. `token = REDACTED` in the document-redaction tests is the marker a
+# redacted credential leaves behind, asserted by the tests and embedded in the
+# committed review diff; it is not a secret.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Redaction-marker assertions in document-wiki tests and the review diff"
+paths = [
+  '''rust/crates/cairn-daemon/tests/wiki_documents_mcp\.rs''',
+  '''specs/document-wiki/runs/review/diff\.patch''',
+]

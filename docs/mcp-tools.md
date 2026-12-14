@@ -2,7 +2,7 @@
 
 ← [README](../README.md)
 
-Read this when you need the tool surface: what the 24 tools are, how they're
+Read this when you need the tool surface: what the 26 tools are, how they're
 grouped, and how the server behaves. For per-tool empirical quirks, see `rust/crates/cairn-cli/templates/agent_integration/skill/references/tool-behaviors.md` (shipped with the agent skill).
 
 ![One tools/call, end to end: the initialize and tools/list handshakes, then call_tool through the dispatch, the identity lease and the connection pool to the query crate and the .kg store, with one tool_metrics row per call](diagrams/mcp-call.svg)
@@ -33,7 +33,7 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
   needs an API key or `serve --allow-writes`. Bulk or irreversible mutations
   (`cairn knowledge remove`, `cairn wiki generate`) are CLI-only.
 
-## The 24 tools by layer
+## The 26 tools by layer
 
 **L1 — Graph** (`cairn-query` `tools_nav.rs`, `tools_repo.rs`,
 `tools_search.rs`, `tools_flow.rs`; 12):
@@ -58,13 +58,15 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 |---|---|
 | `federated_search` | one query across every registered workspace store: merged ranking, per-workspace attribution, BM25 answers for embedding-less stores (even when the embed server is down), dropped stores named with their per-store error |
 
-**L2/L3 — Knowledge base + Compass** (`tools_km/`, `tools_flow.rs`; 5):
+**L2/L3 — Knowledge base + Compass** (`tools_km/`, `tools_documents.rs`, `tools_flow.rs`; 7):
 
 | Tool | Purpose |
 |---|---|
 | `ask_compass` | cross-layer router (graph + wiki + compass + memory) |
 | `get_compass` | 25–35 line navigation guide for a module |
 | `search_knowledge` | search OKF documents (`type_filter="Wiki"` for architecture docs) |
+| `wiki_search` | passages of imported documents by meaning and by keyword, ten by default at a 0.3 meaning threshold (`limit`, `threshold`); never an error — a missing backend gives keyword matches with a note, a missing or unreadable store is named in a note, and each result names the page id and heading path to read with `wiki_read` |
+| `wiki_read` | one imported document page — table of contents and text, or one section named by its heading path; cut at 16,000 characters with a notice naming the sections to continue with; read-only |
 | `trace_flow` | execution-order trace through the graph; with `story` (plus optional `entry` / `entry_id`) it maps a user story to its flow: ranked entry candidates, numbered steps with `file:line`, a Mermaid diagram, and found / not_found / unclear per acceptance criterion (the same report as `cairn story`); a confirmed flow matching the story answers first ([path cache](#path-cache), `cache=false` skips it) |
 | `generate_flow` | write a flow compass (+ optional workflow doc). Write tool: needs an API key or `serve --allow-writes` |
 

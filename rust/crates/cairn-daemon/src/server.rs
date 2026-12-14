@@ -74,6 +74,7 @@ Tool routing:
 - past decisions: recall_memory
 - docs, specs: knowledge_search
 - wiki, compass: search_knowledge
+- imported documents: wiki_search, wiki_read
 - call flow: trace_flow
 - does the code match a story or requirement (story argument): trace_flow
 - the user accepted a story flow or an answer (type=flow or type=path; matching queries reuse it): record_memory";

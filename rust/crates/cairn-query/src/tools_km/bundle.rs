@@ -116,6 +116,11 @@ impl Bundle {
         ids
     }
 
+    /// True when the concept id names a document page.
+    pub fn is_document_page(&self, concept_id: &str) -> bool {
+        concept_id.starts_with(DOCUMENT_PAGES_PREFIX)
+    }
+
     /// Concept id relative to the bundle root; already-relative ids pass through.
     pub fn relativize_id(&self, concept_id: &str) -> String {
         let p = Path::new(concept_id);
@@ -146,9 +151,14 @@ impl Bundle {
         let query_lower = query.to_lowercase();
         let mut results: Vec<(usize, Concept)> = Vec::new();
         let drafts_asked = prefix.is_some_and(|p| p.starts_with(PENDING_PREFIX));
+        let documents_asked = prefix.is_some_and(|p| p.starts_with(DOCUMENT_PAGES_PREFIX));
         for cid in self.list_concepts(prefix) {
             // Unreviewed drafts stay out of every search that does not ask for them.
             if !drafts_asked && cid.starts_with(PENDING_PREFIX) {
+                continue;
+            }
+            // Document pages stay out of every search that does not ask for them.
+            if !documents_asked && self.is_document_page(&cid) {
                 continue;
             }
             let concept = match self.read_concept(&cid) {
@@ -199,6 +209,7 @@ impl Bundle {
 }
 
 const PENDING_PREFIX: &str = "memory/pending/";
+pub const DOCUMENT_PAGES_PREFIX: &str = "wiki/documents/";
 const BUNDLE_LOCK_TIMEOUT_S: f64 = 5.0;
 // The default timeout renders as str(5.0)
 const BUNDLE_LOCK_TIMEOUT_TEXT: &str = "5.0";

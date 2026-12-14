@@ -24,7 +24,7 @@ mod workflow;
 mod yaml;
 
 pub(crate) use bundle::resolve_lenient;
-pub use bundle::{Bundle, BundleLockGuard};
+pub use bundle::{Bundle, BundleLockGuard, DOCUMENT_PAGES_PREFIX};
 pub use compass_flow::{
     DEFAULT_FLOW_STEP_LIMIT, FlowFacts, flow_coverage_key, flow_facts_yaml, flow_to_workflow,
     gather_flow_facts, generate_flow_compass, generate_flow_tool, generate_flow_workflow,
@@ -69,7 +69,8 @@ pub use memory_lifecycle::{
 };
 pub(crate) use memory_search::record_internal_reference;
 pub use memory_search::{
-    memory_is_current, record_references_batch, search_memory, unembedded_memory_hint,
+    configured_embed_model, memory_is_current, record_references_batch, search_memory,
+    unembedded_memory_hint,
 };
 pub use refs::{
     FILE_EXTENSIONS, extract_file_refs, extract_symbol_refs, file_exists, path_match_params,
@@ -84,9 +85,9 @@ pub use tools::{
 };
 pub(crate) use util::instant_key;
 pub use util::{
-    BASE_STOP_WORDS, ToolError, failure_signature, format_iso_utc, iso_utc_date_now,
-    iso_utc_micros, iso_utc_now, parse_iso_ts, simple_tokenize, slugify, strip_private_data,
-    title_case, ys,
+    BASE_STOP_WORDS, RedactionCounts, ToolError, failure_signature, format_iso_utc,
+    iso_utc_date_now, iso_utc_micros, iso_utc_now, parse_iso_ts, simple_tokenize, slug_segment,
+    slugify, strip_private_data, strip_private_data_counted, title_case, ys,
 };
 pub use validate::{StaleConcept, check_bundle, resolve_successor, validate_paths_stale};
 pub use workflow::{

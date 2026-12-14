@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use regex::Regex;
+use regex::{Captures, Regex};
 use yaml_rust2::Yaml;
 
 /// Tool failure: the error message to surface.
@@ -222,15 +222,47 @@ pub fn simple_tokenize(text: &str, extra_stop: Option<&HashSet<String>>) -> Vec<
 
 /// Strip `<private>` tags, URI credentials, and secret-looking tokens.
 pub fn strip_private_data(text: &str) -> String {
+    strip_private_data_counted(text).0
+}
+
+/// Counts of one redaction run, in pass order.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RedactionCounts {
+    pub private_blocks: usize,
+    pub secrets: usize,
+}
+
+impl RedactionCounts {
+    pub fn total(&self) -> usize {
+        self.private_blocks + self.secrets
+    }
+}
+
+/// `strip_private_data` plus how many markers of each kind it wrote.
+pub fn strip_private_data_counted(text: &str) -> (String, RedactionCounts) {
     static PRIVACY: OnceLock<Privacy> = OnceLock::new();
     let p = PRIVACY.get_or_init(Privacy::new);
-    let out = p.private_tag.replace_all(text, "[REDACTED]");
-    let out = p.uri_cred.replace_all(&out, "${1}://[REDACTED_SECRET]@");
-    let mut out = out.to_string();
+    let mut counts = RedactionCounts::default();
+    let out = p.private_tag.replace_all(text, |_: &Captures| {
+        counts.private_blocks += 1;
+        "[REDACTED]"
+    });
+    let out = p.uri_cred.replace_all(&out, |caps: &Captures| {
+        counts.secrets += 1;
+        let mut replacement = String::new();
+        caps.expand("${1}://[REDACTED_SECRET]@", &mut replacement);
+        replacement
+    });
+    let mut out = out.into_owned();
     for re in &p.secrets {
-        out = re.replace_all(&out, "[REDACTED_SECRET]").to_string();
+        out = re
+            .replace_all(&out, |_: &Captures| {
+                counts.secrets += 1;
+                "[REDACTED_SECRET]"
+            })
+            .into_owned();
     }
-    out
+    (out, counts)
 }
 
 struct Privacy {
@@ -345,7 +377,7 @@ pub(super) fn short_hash(text: &str) -> String {
 
 /// The id segment for `text`: its slug, or a stable hash of `text` when the
 /// slug is empty or a reserved bundle file name.
-pub(super) fn slug_segment(text: &str) -> String {
+pub fn slug_segment(text: &str) -> String {
     let slug = slugify(text);
     if slug.is_empty() {
         format!("doc-{}", short_hash(text))

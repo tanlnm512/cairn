@@ -50,6 +50,10 @@ const STATE_TABLE_COLUMNS: &[(&str, &str)] = &[
         "doc_id, chunk_index, model, dim, vec, chunk, embedded_at",
     ),
     (
+        "document_embeddings",
+        "doc_id, passage_index, model, dim, vec, split_ver, embedded_at",
+    ),
+    (
         "dataflow",
         "symbol, repo, within_repo, cross_repo, analysis_errors, updated",
     ),
@@ -838,6 +842,8 @@ mod tests {
              INSERT INTO knowledge_edges VALUES ('doc-1', 'doc-2', 'related', 'wiki', NULL, 1.0);
              INSERT INTO knowledge_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
                  VALUES ('doc-1', 0, 'm', 2, x'0000803f0000003f', 'text');
+             INSERT INTO document_embeddings (doc_id, passage_index, model, dim, vec, split_ver)
+                 VALUES ('wiki/documents/doc-1', 0, 'm', 2, x'0000803f0000003f', 1);
              INSERT INTO dataflow (symbol, repo, within_repo, cross_repo) VALUES ('foo', 'repo', '{}', '{}');
              INSERT INTO transitive_edges (source_id, target_name, distance) VALUES ('s1', 'bar', 1);",
         )

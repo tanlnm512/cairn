@@ -74,7 +74,7 @@ pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConc
     let mut file_memo: HashMap<String, bool> = HashMap::new();
     let mut sym_memo: HashMap<String, bool> = HashMap::new();
     for cid in bundle.list_concepts(None) {
-        if cid.starts_with("_tasks/") {
+        if cid.starts_with("_tasks/") || bundle.is_document_page(&cid) {
             continue;
         }
         let concept = match bundle.read_concept(&cid) {

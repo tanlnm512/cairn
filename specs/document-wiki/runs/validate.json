@@ -1,0 +1,8 @@
+{
+  "verdict": "APPROVE",
+  "gates": "4/4 green",
+  "blocks": 0,
+  "deviations": 4,
+  "reasons": "3 BLOCK findings fixed and lens-verified across rounds (missing scripts block, sticky containment, per-file vector reaper); 4 builder deviations accepted (T002 generated-docs registration, T004 PRAGMA store probe, T007 climb-out id guard, T006 pre-approved golden re-record); proofs RULED on the TC-103 user ruling whose why is coherent with the tree; 4 open WARNs advisory only and named for the commit gate: reading-view title/breadcrumb wrap guard, heading-depth wording versus D-008, dry-run zero-embedded projection, silent walk_dir subtree",
+  "recorded": "2026-12-14T02:42:49Z"
+}

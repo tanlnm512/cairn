@@ -34,7 +34,7 @@ decoupled task queue. The platform direction is recorded in
 
 | Surface | Crate | Facts |
 |---|---|---|
-| MCP server | `cairn-daemon` | Streamable HTTP daemon on `:9876` (one shared process, read-write default; `cairn connect` ensures it is running); exactly 24 tools; bearer-key middleware on non-loopback binds; `/healthz` payload consumed by the connect reuse-guard |
+| MCP server | `cairn-daemon` | Streamable HTTP daemon on `:9876` (one shared process, read-write default; `cairn connect` ensures it is running); exactly 26 tools; bearer-key middleware on non-loopback binds; `/healthz` payload consumed by the connect reuse-guard |
 | CLI | `cairn-cli` | entry point `cairn`; the clap command tree in `cmds_*.rs`, documented in [cli-reference.md](cli-reference.md) |
 | Dashboard | `cairn-cli` (`src/dashboard/` + `dashboard-assets/`, minijinja) | loopback-only `127.0.0.1:8765`; views use read-only SQLite connections, the Settings page persists the embedding knobs to `~/.cairn/config.json`; knowledge views — `/knowledge` catalog, `/knowledge/{family}/{slug}` detail with relationship panels, `/knowledge/graph` relationship canvas — render from the OKF bundle + derived `knowledge_edges` index |
 
@@ -86,7 +86,7 @@ drift. How to read it and where the layering is headed:
 | Crate | Purpose |
 |---|---|
 | `cairn-store` | `.kg` schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), vec0 helpers, the build lock and staged-swap primitives, canonical dump for parity diffs (`conn.rs`, `schema.rs`, `vec0.rs`, `swap.rs`, `dump.rs`) |
-| `cairn-query` | read path: FTS5 search, definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`) |
+| `cairn-query` | read path: FTS5 search, definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`); the imported-document library (`tools_documents/`: split, import, keyword tokenizer, passage search, read) |
 | `cairn-parse` | per-language tree-sitter symbol/edge extraction (15 languages; the Dart grammar is vendored and Kotlin is pinned to an upstream commit) |
 | `cairn-build` | scanner, rayon builder, resolver, incremental/graft, streaming closure, embeddings build, SCIP import |
 | `cairn-daemon` | streamable-HTTP MCP server, bearer auth, `/healthz`, the launchd/reuse lifecycle (`server.rs`, `auth.rs`, `healthz.rs`, `lifecycle.rs`) |
@@ -104,7 +104,8 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
 - **Search**: `symbols_fts` (FTS5 over symbols, trigger-synced), `term_df`
   (IDF stats for query enrichment).
 - **Vectors**: `embeddings`, `embeddings_mv` (multi-vector), plus
-  `knowledge_embeddings`, `memory_embeddings`. ANN lives in `vec0` virtual
+  `knowledge_embeddings`, `memory_embeddings`, `document_embeddings`
+  (one row per imported-document passage). ANN lives in `vec0` virtual
   tables (`vec_*`, `vecmv_*`) via the statically linked `sqlite-vec`
   extension, same file.
 - **Derived**: `dataflow` (precomputed impact), `transitive_edges` (O(1)
@@ -137,7 +138,8 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   the before-swap hook: empty-build refusal, closure, checkpoint), carrying
   the telemetry tables and the embeddings across (vectors survive a rebuild
   by their stable identity — repo, file path, file hash, qualified name,
-  line, model; `memory_embeddings` is doc-keyed and carries wholesale; vec0
+  line, model; `memory_embeddings` is doc-keyed and carries wholesale, and
+  so does `document_embeddings` by doc and passage index; vec0
   ANN mirrors are rowid-bound and rebuild on the next embed pass).
 - Freshness: CLI read commands refresh drifted files before answering and
   defer with a stale-graph banner while a build holds the lock; `cairn

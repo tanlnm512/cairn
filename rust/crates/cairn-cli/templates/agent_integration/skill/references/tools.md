@@ -24,6 +24,8 @@ server. SKILL.md keeps only a name index — come here for the details.
 ## Layer 2: Knowledge Base + Compass
 - `search_knowledge(query, type_filter="", limit=10, full_body=false)` -- Search wiki, compass, patterns, memory. Use `type_filter="Wiki"` for wiki articles, `type_filter="Pattern"` for non-obvious patterns, `type_filter="Compass"` for module guides, or leave empty for all.
 - `get_compass(module)` -- Get navigation guide for a module
+- `wiki_search(query, limit=10, threshold=0.3)` -- Find passages in the workspace's imported documents (pages imported with `cairn wiki import`) by meaning and by keyword: each result names the document title, heading path, page id, match kind and excerpt; read the surrounding page with `wiki_read`. Ten passages by default; `threshold` is the similarity a meaning match must reach (0.0-1.0). Never an error: an unavailable embedding backend gives keyword matches with a note, and a missing or unreadable store is named in a note.
+- `wiki_read(page, section?)` -- Read one imported document page: its table of contents and text, or one section named by its heading path (as `wiki_search` prints it). Cut at 16,000 characters with a notice naming the sections to continue with. Read-only.
 - `trace_flow(entry, max_depth=8)` -- Trace the downward call chain from an entry-point symbol. Returns ordered call sequence, branch points (fan-out), and terminal calls (side effects). Read-only.
 - `trace_flow(story, entry?, entry_id?, max_depth=8, cache=true)` -- Story mode: map a user story or requirement (plain text, acceptance criteria as a numbered list or `AC1:` lines) to its flow in one call: the picked entry and other candidates with ids, numbered steps with `file:line`, collapsed helpers, unresolved calls where the flow leaves the repo, `found` / `NOT FOUND` / `unclear` per criterion with the evidence line, and a Mermaid diagram. Deterministic, no LLM. Pass `entry_id` from the candidates to trace a different entry. A confirmed flow (`record_memory(type="flow")`) matching the story answers first, marked `Cached:`; `cache=false` searches afresh.
 - `generate_flow(entry, as_workflow=false, max_steps=20)` -- Generate a flow compass from a call-graph trace (critic-gated). With `as_workflow=true`, also generates a Knowledge-workflow doc with ordered, editable procedural steps.
@@ -45,4 +47,4 @@ Lifecycle verbs (digest, evolve, promote, demote, forget, decay) are CLI-only:
 - `knowledge_status(doc_id, new_status)` -- Update doc_status (active → superseded → archived)
 - `trace_workflow(ref)` -- Trace ordered procedural workflow steps referenced by a knowledge doc
 
-Deleting a document (`cairn knowledge remove <doc_id>`) and planning the wiki (`cairn wiki generate --llm`) are CLI-only.
+Deleting a document (`cairn knowledge remove <doc_id>`), importing documents (`cairn wiki import <path>`) and planning the wiki (`cairn wiki generate --llm`) are CLI-only.

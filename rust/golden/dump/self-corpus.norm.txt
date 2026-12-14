@@ -1,6 +1,8 @@
 # cairn-canonical-dump 1
 [table closure_state]
 # columns: key	value
+[table document_embeddings]
+# columns: doc_id	passage_index	model	dim	vec	split_ver	embedded_at
 [table edges]
 # columns: id	source_id	target_id	target_name	kind	line	column	resolution	source	ref_name	receiver_type	call_arity
 @E|@S|@F|corpus|.github/scripts/bench_compare.py|_baseline_source|function|60|88|0|5|calls|62|0|n|get|dict|1	@S|@F|corpus|.github/scripts/bench_compare.py|_baseline_source|function|60|88|0|5	\N	get	calls	62	0	unresolved	tree_sitter	get	dict	1

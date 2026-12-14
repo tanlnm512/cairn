@@ -1,0 +1,47 @@
+{#-
+  The Documents section of the wiki catalog (FR-015), rendered after the
+  generated-page results inside #wiki-results. Without a query of two
+  characters or more it is the imported-document table, which reads the
+  page files only; with one it is the passage results. The section hides
+  while a repo or state filter narrows the pages and no query is entered,
+  and stays absent in the manifest-error state (no documents key).
+-#}
+{% import "_links.html" as links with context %}
+{% import "_table.html" as tables with context %}
+{% if documents is defined and documents.visible %}
+<h2 class="wiki-repo-heading">Documents <span class="muted">({{ documents.count }})</span></h2>
+{% if documents.searched %}
+  {% if documents.unavailable %}
+  <p class="empty-state">{{ documents.unavailable }}</p>
+  {% elif documents.passages %}
+  <ul class="doc-passages">
+    {% for p in documents.passages %}
+    <li class="doc-passage-hit">
+      <a href="{{ links.url('/documents/' ~ p.tail, {'passage': p.index}) }}#passage-{{ p.index }}">{{ p.label }}</a>
+      <p class="muted doc-hit-excerpt">{{ p.excerpt }}</p>
+      <p class="muted doc-hit-meta"><code>{{ p.page_id }}</code> · {{ p.provenance }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if documents.note %}
+  <p class="muted doc-search-note">{{ documents.note }}</p>
+  {% endif %}
+  {% else %}
+  <p class="empty-state">No document passages match — try other words, or an exact term such as a name or code.</p>
+  {% endif %}
+{% elif documents.documents %}
+{% call tables.table(['Document', 'Source']) %}
+    {% for d in documents.documents %}
+    <tr>
+      <td>
+        <a href="{{ links.url('/documents/' ~ d.tail) }}">{{ d.title }}</a>
+        {%- if d.excerpt %} <span class="muted">— {{ d.excerpt }}</span>{% endif %}
+      </td>
+      <td><code>{{ d.source }}</code> <span class="badge doc-format">{{ d.format }}</span></td>
+    </tr>
+    {% endfor %}
+{% endcall %}
+{% else %}
+<p class="empty-state">No documents imported yet — import some with <code>cairn wiki import PATH</code>.</p>
+{% endif %}
+{% endif %}

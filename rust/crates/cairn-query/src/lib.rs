@@ -14,6 +14,7 @@ pub mod review;
 pub mod skillgen;
 pub mod tasks;
 pub mod textfmt;
+pub mod tools_documents;
 pub mod tools_federation;
 pub mod tools_flow;
 pub mod tools_km;

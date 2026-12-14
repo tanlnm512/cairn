@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod data;
+pub mod documents;
 pub mod env;
 pub mod kb;
 pub mod markdown;
@@ -298,9 +299,15 @@ fn store_open_error_response(err: data::StoreOpenError) -> Response {
     }
 }
 
-fn not_found_page(title: &str, body: &str, back_href: &str, back_label: &str) -> Response {
+fn not_found_page(
+    status: StatusCode,
+    title: &str,
+    body: &str,
+    back_href: &str,
+    back_label: &str,
+) -> Response {
     (
-        StatusCode::NOT_FOUND,
+        status,
         Html(format!(
             "<html><head><title>cairn dashboard</title></head><body>\n<h1>{title}</h1>\n\
              <p>{body}</p>\n<p><a href=\"{back_href}\">{back_label}</a></p>\n</body></html>\n"
@@ -1103,6 +1110,7 @@ async fn memory_detail(
     };
     let Some(memory) = kb::get_memory_detail(&selection.knowledge, &memory_id) else {
         return not_found_page(
+            StatusCode::NOT_FOUND,
             "Memory not found",
             "No memory exists at this id.",
             "/memory",
@@ -1339,6 +1347,7 @@ async fn knowledge_doc(
     drop(conn);
     let Some(doc) = doc else {
         return not_found_page(
+            StatusCode::NOT_FOUND,
             "Knowledge document not found",
             "No knowledge document exists at this id.",
             "/knowledge",
@@ -1355,16 +1364,6 @@ async fn knowledge_doc(
 }
 
 // --- route handlers: wiki ---
-
-fn wiki_unreadable(state: &AppState, uri: &Uri, error: &str, store_key: &str) -> Response {
-    state.render(
-        uri.path(),
-        "wiki_unreadable.html",
-        json!({"manifest_error": error, "store_key": store_key}),
-        store_key,
-        StatusCode::OK,
-    )
-}
 
 async fn wiki(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
     let params = Params::parse(uri.query().unwrap_or(""));
@@ -1431,9 +1430,17 @@ async fn wiki(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Re
                     .contains(&needle)
         });
     }
+    let documents = documents::catalog_context(
+        &selection.knowledge,
+        selection.db.as_deref(),
+        &query,
+        &repo,
+        &state_filter,
+    );
     let context = json!({
         "pages": pages,
         "page_states": kb::DERIVED_STATES,
+        "documents": documents,
         "filters": {"repo": repo, "state": state_filter, "q": query},
         "store_key": selection.store_key,
     });
@@ -1471,10 +1478,13 @@ async fn wiki_page_repo(
         &selection.store_key,
     ) {
         Ok(found) => found,
-        Err(error) => return wiki_unreadable(&state, &uri, &error, &selection.store_key),
+        Err(error) => {
+            return documents::wiki_unreadable(&state, &uri, &error, &selection.store_key);
+        }
     };
     let Some((page, prev_page, next_page)) = page_with_neighbors else {
         return not_found_page(
+            StatusCode::NOT_FOUND,
             "Wiki page not found",
             "No rendered article exists for this page id.",
             "/wiki",
@@ -1890,6 +1900,7 @@ pub fn router(state: AppState) -> Router {
         .route("/knowledge/{family}/{slug}", get(knowledge_doc))
         .route("/wiki", get(wiki))
         .route("/wiki/{repo}/{page_id}", get(wiki_page_repo))
+        .route("/documents/{*page}", get(documents::document_page))
         .route("/embeddings", get(embeddings))
         .route("/database", get(database))
         .route("/settings", get(settings_page))
@@ -1969,6 +1980,7 @@ mod tests {
             "/knowledge/spec/x",
             "/wiki",
             "/wiki/r/p",
+            "/documents/wiki/documents/x",
             "/embeddings",
             "/database",
             "/settings",
