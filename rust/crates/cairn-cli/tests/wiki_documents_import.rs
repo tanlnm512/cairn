@@ -708,7 +708,7 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
     let fx = DocFixture::new("docimp-suffix");
     fx.write("index.md", b"# Index Doc\n\nindexbody text\n");
     fx.write("log.md", b"# Log Doc\n\nlogbody text\n");
-    fx.write("??/note.md", b"# Odd Folder\n\noddbody text\n");
+    fx.write("++/note.md", b"# Odd Folder\n\noddbody text\n");
     let docs = fx.docs.to_str().expect("docs");
     let run = fx.wiki(&[], &["wiki", "import", docs]);
     assert!(run.ok(), "{}", run.report());
@@ -721,7 +721,7 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
             .expect("page id")
             .to_string()
     };
-    let created: Vec<String> = ["index.md", "log.md", "??/note.md"]
+    let created: Vec<String> = ["index.md", "log.md", "++/note.md"]
         .iter()
         .map(|file| page_of(&run.stdout, file))
         .collect();
@@ -758,7 +758,7 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
     );
     let run = fx.wiki(&[], &["wiki", "import", docs]);
     assert!(run.ok(), "{}", run.report());
-    let again: Vec<String> = ["index.md", "log.md", "??/note.md"]
+    let again: Vec<String> = ["index.md", "log.md", "++/note.md"]
         .iter()
         .map(|file| page_of(&run.stdout, file))
         .collect();
