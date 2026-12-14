@@ -225,6 +225,27 @@ fn concept(type_: &str, cid: &str, title: &str, body: &str) -> Concept {
 }
 
 /// A bundle with a store beside it; both live under `dir`.
+struct Concepts<'a>(&'a Bundle);
+
+impl cairn_build::embeddings::ConceptSource for Concepts<'_> {
+    fn list(&self, prefix: &str) -> Vec<String> {
+        self.0.list_concepts(Some(prefix))
+    }
+
+    fn read(&self, concept_id: &str) -> Option<cairn_build::embeddings::ConceptText> {
+        let concept = self.0.read_concept(concept_id).ok()?;
+        Some(cairn_build::embeddings::ConceptText {
+            title: concept.title,
+            description: concept.description,
+            body: concept.body,
+        })
+    }
+
+    fn exists(&self, concept_id: &str) -> Option<bool> {
+        Some(self.0.concept_file(concept_id).ok()?.exists())
+    }
+}
+
 fn bundle_with_store(dir: &Path, area: &str) -> (Bundle, rusqlite::Connection) {
     let root = dir.join(".knowledge");
     fs::create_dir_all(root.join(area)).expect("bundle");
@@ -1033,7 +1054,7 @@ fn embed_knowledge_reembeds_a_replaced_document() {
     bundle
         .write_concept(&mut concept("Spec", doc, "Rule", "topic alpha"))
         .expect("write");
-    let first = embed_knowledge(&conn, &bundle, 64, |_, _| {}).expect("embed");
+    let first = embed_knowledge(&conn, &Concepts(&bundle), 64, |_, _| {}).expect("embed");
     assert_eq!((first.embedded, first.total), (1, 1));
     assert!(chunk_of(doc).contains("topic alpha"));
 
@@ -1041,14 +1062,14 @@ fn embed_knowledge_reembeds_a_replaced_document() {
     bundle
         .write_concept(&mut concept("Spec", doc, "Rule", "topic beta"))
         .expect("rewrite");
-    let second = embed_knowledge(&conn, &bundle, 64, |_, _| {}).expect("embed again");
+    let second = embed_knowledge(&conn, &Concepts(&bundle), 64, |_, _| {}).expect("embed again");
     assert_eq!(
         second.embedded, 1,
         "a replaced document is re-embedded: {second:?}"
     );
     assert!(chunk_of(doc).contains("topic beta"));
 
-    let third = embed_knowledge(&conn, &bundle, 64, |_, _| {}).expect("embed once more");
+    let third = embed_knowledge(&conn, &Concepts(&bundle), 64, |_, _| {}).expect("embed once more");
     assert_eq!(third.embedded, 0, "an unchanged document is skipped");
     conn.close().expect("close");
     let _ = fs::remove_dir_all(&dir);
@@ -1085,7 +1106,8 @@ fn a_rejected_knowledge_document_is_skipped_and_reported() {
         }
     });
     let _env = EmbedEnv::server(&server.base);
-    let summary = embed_knowledge(&conn, &bundle, 2, |_, _| {}).expect("embed run continues");
+    let summary =
+        embed_knowledge(&conn, &Concepts(&bundle), 2, |_, _| {}).expect("embed run continues");
     assert_eq!(
         (summary.embedded, summary.skipped, summary.total),
         (3, 1, 4)
@@ -1125,13 +1147,13 @@ fn embed_memory_backfills_and_reaps_orphans() {
     )
     .expect("orphan");
 
-    let reaped = reap_orphaned_memory_embeddings(&conn, &bundle).expect("reap");
+    let reaped = reap_orphaned_memory_embeddings(&conn, &Concepts(&bundle)).expect("reap");
     assert_eq!(reaped, 1, "the gone concept's row is reaped");
-    let reaped_again = reap_orphaned_memory_embeddings(&conn, &bundle).expect("reap");
+    let reaped_again = reap_orphaned_memory_embeddings(&conn, &Concepts(&bundle)).expect("reap");
     assert_eq!(reaped_again, 0);
 
     let _env = EmbedEnv::hash();
-    let summary = embed_memory(&conn, &bundle, 64).expect("embed");
+    let summary = embed_memory(&conn, &Concepts(&bundle), 64).expect("embed");
     assert_eq!(summary.total, 1);
     assert_eq!(summary.embedded, 1);
     assert_eq!(summary.skipped, 0);
@@ -1147,7 +1169,7 @@ fn embed_memory_backfills_and_reaps_orphans() {
     assert_eq!(chunks, 2, "one row per Why-split chunk");
     assert_eq!(c0, "live memory Body with a Why: line");
 
-    let again = embed_memory(&conn, &bundle, 64).expect("embed again");
+    let again = embed_memory(&conn, &Concepts(&bundle), 64).expect("embed again");
     assert_eq!(again.total, 0, "already-embedded concepts are skipped");
     conn.close().expect("close");
     let _ = fs::remove_dir_all(&dir);

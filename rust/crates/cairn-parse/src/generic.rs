@@ -4,9 +4,23 @@ use std::path::Path;
 
 use tree_sitter::Node;
 
-use crate::model::{Edge, ParsedFile, Symbol, sha256_hex};
+use crate::model::{Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
+
+/// Receiver of a call whose qualifier or receiver the tier cannot type.
+pub const UNTYPED_RECEIVER: &str = "_";
+
+/// True for a `::`-separated path of lowercase segments, which names a module.
+pub fn is_module_path(text: &str) -> bool {
+    !text.is_empty()
+        && text.split("::").all(|segment| {
+            segment.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+                && segment
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+}
 
 /// Node-kind configuration a generic tier declares.
 #[derive(Debug, Clone, Copy, Default)]
@@ -104,6 +118,13 @@ impl<T: GenericTier> Walk<'_, T> {
             return;
         }
 
+        if node.kind() == "use_declaration" {
+            if let Some(argument) = node.child_by_field_name("argument") {
+                self.use_leaves(argument, "", &mut parsed.imports);
+            }
+            return;
+        }
+
         if node.kind() == "call_expression"
             && let Some(edge) = self.parse_call(node)
         {
@@ -193,14 +214,96 @@ impl<T: GenericTier> Walk<'_, T> {
         let callee = self.callee_name(function_node)?;
         Some(Edge {
             source_name: self.current_edge_owner(),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: callee,
             line: node.start_position().row + 1,
             column: node.start_position().column,
+            receiver_type: self.call_receiver(function_node),
             call_arity: self.argument_count(node),
             generic_tier: true,
-            ..Edge::default()
         })
+    }
+
+    /// One import per name a `use` tree binds; a glob binds none.
+    fn use_leaves(&self, node: Node<'_>, prefix: &str, imports: &mut Vec<Import>) {
+        let joined = |tail: &str| match (prefix, tail) {
+            ("", tail) => tail.to_string(),
+            (prefix, "self") => prefix.to_string(),
+            (prefix, tail) => format!("{prefix}::{tail}"),
+        };
+        let mut leaf = |path: String, alias: Option<String>| {
+            imports.push(Import {
+                imported_path: path,
+                line: node.start_position().row + 1,
+                local_alias: alias,
+            })
+        };
+        match node.kind() {
+            "use_as_clause" => {
+                let path = node.child_by_field_name("path").map(|p| self.path_text(p));
+                let alias = node.child_by_field_name("alias").map(|a| self.path_text(a));
+                if let Some(path) = path {
+                    leaf(joined(&path), alias);
+                }
+            }
+            "scoped_use_list" => {
+                let nested = match node.child_by_field_name("path") {
+                    Some(path) => joined(&self.path_text(path)),
+                    None => prefix.to_string(),
+                };
+                if let Some(list) = node.child_by_field_name("list") {
+                    self.use_leaves(list, &nested, imports);
+                }
+            }
+            "use_list" => {
+                for child in children(node).into_iter().filter(Node::is_named) {
+                    self.use_leaves(child, prefix, imports);
+                }
+            }
+            "use_wildcard" => {}
+            _ => leaf(joined(&self.path_text(node)), None),
+        }
+    }
+
+    fn path_text(&self, node: Node<'_>) -> String {
+        self.node_text(node).split_whitespace().collect()
+    }
+
+    /// None for a bare `name(..)` call; the type behind `self.`, `Self::` and
+    /// `Type::`; the module path of `a::b::name(..)`; else UNTYPED_RECEIVER.
+    fn call_receiver(&self, function: Node<'_>) -> Option<String> {
+        let enclosing_type = || self.type_scopes.last().cloned();
+        let typed = match function.kind() {
+            "field_expression" => function
+                .child_by_field_name("value")
+                .filter(|value| value.kind() == "self")
+                .and_then(|_| enclosing_type()),
+            "scoped_identifier" => function.child_by_field_name("path").and_then(|path| {
+                let tail = self.path_tail(path)?;
+                match tail.as_str() {
+                    "Self" => enclosing_type(),
+                    _ if tail.starts_with(|c: char| c.is_ascii_uppercase()) => Some(tail),
+                    _ => Some(self.path_text(path)).filter(|text| is_module_path(text)),
+                }
+            }),
+            _ => return None,
+        };
+        Some(typed.unwrap_or_else(|| UNTYPED_RECEIVER.to_string()))
+    }
+
+    fn path_tail(&self, path: Node<'_>) -> Option<String> {
+        match path.kind() {
+            "identifier" | "type_identifier" | "crate" | "self" | "super" => {
+                Some(self.node_text(path).trim().to_string())
+            }
+            "scoped_identifier" | "scoped_type_identifier" => path
+                .child_by_field_name("name")
+                .and_then(|name| self.path_tail(name)),
+            "generic_type" => path
+                .child_by_field_name("type")
+                .and_then(|inner| self.path_tail(inner)),
+            _ => None,
+        }
     }
 
     fn callee_name(&self, node: Node<'_>) -> Option<String> {
@@ -406,6 +509,66 @@ fn helper() -> u32 {
         assert_eq!(parsed.rationale[0].kind, "note");
         assert_eq!(parsed.rationale[0].text, "single counter per store");
         assert_eq!(parsed.rationale[0].line, 1);
+    }
+
+    #[test]
+    fn a_call_carries_the_receiver_its_syntax_names() {
+        let source = r#"struct Counter;
+
+impl Counter {
+    fn run(&self, other: &Counter) {
+        helper();
+        self.inc();
+        Self::make();
+        Counter::make();
+        other.inc();
+        util::tick();
+        crate::store::open();
+    }
+}
+"#;
+        let parsed = parse_source(&RustTier, Path::new("lib.rs"), source.as_bytes());
+        let receivers: Vec<(&str, Option<&str>)> = parsed
+            .edges
+            .iter()
+            .map(|e| (e.target_name.as_str(), e.receiver_type.as_deref()))
+            .collect();
+        assert_eq!(
+            receivers,
+            vec![
+                ("helper", None),
+                ("inc", Some("Counter")),
+                ("make", Some("Counter")),
+                ("make", Some("Counter")),
+                ("inc", Some(UNTYPED_RECEIVER)),
+                ("tick", Some("util")),
+                ("open", Some("crate::store")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_use_tree_yields_one_import_per_bound_name() {
+        let source = r#"use std::fs;
+use crate::store::{self, open as open_store, schema::{migrate, Version}};
+use super::*;
+"#;
+        let parsed = parse_source(&RustTier, Path::new("lib.rs"), source.as_bytes());
+        let imports: Vec<(&str, Option<&str>)> = parsed
+            .imports
+            .iter()
+            .map(|i| (i.imported_path.as_str(), i.local_alias.as_deref()))
+            .collect();
+        assert_eq!(
+            imports,
+            vec![
+                ("std::fs", None),
+                ("crate::store", None),
+                ("crate::store::open", Some("open_store")),
+                ("crate::store::schema::migrate", None),
+                ("crate::store::schema::Version", None),
+            ]
+        );
     }
 
     #[test]

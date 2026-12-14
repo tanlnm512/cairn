@@ -9,8 +9,8 @@ use sha2::{Digest, Sha256};
 
 use crate::scanner;
 use crate::timefmt::now_iso;
-use cairn_query::tools_search::{
-    self, DEFAULT_DIM, EffectiveBackend, NATIVE_MODEL, floats_to_blob, hash_vec, install_hint,
+use cairn_embed::{
+    DEFAULT_DIM, EffectiveBackend, NATIVE_MODEL, floats_to_blob, hash_vec, install_hint,
     native_embed_texts, semantic_env, server_base_url, server_embed, server_model,
 };
 use cairn_store::vec0;
@@ -38,7 +38,7 @@ struct EmbedEnv {
 
 /// Resolve the effective backend once: transport, availability, and stamp.
 fn resolve_embed_env() -> Result<EmbedEnv, String> {
-    let name = tools_search::backend_name();
+    let name = cairn_embed::backend_name();
     let known = ["local", "hash", "native", "server", "omlx", "ollama"];
     if !known.contains(&name.as_str()) {
         return Err(format!(
@@ -68,11 +68,11 @@ fn resolve_embed_env() -> Result<EmbedEnv, String> {
             model: NATIVE_MODEL.to_string(),
         }),
         EffectiveBackend::Unavailable => {
-            let name = tools_search::backend_name();
+            let name = cairn_embed::backend_name();
             if name == "native" {
                 Err(format!(
                     "embedding backend 'native' unavailable; {}",
-                    tools_search::native_feature_hint()
+                    cairn_embed::native_feature_hint()
                 ))
             } else if name == "server" {
                 let base = server_base_url(&name).unwrap_or_default();
@@ -391,7 +391,7 @@ fn select_embed_rows(
         return collect("WHERE s.kind IS NOT NULL", vec![&model]);
     };
     let mut all: Vec<EmbedRow> = Vec::new();
-    for chunk in ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+    for chunk in ids.chunks(cairn_store::conn::SQLITE_IN_CHUNK) {
         let placeholders = vec!["?"; chunk.len()].join(",");
         let mut params: Vec<&dyn rusqlite::ToSql> = vec![&model];
         params.extend(chunk.iter().map(|id| id as &dyn rusqlite::ToSql));
@@ -576,11 +576,11 @@ pub fn embed_all(
 /// The stamp the configured backend names, probed or not; None for an
 /// unrecognized backend name.
 fn intended_model() -> Option<String> {
-    let name = tools_search::backend_name();
+    let name = cairn_embed::backend_name();
     match name.as_str() {
-        "local" | "hash" => Some(tools_search::HASH_MODEL.to_string()),
+        "local" | "hash" => Some(cairn_embed::HASH_MODEL.to_string()),
         "native" => Some(NATIVE_MODEL.to_string()),
-        "server" | "omlx" | "ollama" => tools_search::server_model_stamp(&name).ok(),
+        "server" | "omlx" | "ollama" => cairn_embed::server_model_stamp(&name).ok(),
         _ => None,
     }
 }
@@ -658,7 +658,7 @@ fn owed_embeddings(
 /// owes every symbol rather than none.
 fn missing_embeddings(conn: &Connection, symbol_ids: &[String], stamps: &[String]) -> usize {
     let mut missing = 0usize;
-    for chunk in symbol_ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+    for chunk in symbol_ids.chunks(cairn_store::conn::SQLITE_IN_CHUNK) {
         let placeholders = vec!["?"; chunk.len()].join(", ");
         let stamp_params = vec!["?"; stamps.len()].join(", ");
         let sql = format!(
@@ -751,7 +751,7 @@ pub fn embed_symbols(
                 })
                 .map_err(|e| e.to_string())?;
             if let Some(rowid) = rowid
-                && tools_search::ann_backend_enabled()
+                && cairn_embed::ann_backend_enabled()
                 && vec0::sync_index_row(conn, &env.model, rowid, blob).unwrap_or(false)
             {
                 ann_synced += 1;
@@ -915,8 +915,26 @@ pub fn current_model() -> Result<String, String> {
     Ok(resolve_embed_env()?.model)
 }
 
+/// The text of one knowledge or memory concept.
+#[derive(Debug, Clone, Default)]
+pub struct ConceptText {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub body: String,
+}
+
+/// The concept store the knowledge and memory passes read.
+pub trait ConceptSource {
+    /// Ids of the concepts under `prefix`.
+    fn list(&self, prefix: &str) -> Vec<String>;
+    /// The concept's text; None when it cannot be read.
+    fn read(&self, concept_id: &str) -> Option<ConceptText>;
+    /// Whether the concept's file exists; None when the id names no valid path.
+    fn exists(&self, concept_id: &str) -> Option<bool>;
+}
+
 /// A knowledge document's embedded text: title, description, and body, capped.
-fn knowledge_chunk(concept: &cairn_query::tools_km::Concept) -> String {
+fn knowledge_chunk(concept: &ConceptText) -> String {
     cap_chars(
         [
             concept.title.as_deref(),
@@ -967,7 +985,7 @@ fn embed_each(env: &EmbedEnv, texts: &[String]) -> Result<Vec<Option<Vec<u8>>>, 
 /// Embed knowledge concepts missing or changed under the current model.
 pub fn embed_knowledge(
     conn: &Connection,
-    bundle: &cairn_query::tools_km::Bundle,
+    concepts: &dyn ConceptSource,
     batch_size: usize,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<KnowledgeEmbedSummary, String> {
@@ -975,7 +993,7 @@ pub fn embed_knowledge(
         return Err("batch_size must be >= 1".to_string());
     }
     let env = resolve_embed_env()?;
-    let cids = bundle.list_concepts(Some("knowledge/"));
+    let cids = concepts.list("knowledge/");
     if cids.is_empty() {
         return Ok(KnowledgeEmbedSummary {
             model: env.model,
@@ -1006,7 +1024,7 @@ pub fn embed_knowledge(
     let to_embed: Vec<(String, String)> = cids
         .iter()
         .filter_map(|cid| {
-            let concept = bundle.read_concept(cid).ok()?;
+            let concept = concepts.read(cid)?;
             let chunk = knowledge_chunk(&concept);
             (!chunk.trim().is_empty()
                 && existing.get(cid).map(String::as_str) != Some(chunk.as_str()))
@@ -1056,7 +1074,7 @@ pub fn embed_knowledge(
 const MAX_MEMORY_CHUNKS: usize = 5;
 
 /// Split a titled memory body into bounded embeddable chunks (`chunk_memory_body`).
-pub fn chunk_memory_body(concept: &cairn_query::tools_km::Concept) -> Vec<String> {
+pub fn chunk_memory_body(concept: &ConceptText) -> Vec<String> {
     let body = concept.body.as_str();
     // re.split(r"\n(?=Why:|How to apply:)"): a part boundary before each
     // Why:/How to apply: line (the newline is consumed by the split).
@@ -1104,7 +1122,7 @@ pub fn chunk_memory_body(concept: &cairn_query::tools_km::Concept) -> Vec<String
 /// (`embed_memory_concepts`).
 pub fn embed_memory_concepts(
     conn: &Connection,
-    bundle: &cairn_query::tools_km::Bundle,
+    concepts: &dyn ConceptSource,
     concept_ids: &[String],
 ) -> Result<usize, String> {
     let env = resolve_embed_env()?;
@@ -1112,7 +1130,7 @@ pub fn embed_memory_concepts(
     let now = now_iso();
     let mut plan: Vec<(String, Vec<String>)> = Vec::new();
     for cid in concept_ids {
-        let Ok(concept) = bundle.read_concept(cid) else {
+        let Some(concept) = concepts.read(cid) else {
             continue; // deleted/moved since being queued -- nothing to embed
         };
         let chunks = chunk_memory_body(&concept);
@@ -1161,12 +1179,12 @@ pub fn embed_memory_concepts(
 /// Backfill memory concepts missing embeddings under the current model.
 pub fn embed_memory(
     conn: &Connection,
-    bundle: &cairn_query::tools_km::Bundle,
+    concepts: &dyn ConceptSource,
     batch_size: usize,
 ) -> Result<KnowledgeEmbedSummary, String> {
     let env = resolve_embed_env()?;
     let model = env.model.clone();
-    let cids = bundle.list_concepts(Some("memory/"));
+    let cids = concepts.list("memory/");
     if cids.is_empty() {
         return Ok(KnowledgeEmbedSummary {
             model,
@@ -1198,7 +1216,7 @@ pub fn embed_memory(
     let total = to_embed.len();
     let mut embedded = 0usize;
     for batch in to_embed.chunks(batch_size.max(1)) {
-        embedded += embed_memory_concepts(conn, bundle, batch)?;
+        embedded += embed_memory_concepts(conn, concepts, batch)?;
     }
     Ok(KnowledgeEmbedSummary {
         model,
@@ -1211,7 +1229,7 @@ pub fn embed_memory(
 /// Delete memory embeddings whose concepts are gone, skipping unreadable ones.
 pub fn reap_orphaned_memory_embeddings(
     conn: &Connection,
-    bundle: &cairn_query::tools_km::Bundle,
+    concepts: &dyn ConceptSource,
 ) -> Result<usize, String> {
     let mut doc_ids: Vec<String> = {
         let mut stmt = conn
@@ -1228,10 +1246,7 @@ pub fn reap_orphaned_memory_embeddings(
     let mut orphaned: Vec<String> = Vec::new();
     for cid in &doc_ids {
         // Only a missing file reads as absent; unreadable concepts are kept.
-        let Ok(path) = bundle.concept_file(cid) else {
-            continue;
-        };
-        if !path.exists() {
+        if concepts.exists(cid) == Some(false) {
             orphaned.push(cid.clone());
         }
     }
@@ -1256,7 +1271,7 @@ pub fn reap_orphaned_memory_embeddings(
 
 fn purge_embedding_rows(conn: &Connection, where_sql: &str) -> Result<usize, String> {
     let mut doomed: HashMap<String, Vec<i64>> = HashMap::new();
-    let ann_on = tools_search::ann_backend_enabled();
+    let ann_on = cairn_embed::ann_backend_enabled();
     if ann_on {
         let mut stmt = conn
             .prepare(&format!(
@@ -1607,11 +1622,9 @@ mod tests {
         mapped.map(|r| r.expect("row")).collect()
     }
 
-    fn mem_concept(cid: &str, title: &str, body: &str) -> cairn_query::tools_km::Concept {
-        cairn_query::tools_km::Concept {
-            type_: "Tribal-decision".into(),
+    fn mem_concept(title: &str, body: &str) -> ConceptText {
+        ConceptText {
             title: Some(title.into()),
-            concept_id: cid.into(),
             body: body.into(),
             ..Default::default()
         }
@@ -1619,30 +1632,24 @@ mod tests {
 
     #[test]
     fn chunk_memory_body_splits_headers_and_caps_chunks() {
-        let c = mem_concept(
-            "memory/tribal/x",
-            "Titled",
-            "Intro\nWhy: the reason\nHow to apply: the rule\n",
-        );
+        let c = mem_concept("Titled", "Intro\nWhy: the reason\nHow to apply: the rule\n");
         assert_eq!(
             chunk_memory_body(&c),
             vec!["Titled Intro", "Why: the reason", "How to apply: the rule"]
         );
         let long = "p0\n".to_string() + &["Why: p\n"; 8].concat();
-        assert_eq!(chunk_memory_body(&mem_concept("m", "H", &long)).len(), 5);
+        assert_eq!(chunk_memory_body(&mem_concept("H", &long)).len(), 5);
         assert_eq!(
-            chunk_memory_body(&mem_concept("m", "Only Title", "")),
+            chunk_memory_body(&mem_concept("Only Title", "")),
             vec!["Only Title"]
         );
-        assert!(chunk_memory_body(&mem_concept("m", "", "")).is_empty());
+        assert!(chunk_memory_body(&mem_concept("", "")).is_empty());
     }
 
     #[test]
     fn knowledge_chunk_caps_the_document_text() {
-        let concept = cairn_query::tools_km::Concept {
-            type_: "Spec".into(),
+        let concept = ConceptText {
             title: Some("Long".into()),
-            concept_id: "knowledge/spec/long".into(),
             body: "x".repeat(KNOWLEDGE_MAX_CHARS * 3),
             ..Default::default()
         };

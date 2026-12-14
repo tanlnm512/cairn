@@ -82,6 +82,8 @@ flowchart TB
     BUILD["cairn-build — lib<br/>scanner · builder · resolver · incremental · closure · embeddings · SCIP"]
     QUERY["cairn-query — lib<br/>search · navigation · graph traversal · knowledge · memory · wiki · tasks"]
     PARSE["cairn-parse — lib<br/>15 tree-sitter grammars → ParsedFile"]
+    EMBED["cairn-embed — lib<br/>embedding backends: hash · server · in-process model"]
+    UTIL["cairn-util — lib<br/>JSON rendering helpers"]
     STORE["cairn-store — lib<br/>.kg schema · connections · vec0 · staged swap · canonical dump"]
     XTASK["xtask — bin, dev only<br/>repo gates · replay oracles · bump"]
     VEND[("vendored<br/>tree-sitter-dart · sqlite-vec")]
@@ -94,9 +96,13 @@ flowchart TB
     DAEMON --> QUERY
     DAEMON --> STORE
     BUILD --> PARSE
-    BUILD --> QUERY
+    BUILD --> EMBED
+    BUILD --> UTIL
     BUILD --> STORE
+    QUERY --> EMBED
+    QUERY --> UTIL
     QUERY --> STORE
+    EMBED --> STORE
     XTASK --> BUILD
     XTASK --> QUERY
     XTASK --> STORE
@@ -107,10 +113,10 @@ flowchart TB
 Arrows read "depends on". Three things to notice:
 
 - **`cairn-store` is the floor** and depends on no workspace crate; everything above it opens the store through it.
-- **`cairn-build` sits above `cairn-query`**, not beside it: the embedding index build reuses the query crate's embedding transport (`embeddings.rs` → `tools_search::{semantic_env, server_embed, hash_vec}`).
+- **`cairn-build` and `cairn-query` sit side by side**: neither depends on the other. Both embed through `cairn-embed`, so the index build and the query path agree on the backend and model stamp. What the build needs from the query side (concept text for the knowledge and memory passes, the caller traversal for the dataflow index) reaches it as a trait `cairn-cli` implements (`ConceptSource`, `ImpactSource`).
 - **The daemon is a library with no binary of its own**: `cairn-cli` links it and `cairn serve` / `cairn connect` are what actually start it. The CLI and the MCP server therefore share one query core; every MCP tool is a thin dispatch arm over a `cairn-query` function.
 
-Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crates/cairn-build/src/embeddings.rs`.
+Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crates/cairn-build/src/{embeddings,dataflow}.rs`, `rust/crates/cairn-cli/src/concept_source.rs`.
 
 ### 1.3 Repository map
 
@@ -118,6 +124,8 @@ Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crat
 Cargo.toml                     workspace manifest at the repo root; crates live under rust/
 rust/crates/
   cairn-store/                 schema.rs · conn.rs · vec0.rs · swap.rs · dump.rs · paths.rs
+  cairn-util/                  json_compat.rs
+  cairn-embed/                 lib.rs · http.rs · embed_native.rs · rerank_native.rs
   cairn-parse/                 registry.rs · model.rs · parser_{script,jvm,apple,web,sys}.rs · generic.rs
   cairn-query/                 tools_{nav,search,flow,repo,federation,km,wiki}.rs · graph.rs · blast.rs
                                tasks.rs · ingest.rs · review.rs · skillgen.rs
@@ -205,7 +213,7 @@ Every parser walks a tree-sitter concrete syntax tree; the grammars are crates c
 | `parser_apple.rs` | swift, objc | Swift class / actor / struct / protocol; ObjC categories named `Class+Cat` |
 | `parser_web.rs` | typescript (`.ts .tsx .mts .cts`), javascript (`.js .jsx .mjs .cjs`) | relative-import resolution by index + extension probing; capitalized JSX tags → `references` |
 | `parser_sys.rs` | go, c, cpp, csharp | Go anonymous struct fields and interface elements → `embeds` |
-| `parser_sys.rs` RustTier → `generic.rs` | rust | the only generic-tier language: definitions and spans only, call edges forced `unresolved`, no import or hierarchy edges |
+| `parser_sys.rs` RustTier → `generic.rs` | rust | the only generic-tier language: definitions and spans, calls resolved only by a typed receiver (`self`, `Self::`, `Type::`), to a free function of the same file, or along a `use` / module path to the file that defines it; `use` leaves become imports, no hierarchy edges |
 
 Parsers emit `calls` (every language), `extends` / `implements`, `with` (dart), `embeds` (go), `decorates` (python) and `references`. Every reference leaves the parser **name-based**; pinning it to a target is the resolver's job (2.3).
 
@@ -240,7 +248,9 @@ Source: `rust/crates/cairn-build/src/{builder,scanner,gitignore,config,resolver}
 ```mermaid
 flowchart TD
     E["Reference edge from a parser<br/>target_name · ref_name · receiver_type · call_arity"] --> G{"Generic tier?<br/>(rust)"}
-    G -- yes --> U0["unresolved<br/>stays name-based"]
+    G -- yes --> GT{"typed receiver (self · Self:: · Type::),<br/>a free function of the same file,<br/>or a use / module path to its file?"}
+    GT -- "one member / one function" --> X
+    GT -- "anything else" --> U0["unresolved<br/>stays name-based"]
     G -- no --> T0{"Tier 0 · receiver dispatch<br/>members of receiver_type,<br/>walking extends / implements ancestors"}
     T0 -- "one survivor" --> X["exact — target_id set, target_name cleared"]
     T0 -- "none or several" --> T1{"Tier 1 · same file"}
@@ -258,7 +268,7 @@ flowchart TD
     T4 -- "0 candidates" --> U["unresolved<br/>stdlib / external"]
 ```
 
-The first tier that produces candidates decides; later tiers are never consulted for that edge. The resolver also stores its three signals on the row (`ref_name`, `receiver_type`, `call_arity`) so an incremental rebuild can re-resolve with identical inputs. Before tier 0 an alias rewrite maps a local import alias back to the imported path's last segment.
+The first tier that produces candidates decides; later tiers are never consulted for that edge. A candidate declared directly inside a function or method counts only for references in its own file. An `exact` row records the deciding tier in `resolution_basis` (`receiver`, `same_file`, `import`, `same_repo`, `global`); the last two rest on name uniqueness alone. The resolver also stores its three signals on the row (`ref_name`, `receiver_type`, `call_arity`) so an incremental rebuild can re-resolve with identical inputs. Before tier 0 an alias rewrite maps a local import alias back to the imported path's last segment.
 
 Source: `rust/crates/cairn-build/src/resolver.rs`, `docs/indexing.md`.
 
@@ -395,6 +405,7 @@ erDiagram
         text target_name
         text kind "calls extends implements imports contains"
         text resolution "exact ambiguous unresolved"
+        text resolution_basis "tier behind an exact label"
         text ref_name
         text receiver_type
         int call_arity

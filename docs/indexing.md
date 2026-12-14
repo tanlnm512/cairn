@@ -61,6 +61,31 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
      for fuzzy queries.
    - `unresolved` — no candidates (stdlib/external).
 
+   Rust (the generic tier, no import or type inference) never walks these
+   tiers by name. A Rust call resolves only when its syntax pins the target:
+   `self.m()`, `Self::f()` and `Type::f()` bind to the one member of that
+   type (`receiver`), and a bare `f()` binds to the one free function `f` of
+   the same file (`same_file`). A call through a `use` or a spelled module
+   path (`crate::store::open()`, `store::open()` after `use crate::store`)
+   binds to the one free function of that name in the file that is that
+   module — `src/store.rs` or `src/store/mod.rs` of the same crate for
+   `crate::`, of the crate directory named like the path root otherwise
+   (`import`). A method call on any other value, a `self::` / `super::`
+   path, a glob import and a re-export stay `unresolved` — never
+   `ambiguous`, never a name-only guess; a SCIP index covers those.
+
+   A candidate declared directly inside a function or method is nameable
+   only from its own file: every tier ignores it for a reference in another
+   file, so a call to an external `run()` never binds to some test's nested
+   `run`.
+
+   Each `exact` edge records the tier that pinned it in
+   `edges.resolution_basis`: `receiver`, `same_file`, `import`,
+   `same_repo` or `global` (NULL for structural, import and SCIP edges).
+   `same_repo` and `global` rest on name uniqueness alone — the one
+   definition of that name was picked without a type or an import backing
+   it. `cairn report` counts them per language as `exact_name_only`.
+
    The resolver also stores its signals on the edge (`ref_name`,
    `receiver_type`, `call_arity`) so incremental repair can re-resolve
    with the same inputs.
@@ -169,7 +194,7 @@ drifts from the fixtures.
 | php | green | 19 | 12 | 4 | green |
 | python | green | 7 | 5 | 4 | green |
 | ruby | green | 7 | 18 | 2 | green |
-| rust | green | 5 | 2 | 0 | no import edges; no hierarchy edges |
+| rust | green | 5 | 2 | 1 | no hierarchy edges |
 | swift | green | 11 | 4 | 1 | green |
 | typescript | green | 13 | 3 | 1 | green |
 

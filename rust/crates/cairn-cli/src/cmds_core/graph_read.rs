@@ -13,6 +13,7 @@ use crate::cli_paths::db_arg;
 use crate::cli_rows;
 use crate::json_compat;
 use crate::store_paths;
+use cairn_query::graph::Precision;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -174,8 +175,11 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
-    let data = match cairn_query::tools_nav::callers_data(&conn, &args.symbol, args.fuzzy, 200, "")
-    {
+    let precision = match precision_or_exit(&conn, args.fuzzy, args.strict) {
+        Ok(precision) => precision,
+        Err(code) => return code,
+    };
+    let data = match cairn_query::tools_nav::callers_data(&conn, &args.symbol, precision, 200, "") {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
@@ -223,6 +227,22 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
 }
 
 /// Stderr notices shared by the neighbor commands: staleness, the result cap, and with `fallback` the fuzzy fallback of a non-empty result.
+fn precision_or_exit(
+    conn: &rusqlite::Connection,
+    fuzzy: bool,
+    strict: bool,
+) -> Result<Precision, ExitCode> {
+    if !strict {
+        return Ok(fuzzy.into());
+    }
+    if cairn_query::graph::strict_ready(conn) {
+        return Ok(Precision::Strict);
+    }
+    Err(command_error(
+        "--strict needs a graph that records how each exact edge was resolved; run `cairn build` first.",
+    ))
+}
+
 fn neighbor_notes<T>(data: &cairn_query::tools_nav::NeighborData<T>, noun: &str) {
     if !data.stale_banner.is_empty() {
         eprintln!("{}", data.stale_banner);
@@ -364,11 +384,15 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
+    let precision = match precision_or_exit(&conn, args.fuzzy, args.strict) {
+        Ok(precision) => precision,
+        Err(code) => return code,
+    };
     let result = match cairn_query::tools_nav::impact_analysis(
         &conn,
         &args.symbol,
         args.depth,
-        args.fuzzy,
+        precision,
         IMPACT_SYMBOL_CAP,
         None,
     ) {

@@ -1,10 +1,6 @@
 {
   "extra_writers": [
     {
-      "module": "build.derived",
-      "table": "closure_state"
-    },
-    {
       "module": "build.incremental",
       "table": "edges"
     },
@@ -75,36 +71,8 @@
   ],
   "illegal_imports": [
     {
-      "from": "build.derived",
-      "to": "query.graph"
-    },
-    {
-      "from": "build.embed",
-      "to": "build.resolver"
-    },
-    {
-      "from": "build.embed",
-      "to": "query.km"
-    },
-    {
-      "from": "build.embed",
-      "to": "query.search"
-    },
-    {
-      "from": "build.graph",
-      "to": "build.derived"
-    },
-    {
       "from": "build.graph",
       "to": "build.incremental"
-    },
-    {
-      "from": "build.graph",
-      "to": "query.util"
-    },
-    {
-      "from": "build.incremental",
-      "to": "build.derived"
     },
     {
       "from": "build.incremental",
@@ -113,18 +81,6 @@
     {
       "from": "build.incremental",
       "to": "build.resolver"
-    },
-    {
-      "from": "build.scan",
-      "to": "build.graph"
-    },
-    {
-      "from": "build.scip",
-      "to": "build.derived"
-    },
-    {
-      "from": "build.scip",
-      "to": "build.incremental"
     },
     {
       "from": "cli.agents",
@@ -289,7 +245,7 @@
   ],
   "oversize_files": [
     {
-      "lines": 1810,
+      "lines": 1822,
       "path": "rust/crates/cairn-cli/src/dashboard/mod.rs"
     },
     {

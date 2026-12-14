@@ -8,7 +8,9 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+cairn-embed = { path = "../cairn-embed" }
 cairn-store = { path = "../cairn-store" }
+cairn-util = { path = "../cairn-util" }
 pdf-extract = "=0.12.1"
 quick-xml = "=0.42.0"
 regex = "1"
@@ -19,14 +21,7 @@ yaml-rust2 = { version = "=0.13.0", default-features = false }
 zip = { version = "=9.1.2", default-features = false, features = ["deflate-flate2"] }
 
 [features]
-# In-process bge-m3 embedding: exactly-pinned fastembed, trimmed to ONNX CPU + rustls hub downloads; default builds resolve no part of this tree.
-local-embed = ["dep:fastembed"]
-
-[dependencies.fastembed]
-version = "=7.5.0"
-optional = true
-default-features = false
-features = ["onnx", "hf-hub-rustls-tls", "ort-download-binaries-rustls-tls"]
+local-embed = ["cairn-embed/local-embed"]
 
 [dev-dependencies]
 tempfile = "=3.27.0"

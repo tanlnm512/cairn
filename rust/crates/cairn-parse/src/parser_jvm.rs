@@ -6,7 +6,7 @@ use std::path::Path;
 use tree_sitter::Node;
 
 use crate::generic::children;
-use crate::model::{Edge, Import, ParsedFile, Symbol, sha256_hex};
+use crate::model::{Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
 
@@ -401,7 +401,7 @@ impl KotlinParser {
             if let Some(name) = self.usertype_name(node, source) {
                 self.pending_edges.push(Edge {
                     source_name: owner.to_string(),
-                    kind: "references".to_string(),
+                    kind: EdgeKind::References,
                     target_name: name,
                     line: node.start_position().row + 1,
                     ..Edge::default()
@@ -477,7 +477,11 @@ impl KotlinParser {
         for (name, is_extends) in targets {
             self.pending_edges.push(Edge {
                 source_name: child_name.to_string(),
-                kind: if is_extends { "extends" } else { "implements" }.to_string(),
+                kind: if is_extends {
+                    EdgeKind::Extends
+                } else {
+                    EdgeKind::Implements
+                },
                 target_name: name,
                 line: node.start_position().row + 1,
                 ..Edge::default()
@@ -544,7 +548,7 @@ impl KotlinParser {
 
         Some(Edge {
             source_name: current_edge_owner(&self.callable_scope, &self.scope),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: target,
             line: node.start_position().row + 1,
             receiver_type,
@@ -1127,7 +1131,7 @@ impl JavaParser {
                 if let Some(target) = self.extract_type_name(child, source) {
                     self.pending_edges.push(Edge {
                         source_name: child_name.to_string(),
-                        kind: "extends".to_string(),
+                        kind: EdgeKind::Extends,
                         target_name: target,
                         line: node.start_position().row + 1,
                         ..Edge::default()
@@ -1138,7 +1142,7 @@ impl JavaParser {
                     if let Some(target) = self.extract_type_name(tl, source) {
                         self.pending_edges.push(Edge {
                             source_name: child_name.to_string(),
-                            kind: "implements".to_string(),
+                            kind: EdgeKind::Implements,
                             target_name: target,
                             line: node.start_position().row + 1,
                             ..Edge::default()
@@ -1220,7 +1224,7 @@ impl JavaParser {
         let callee = callee?;
         Some(Edge {
             source_name: owner,
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: callee,
             line: node.start_position().row + 1,
             receiver_type: self.infer_receiver_type(receiver_text),
@@ -1253,7 +1257,7 @@ impl JavaParser {
                 };
                 return Some(Edge {
                     source_name: owner,
-                    kind: "calls".to_string(),
+                    kind: EdgeKind::Calls,
                     target_name: txt.rsplit('.').next().unwrap_or(&txt).to_string(),
                     line: node.start_position().row + 1,
                     receiver_type: None,
@@ -1421,7 +1425,7 @@ class Owner(private val repo: Repo) : Base(), AutoCloseable {
         let kinds: Vec<(String, String)> = parsed
             .edges
             .iter()
-            .map(|e| (e.kind.clone(), e.target_name.clone()))
+            .map(|e| (e.kind.as_str().to_string(), e.target_name.clone()))
             .collect();
         assert!(kinds.contains(&("extends".into(), "Base".into())));
         assert!(kinds.contains(&("implements".into(), "AutoCloseable".into())));
@@ -1539,7 +1543,7 @@ public class Store implements AutoCloseable {
             .edges
             .iter()
             .filter(|e| e.kind != "calls")
-            .map(|e| (e.kind.clone(), e.target_name.clone()))
+            .map(|e| (e.kind.as_str().to_string(), e.target_name.clone()))
             .collect();
         assert_eq!(
             supertypes,

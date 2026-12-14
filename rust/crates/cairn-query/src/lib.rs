@@ -2,14 +2,9 @@
 
 pub mod blast;
 pub mod convert;
-#[cfg(feature = "local-embed")]
-pub mod embed_native;
 pub mod graph;
 pub mod grep;
-pub mod http;
 pub mod ingest;
-pub mod json_compat;
-mod rerank_native;
 pub mod review;
 pub mod skillgen;
 pub mod tasks;
@@ -22,6 +17,11 @@ pub mod tools_nav;
 pub mod tools_repo;
 pub mod tools_search;
 pub mod tools_wiki;
+
+#[cfg(feature = "local-embed")]
+pub use cairn_embed::embed_native;
+pub use cairn_embed::http;
+pub use cairn_util::json_compat;
 
 /// Env-mutating embedding tests serialize here; values restore after the body.
 #[cfg(test)]

@@ -4,6 +4,19 @@
   },
   "modules": [
     {
+      "id": "util.core",
+      "title": "Shared helper floor: `json.dumps`-compatible rendering",
+      "paths": [
+        "rust/crates/cairn-util/src/json_compat.rs",
+        "rust/crates/cairn-util/src/lib.rs"
+      ],
+      "flows": [],
+      "surfaces": [],
+      "writes": [],
+      "may_import": [],
+      "tests": []
+    },
+    {
       "id": "store.core",
       "title": "Store layer: `.kg` connection factory, paths, home layout, safe exec",
       "paths": [
@@ -84,6 +97,26 @@
       "tests": [
         "rust/crates/cairn-store/tests/canonical_dump_golden.rs"
       ]
+    },
+    {
+      "id": "embed.core",
+      "title": "Embedding backends: hash, OpenAI-compatible server, in-process bge-m3",
+      "paths": [
+        "rust/crates/cairn-embed/src/embed_native.rs",
+        "rust/crates/cairn-embed/src/http.rs",
+        "rust/crates/cairn-embed/src/lib.rs",
+        "rust/crates/cairn-embed/src/rerank_native.rs",
+        "rust/crates/cairn-embed/src/tests.rs"
+      ],
+      "flows": [
+        "F3"
+      ],
+      "surfaces": [],
+      "writes": [],
+      "may_import": [
+        "store.*"
+      ],
+      "tests": []
     },
     {
       "id": "parse.core",
@@ -221,6 +254,7 @@
       "writes": [],
       "may_import": [
         "build.util",
+        "parse.*",
         "store.*"
       ],
       "tests": []
@@ -242,7 +276,6 @@
         "cairn import-scip"
       ],
       "writes": [
-        "closure_state",
         "edges",
         "files",
         "imports",
@@ -254,12 +287,14 @@
         "symbols"
       ],
       "may_import": [
-        "build.scan",
         "build.resolver",
+        "build.scan",
         "build.scip",
+        "build.state",
         "build.util",
         "parse.*",
-        "store.*"
+        "store.*",
+        "util.*"
       ],
       "tests": [
         "rust/crates/cairn-build/tests/builder_parity.rs",
@@ -305,6 +340,7 @@
       "may_import": [
         "build.graph",
         "build.scan",
+        "build.state",
         "build.util",
         "parse.*",
         "store.*"
@@ -334,6 +370,7 @@
       "writes": [],
       "may_import": [
         "build.scan",
+        "build.state",
         "build.util",
         "parse.*",
         "store.*"
@@ -364,6 +401,7 @@
       "may_import": [
         "build.graph",
         "build.scan",
+        "build.state",
         "build.util",
         "parse.*",
         "store.*"
@@ -393,11 +431,32 @@
       "may_import": [
         "build.scan",
         "build.util",
-        "store.*"
+        "store.*",
+        "embed.*"
       ],
       "tests": [
         "rust/crates/cairn-build/tests/embeddings_parity.rs"
       ]
+    },
+    {
+      "id": "build.state",
+      "title": "Shared store state: staleness flags and stored repository ids",
+      "paths": [
+        "rust/crates/cairn-build/src/state.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [],
+      "writes": [
+        "closure_state"
+      ],
+      "may_import": [
+        "build.scan",
+        "build.util",
+        "store.*"
+      ],
+      "tests": []
     },
     {
       "id": "build.util",
@@ -434,8 +493,10 @@
       ],
       "writes": [],
       "may_import": [
+        "embed.*",
         "query.util",
-        "store.*"
+        "store.*",
+        "util.*"
       ],
       "tests": [
         "rust/crates/cairn-query/tests/review_graph_nav.rs"
@@ -545,8 +606,6 @@
       "id": "query.search",
       "title": "Hybrid search: FTS5 + vectors + RRF, embed and rerank natives",
       "paths": [
-        "rust/crates/cairn-query/src/embed_native.rs",
-        "rust/crates/cairn-query/src/rerank_native.rs",
         "rust/crates/cairn-query/src/tools_search.rs",
         "rust/crates/cairn-query/src/tools_search/tests.rs"
       ],
@@ -559,6 +618,7 @@
       ],
       "writes": [],
       "may_import": [
+        "embed.*",
         "query.graph",
         "query.util",
         "store.*"
@@ -817,8 +877,6 @@
       "id": "query.util",
       "title": "Shared query helpers: JSON, text formatting, HTTP client",
       "paths": [
-        "rust/crates/cairn-query/src/http.rs",
-        "rust/crates/cairn-query/src/json_compat.rs",
         "rust/crates/cairn-query/src/textfmt.rs"
       ],
       "flows": [],
@@ -940,6 +998,7 @@
       "title": "CLI helpers shared by commands: store paths, rows, archives, parity",
       "paths": [
         "rust/crates/cairn-cli/src/cli_rows.rs",
+        "rust/crates/cairn-cli/src/concept_source.rs",
         "rust/crates/cairn-cli/src/parity.rs",
         "rust/crates/cairn-cli/src/store_paths.rs",
         "rust/crates/cairn-cli/src/targz.rs"

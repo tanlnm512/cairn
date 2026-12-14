@@ -502,7 +502,7 @@ fn review_capture_event(args: &ReviewArgs) -> ExitCode {
             if outcome.recorded
                 && cairn_build::embeddings::embed_memory_concepts(
                     &conn,
-                    &bundle,
+                    &crate::concept_source::BundleConcepts(&bundle),
                     std::slice::from_ref(&path),
                 )
                 .is_err()

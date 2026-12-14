@@ -1,0 +1,29 @@
+[package]
+name = "cairn-embed"
+description = "Embedding backends: hash, OpenAI-compatible server, in-process bge-m3."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+cairn-store = { path = "../cairn-store" }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "=0.10.9"
+
+[features]
+# In-process bge-m3 embedding: exactly-pinned fastembed, trimmed to ONNX CPU + rustls hub downloads; default builds resolve no part of this tree.
+local-embed = ["dep:fastembed"]
+
+[dependencies.fastembed]
+version = "=7.5.0"
+optional = true
+default-features = false
+features = ["onnx", "hf-hub-rustls-tls", "ort-download-binaries-rustls-tls"]
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+[lints]
+workspace = true

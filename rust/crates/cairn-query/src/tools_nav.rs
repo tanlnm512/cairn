@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, ToSql};
 
+pub use crate::graph::Precision;
 use crate::graph::{CALLERS_LIMIT, STRUCTURAL_EDGE_KINDS, SymbolSet, callee_edges, caller_edges};
 
 /// Cap on traversal depth in the recursive impact walk.
@@ -251,17 +252,29 @@ pub fn get_callers(
     kind: Option<&str>,
     ids: &[String],
 ) -> rusqlite::Result<Vec<CallerRow>> {
-    match kind {
-        Some(k) => get_callers_kinds(conn, name, fuzzy, limit, std::slice::from_ref(&k), ids),
-        None => get_callers_kinds(conn, name, fuzzy, limit, &[], ids),
-    }
+    get_callers_trusting(conn, name, fuzzy.into(), limit, kind, ids)
+}
+
+fn get_callers_trusting(
+    conn: &Connection,
+    name: &str,
+    precision: Precision,
+    limit: i64,
+    kind: Option<&str>,
+    ids: &[String],
+) -> rusqlite::Result<Vec<CallerRow>> {
+    let kinds: &[&str] = match kind {
+        Some(ref k) => std::slice::from_ref(k),
+        None => &[],
+    };
+    get_callers_kinds(conn, name, precision, limit, kinds, ids)
 }
 
 /// `get_callers` restricted to edges of `kinds` (any kind when empty).
 fn get_callers_kinds(
     conn: &Connection,
     name: &str,
-    fuzzy: bool,
+    precision: Precision,
     limit: i64,
     kinds: &[&str],
     ids: &[String],
@@ -269,10 +282,11 @@ fn get_callers_kinds(
     let rows = caller_edges(
         conn,
         SymbolSet::Ids(ids),
-        fuzzy.then_some(name),
+        (precision == Precision::Fuzzy).then_some(name),
         kinds,
         limit,
         true,
+        precision == Precision::Strict,
     )?;
     Ok(rows
         .into_iter()
@@ -333,6 +347,8 @@ pub struct NeighborData<T> {
     pub rows: Vec<T>,
     pub used_fallback: bool,
     pub explicit_fuzzy: bool,
+    /// Edges pinned on name uniqueness alone were left out.
+    pub strict: bool,
     pub hit_limit: bool,
     pub stale_banner: String,
 }
@@ -340,13 +356,13 @@ pub struct NeighborData<T> {
 fn neighbor_rows<T, F>(
     conn: &Connection,
     name: &str,
-    fuzzy: bool,
+    precision: Precision,
     limit: i64,
     query: F,
     freshness_banner: &str,
 ) -> rusqlite::Result<NeighborData<T>>
 where
-    F: Fn(&Connection, &[String], bool, i64) -> rusqlite::Result<Vec<T>>,
+    F: Fn(&Connection, &[String], Precision, i64) -> rusqlite::Result<Vec<T>>,
 {
     let limit = clamp(limit, 1, 1000);
     // Seed the lookup through find_definition's ladder (exact name, then
@@ -358,10 +374,10 @@ where
         .take(SEED_CAP)
         .map(|d| d.id)
         .collect();
-    let mut rows = query(conn, &ids, fuzzy, limit)?;
+    let mut rows = query(conn, &ids, precision, limit)?;
     let mut used_fallback = false;
-    if rows.is_empty() && !fuzzy {
-        rows = query(conn, &ids, true, limit)?;
+    if rows.is_empty() && precision == Precision::Precise {
+        rows = query(conn, &ids, Precision::Fuzzy, limit)?;
         used_fallback = true;
     }
     let banner = if !freshness_banner.is_empty() {
@@ -379,7 +395,8 @@ where
         symbol: name.to_string(),
         rows,
         used_fallback,
-        explicit_fuzzy: fuzzy,
+        explicit_fuzzy: precision == Precision::Fuzzy,
+        strict: precision == Precision::Strict,
         hit_limit,
         stale_banner: banner,
     })
@@ -389,16 +406,16 @@ where
 pub fn callers_data(
     conn: &Connection,
     name: &str,
-    fuzzy: bool,
+    precision: impl Into<Precision>,
     limit: i64,
     freshness_banner: &str,
 ) -> rusqlite::Result<NeighborData<CallerRow>> {
     neighbor_rows(
         conn,
         name,
-        fuzzy,
+        precision.into(),
         limit,
-        |conn, ids, fuzzy, limit| get_callers(conn, name, fuzzy, limit, None, ids),
+        |conn, ids, precision, limit| get_callers_trusting(conn, name, precision, limit, None, ids),
         freshness_banner,
     )
 }
@@ -414,16 +431,20 @@ pub fn callees_data(
     neighbor_rows(
         conn,
         name,
-        fuzzy,
+        fuzzy.into(),
         limit,
-        |conn, ids, fuzzy, limit| get_callees(conn, name, fuzzy, limit, None, ids),
+        |conn, ids, precision, limit| {
+            get_callees(conn, name, precision == Precision::Fuzzy, limit, None, ids)
+        },
         freshness_banner,
     )
 }
 
 /// Render the structured callers result as the prose return.
 pub fn render_callers(data: &NeighborData<CallerRow>) -> String {
-    let scope = if data.explicit_fuzzy {
+    let scope = if data.strict {
+        "strict: name-only matches left out"
+    } else if data.explicit_fuzzy {
         "fuzzy only"
     } else {
         "checked precise and fuzzy"
@@ -487,14 +508,14 @@ pub fn render_callees(data: &NeighborData<CalleeRow>) -> String {
 pub fn callers_text(
     conn: &Connection,
     name: &str,
-    fuzzy: bool,
+    precision: impl Into<Precision>,
     limit: i64,
     freshness_banner: &str,
 ) -> rusqlite::Result<String> {
     Ok(render_callers(&callers_data(
         conn,
         name,
-        fuzzy,
+        precision,
         limit,
         freshness_banner,
     )?))
@@ -628,14 +649,14 @@ pub fn render_callees_compact(data: &NeighborData<CalleeRow>) -> String {
 pub fn callers_text_compact(
     conn: &Connection,
     name: &str,
-    fuzzy: bool,
+    precision: impl Into<Precision>,
     limit: i64,
     freshness_banner: &str,
 ) -> rusqlite::Result<String> {
     Ok(render_callers_compact(&callers_data(
         conn,
         name,
-        fuzzy,
+        precision,
         limit,
         freshness_banner,
     )?))
@@ -894,7 +915,7 @@ pub struct ImpactResult {
 struct Dfs<'a> {
     conn: &'a Connection,
     allowed: &'static [&'static str],
-    fuzzy: bool,
+    precision: Precision,
     /// Id-pinned mode: each hop resolves callers by the symbol's exact id.
     seeded: bool,
     max_depth: i64,
@@ -921,7 +942,7 @@ impl Dfs<'_> {
         let mut rows = get_callers_kinds(
             self.conn,
             name,
-            self.fuzzy,
+            self.precision,
             CALLERS_LIMIT as i64 + 1,
             kinds,
             ids,
@@ -1018,10 +1039,11 @@ pub fn impact_analysis(
     conn: &Connection,
     name: &str,
     max_depth: i64,
-    fuzzy: bool,
+    precision: impl Into<Precision>,
     limit: i64,
     seed_id: Option<&str>,
 ) -> rusqlite::Result<ImpactResult> {
+    let precision = precision.into();
     let max_depth = max_depth.min(MAX_TRAVERSAL_DEPTH);
     let limit = clamp(limit, 1, 1000);
     // Seeds: the pinned id, else the name's definitions — exact, qualified, or
@@ -1046,7 +1068,7 @@ pub fn impact_analysis(
             )
         }
     };
-    if !fuzzy
+    if precision == Precision::Precise
         && seed_id.is_none()
         && max_depth < crate::graph::CLOSURE_MAX_DEPTH
         && crate::graph::closure_ready_for(conn, max_depth)
@@ -1113,7 +1135,7 @@ pub fn impact_analysis(
     let mut dfs = Dfs {
         conn,
         allowed: STRUCTURAL_EDGE_KINDS.as_slice(),
-        fuzzy,
+        precision,
         seeded: seed_id.is_some(),
         max_depth,
         limit: limit as usize,
@@ -1301,16 +1323,17 @@ pub fn impact_analysis_text(
     conn: &Connection,
     name: &str,
     depth: i64,
-    fuzzy: bool,
+    precision: impl Into<Precision>,
     limit: i64,
     freshness_banner: &str,
     namespaces: &[(&str, &str)],
 ) -> rusqlite::Result<String> {
+    let precision = precision.into();
     let depth = clamp(depth, 1, 10);
     let limit = clamp(limit, 1, 1000);
-    let result = impact_analysis(conn, name, depth, fuzzy, limit, None)?;
+    let result = impact_analysis(conn, name, depth, precision, limit, None)?;
     let dependents = cross_repo_xref(conn, name, namespaces)?;
-    let mut data = impact_data(&result, dependents, name, fuzzy);
+    let mut data = impact_data(&result, dependents, name, precision != Precision::Precise);
     data.stale_banner = freshness_banner.to_string();
     Ok(render_impact(&data, limit))
 }

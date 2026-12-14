@@ -222,6 +222,9 @@ pub struct CallersArgs {
     /// Also match unresolved edges by name.
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
+    /// Leave out edges pinned on name uniqueness alone.
+    #[arg(long = "strict", conflicts_with = "fuzzy")]
+    pub strict: bool,
     /// Reindex drifted files before answering.
     #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
@@ -294,6 +297,9 @@ pub struct ImpactArgs {
     /// Also traverse unresolved name-only edges.
     #[arg(long = "fuzzy", default_value_t = false)]
     pub fuzzy: bool,
+    /// Leave out edges pinned on name uniqueness alone.
+    #[arg(long = "strict", conflicts_with = "fuzzy")]
+    pub strict: bool,
     /// List test symbols among the impacted (hidden by default).
     #[arg(long = "include-tests")]
     pub include_tests: bool,

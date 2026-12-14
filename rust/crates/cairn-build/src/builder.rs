@@ -5,8 +5,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use cairn_parse::model::ParsedFile;
-use cairn_query::json_compat::dumps_compact;
 use cairn_store::swap;
+use cairn_util::json_compat::dumps_compact;
 use rayon::prelude::*;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -95,6 +95,10 @@ impl IdGen {
     /// Continue the sequence after every sequence-shaped id already stored,
     /// so a graft never collides with rows from the original build.
     pub(crate) fn continuing(conn: &Connection) -> Result<IdGen, String> {
+        // Only an id next_id can emit can collide: 32 chars, a zero upper half.
+        // Those sort as one contiguous primary-key range, walked from its top.
+        let lowest = format!("{:032x}", 0u64);
+        let highest = format!("{:032x}", u64::MAX);
         let mut max = 0u64;
         for table in [
             "files",
@@ -105,17 +109,18 @@ impl IdGen {
             "parse_errors",
         ] {
             let mut stmt = conn
-                .prepare(&format!("SELECT id FROM {table}"))
+                .prepare(&format!(
+                    "SELECT id FROM {table} WHERE id BETWEEN ?1 AND ?2 ORDER BY id DESC"
+                ))
                 .map_err(rusqlite_err)?;
-            let rows = stmt
-                .query_map([], |r| r.get::<_, String>(0))
+            let mut rows = stmt
+                .query(rusqlite::params![lowest, highest])
                 .map_err(rusqlite_err)?;
-            for id in rows {
-                let id = id.map_err(rusqlite_err)?;
-                if let Some(v) = sequence_id_value(&id)
-                    && v > max
-                {
-                    max = v;
+            while let Some(row) = rows.next().map_err(rusqlite_err)? {
+                let id: String = row.get(0).map_err(rusqlite_err)?;
+                if let Some(v) = sequence_id_value(&id) {
+                    max = max.max(v);
+                    break;
                 }
             }
         }
@@ -123,16 +128,12 @@ impl IdGen {
     }
 }
 
-/// The counter value behind a builder-shaped id; None for hash/uuid-shaped ids.
+/// The counter value behind a builder-shaped id; None for any other shape.
 fn sequence_id_value(id: &str) -> Option<u64> {
-    let stripped = id.trim_start_matches('0');
-    if stripped.is_empty() {
-        return Some(0);
-    }
-    if stripped.len() > 16 || !stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if id.len() != 32 || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
     }
-    u64::from_str_radix(stripped, 16).ok()
+    u64::from_str_radix(&id[16..], 16).ok()
 }
 
 /// repo -> (file_id -> queued signals), in insertion order.
@@ -182,9 +183,9 @@ pub fn build_graph_with(
         && !scanner::is_single_repo_workspace(workspace)
     {
         let records = scanner::discover_repo_records(workspace)?;
-        let wanted = crate::incremental::normalize_lexical(&Path::new(workspace).join(repo));
+        let wanted = scanner::normalize_lexical(&Path::new(workspace).join(repo));
         if !records.iter().any(|record| {
-            record.repo_id == repo || crate::incremental::normalize_lexical(&record.path) == wanted
+            record.repo_id == repo || scanner::normalize_lexical(&record.path) == wanted
         }) {
             let known: Vec<&str> = records.iter().map(|r| r.repo_id.as_str()).collect();
             let known = if known.is_empty() {
@@ -342,7 +343,7 @@ fn populate(
     if let Some(repo) = repo_filter {
         let scanned = files.first().map(|f| f.repo.as_str()).unwrap_or(repo);
         replaced.push(repo.to_string());
-        if let Some(legacy) = crate::incremental::legacy_repo_id(workspace, scanned)
+        if let Some(legacy) = scanner::legacy_repo_id(workspace, scanned)
             && legacy != repo
         {
             replaced.push(legacy);
@@ -780,7 +781,7 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
         format!(
             "UPDATE edges SET target_name = COALESCE(target_name, \
                (SELECT name FROM symbols WHERE id = edges.target_id)), \
-             target_id = NULL, resolution = 'unresolved' \
+             target_id = NULL, resolution = 'unresolved', resolution_basis = NULL \
              WHERE target_id IN ({REPO_SYMBOLS})"
         ),
         format!("DELETE FROM edges WHERE source_id IN ({REPO_SYMBOLS})"),
@@ -810,8 +811,8 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
     if !doomed_vec_rows.is_empty() {
         crate::incremental::record_embed_debt(conn, doomed_vec_rows.len());
     }
-    crate::closure::mark_closure_stale(conn);
-    crate::incremental::mark_derived_stale(conn);
+    crate::state::mark_closure_stale(conn);
+    crate::state::mark_derived_stale(conn);
     Ok(())
 }
 
@@ -1187,7 +1188,7 @@ pub(crate) fn insert_parsed_file(
                 source_id,
                 Option::<String>::None,
                 edge.target_name,
-                edge.kind,
+                edge.kind.as_str(),
                 edge.line as i64,
                 edge.column as i64,
                 Option::<String>::None,
@@ -1436,7 +1437,7 @@ pub(crate) fn materialize_import_edges(
                 .map_err(rusqlite_err)?
         }
     };
-    for chunk in source_ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+    for chunk in source_ids.chunks(cairn_store::conn::SQLITE_IN_CHUNK) {
         let placeholders = vec!["?"; chunk.len()].join(",");
         let sql =
             format!("DELETE FROM edges WHERE kind = 'imports' AND source_id IN ({placeholders})");

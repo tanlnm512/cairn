@@ -9,6 +9,9 @@ use rusqlite::{Connection, OpenFlags};
 /// Default `busy_timeout` matching `get_db(busy_timeout_ms=5000)`.
 pub const DEFAULT_BUSY_TIMEOUT_MS: u64 = 5000;
 
+/// Values bound per `IN (...)` list, under SQLite's parameter limit.
+pub const SQLITE_IN_CHUNK: usize = 400;
+
 /// Register sqlite-vec once per process so stores carrying `vec0` tables open.
 pub(crate) fn register_vec0() {
     static ONCE: Once = Once::new();

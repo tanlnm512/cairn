@@ -1,4 +1,4 @@
-.PHONY: evals gates ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help
+.PHONY: evals gates ci-local ci-local-rust ci-local-parity ci-local-clean comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help
 
 evals:
 	cargo xtask skill-evals
@@ -38,6 +38,9 @@ ci-local-parity:
 	scripts/ci-local.sh parity
 	@echo ""
 	@echo "clean-room parity gates green (self replay + golden + G2 base)"
+
+ci-local-clean:
+	scripts/ci-local.sh clean
 
 # Quality ratchets; module flags travel through ARGS because make consumes a
 # literal --json itself, so the JSON spelling is ARGS=--json.
@@ -105,7 +108,7 @@ release:
 	@cargo xtask bump --dry-run
 
 help:
-	@echo "Targets: evals gates ci-local ci-local-rust ci-local-parity comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help"
+	@echo "Targets: evals gates ci-local ci-local-rust ci-local-parity ci-local-clean comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help"
 	@echo ""
 	@echo "  evals                  validate skill eval specs"
 	@echo "  gates                  run the CI quality-ratchet gates locally"

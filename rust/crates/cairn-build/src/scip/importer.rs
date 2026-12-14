@@ -272,7 +272,7 @@ fn workspace_repo_ids(conn: &Connection, workspace: &str) -> Result<Vec<Vec<Stri
     scanner::discover_repo_records(workspace)?
         .into_iter()
         .map(|record| {
-            Ok(crate::incremental::stored_repo_ids(
+            Ok(crate::state::stored_repo_ids(
                 conn,
                 workspace,
                 &record.repo_id,
@@ -383,21 +383,23 @@ fn resolve_target(
     symbol: &str,
     doc_rel: &str,
 ) -> TargetResolution {
-    let filtered;
-    let candidates: &[(String, Option<Span>)] = if symbol.starts_with("local ") {
-        filtered = def_sites
-            .get(symbol)
-            .map(|sites| {
-                sites
-                    .iter()
-                    .filter(|(rel, _)| norm_rel(rel) == doc_rel)
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        &filtered
+    let sites = def_sites.get(symbol).map(Vec::as_slice).unwrap_or(&[]);
+    // A symbol several documents define names a different item in each, so
+    // only the referencing document's own definition is a sound target.
+    let own_document_only = symbol.starts_with("local ")
+        || sites
+            .iter()
+            .any(|(rel, _)| norm_rel(rel) != norm_rel(&sites[0].0));
+    let filtered: Vec<(String, Option<Span>)>;
+    let candidates = if own_document_only {
+        filtered = sites
+            .iter()
+            .filter(|(rel, _)| norm_rel(rel) == doc_rel)
+            .cloned()
+            .collect();
+        filtered.as_slice()
     } else {
-        def_sites.get(symbol).map(Vec::as_slice).unwrap_or(&[])
+        sites
     };
     let mut saw_unjoinable = false;
     for (rel, span) in candidates {
@@ -818,8 +820,8 @@ pub fn import_scip_file_opts(
         &kept_rows,
     )?;
     if !delete_file_ids.is_empty() {
-        crate::closure::mark_closure_stale(conn);
-        crate::incremental::mark_derived_stale(conn);
+        crate::state::mark_closure_stale(conn);
+        crate::state::mark_derived_stale(conn);
     }
     record.edges = kept_rows.len();
     Ok(record)

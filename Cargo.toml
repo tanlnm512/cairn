@@ -4,9 +4,11 @@ members = [
     "rust/crates/cairn-build",
     "rust/crates/cairn-cli",
     "rust/crates/cairn-daemon",
+    "rust/crates/cairn-embed",
     "rust/crates/cairn-parse",
     "rust/crates/cairn-query",
     "rust/crates/cairn-store",
+    "rust/crates/cairn-util",
     "rust/crates/xtask",
     "rust/vendor/tree-sitter-dart",
 ]
@@ -26,6 +28,13 @@ all = "deny"
 
 [profile.release]
 strip = true
+
+# Backtraces keep file and line; variable-level debug info is dropped to keep rust/target small.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [patch.crates-io]
 # sqlite-vec vendored: carries the musl typedef fix no crates-io release has.

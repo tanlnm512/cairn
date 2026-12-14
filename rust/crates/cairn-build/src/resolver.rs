@@ -2,24 +2,22 @@
 
 use std::collections::{HashMap, HashSet};
 
+use cairn_store::conn::SQLITE_IN_CHUNK;
 use rusqlite::Connection;
 
-/// Languages whose `calls` edges stay name-based on the repair path.
+/// Languages whose `calls` edges resolve through `resolve_generic_edge`.
 const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
-
-/// Names bound per `IN (...)` list (SQLite parameter-limit chunking).
-pub(crate) const SQLITE_IN_CHUNK: usize = 400;
 
 /// Symbol kinds that are members of a type (never types themselves).
 const MEMBER_KINDS: &[&str] = &[
     "method", "function", "property", "variable", "field", "constant",
 ];
 
-const REPAIR_SQL: &str =
-    "UPDATE edges SET target_id = ?, target_name = ?, resolution = ? WHERE id = ?";
+const REPAIR_SQL: &str = "UPDATE edges SET target_id = ?, target_name = ?, resolution = ?, \
+     resolution_basis = ? WHERE id = ?";
 
 const RESOLVE_SQL: &str = "UPDATE edges SET target_id = ?, target_name = ?, resolution = ?, \
-     ref_name = ?, receiver_type = ?, call_arity = ? WHERE id = ?";
+     resolution_basis = ?, ref_name = ?, receiver_type = ?, call_arity = ? WHERE id = ?";
 
 /// Resolution label stored in `edges.resolution`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +38,40 @@ impl Label {
     }
 }
 
+/// Tier that pinned an `exact` edge, stored in `edges.resolution_basis`.
+/// `SameRepo` and `Global` rest on name uniqueness alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Basis {
+    Receiver,
+    SameFile,
+    Import,
+    SameRepo,
+    Global,
+}
+
+impl Basis {
+    /// The basis string written to the store.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Basis::Receiver => "receiver",
+            Basis::SameFile => "same_file",
+            Basis::Import => "import",
+            Basis::SameRepo => "same_repo",
+            Basis::Global => "global",
+        }
+    }
+}
+
+/// A resolved edge target: its id, label, and the tier behind an `exact` label.
+pub type Verdict = (Option<String>, Label, Option<Basis>);
+
+fn exact(id: String, basis: Basis) -> Verdict {
+    (Some(id), Label::Exact, Some(basis))
+}
+
+const AMBIGUOUS: Verdict = (None, Label::Ambiguous, None);
+const UNRESOLVED: Verdict = (None, Label::Unresolved, None);
+
 /// Per-label resolution counts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Stats {
@@ -59,7 +91,10 @@ impl Stats {
     }
 }
 
-/// One bare-name candidate: (symbol_id, repo, file_id, qualified_name, arity).
+/// Symbol kinds whose body is a private scope for the symbols declared in it.
+const CALLABLE_KINDS: &[&str] = &["function", "method", "constructor"];
+
+/// One bare-name candidate for an edge target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cand {
     pub id: String,
@@ -67,6 +102,10 @@ pub struct Cand {
     pub file_id: String,
     pub qname: Option<String>,
     pub arity: Option<i64>,
+    /// Declared directly inside a callable, so no other file can name it.
+    pub local: bool,
+    /// A method: reached through a receiver, never by its bare name.
+    pub method: bool,
 }
 
 /// Edge-resolution inputs: global symbol index plus repo-scoped side indexes.
@@ -77,6 +116,8 @@ pub struct ResolverIndexes {
     pub aliases_by_file: HashMap<String, HashMap<String, String>>,
     pub members_by_type: HashMap<(String, String), Vec<String>>,
     pub ancestors: HashMap<String, Vec<String>>,
+    /// file id -> (repo, repo-relative path).
+    pub files: HashMap<String, (String, String)>,
 }
 
 /// One edge awaiting resolution (the builder's in-memory signal slots).
@@ -102,28 +143,55 @@ impl ResolverIndexes {
             aliases_by_file,
             members_by_type,
             ancestors,
+            files: build_file_index(conn)?,
         })
     }
 }
 
+/// Ids of the symbols declared directly inside a callable.
+fn callable_local_ids(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
+    let kinds = CALLABLE_KINDS
+        .iter()
+        .map(|kind| format!("'{kind}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut stmt = conn.prepare(&format!(
+        "SELECT c.target_id FROM edges c JOIN symbols p ON p.id = c.source_id
+         WHERE c.kind = 'contains' AND c.target_id IS NOT NULL AND p.kind IN ({kinds})"
+    ))?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    rows.collect()
+}
+
+fn build_file_index(conn: &Connection) -> rusqlite::Result<HashMap<String, (String, String)>> {
+    let mut stmt = conn.prepare("SELECT id, repo_id, path FROM files")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+    rows.collect()
+}
+
 /// Build a global bare-name -> candidates index over non-module symbols.
 fn build_symbol_index(conn: &Connection) -> rusqlite::Result<HashMap<String, Vec<Cand>>> {
+    let locals = callable_local_ids(conn)?;
     let mut index: HashMap<String, Vec<Cand>> = HashMap::new();
     let mut stmt = conn.prepare(
         "SELECT s.id AS sid, s.name AS name, s.qualified_name AS qname,
-                f.repo_id AS repo, f.id AS file_id, s.arity AS arity
+                f.repo_id AS repo, f.id AS file_id, s.arity AS arity,
+                s.kind = 'method' AS method
          FROM symbols s JOIN files f ON s.file_id = f.id
          WHERE s.kind != 'module'",
     )?;
     let rows = stmt.query_map([], |r| {
+        let id: String = r.get("sid")?;
         Ok((
             r.get::<_, String>("name")?,
             Cand {
-                id: r.get("sid")?,
+                local: locals.contains(&id),
+                id,
                 repo: r.get("repo")?,
                 file_id: r.get("file_id")?,
                 qname: r.get("qname")?,
                 arity: r.get("arity")?,
+                method: r.get("method")?,
             },
         ))
     })?;
@@ -410,7 +478,139 @@ fn import_aware_candidates<'a>(
         .collect()
 }
 
-/// Resolve one edge target and return its id plus resolution label.
+/// The one candidate that is a member named `target` of `recv` or an ancestor;
+/// several typed members bind only a unique one in the caller's own file.
+fn receiver_match(
+    cands: &[Cand],
+    recv: &str,
+    target: &str,
+    source_file_id: &str,
+    ix: &ResolverIndexes,
+) -> Option<String> {
+    let members: HashSet<String> = members_of(recv, target, ix).into_iter().collect();
+    let typed: Vec<&Cand> = cands.iter().filter(|c| members.contains(&c.id)).collect();
+    if let [only] = typed.as_slice() {
+        return Some(only.id.clone());
+    }
+    let mut same_file = typed.iter().filter(|c| c.file_id == source_file_id);
+    let first = same_file.next()?;
+    same_file.next().is_none().then(|| first.id.clone())
+}
+
+/// The crate directory and module path a Rust source file defines:
+/// `a/b/src/x/y.rs` is module `x::y` of the crate at `a/b`.
+fn crate_module(path: &str) -> Option<(&str, Vec<&str>)> {
+    let (crate_dir, in_src) = match path.rsplit_once("/src/") {
+        Some(split) => split,
+        None => ("", path.strip_prefix("src/")?),
+    };
+    let mut module: Vec<&str> = in_src.strip_suffix(".rs")?.split('/').collect();
+    if module.last() == Some(&"mod") || matches!(module.as_slice(), ["lib"] | ["main"]) {
+        module.pop();
+    }
+    (module.first() != Some(&"bin")).then_some((crate_dir, module))
+}
+
+/// The one free function among `named` that the module path `module` (its
+/// crate root first) holds, as seen from `source_file_id`.
+fn module_function(
+    named: &[Cand],
+    module: &[&str],
+    source_file_id: &str,
+    ix: &ResolverIndexes,
+    call_arity: Option<i64>,
+) -> Option<String> {
+    let (root, submodules) = module.split_first()?;
+    let (source_repo, source_path) = ix.files.get(source_file_id)?;
+    let source_crate = crate_module(source_path).map(|(dir, _)| dir);
+    let in_named_crate = |repo: &str, dir: &str| match *root {
+        "self" | "super" => false,
+        "crate" => repo == source_repo && Some(dir) == source_crate,
+        name => {
+            dir.rsplit('/')
+                .next()
+                .map(|d| d.replace('-', "_"))
+                .as_deref()
+                == Some(name)
+        }
+    };
+    let held: Vec<&Cand> = named
+        .iter()
+        .filter(|c| !c.method && !c.local)
+        .filter(|c| {
+            ix.files
+                .get(&c.file_id)
+                .and_then(|(repo, path)| Some((repo, crate_module(path)?)))
+                .is_some_and(|(repo, (dir, held_in))| {
+                    held_in == submodules && in_named_crate(repo, dir)
+                })
+        })
+        .collect();
+    match held.as_slice() {
+        [only] => Some(only.id.clone()),
+        several => arity_unique_match(several, call_arity),
+    }
+}
+
+/// The path `use` binds `name` to in `file_id`, by alias or by last segment.
+fn imported_path<'a>(name: &str, file_id: &str, ix: &'a ResolverIndexes) -> Option<&'a str> {
+    if let Some(path) = ix.aliases_by_file.get(file_id).and_then(|a| a.get(name)) {
+        return Some(path);
+    }
+    ix.imports_by_file
+        .get(file_id)?
+        .iter()
+        .map(String::as_str)
+        .find(|path| path.rsplit("::").next() == Some(name))
+}
+
+/// Resolve a call from a tier with no type inference: a typed receiver, the
+/// caller's own file, or a module path spelled by the call or a `use` pins
+/// the target; a bare name alone never does.
+pub fn resolve_generic_edge(
+    target_name: &str,
+    source_file_id: &str,
+    ix: &ResolverIndexes,
+    receiver_type: Option<&str>,
+    call_arity: Option<i64>,
+) -> Verdict {
+    let no_cands: Vec<Cand> = Vec::new();
+    let named = |name: &str| ix.symbols_by_name.get(name).unwrap_or(&no_cands);
+    let in_module = |path: &str, function: &str| {
+        let module: Vec<&str> = path.split("::").collect();
+        module_function(named(function), &module, source_file_id, ix, call_arity)
+            .map_or(UNRESOLVED, |id| exact(id, Basis::Import))
+    };
+    if let Some(recv) = receiver_type.filter(|r| !r.is_empty()) {
+        if !cairn_parse::generic::is_module_path(recv) {
+            return receiver_match(named(target_name), recv, target_name, source_file_id, ix)
+                .map_or(UNRESOLVED, |id| exact(id, Basis::Receiver));
+        }
+        let (head, rest) = recv.split_once("::").unwrap_or((recv, ""));
+        return match imported_path(head, source_file_id, ix) {
+            Some(imported) if rest.is_empty() => in_module(imported, target_name),
+            Some(imported) => in_module(&format!("{imported}::{rest}"), target_name),
+            None => in_module(recv, target_name),
+        };
+    }
+    let same_file: Vec<&Cand> = named(target_name)
+        .iter()
+        .filter(|c| c.file_id == source_file_id && !c.method)
+        .collect();
+    let pinned = match same_file.as_slice() {
+        [only] => Some(only.id.clone()),
+        several => arity_unique_match(several, call_arity),
+    };
+    if let Some(id) = pinned {
+        return exact(id, Basis::SameFile);
+    }
+    match imported_path(target_name, source_file_id, ix).and_then(|p| p.rsplit_once("::")) {
+        Some((module, function)) => in_module(module, function),
+        None => UNRESOLVED,
+    }
+}
+
+/// Resolve one edge target: its id, label, and the deciding tier when exact.
 pub fn resolve_edge(
     target_name: &str,
     source_file_id: &str,
@@ -418,7 +618,7 @@ pub fn resolve_edge(
     ix: &ResolverIndexes,
     receiver_type: Option<&str>,
     call_arity: Option<i64>,
-) -> (Option<String>, Label) {
+) -> Verdict {
     let mut target = target_name.to_string();
 
     // Rewrite explicit local aliases before the tier walk.
@@ -437,54 +637,24 @@ pub fn resolve_edge(
     }
 
     let no_cands: Vec<Cand> = Vec::new();
-    let cands = ix.symbols_by_name.get(&target).unwrap_or(&no_cands);
+    let named = ix.symbols_by_name.get(&target).unwrap_or(&no_cands);
+    let nameable = |c: &&Cand| !c.local || c.file_id == source_file_id;
+    let visible: Vec<Cand>;
+    let cands = if named.iter().all(|c| nameable(&c)) {
+        named
+    } else {
+        visible = named.iter().filter(nameable).cloned().collect();
+        &visible
+    };
     if cands.is_empty() {
-        return (None, Label::Unresolved);
+        return UNRESOLVED;
     }
 
     // --- Tier 0: receiver dispatch ---
-    if let Some(recv) = receiver_type.filter(|r| !r.is_empty()) {
-        let typed = members_of(recv, &target, ix);
-        // Never resolve to a symbol that isn't even named target_name.
-        let typed_ids: HashSet<&str> = cands
-            .iter()
-            .map(|c| c.id.as_str())
-            .collect::<HashSet<_>>()
-            .intersection(&typed.iter().map(|s| s.as_str()).collect::<HashSet<_>>())
-            .copied()
-            .collect();
-        if typed_ids.len() == 1 {
-            return (
-                Some(typed_ids.into_iter().next().unwrap_or_default().to_string()),
-                Label::Exact,
-            );
-        }
-        if typed_ids.len() > 1 {
-            // A typed multi-match binds only a unique same-file survivor.
-            let same_file_typed: HashSet<&str> = typed_ids
-                .intersection(
-                    &cands
-                        .iter()
-                        .filter(|c| c.file_id == source_file_id)
-                        .map(|c| c.id.as_str())
-                        .collect::<HashSet<_>>(),
-                )
-                .copied()
-                .collect();
-            if same_file_typed.len() == 1 {
-                return (
-                    Some(
-                        same_file_typed
-                            .into_iter()
-                            .next()
-                            .unwrap_or_default()
-                            .to_string(),
-                    ),
-                    Label::Exact,
-                );
-            }
-        }
-        // no unique typed match -> fall through to the name-based tiers below
+    if let Some(recv) = receiver_type.filter(|r| !r.is_empty())
+        && let Some(id) = receiver_match(cands, recv, &target, source_file_id, ix)
+    {
+        return exact(id, Basis::Receiver);
     }
 
     // --- Tier 1: same-file ---
@@ -493,13 +663,13 @@ pub fn resolve_edge(
         .filter(|c| c.file_id == source_file_id)
         .collect();
     if same_file.len() == 1 {
-        return (Some(same_file[0].id.clone()), Label::Exact);
+        return exact(same_file[0].id.clone(), Basis::SameFile);
     }
     if same_file.len() > 1 {
         if let Some(id) = arity_unique_match(&same_file, call_arity) {
-            return (Some(id), Label::Exact);
+            return exact(id, Basis::SameFile);
         }
-        return (None, Label::Ambiguous);
+        return AMBIGUOUS;
     }
 
     // --- Tier 2: import-aware ---
@@ -508,13 +678,13 @@ pub fn resolve_edge(
     {
         let import_match = import_aware_candidates(&target, my_imports, cands);
         if import_match.len() == 1 {
-            return (Some(import_match[0].id.clone()), Label::Exact);
+            return exact(import_match[0].id.clone(), Basis::Import);
         }
         if import_match.len() > 1 {
             if let Some(id) = arity_unique_match(&import_match, call_arity) {
-                return (Some(id), Label::Exact);
+                return exact(id, Basis::Import);
             }
-            return (None, Label::Ambiguous);
+            return AMBIGUOUS;
         }
         // import_match == [] : imports don't mention this name; fall through.
     }
@@ -522,24 +692,24 @@ pub fn resolve_edge(
     // --- Tier 3: same-repo ---
     let same_repo: Vec<&Cand> = cands.iter().filter(|c| c.repo == source_repo).collect();
     if same_repo.len() == 1 {
-        return (Some(same_repo[0].id.clone()), Label::Exact);
+        return exact(same_repo[0].id.clone(), Basis::SameRepo);
     }
     if same_repo.len() > 1 {
         if let Some(id) = arity_unique_match(&same_repo, call_arity) {
-            return (Some(id), Label::Exact);
+            return exact(id, Basis::SameRepo);
         }
-        return (None, Label::Ambiguous);
+        return AMBIGUOUS;
     }
 
     // --- Tier 4: global ---
     if cands.len() == 1 {
-        return (Some(cands[0].id.clone()), Label::Exact);
+        return exact(cands[0].id.clone(), Basis::Global);
     }
     let global: Vec<&Cand> = cands.iter().collect();
     if let Some(id) = arity_unique_match(&global, call_arity) {
-        return (Some(id), Label::Exact);
+        return exact(id, Basis::Global);
     }
-    (None, Label::Ambiguous)
+    AMBIGUOUS
 }
 
 /// Resolve and persist edges for one repo; consumes `(file_id, edges)` pairs in order.
@@ -556,8 +726,14 @@ pub fn resolve_repo_edges(
         let mut stmt = tx.prepare(RESOLVE_SQL)?;
         for (file_id, edges) in edges_by_file {
             for edge in edges {
-                let (target_id, label) = if edge.generic_tier {
-                    (None, Label::Unresolved)
+                let (target_id, label, basis) = if edge.generic_tier {
+                    resolve_generic_edge(
+                        &edge.target_name,
+                        file_id,
+                        &ix,
+                        edge.receiver_type.as_deref(),
+                        edge.call_arity,
+                    )
                 } else {
                     resolve_edge(
                         &edge.target_name,
@@ -579,6 +755,7 @@ pub fn resolve_repo_edges(
                     target_id,
                     stored_name,
                     label.as_str(),
+                    basis.map(Basis::as_str),
                     edge.target_name,
                     edge.receiver_type,
                     edge.call_arity,
@@ -654,6 +831,7 @@ pub fn repair_incoming_edges(
     // scoped to the source repo, mirroring resolve_repo_edges.
     let mut ix = ResolverIndexes {
         symbols_by_name: build_symbol_index(conn)?,
+        files: build_file_index(conn)?,
         ..ResolverIndexes::default()
     };
     (ix.imports_by_file, ix.aliases_by_file) = build_import_index(conn, None)?;
@@ -666,7 +844,7 @@ pub fn repair_incoming_edges(
 
     // Every verdict is computed before the first write, so the type indexes
     // see the pre-repair edge state.
-    let mut updates: Vec<(Option<String>, Option<&str>, Label, &str)> = Vec::new();
+    let mut updates: Vec<(Verdict, Option<&str>, &str)> = Vec::new();
     for repo in repos {
         ix.members_by_type = build_members_index(conn, Some(repo))?;
         ix.ancestors = build_ancestor_index(conn, Some(repo))?;
@@ -674,9 +852,15 @@ pub fn repair_incoming_edges(
             let Some(target_name) = row.target_name.as_deref().filter(|t| !t.is_empty()) else {
                 continue;
             };
-            let (target_id, label) =
+            let verdict =
                 if row.kind == "calls" && GENERIC_TIER_LANGUAGES.contains(&row.language.as_str()) {
-                    (None, Label::Unresolved)
+                    resolve_generic_edge(
+                        target_name,
+                        &row.file_id,
+                        &ix,
+                        row.receiver_type.as_deref(),
+                        row.call_arity,
+                    )
                 } else {
                     resolve_edge(
                         target_name,
@@ -687,24 +871,25 @@ pub fn repair_incoming_edges(
                         row.call_arity,
                     )
                 };
-            let stored_name = if target_id.is_some() {
+            let stored_name = if verdict.0.is_some() {
                 None
             } else {
                 Some(target_name)
             };
-            updates.push((target_id, stored_name, label, &row.edge_id));
-            stats.record(label);
+            stats.record(verdict.1);
+            updates.push((verdict, stored_name, &row.edge_id));
         }
     }
 
     let tx = conn.transaction()?;
     {
         let mut stmt = tx.prepare(REPAIR_SQL)?;
-        for (target_id, stored_name, label, edge_id) in &updates {
+        for ((target_id, label, basis), stored_name, edge_id) in &updates {
             stmt.execute(rusqlite::params![
                 target_id,
                 stored_name,
                 label.as_str(),
+                basis.map(Basis::as_str),
                 edge_id
             ])?;
         }

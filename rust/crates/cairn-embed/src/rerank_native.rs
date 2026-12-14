@@ -40,10 +40,10 @@ mod native {
 }
 
 #[cfg(feature = "local-embed")]
-pub(crate) use native::rerank_scores;
+pub use native::rerank_scores;
 
 #[cfg(not(feature = "local-embed"))]
 /// No native cross-encoder compiled in; callers keep the fused order.
-pub(crate) fn rerank_scores(_query: &str, _passages: &[String]) -> Option<Vec<f64>> {
+pub fn rerank_scores(_query: &str, _passages: &[String]) -> Option<Vec<f64>> {
     None
 }

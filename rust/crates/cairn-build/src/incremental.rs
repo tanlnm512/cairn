@@ -2,7 +2,7 @@
 //! change detection (git listings unioned with stat drift) and boot catch-up.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, params};
 
@@ -90,7 +90,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
             placements.extend(nested_placements(conn, &repo, &rel_to_repo));
         }
         for (placement, rel) in placements {
-            for repo in stored_repo_ids(conn, workspace, &placement) {
+            for repo in crate::state::stored_repo_ids(conn, workspace, &placement) {
                 let tracked = find_tracked_file_row(conn, abs_path, &repo, &rel);
                 let (stored_repo, stored_path, file_id, stored_hash) = match &tracked {
                     Some(row) => (
@@ -210,7 +210,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
                         let backfill = "UPDATE edges SET \
                   target_name = COALESCE(target_name, \
                     (SELECT name FROM symbols WHERE id = edges.target_id)), \
-                  target_id = NULL, resolution = 'unresolved' \
+                  target_id = NULL, resolution = 'unresolved', resolution_basis = NULL \
                   WHERE target_id IN (SELECT id FROM symbols WHERE file_id = ?)";
                         if let Err(e) = tx.execute(backfill, [fid]) {
                             failed = Some(e.to_string());
@@ -283,7 +283,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
                 // A file the scan refuses leaves the graph when tracked and is
                 // only named when the graph never held it.
                 let language = scanner::resolve_file_language(&suffix, Path::new(abs_path));
-                if !indexable || !parse_dispatch::is_language_available(&language) {
+                if !indexable || !cairn_parse::registry::is_language_available(&language) {
                     let committed = tx.commit();
                     if file_id.is_some() {
                         result.deleted += 1;
@@ -419,8 +419,8 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
         .map(|(model, _)| model.clone())
         .collect();
     if result.reindexed > 0 || result.deleted > 0 {
-        crate::closure::mark_closure_stale(conn);
-        mark_derived_stale(conn);
+        crate::state::mark_closure_stale(conn);
+        crate::state::mark_derived_stale(conn);
     }
 
     result
@@ -484,16 +484,6 @@ pub fn recorded_embed_debt(conn: &Connection) -> usize {
     .ok()
     .and_then(|s| s.trim().parse().ok())
     .unwrap_or(0)
-}
-
-/// Mark the dataflow index stale after symbols changed.
-pub(crate) fn mark_derived_stale(conn: &Connection) {
-    let holds_rows: bool = conn
-        .query_row("SELECT EXISTS(SELECT 1 FROM dataflow)", [], |r| r.get(0))
-        .unwrap_or(false);
-    if holds_rows {
-        let _ = crate::dataflow::set_closure_flag(conn, "dataflow_stale", "1");
-    }
 }
 
 /// (model, rowid) of a file's embedding rows ahead of their delete.
@@ -585,38 +575,14 @@ fn source_suffix(abs_path: &str) -> Option<String> {
 pub(crate) fn repo_relative_path(workspace: &str, abs_path: &str) -> Option<(String, String)> {
     let repo = scanner::infer_repo_for_path(workspace, Path::new(abs_path))?;
     let repo_path = scanner::resolve_repo_path(workspace, &repo).ok()?;
-    let repo_norm = normalize_lexical(&repo_path);
-    let abs_norm = normalize_lexical(Path::new(abs_path));
+    let repo_norm = scanner::normalize_lexical(&repo_path);
+    let abs_norm = scanner::normalize_lexical(Path::new(abs_path));
     let rel = abs_norm.strip_prefix(&repo_norm).ok()?;
     Some((
         repo,
         rel.to_string_lossy()
             .replace(std::path::MAIN_SEPARATOR, "/"),
     ))
-}
-
-/// `os.path.normpath` shape: collapse `.`, `..`, and duplicate separators.
-pub(crate) fn normalize_lexical(path: &Path) -> PathBuf {
-    let mut out: Vec<Component> = Vec::new();
-    for c in path.components() {
-        match c {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                let popped = match out.last() {
-                    Some(Component::Normal(_)) | Some(Component::CurDir) => {
-                        out.pop();
-                        true
-                    }
-                    _ => false,
-                };
-                if !popped {
-                    out.push(c);
-                }
-            }
-            other => out.push(other),
-        }
-    }
-    out.iter().collect()
 }
 
 /// The tracked row for an absolute path: `(id, repo_id, path, hash)`, or None.
@@ -834,46 +800,6 @@ struct FileStatRow {
     hash: Option<String>,
 }
 
-/// The id a build from a relative workspace files `repo` under in a single-repo
-/// workspace: empty for the root repository, `/`-prefixed for one nested under it.
-pub(crate) fn legacy_repo_id(workspace: &str, repo: &str) -> Option<String> {
-    if !scanner::is_single_repo_workspace(workspace) {
-        return None;
-    }
-    let root = scanner::dir_repo_id(Path::new(workspace));
-    if root.is_empty() {
-        return None;
-    }
-    match repo.strip_prefix(&root)? {
-        "" => Some(String::new()),
-        nested if nested.starts_with('/') => Some(nested.to_string()),
-        _ => None,
-    }
-}
-
-/// The ids the store files `repo` under, its scanned id first; a repository
-/// the store does not hold yet is filed under its scanned id alone.
-pub(crate) fn stored_repo_ids(conn: &Connection, workspace: &str, repo: &str) -> Vec<String> {
-    let mut ids: Vec<String> = std::iter::once(repo.to_string())
-        .chain(legacy_repo_id(workspace, repo))
-        .filter(|id| filed_under(conn, id))
-        .collect();
-    if ids.is_empty() {
-        ids.push(repo.to_string());
-    }
-    ids
-}
-
-/// Whether the files table holds a row under `repo`.
-fn filed_under(conn: &Connection, repo: &str) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM files WHERE repo_id = ? LIMIT 1",
-        [repo],
-        |_| Ok(()),
-    )
-    .is_ok()
-}
-
 fn file_stat_rows(conn: &Connection, repo_id: &str) -> Option<Vec<FileStatRow>> {
     let mut stmt = conn
         .prepare("SELECT id, path, size, mtime, hash FROM files WHERE repo_id = ?")
@@ -904,7 +830,7 @@ fn changed_via_stat(workspace: &str, repo_path: &Path, conn: &Connection) -> Vec
     let scanned = scanner::repository_id_for_path(workspace, repo_path);
     let mut changed: Vec<String> = Vec::new();
     let mut walked: Option<Vec<scanner::FileInfo>> = None;
-    for repo_name in stored_repo_ids(conn, workspace, &scanned) {
+    for repo_name in crate::state::stored_repo_ids(conn, workspace, &scanned) {
         let Some(file_rows) = file_stat_rows(conn, &repo_name) else {
             continue;
         };
@@ -1004,7 +930,7 @@ fn detect_changed_with(
     let mut seen: HashSet<String> = HashSet::new();
     for record in &records {
         let mut walked: Option<Vec<scanner::FileInfo>> = None;
-        for repo_name in stored_repo_ids(conn, workspace, &record.repo_id) {
+        for repo_name in crate::state::stored_repo_ids(conn, workspace, &record.repo_id) {
             // An unknown repo scope never falls back to every repo's rows.
             let Some(file_rows) = file_stat_rows(conn, &repo_name) else {
                 continue;

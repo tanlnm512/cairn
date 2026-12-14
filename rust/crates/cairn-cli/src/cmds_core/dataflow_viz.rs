@@ -30,6 +30,7 @@ pub(super) fn dataflow_build(args: DataflowBuildArgs) -> ExitCode {
         &mut conn,
         &workspace.to_string_lossy(),
         args.max_symbols,
+        &QueryGraph,
     ) {
         Ok(count) => count,
         Err(message) => return command_error(&message),
@@ -62,6 +63,34 @@ pub(super) fn dataflow_lookup(args: DataflowLookupArgs) -> ExitCode {
 }
 
 /// The `stale` / `truncated` notes a dataflow row carries, text form.
+/// Dataflow rows computed from the query crate's traversals.
+struct QueryGraph;
+
+impl cairn_build::dataflow::ImpactSource for QueryGraph {
+    fn callers(&self, conn: &Connection, name: &str) -> Result<Vec<(String, String)>, String> {
+        let impact = cairn_query::graph::impact_analysis(conn, name, 5, false, 500)
+            .map_err(|e| e.to_string())?;
+        Ok(impact
+            .impacted
+            .into_iter()
+            .map(|entry| (entry.symbol, entry.repo))
+            .collect())
+    }
+
+    fn dependents(
+        &self,
+        conn: &Connection,
+        workspace: &Path,
+        repo: &str,
+    ) -> Result<Vec<String>, String> {
+        let env_raw = std::env::var("CAIRN_REPO_NAMESPACES").ok();
+        let namespaces = cairn_query::graph::resolve_namespaces(workspace, env_raw.as_deref());
+        let deps = cairn_query::graph::cross_repo_deps(conn, repo, &namespaces)
+            .map_err(|e| e.to_string())?;
+        Ok(deps.dependents.into_iter().map(|d| d.repo).collect())
+    }
+}
+
 fn dataflow_notes(row: &cairn_build::dataflow::DataflowRow) -> Vec<String> {
     let mut notes = Vec::new();
     if row.stale {

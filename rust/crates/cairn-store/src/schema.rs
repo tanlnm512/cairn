@@ -6,6 +6,9 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags};
 
 /// Base DDL; column definitions and their order are the store contract (pinned by the rust/golden dumps).
+/// Structural edges followed by default; service edges need opt-in.
+pub const STRUCTURAL_EDGE_KINDS: [&str; 4] = ["call", "calls", "extends", "implements"];
+
 pub const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS repos (
     id TEXT PRIMARY KEY,
@@ -436,6 +439,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "DROP INDEX IF EXISTS idx_agent_symbols_symbol_ts; \
         DROP TABLE IF EXISTS agent_symbols;",
     ),
+    (
+        "edges.resolution_basis",
+        "ALTER TABLE edges ADD COLUMN resolution_basis TEXT",
+    ),
 ];
 
 fn migration_applied(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
@@ -676,6 +683,7 @@ mod tests {
                 "ref_name",
                 "receiver_type",
                 "call_arity",
+                "resolution_basis",
             ]
         );
         assert_eq!(

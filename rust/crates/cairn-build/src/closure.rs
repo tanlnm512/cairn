@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use cairn_query::graph::STRUCTURAL_EDGE_KINDS;
+use cairn_store::schema::STRUCTURAL_EDGE_KINDS;
 use rusqlite::Connection;
 
 /// Default closure depth.
@@ -49,7 +49,7 @@ pub fn build_transitive_closure(
             .map_err(str_err)?;
         tx.execute("DELETE FROM transitive_edges", [])
             .map_err(str_err)?;
-        crate::dataflow::set_closure_flag(&tx, "stale", "1")?;
+        crate::state::set_closure_flag(&tx, "stale", "1")?;
         tx.commit().map_err(str_err)?;
     }
 
@@ -58,13 +58,13 @@ pub fn build_transitive_closure(
         Ok(outcome) => {
             let tx = conn.transaction().map_err(str_err)?;
             tx.execute_batch(TRANSITIVE_INDEX_DDL).map_err(str_err)?;
-            crate::dataflow::set_closure_flag(&tx, "depth", &max_depth.to_string())?;
-            crate::dataflow::set_closure_flag(&tx, "stale", "0")?;
+            crate::state::set_closure_flag(&tx, "depth", &max_depth.to_string())?;
+            crate::state::set_closure_flag(&tx, "stale", "0")?;
             tx.commit().map_err(str_err)?;
             Ok(outcome)
         }
         Err(message) => {
-            mark_closure_stale(conn);
+            crate::state::mark_closure_stale(conn);
             // A failed build leaves the store healthy apart from the stale
             // closure; restore the query indexes either way.
             let _ = conn.execute_batch(TRANSITIVE_INDEX_DDL);
@@ -141,12 +141,6 @@ fn write_closure(conn: &mut Connection, max_depth: usize) -> Result<ClosureOutco
         flush(conn, &graph, &mut batch)?;
     }
     Ok(outcome)
-}
-
-/// Flag the closure stale after structural edges changed under it; a store
-/// without a closure table keeps none.
-pub(crate) fn mark_closure_stale(conn: &Connection) {
-    let _ = crate::dataflow::set_closure_flag(conn, "stale", "1");
 }
 
 /// Frontier key: (source id, target id, target name); a `0` half is None.

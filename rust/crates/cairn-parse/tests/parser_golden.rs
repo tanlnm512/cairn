@@ -57,7 +57,7 @@ fn normalize(parsed: &ParsedFile) -> Value {
         .map(|e| {
             json!({
                 "source_name": e.source_name,
-                "kind": e.kind,
+                "kind": e.kind.as_str(),
                 "target_name": e.target_name,
                 "line": e.line,
                 "column": e.column,

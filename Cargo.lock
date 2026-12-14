@@ -268,9 +268,11 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 name = "cairn-build"
 version = "0.25.8"
 dependencies = [
+ "cairn-embed",
  "cairn-parse",
  "cairn-query",
  "cairn-store",
+ "cairn-util",
  "notify",
  "prost",
  "rayon",
@@ -325,6 +327,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cairn-embed"
+version = "0.25.8"
+dependencies = [
+ "cairn-store",
+ "fastembed",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "cairn-parse"
 version = "0.25.8"
 dependencies = [
@@ -352,8 +365,9 @@ dependencies = [
 name = "cairn-query"
 version = "0.25.8"
 dependencies = [
+ "cairn-embed",
  "cairn-store",
- "fastembed",
+ "cairn-util",
  "pdf-extract",
  "quick-xml",
  "regex",
@@ -381,6 +395,14 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "tree-sitter-language",
+]
+
+[[package]]
+name = "cairn-util"
+version = "0.25.8"
+dependencies = [
+ "serde_json",
+ "yaml-rust2",
 ]
 
 [[package]]

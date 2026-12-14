@@ -12,6 +12,7 @@
 #   scripts/ci-local.sh precommit                 # prek run --all-files
 #   scripts/ci-local.sh rust                      # rust.yml ubuntu legs: fmt/clippy/test/deny
 #   scripts/ci-local.sh parity                    # rust-parity.yml PR leg: oracles + G2 base
+#   scripts/ci-local.sh clean                     # delete the .cache/ci-local cache
 #
 # Not mirrored (GitHub-only): PR title, dependency review, windows-latest,
 # macos runners, container/Dockerfile build, review.yml pre-submit.
@@ -20,7 +21,7 @@
 #   CI_LOCAL_ARCH     linux/arm64 (default, native) or linux/amd64
 #                     (GitHub-runner parity via Rosetta; needs --rosetta)
 #   CI_LOCAL_CPUS     CPU count for the container (default: runtime default)
-#   CI_LOCAL_MEMORY   container memory, e.g. 8G (default: runtime default)
+#   CI_LOCAL_MEMORY   container memory (default: 8G)
 #
 # Caching: the rust toolchain, cargo cache, and prek envs live in <repo>/
 # .cache/ci-local/ inside the bind-mounted workspace, so they persist across
@@ -40,7 +41,7 @@ warn() { printf '\033[1;33m[ci-local]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[ci-local]\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
-  sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -48,13 +49,19 @@ usage() {
 # Host side: dispatch the job into a fresh Linux container.
 # ---------------------------------------------------------------------------
 if [[ -z "${CI_LOCAL_INNER:-}" ]]; then
+  if [[ "${1:-}" == clean ]]; then
+    log "removing $REPO/$CACHE_REL"
+    rm -rf "${REPO:?}/$CACHE_REL"
+    exit 0
+  fi
+
   command -v container >/dev/null 2>&1 || die "apple \`container\` CLI not found (brew install container)"
 
   JOB="${1:-precommit}"
   case "$JOB" in
     -h|--help|help) usage 0 ;;
     precommit|rust|parity) ;;
-    *) die "unknown job '$JOB' (precommit|rust|parity)" ;;
+    *) die "unknown job '$JOB' (precommit|rust|parity|clean)" ;;
   esac
 
   # Boot the container system service if needed (idempotent, ~10s cold).
@@ -71,21 +78,16 @@ if [[ -z "${CI_LOCAL_INNER:-}" ]]; then
   esac
   RES_FLAGS=()
   [[ -n "${CI_LOCAL_CPUS:-}" ]] && RES_FLAGS+=(--cpus "$CI_LOCAL_CPUS")
-  # Cargo jobs link whole-workspace test binaries; the default container
-  # memory gets the linker OOM-killed mid-link.
-  case "$JOB" in
-    rust|parity)
-      RES_FLAGS+=(--memory "${CI_LOCAL_MEMORY:-8G}") ;;
-    *)
-      [[ -n "${CI_LOCAL_MEMORY:-}" ]] && RES_FLAGS+=(--memory "$CI_LOCAL_MEMORY") ;;
-  esac
+  # Every job links whole-workspace binaries (precommit through its clippy
+  # hook); the default container memory gets the linker OOM-killed mid-link.
+  RES_FLAGS+=(--memory "${CI_LOCAL_MEMORY:-8G}")
 
   # GitHub's ubuntu runners carry git, lsof/fuser and procps; the stock
   # debian image does not (the daemon's db-holder verification needs lsof,
   # the oracles shell out to git).
   BUILD_DIR="$REPO/.cache/ci-local/build"
   mkdir -p "$BUILD_DIR"
-  printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends bash ca-certificates curl git lsof psmisc procps && rm -rf /var/lib/apt/lists/*\n' \
+  printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends bash build-essential ca-certificates curl git lsof psmisc procps && rm -rf /var/lib/apt/lists/*\n' \
     > "$BUILD_DIR/Containerfile"
   # Tagged by content so a Containerfile change rebuilds instead of reusing a stale image.
   IMAGE_TAG="ci-local-debian:$(shasum -a 256 "$BUILD_DIR/Containerfile" | cut -c1-12)"
@@ -126,6 +128,8 @@ ARCH_TAG="${CI_LOCAL_ARCH##*/}"
 export CARGO_HOME="$CACHE/cargo-home"
 export CARGO_TARGET_DIR="$CACHE/cargo-target-$ARCH_TAG"
 export CAIRN_BIN="$CARGO_TARGET_DIR/release/cairn"
+# Clean-room runs rebuild from the same sources; incremental caches only cost disk.
+export CARGO_INCREMENTAL=0
 
 ensure_cargo() {
   if ! command -v cargo >/dev/null 2>&1; then

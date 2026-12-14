@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use tree_sitter::Node;
 
-use crate::model::{Edge, Import, ParsedFile, Symbol, sha256_hex};
+use crate::model::{Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
 
@@ -574,13 +574,13 @@ impl SwiftWalk<'_> {
                 continue;
             }
             let kind = if superclass_first && i == 0 {
-                "extends"
+                EdgeKind::Extends
             } else {
-                "implements"
+                EdgeKind::Implements
             };
             self.pending_edges.push(Edge {
                 source_name: child_name.to_string(),
-                kind: kind.to_string(),
+                kind,
                 target_name: name.to_string(),
                 line: spec.start_position().row + 1,
                 ..Edge::default()
@@ -606,7 +606,7 @@ impl SwiftWalk<'_> {
         let receiver = self.call_receiver_text(node);
         Some(Edge {
             source_name: self.edge_owner(),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: target,
             line: node.start_position().row + 1,
             receiver_type: self.receiver_type(receiver.as_deref()),
@@ -941,7 +941,7 @@ impl ObjcWalk<'_> {
                 if c.kind() == "identifier" {
                     self.pending_edges.push(Edge {
                         source_name: name.clone(),
-                        kind: "extends".to_string(),
+                        kind: EdgeKind::Extends,
                         target_name: node_text(c, self.source).trim().to_string(),
                         line: node.start_position().row + 1,
                         ..Edge::default()
@@ -977,7 +977,7 @@ impl ObjcWalk<'_> {
                 if prev_colon && c.kind() == "identifier" {
                     self.pending_edges.push(Edge {
                         source_name: class_name.clone(),
-                        kind: "extends".to_string(),
+                        kind: EdgeKind::Extends,
                         target_name: node_text(c, self.source).trim().to_string(),
                         line: node.start_position().row + 1,
                         ..Edge::default()
@@ -990,7 +990,7 @@ impl ObjcWalk<'_> {
                 for pname in self.adopted_protocol_names(params) {
                     self.pending_edges.push(Edge {
                         source_name: class_name.clone(),
-                        kind: "implements".to_string(),
+                        kind: EdgeKind::Implements,
                         target_name: pname,
                         line: node.start_position().row + 1,
                         ..Edge::default()
@@ -1150,7 +1150,7 @@ impl ObjcWalk<'_> {
             .count();
         Some(Edge {
             source_name: self.edge_owner(),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: node_text(keywords[0], self.source).trim().to_string(),
             line: node.start_position().row + 1,
             receiver_type: self.receiver_type(receiver),
@@ -1165,7 +1165,7 @@ impl ObjcWalk<'_> {
             .find(|c| c.kind() == "identifier")?;
         Some(Edge {
             source_name: self.edge_owner(),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: node_text(ident, self.source).trim().to_string(),
             line: node.start_position().row + 1,
             call_arity: self.call_arity(node),
@@ -1536,7 +1536,7 @@ public final class Registry {
             .map(|e| {
                 (
                     e.source_name.clone(),
-                    e.kind.clone(),
+                    e.kind.as_str().to_string(),
                     e.target_name.clone(),
                     e.line,
                     e.call_arity,

@@ -175,9 +175,10 @@ grammar carries them. `.h` headers are sniffed to Objective-C / C++ / C.
 | C# | `.cs` `.csx` | Full |
 | C | `.c` | Full · `.h` sniffed |
 | C++ | `.cpp` `.cc` `.cxx` `.hpp` | Full · `.h` sniffed |
-| Rust | `.rs` | Generic tier · pinned grammar; call edges stay `unresolved` |
+| Rust | `.rs` | Generic tier · pinned grammar; calls resolve within a file, through `self` / `Self::` / `Type::`, and through `use` and module paths, the rest stay `unresolved` |
 
-Rust call edges can be upgraded to `exact` by importing a compiler-grade
+The remaining Rust call edges (method calls on a value, re-exported or
+glob-imported functions, `self::` / `super::` paths) can be upgraded to `exact` by importing a compiler-grade
 SCIP index (`cairn import-scip`, or a `cairn.json` `scip` key) — see the SCIP
 overlay in [docs/architecture-diagrams.md](docs/architecture-diagrams.md).
 
@@ -351,7 +352,7 @@ four parts.
   verifies every cited file and symbol against the graph before a result
   is promoted.
 
-![Six crates, one direction of dependence: cairn-cli on top; cairn-daemon and cairn-build above cairn-query and cairn-parse; cairn-store as the floor that every other crate reaches](docs/diagrams/crate-architecture.svg)
+![Eight crates, one direction of dependence: cairn-cli on top; cairn-daemon above cairn-query; cairn-build and cairn-query side by side above cairn-embed, cairn-util and cairn-parse; cairn-store as the floor](docs/diagrams/crate-architecture.svg)
 
 Deep dives: [architecture](docs/architecture.md) ·
 [architecture diagrams](docs/architecture-diagrams.md) ·
