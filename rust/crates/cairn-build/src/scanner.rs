@@ -2,7 +2,7 @@
 //! a 4-layer filter (skip dirs, gitignore, config, size).
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
@@ -608,7 +608,7 @@ fn iter_files_inner(
             .replace(std::path::MAIN_SEPARATOR, "/");
         if should_index {
             let language = resolve_file_language(&suffix, &path);
-            if !crate::parse_dispatch::is_language_available(&language) {
+            if !cairn_parse::registry::is_language_available(&language) {
                 skips.push(SkipInfo {
                     repo: repo_id.to_string(),
                     path: path.to_string_lossy().into_owned(),
@@ -824,6 +824,47 @@ pub fn infer_repo_language(files: &[FileInfo]) -> Option<String> {
         }
     }
     best.map(|(lang, _)| lang)
+}
+
+/// `os.path.normpath` shape: collapse `.`, `..`, and duplicate separators.
+pub(crate) fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut out: Vec<Component> = Vec::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let popped = match out.last() {
+                    Some(Component::Normal(_)) | Some(Component::CurDir) => {
+                        out.pop();
+                        true
+                    }
+                    _ => false,
+                };
+                if !popped {
+                    out.push(c);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out.iter().collect()
+}
+
+/// The id a build from a relative workspace files `repo` under in a single-repo
+/// workspace: empty for the root repository, `/`-prefixed for one nested under it.
+pub(crate) fn legacy_repo_id(workspace: &str, repo: &str) -> Option<String> {
+    if !is_single_repo_workspace(workspace) {
+        return None;
+    }
+    let root = dir_repo_id(Path::new(workspace));
+    if root.is_empty() {
+        return None;
+    }
+    match repo.strip_prefix(&root)? {
+        "" => Some(String::new()),
+        nested if nested.starts_with('/') => Some(nested.to_string()),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

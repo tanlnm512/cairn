@@ -4,7 +4,7 @@ use std::path::Path;
 
 use tree_sitter::Node;
 
-use crate::model::{Edge, ParsedFile, Symbol, sha256_hex};
+use crate::model::{Edge, EdgeKind, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
 
@@ -196,7 +196,7 @@ impl<T: GenericTier> Walk<'_, T> {
         let callee = self.callee_name(function_node)?;
         Some(Edge {
             source_name: self.current_edge_owner(),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: callee,
             line: node.start_position().row + 1,
             column: node.start_position().column,

@@ -221,6 +221,7 @@
       "writes": [],
       "may_import": [
         "build.util",
+        "parse.*",
         "store.*"
       ],
       "tests": []
@@ -242,7 +243,6 @@
         "cairn import-scip"
       ],
       "writes": [
-        "closure_state",
         "edges",
         "files",
         "imports",
@@ -254,9 +254,10 @@
         "symbols"
       ],
       "may_import": [
-        "build.scan",
         "build.resolver",
+        "build.scan",
         "build.scip",
+        "build.state",
         "build.util",
         "parse.*",
         "store.*"
@@ -305,6 +306,7 @@
       "may_import": [
         "build.graph",
         "build.scan",
+        "build.state",
         "build.util",
         "parse.*",
         "store.*"
@@ -334,6 +336,7 @@
       "writes": [],
       "may_import": [
         "build.scan",
+        "build.state",
         "build.util",
         "parse.*",
         "store.*"
@@ -364,6 +367,7 @@
       "may_import": [
         "build.graph",
         "build.scan",
+        "build.state",
         "build.util",
         "parse.*",
         "store.*"
@@ -398,6 +402,26 @@
       "tests": [
         "rust/crates/cairn-build/tests/embeddings_parity.rs"
       ]
+    },
+    {
+      "id": "build.state",
+      "title": "Shared store state: staleness flags and stored repository ids",
+      "paths": [
+        "rust/crates/cairn-build/src/state.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [],
+      "writes": [
+        "closure_state"
+      ],
+      "may_import": [
+        "build.scan",
+        "build.util",
+        "store.*"
+      ],
+      "tests": []
     },
     {
       "id": "build.util",

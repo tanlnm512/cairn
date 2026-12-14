@@ -272,7 +272,7 @@ fn workspace_repo_ids(conn: &Connection, workspace: &str) -> Result<Vec<Vec<Stri
     scanner::discover_repo_records(workspace)?
         .into_iter()
         .map(|record| {
-            Ok(crate::incremental::stored_repo_ids(
+            Ok(crate::state::stored_repo_ids(
                 conn,
                 workspace,
                 &record.repo_id,
@@ -818,8 +818,8 @@ pub fn import_scip_file_opts(
         &kept_rows,
     )?;
     if !delete_file_ids.is_empty() {
-        crate::closure::mark_closure_stale(conn);
-        crate::incremental::mark_derived_stale(conn);
+        crate::state::mark_closure_stale(conn);
+        crate::state::mark_derived_stale(conn);
     }
     record.edges = kept_rows.len();
     Ok(record)

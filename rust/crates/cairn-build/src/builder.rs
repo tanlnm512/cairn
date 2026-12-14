@@ -183,9 +183,9 @@ pub fn build_graph_with(
         && !scanner::is_single_repo_workspace(workspace)
     {
         let records = scanner::discover_repo_records(workspace)?;
-        let wanted = crate::incremental::normalize_lexical(&Path::new(workspace).join(repo));
+        let wanted = scanner::normalize_lexical(&Path::new(workspace).join(repo));
         if !records.iter().any(|record| {
-            record.repo_id == repo || crate::incremental::normalize_lexical(&record.path) == wanted
+            record.repo_id == repo || scanner::normalize_lexical(&record.path) == wanted
         }) {
             let known: Vec<&str> = records.iter().map(|r| r.repo_id.as_str()).collect();
             let known = if known.is_empty() {
@@ -343,7 +343,7 @@ fn populate(
     if let Some(repo) = repo_filter {
         let scanned = files.first().map(|f| f.repo.as_str()).unwrap_or(repo);
         replaced.push(repo.to_string());
-        if let Some(legacy) = crate::incremental::legacy_repo_id(workspace, scanned)
+        if let Some(legacy) = scanner::legacy_repo_id(workspace, scanned)
             && legacy != repo
         {
             replaced.push(legacy);
@@ -811,8 +811,8 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
     if !doomed_vec_rows.is_empty() {
         crate::incremental::record_embed_debt(conn, doomed_vec_rows.len());
     }
-    crate::closure::mark_closure_stale(conn);
-    crate::incremental::mark_derived_stale(conn);
+    crate::state::mark_closure_stale(conn);
+    crate::state::mark_derived_stale(conn);
     Ok(())
 }
 
@@ -1188,7 +1188,7 @@ pub(crate) fn insert_parsed_file(
                 source_id,
                 Option::<String>::None,
                 edge.target_name,
-                edge.kind,
+                edge.kind.as_str(),
                 edge.line as i64,
                 edge.column as i64,
                 Option::<String>::None,
@@ -1437,7 +1437,7 @@ pub(crate) fn materialize_import_edges(
                 .map_err(rusqlite_err)?
         }
     };
-    for chunk in source_ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+    for chunk in source_ids.chunks(cairn_store::conn::SQLITE_IN_CHUNK) {
         let placeholders = vec!["?"; chunk.len()].join(",");
         let sql =
             format!("DELETE FROM edges WHERE kind = 'imports' AND source_id IN ({placeholders})");

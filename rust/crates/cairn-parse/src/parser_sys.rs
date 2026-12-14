@@ -6,7 +6,7 @@ use std::path::Path;
 use tree_sitter::Node;
 
 use crate::generic::{self, GenericConfig, GenericTier};
-use crate::model::{Edge, Import, ParsedFile, Symbol, sha256_hex};
+use crate::model::{Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
 
@@ -346,7 +346,7 @@ impl GoWalk {
             if let Some(target) = first_descendant_text(elem, "type_identifier", source) {
                 edges.push(Edge {
                     source_name: owner.to_string(),
-                    kind: "embeds".to_string(),
+                    kind: EdgeKind::Embeds,
                     target_name: target,
                     line: elem.start_position().row + 1,
                     ..Edge::default()
@@ -542,7 +542,7 @@ impl GoWalk {
         }
         Some(Edge {
             source_name: current_edge_owner(&self.callable_scope, &self.scope),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: callee?,
             line: node.start_position().row + 1,
             receiver_type: infer_receiver_type(receiver_text.as_deref()),
@@ -834,7 +834,7 @@ impl CFamilyWalk {
                     if bc.kind() == "type_identifier" {
                         self.pending_edges.push(Edge {
                             source_name: name.clone(),
-                            kind: "extends".to_string(),
+                            kind: EdgeKind::Extends,
                             target_name: text_trimmed(bc, source),
                             line: node.start_position().row + 1,
                             ..Edge::default()
@@ -884,7 +884,7 @@ impl CFamilyWalk {
         let target = self.extract_callee(callee, source)?;
         Some(Edge {
             source_name: current_edge_owner(&self.callable_scope, &self.scope),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: target,
             line: node.start_position().row + 1,
             receiver_type: self.call_receiver_type(callee, source),
@@ -1238,14 +1238,14 @@ impl CSharpWalk {
                 .collect();
             for (i, base) in bases.iter().enumerate() {
                 let edge_kind = if i == 0 && kind == "class" {
-                    "extends"
+                    EdgeKind::Extends
                 } else {
-                    "implements"
+                    EdgeKind::Implements
                 };
                 if let Some(target) = self.type_name(*base, source) {
                     self.pending_edges.push(Edge {
                         source_name: name.clone(),
-                        kind: edge_kind.to_string(),
+                        kind: edge_kind,
                         target_name: target,
                         line: node.start_position().row + 1,
                         ..Edge::default()
@@ -1384,7 +1384,7 @@ impl CSharpWalk {
                 if let Some(target) = target {
                     return Some(Edge {
                         source_name: owner,
-                        kind: "calls".to_string(),
+                        kind: EdgeKind::Calls,
                         target_name: target,
                         line,
                         call_arity,
@@ -1399,7 +1399,7 @@ impl CSharpWalk {
         let target = self.extract_callee(callee_node, source)?;
         Some(Edge {
             source_name: owner,
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: target,
             line,
             receiver_type: self.member_receiver_type(Some(callee_node), source),
@@ -1790,14 +1790,14 @@ mod tests {
                 (
                     (
                         e.source_name.clone(),
-                        e.kind.clone(),
+                        e.kind.as_str().to_string(),
                         e.target_name.clone(),
                         e.line,
                         e.column,
                     ),
                     json!({
                         "source_name": e.source_name,
-                        "kind": e.kind,
+                        "kind": e.kind.as_str(),
                         "target_name": e.target_name,
                         "line": e.line,
                         "column": e.column,

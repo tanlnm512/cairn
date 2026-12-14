@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use tree_sitter::Node;
 
-use crate::model::{Edge, Import, ParsedFile, Symbol, sha256_hex};
+use crate::model::{Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
 
@@ -381,7 +381,7 @@ impl PythonParser {
                 if arg.kind() == "identifier" || arg.kind() == "dotted_name" {
                     self.pending_edges.push(Edge {
                         source_name: name.clone(),
-                        kind: "extends".to_string(),
+                        kind: EdgeKind::Extends,
                         target_name: node_text(arg, source).trim().to_string(),
                         line: node.start_position().row + 1,
                         ..Edge::default()
@@ -479,7 +479,7 @@ impl PythonParser {
             if is_ident(&name) {
                 self.pending_edges.push(Edge {
                     source_name: owner.to_string(),
-                    kind: "decorates".to_string(),
+                    kind: EdgeKind::Decorates,
                     target_name: name,
                     line: child.start_position().row + 1,
                     ..Edge::default()
@@ -513,7 +513,7 @@ impl PythonParser {
                 }
                 self.pending_edges.push(Edge {
                     source_name: owner.to_string(),
-                    kind: "references".to_string(),
+                    kind: EdgeKind::References,
                     target_name: tok.to_string(),
                     line: ann.start_position().row + 1,
                     ..Edge::default()
@@ -573,7 +573,7 @@ impl PythonParser {
         let target = self.extract_callee(callee, source)?;
         Some(Edge {
             source_name: self.scope.last().cloned().unwrap_or_default(),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: target,
             line: node.start_position().row + 1,
             receiver_type: self.infer_call_receiver_type(callee, source),
@@ -987,7 +987,7 @@ impl PhpParser {
             for target in clause_names(clause_node, source) {
                 self.pending_edges.push(Edge {
                     source_name: sym.name.clone(),
-                    kind: clause_kind.to_string(),
+                    kind: clause_kind,
                     target_name: target,
                     line: node.start_position().row + 1,
                     ..Edge::default()
@@ -1128,7 +1128,7 @@ impl PhpParser {
         };
         Some(Edge {
             source_name: current_edge_owner(&self.callable_scope, &self.scope),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: callee?,
             line: node.start_position().row + 1,
             receiver_type: infer_receiver_type(receiver.as_deref()),
@@ -1336,12 +1336,12 @@ impl PhpParser {
 }
 
 /// (edge_kind, clause_node) for extends/implements.
-fn heritage_clauses(node: Node<'_>) -> Vec<(&'static str, Node<'_>)> {
+fn heritage_clauses(node: Node<'_>) -> Vec<(EdgeKind, Node<'_>)> {
     children(node)
         .into_iter()
         .filter_map(|child| match child.kind() {
-            "base_clause" => Some(("extends", child)),
-            "class_interface_clause" => Some(("implements", child)),
+            "base_clause" => Some((EdgeKind::Extends, child)),
+            "class_interface_clause" => Some((EdgeKind::Implements, child)),
             _ => None,
         })
         .collect()
@@ -1472,7 +1472,7 @@ impl RubyParser {
         if let Some(superclass) = superclass {
             self.pending_edges.push(Edge {
                 source_name: name.clone(),
-                kind: "extends".to_string(),
+                kind: EdgeKind::Extends,
                 target_name: superclass,
                 line: node.start_position().row + 1,
                 ..Edge::default()
@@ -1562,7 +1562,7 @@ impl RubyParser {
         let (callee, receiver) = self.split_call(node, source);
         Some(Edge {
             source_name: current_edge_owner(&self.callable_scope, &self.scope),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: callee?,
             line: node.start_position().row + 1,
             receiver_type: infer_receiver_type(receiver.as_deref()),
@@ -1954,7 +1954,7 @@ impl DartParser {
                         };
                         pf.edges.push(Edge {
                             source_name: current_edge_owner(&self.callable_scope, &self.scope),
-                            kind: "calls".to_string(),
+                            kind: EdgeKind::Calls,
                             target_name: target,
                             line,
                             receiver_type: self.receiver_type(receiver.as_deref()),
@@ -2113,7 +2113,7 @@ impl DartParser {
                         if m.kind() == "type_identifier" {
                             self.pending_edges.push(Edge {
                                 source_name: owner.to_string(),
-                                kind: "with".to_string(),
+                                kind: EdgeKind::With,
                                 target_name: node_text(m, source).trim().to_string(),
                                 line,
                                 ..Edge::default()
@@ -2125,7 +2125,7 @@ impl DartParser {
             if let Some(ext_target) = ext_target {
                 self.pending_edges.push(Edge {
                     source_name: owner.to_string(),
-                    kind: "extends".to_string(),
+                    kind: EdgeKind::Extends,
                     target_name: ext_target,
                     line,
                     ..Edge::default()
@@ -2137,7 +2137,7 @@ impl DartParser {
                 if c.kind() == "type_identifier" {
                     self.pending_edges.push(Edge {
                         source_name: owner.to_string(),
-                        kind: "implements".to_string(),
+                        kind: EdgeKind::Implements,
                         target_name: node_text(c, source).trim().to_string(),
                         line,
                         ..Edge::default()
@@ -2320,7 +2320,13 @@ mod tests {
         parsed
             .edges
             .iter()
-            .map(|e| (e.source_name.clone(), e.kind.clone(), e.target_name.clone()))
+            .map(|e| {
+                (
+                    e.source_name.clone(),
+                    e.kind.as_str().to_string(),
+                    e.target_name.clone(),
+                )
+            })
             .collect()
     }
 

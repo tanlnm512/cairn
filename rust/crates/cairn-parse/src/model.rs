@@ -29,12 +29,46 @@ pub struct Symbol {
     pub arity: Option<usize>,
 }
 
+/// Relation a parser can emit between a symbol and a named target.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum EdgeKind {
+    #[default]
+    Calls,
+    References,
+    Extends,
+    Implements,
+    Embeds,
+    With,
+    Decorates,
+}
+
+impl EdgeKind {
+    /// The kind string written to `edges.kind`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            EdgeKind::Calls => "calls",
+            EdgeKind::References => "references",
+            EdgeKind::Extends => "extends",
+            EdgeKind::Implements => "implements",
+            EdgeKind::Embeds => "embeds",
+            EdgeKind::With => "with",
+            EdgeKind::Decorates => "decorates",
+        }
+    }
+}
+
+impl PartialEq<&str> for EdgeKind {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
 /// Reference edge between symbols; targets stay name-based until resolution.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Edge {
     /// Name of the enclosing symbol that owns this edge.
     pub source_name: String,
-    pub kind: String,
+    pub kind: EdgeKind,
     /// Unresolved target name, resolved to a symbol_id by the builder.
     pub target_name: String,
     pub line: usize,

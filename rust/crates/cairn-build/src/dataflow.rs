@@ -35,26 +35,6 @@ pub(crate) fn closure_flag(conn: &Connection, key: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Upsert a `closure_state` flag when the table exists.
-pub(crate) fn set_closure_flag(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
-    let has_table: bool = conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'closure_state')",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
-    if has_table {
-        conn.execute(
-            "INSERT INTO closure_state (key, value) VALUES (?1, ?2) \
-             ON CONFLICT(key) DO UPDATE SET value = ?2",
-            params![key, value],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 /// True when the graph changed since the last dataflow index build.
 pub fn is_dataflow_stale(conn: &Connection) -> bool {
     closure_flag(conn, DATAFLOW_STALE_KEY)
@@ -268,8 +248,8 @@ pub fn build_dataflow_index(
             insert_row(&mut stmt, name, repo, payload, now)?;
         }
     }
-    set_closure_flag(&tx, DATAFLOW_STALE_KEY, "0")?;
-    set_closure_flag(
+    crate::state::set_closure_flag(&tx, DATAFLOW_STALE_KEY, "0")?;
+    crate::state::set_closure_flag(
         &tx,
         DATAFLOW_TRUNCATED_KEY,
         if truncated { "1" } else { "0" },
@@ -392,7 +372,7 @@ mod tests {
         assert!(!row.truncated);
         assert_eq!(row.within_repo, vec!["beta".to_string()]);
 
-        crate::incremental::mark_derived_stale(&conn);
+        crate::state::mark_derived_stale(&conn);
         assert!(is_dataflow_stale(&conn));
         let stale_row = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
         assert!(stale_row.stale);
@@ -422,7 +402,7 @@ mod tests {
         // Remove shared from repo_a while keeping it in repo_b, then run a capped build.
         conn.execute("DELETE FROM symbols WHERE id = 'sa2'", [])
             .unwrap();
-        crate::incremental::mark_derived_stale(&conn);
+        crate::state::mark_derived_stale(&conn);
 
         assert_eq!(build_dataflow_index(&mut conn, ".", Some(2)).unwrap(), 2);
         assert!(is_dataflow_truncated(&conn));
@@ -456,7 +436,7 @@ mod tests {
         seed_call(&conn, "e1", "s2", "s1", "alpha");
 
         assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
-        crate::incremental::mark_derived_stale(&conn);
+        crate::state::mark_derived_stale(&conn);
 
         // Abort mid-insert: DELETE FROM dataflow must roll back with the failed tx.
         conn.execute_batch(

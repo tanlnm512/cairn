@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use tree_sitter::Node;
 
 use crate::generic::children;
-use crate::model::{Edge, Import, ParsedFile, Symbol, sha256_hex};
+use crate::model::{Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
 
@@ -639,11 +639,11 @@ impl Walk<'_> {
                         match hchild.kind() {
                             "extends_clause" => {
                                 found_wrapper = true;
-                                self.emit_heritage_edges(hchild, "extends", owner, node);
+                                self.emit_heritage_edges(hchild, EdgeKind::Extends, owner, node);
                             }
                             "implements_clause" => {
                                 found_wrapper = true;
-                                self.emit_heritage_edges(hchild, "implements", owner, node);
+                                self.emit_heritage_edges(hchild, EdgeKind::Implements, owner, node);
                             }
                             _ => {}
                         }
@@ -651,23 +651,29 @@ impl Walk<'_> {
                     if !found_wrapper {
                         // JS grammar: class_heritage's own children are directly
                         // 'extends' + identifier, with no wrapper node.
-                        self.emit_heritage_edges(child, "extends", owner, node);
+                        self.emit_heritage_edges(child, EdgeKind::Extends, owner, node);
                     }
                 }
                 "extends_type_clause" => {
-                    self.emit_heritage_edges(child, "extends", owner, node);
+                    self.emit_heritage_edges(child, EdgeKind::Extends, owner, node);
                 }
                 _ => {}
             }
         }
     }
 
-    fn emit_heritage_edges(&mut self, clause: Node<'_>, kind: &str, owner: &str, decl: Node<'_>) {
+    fn emit_heritage_edges(
+        &mut self,
+        clause: Node<'_>,
+        kind: EdgeKind,
+        owner: &str,
+        decl: Node<'_>,
+    ) {
         for c in children(clause) {
             if let Some(name) = self.heritage_target_name(c) {
                 self.pending_edges.push(Edge {
                     source_name: owner.to_string(),
-                    kind: kind.to_string(),
+                    kind,
                     target_name: name,
                     line: decl.start_position().row + 1,
                     ..Edge::default()
@@ -693,7 +699,7 @@ impl Walk<'_> {
         };
         Some(Edge {
             source_name: self.current_edge_owner(),
-            kind: "calls".to_string(),
+            kind: EdgeKind::Calls,
             target_name: target,
             line: node.start_position().row + 1,
             receiver_type: receiver,
@@ -933,7 +939,7 @@ impl Walk<'_> {
             name.filter(|n| !n.is_empty() && n.chars().next().is_some_and(|c| c.is_uppercase()))?; // HTML host tag or unrecognizable name shape
         Some(Edge {
             source_name: self.current_edge_owner(),
-            kind: "references".to_string(),
+            kind: EdgeKind::References,
             target_name: name,
             line: node.start_position().row + 1,
             ..Edge::default()
