@@ -155,12 +155,14 @@ fn report_resolution_counts_external_edges() {
              INSERT INTO edges (id, source_id, target_id, target_name, kind, resolution, line, column) VALUES
                  ('e1', 's', 's',   'add', 'calls',      'exact',     1, 0),
                  ('e2', 's', NULL, 'np',  'references', 'unresolved', 2, 0),
-                 ('e3', 's', NULL, 'np',  'references', 'external',   3, 0);",
+                 ('e3', 's', NULL, 'np',  'references', 'external',   3, 0);
+             UPDATE edges SET resolution_basis = 'same_repo' WHERE id = 'e1';",
     )
     .expect("seed");
     let resolution = report_resolution(Some(&conn));
     let python = &resolution["python"];
     assert_eq!(python["exact"], json!(1));
+    assert_eq!(python["exact_name_only"], json!(1));
     assert_eq!(python["unresolved"], json!(1));
     assert_eq!(python["external"], json!(1), "{resolution}");
     assert_eq!(python["total"], json!(3));

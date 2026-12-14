@@ -210,7 +210,7 @@ pub fn reindex_paths(conn: &mut Connection, workspace: &str, paths: &[String]) -
                         let backfill = "UPDATE edges SET \
                   target_name = COALESCE(target_name, \
                     (SELECT name FROM symbols WHERE id = edges.target_id)), \
-                  target_id = NULL, resolution = 'unresolved' \
+                  target_id = NULL, resolution = 'unresolved', resolution_basis = NULL \
                   WHERE target_id IN (SELECT id FROM symbols WHERE file_id = ?)";
                         if let Err(e) = tx.execute(backfill, [fid]) {
                             failed = Some(e.to_string());
