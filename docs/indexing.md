@@ -194,7 +194,7 @@ drifts from the fixtures.
 | php | green | 19 | 12 | 4 | green |
 | python | green | 7 | 5 | 4 | green |
 | ruby | green | 7 | 18 | 2 | green |
-| rust | green | 5 | 2 | 0 | no import edges; no hierarchy edges |
+| rust | green | 5 | 2 | 1 | no hierarchy edges |
 | swift | green | 11 | 4 | 1 | green |
 | typescript | green | 13 | 3 | 1 | green |
 
