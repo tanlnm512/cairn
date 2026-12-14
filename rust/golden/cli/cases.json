@@ -6,6 +6,12 @@
   "env_pins": {
    "CAIRN_EMBED_BACKEND": "hash",
    "CAIRN_RERANK": "0"
+  },
+  "refreshed": {
+   "wiki --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-13T12:11:04.602055+00:00"
+   }
   }
  },
  "normalization": [
@@ -1018,7 +1024,7 @@
   {
    "label": "wiki --help",
    "exit": 0,
-   "stdout": "Architectural wiki\n\nUsage: cairn wiki [OPTIONS] <COMMAND>\n\nCommands:\n  generate  Plan the wiki and queue page-writing tasks\n  search    Search promoted wiki pages\n  status    Per-page wiki state\n  retry     Re-queue failed pages\n  export    Export promoted pages as markdown\n  enrich    Queue an append-only extension of a promoted page\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stdout": "Architectural wiki\n\nUsage: cairn wiki [OPTIONS] <COMMAND>\n\nCommands:\n  generate  Plan the wiki and queue page-writing tasks\n  search    Search the wiki: generated pages and imported document passages\n  import    Import documents as wiki pages: markdown, PDF and DOCX\n  show      Print an imported document page\n  remove    Remove an imported document page with its passages\n  status    Per-page wiki state\n  retry     Re-queue failed pages\n  export    Export promoted pages as markdown\n  enrich    Queue an append-only extension of a promoted page\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
    "stderr": ""
   },
   {

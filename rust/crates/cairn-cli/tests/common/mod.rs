@@ -2,9 +2,10 @@
 #![allow(dead_code)]
 
 use std::ffi::OsStr;
-use std::io::Write as _;
+use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
 /// One CLI run: exit code, stdout, and stderr.
 pub struct Run {
@@ -246,4 +247,260 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.home);
     }
+}
+
+/// A document-wiki fixture: pinned home, a `docs` folder to import from, and
+/// explicit store and bundle locations passed to every document command.
+pub struct DocFixture {
+    pub home: PathBuf,
+    pub ws: PathBuf,
+    pub docs: PathBuf,
+    pub db: String,
+    pub knowledge: String,
+}
+
+impl DocFixture {
+    /// Create the fixture directories; no store is built.
+    pub fn new(tag: &str) -> DocFixture {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let home = cairn_store::paths::resolve_path(&std::env::temp_dir())
+            .join(format!("cairn-{tag}-{}-{nanos}", std::process::id()));
+        let ws = home.join("ws");
+        let docs = ws.join("docs");
+        std::fs::create_dir_all(&docs).expect("docs dir");
+        let db = ws.join("store.kg");
+        let knowledge = ws.join("knowledge");
+        DocFixture {
+            home: home.clone(),
+            ws,
+            docs,
+            db: db.to_str().expect("utf8 db path").to_string(),
+            knowledge: knowledge.to_str().expect("utf8 knowledge path").to_string(),
+        }
+    }
+
+    /// Write a document into `docs`, parent directories created.
+    pub fn write(&self, rel: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.docs.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("parent dir");
+        }
+        std::fs::write(&path, bytes).expect("write doc");
+        path
+    }
+
+    /// Write a file anywhere under the fixture workspace.
+    pub fn write_ws(&self, rel: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.ws.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("parent dir");
+        }
+        std::fs::write(&path, bytes).expect("write file");
+        path
+    }
+
+    /// Copy a checked-in convert fixture from `tests/fixtures/convert` into `docs`.
+    pub fn copy_fixture(&self, rel: &str, name: &str) -> PathBuf {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/convert")
+            .join(name);
+        let bytes = std::fs::read(source).expect("fixture bytes");
+        self.write(rel, &bytes)
+    }
+
+    /// Run `cairn wiki …` with the fixture's `--db` and `--knowledge` appended.
+    pub fn wiki(&self, env: &[(&str, &str)], args: &[&str]) -> Run {
+        let mut all: Vec<&str> = args.to_vec();
+        all.extend_from_slice(&["--db", &self.db, "--knowledge", &self.knowledge]);
+        run_cairn(&self.home, Some(&self.ws), env, &all, None)
+    }
+
+    /// Run any `cairn …` command from the fixture workspace.
+    pub fn run(&self, env: &[(&str, &str)], args: &[&str]) -> Run {
+        run_cairn(&self.home, Some(&self.ws), env, args, None)
+    }
+
+    /// `cairn wiki status`: it takes no `--db`, so the store comes from `CAIRN_DB`.
+    pub fn status(&self) -> Run {
+        run_cairn(
+            &self.home,
+            Some(&self.ws),
+            &[("CAIRN_DB", &self.db)],
+            &["wiki", "status", "--knowledge", &self.knowledge],
+            None,
+        )
+    }
+
+    /// The knowledge bundle root of the fixture.
+    pub fn knowledge_path(&self) -> PathBuf {
+        PathBuf::from(&self.knowledge)
+    }
+
+    /// The page file of a document page id inside the fixture bundle.
+    pub fn page_file(&self, page_id: &str) -> PathBuf {
+        self.knowledge_path().join(format!("{page_id}.md"))
+    }
+}
+
+impl Drop for DocFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.home);
+    }
+}
+
+/// Environment that resolves no embedding backend: a loopback address nothing
+/// listens on, so the probe fails and the backend reports unavailable.
+pub fn no_backend_env() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("CAIRN_EMBED_BASE_URL", "http://127.0.0.1:9/v1"),
+        ("CAIRN_EMBED_BACKEND", "server"),
+    ]
+}
+
+/// `values` scaled to unit length: the embedding vectors the stand-in servers
+/// hand out, so tests reason about similarity by direction alone.
+pub fn unit(values: &[f64]) -> Vec<f64> {
+    let norm = values.iter().map(|v| v * v).sum::<f64>().sqrt();
+    values.iter().map(|v| v / norm).collect()
+}
+
+/// The `  [label] Title > heading path` lines of a search report, in order.
+pub fn hit_lines(stdout: &str) -> Vec<&str> {
+    stdout
+        .lines()
+        .filter(|line| line.starts_with("  ["))
+        .collect()
+}
+
+/// The `      page: {id}` lines of a search report, in order.
+pub fn page_lines(stdout: &str) -> Vec<&str> {
+    stdout
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("page: "))
+        .collect()
+}
+
+/// A loopback OpenAI-compatible embeddings server: `GET /models` answers, and
+/// every `/embeddings` input text is recorded before the responder's vector is
+/// returned for it (the default responder sends one fixed small vector).
+pub struct FakeServer {
+    base: String,
+    inputs: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeServer {
+    /// The default server: one fixed 8-float vector for every input text.
+    pub fn spawn() -> FakeServer {
+        Self::with_responder(|_| vec![0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
+    }
+
+    /// A server whose `/embeddings` answer per input text comes from `respond`.
+    pub fn with_responder(respond: impl Fn(&str) -> Vec<f64> + Send + 'static) -> FakeServer {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind loopback");
+        let base = format!(
+            "http://127.0.0.1:{}",
+            listener.local_addr().expect("addr").port()
+        );
+        let inputs = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&inputs);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (method, body) = read_request(&stream);
+                let payload = if method == "GET" {
+                    serde_json::json!({ "data": [{ "id": "bge-m3" }] })
+                } else {
+                    let parsed: serde_json::Value =
+                        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
+                    if let Some(batch) = parsed.get("input").and_then(|input| input.as_array()) {
+                        let mut seen = recorded.lock().expect("inputs");
+                        for text in batch.iter().filter_map(|text| text.as_str()) {
+                            seen.push(text.to_string());
+                        }
+                    }
+                    let data: Vec<serde_json::Value> = parsed
+                        .get("input")
+                        .and_then(|input| input.as_array())
+                        .map(|batch| {
+                            batch
+                                .iter()
+                                .enumerate()
+                                .map(|(index, text)| {
+                                    serde_json::json!({
+                                        "index": index,
+                                        "embedding": respond(text.as_str().unwrap_or_default()),
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    serde_json::json!({ "data": data })
+                };
+                let payload = payload.to_string();
+                let mut stream = stream;
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                    payload.len()
+                );
+            }
+        });
+        FakeServer { base, inputs }
+    }
+
+    /// The env that resolves this server as the configured embedding backend.
+    pub fn env(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("CAIRN_EMBED_BASE_URL", self.base.clone()),
+            ("CAIRN_EMBED_BACKEND", "server".to_string()),
+        ]
+    }
+
+    /// Every input text the server has been asked to embed, in arrival order.
+    pub fn recorded(&self) -> Vec<String> {
+        self.inputs.lock().expect("inputs").clone()
+    }
+}
+
+fn read_request(mut stream: &std::net::TcpStream) -> (String, Vec<u8>) {
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 65536];
+    let header_end = loop {
+        let n = stream.read(&mut buf).expect("read");
+        if n == 0 {
+            break None;
+        }
+        raw.extend_from_slice(&buf[..n]);
+        if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+            break Some(at);
+        }
+    };
+    let Some(header_end) = header_end else {
+        return (String::new(), Vec::new());
+    };
+    let head = String::from_utf8_lossy(&raw[..header_end]).to_string();
+    let method = head
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    let length: usize = head
+        .lines()
+        .find_map(|line| {
+            line.split_once(':')
+                .filter(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                .map(|(_, value)| value.trim().parse().expect("length"))
+        })
+        .unwrap_or(0);
+    let mut body = raw[header_end + 4..].to_vec();
+    while body.len() < length {
+        let n = stream.read(&mut buf).expect("read body");
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&buf[..n]);
+    }
+    (method, body)
 }

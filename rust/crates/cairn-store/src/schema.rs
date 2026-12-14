@@ -211,6 +211,18 @@ CREATE TABLE IF NOT EXISTS memory_embeddings (
 );
 CREATE INDEX IF NOT EXISTS idx_memory_embeddings_model ON memory_embeddings(model);
 
+CREATE TABLE IF NOT EXISTS document_embeddings (
+    doc_id TEXT NOT NULL,
+    passage_index INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    dim INTEGER NOT NULL,
+    vec BLOB NOT NULL,
+    split_ver INTEGER NOT NULL DEFAULT 1,
+    embedded_at TIMESTAMP,
+    PRIMARY KEY (doc_id, passage_index, model)
+);
+CREATE INDEX IF NOT EXISTS idx_document_embeddings_model ON document_embeddings(model);
+
 CREATE TABLE IF NOT EXISTS memory_validity (
     concept_id TEXT PRIMARY KEY,
     valid_from TEXT NOT NULL,

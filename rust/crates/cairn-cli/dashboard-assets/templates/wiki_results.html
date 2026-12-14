@@ -16,6 +16,10 @@
 {%- if filters.q %}{% set base_q = base_q | merge({'q': filters.q}) %}{% endif %}
 {%- if filters.repo %}{% set base_q = base_q | merge({'repo': filters.repo}) %}{% endif %}
 <div id="wiki-results" aria-live="polite">
+  {#- Shown only while the region carries the htmx request class
+      (hx-indicator on the search form); a JavaScript listener marks the
+      region aria-busy for the same interval. -#}
+  <p class="wiki-searching" role="status">Searching…</p>
   {% if manifest_error %}
   <p class="empty-state">Cannot read the wiki manifest: <code>{{ manifest_error }}</code>.</p>
   {% elif pages %}
@@ -43,4 +47,5 @@
   {%- set filtered = filters.q or filters.state or filters.repo %}
   {{ tables.empty_state('No wiki pages match the current filters' if filtered else 'No wiki pages yet — generate some with', code='' if filtered else 'cairn wiki generate') }}
   {% endif %}
+  {% include "wiki_documents.html" %}
 </div>

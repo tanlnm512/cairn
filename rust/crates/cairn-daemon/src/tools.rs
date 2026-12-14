@@ -1,5 +1,6 @@
 //! The MCP tool surface: catalog and dispatch over the cairn-query ports.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -7,6 +8,7 @@ use rmcp::model::{Tool, ToolAnnotations};
 use rusqlite::Connection;
 use serde_json::Value;
 
+use cairn_query::tools_documents as documents;
 use cairn_query::tools_federation as federations;
 use cairn_query::tools_flow as flow;
 use cairn_query::tools_km as km;
@@ -701,6 +703,31 @@ fn catalog_entries() -> Vec<Tool> {
             false,
             true,
         ),
+        text_tool(
+            "wiki_search",
+            "Search imported document pages for passages, by meaning and by keyword. Each result names the page id and heading path to read with wiki_read.",
+            serde_json::json!({
+                "query": prop("query", "string", "Question or keywords."),
+                "limit": prop_default("limit", "integer", "Most passages to return.", serde_json::json!(10)),
+                "threshold": prop_default("threshold", "number", "Similarity a passage found by meaning must reach, from 0.0 to 1.0.", serde_json::json!(0.3)),
+            }),
+            &["query"],
+            true,
+            false,
+            true,
+        ),
+        text_tool(
+            "wiki_read",
+            "Read an imported document page: its table of contents and text, or the text of one section named by its heading path, as wiki_search prints it.",
+            serde_json::json!({
+                "page": prop("page", "string", "Document page id."),
+                "section": prop("section", "string", "Heading path of one section."),
+            }),
+            &["page"],
+            true,
+            false,
+            true,
+        ),
     ]
 }
 
@@ -1080,8 +1107,221 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             arg_i64_or(args, "limit", 20),
         )
         .map_err(ToolFailure),
+        "wiki_search" => {
+            let query = arg_str(args, "query")
+                .ok_or_else(|| ToolFailure("wiki_search requires a string query".into()))?;
+            let limit = arg_i64_or(args, "limit", 10).clamp(1, 1000) as usize;
+            let threshold = args.get("threshold").and_then(Value::as_f64).unwrap_or(0.3);
+            let bundle = ctx.bundle();
+            if bundle
+                .list_concepts(Some(km::DOCUMENT_PAGES_PREFIX))
+                .is_empty()
+            {
+                return Ok(DOCUMENT_IMPORT_HINT.to_string());
+            }
+            let outcome = match ctx.read_conn() {
+                Ok(conn) => {
+                    documents::search::search_passages(&conn, &bundle, query, limit, threshold)
+                        .map_err(|e| e.0)
+                }
+                Err(failure) => Err(failure.0),
+            };
+            let outcome = match outcome {
+                Ok(outcome) => outcome,
+                Err(reason) => return Ok(document_store_note(ctx.db_path.exists(), &reason)),
+            };
+            Ok(render_wiki_search(&bundle, query, &outcome))
+        }
+        "wiki_read" => {
+            let page = arg_str(args, "page")
+                .ok_or_else(|| ToolFailure("wiki_read requires a string page".into()))?;
+            let section = arg_str_or(args, "section", "");
+            let bundle = ctx.bundle();
+            Ok(wiki_read_text(&bundle, page, section))
+        }
         other => Err(ToolFailure(format!("Unknown tool: {other}"))),
     }
+}
+
+const DOCUMENT_IMPORT_HINT: &str = "No document pages are imported in this workspace. \
+Documents are imported from the terminal: cairn wiki import PATH";
+
+const AS_WRITTEN_LINE: &str = "Imported as written (--no-redact): private blocks and \
+credential-shaped strings are not redacted.";
+
+fn document_store_note(store_exists: bool, reason: &str) -> String {
+    if store_exists {
+        format!(
+            "Note: document search is unavailable: the store database could not be read ({reason})."
+        )
+    } else {
+        "Note: document search is unavailable: this workspace has no store database yet."
+            .to_string()
+    }
+}
+
+fn format_label(format: &str) -> &str {
+    match format {
+        "md" | "markdown" => "Markdown",
+        "pdf" => "PDF",
+        "docx" => "Word",
+        other => other,
+    }
+}
+
+fn heading_path_display(heading_path: &str) -> &str {
+    if heading_path.is_empty() {
+        "(start of document)"
+    } else {
+        heading_path
+    }
+}
+
+fn page_title(
+    bundle: &km::Bundle,
+    titles: &mut HashMap<String, String>,
+    doc_id: &str,
+) -> Option<String> {
+    if let Some(title) = titles.get(doc_id) {
+        return Some(title.clone());
+    }
+    let title = documents::read::read_document(bundle, doc_id).ok()?.title;
+    titles.insert(doc_id.to_string(), title.clone());
+    Some(title)
+}
+
+fn render_wiki_search(
+    bundle: &km::Bundle,
+    query: &str,
+    outcome: &documents::search::SearchOutcome,
+) -> String {
+    let mut titles = HashMap::new();
+    let mut entries: Vec<String> = Vec::new();
+    for hit in &outcome.hits {
+        let Some(title) = page_title(bundle, &mut titles, &hit.doc_id) else {
+            continue;
+        };
+        let number = entries.len() + 1;
+        entries.push(format!(
+            "{number}. {title} > {}\n   page: {}\n   match: {}\n   {}",
+            heading_path_display(&hit.heading_path),
+            hit.doc_id,
+            hit.provenance,
+            documents::excerpt(&hit.text),
+        ));
+    }
+    if entries.is_empty() {
+        return format!("No document passages matching '{query}'.");
+    }
+    let mut out = format!("{} document passages matching '{query}':\n", entries.len());
+    out.push_str(&entries.join("\n"));
+    if !outcome.backend_available {
+        out.push_str(
+            "\nNote: the embedding backend is unavailable; these are keyword matches only.",
+        );
+    } else if outcome.awaiting > 0 {
+        out.push_str(&format!(
+            "\nNote: {} of {} passages are not embedded and match by keyword only. \
+             Importing the documents again from the terminal with an embedding backend \
+             available enables search by meaning.",
+            outcome.awaiting, outcome.passages_total
+        ));
+    }
+    out
+}
+
+fn wiki_read_text(bundle: &km::Bundle, page_id: &str, section: &str) -> String {
+    let page = match documents::read::read_document(bundle, page_id) {
+        Ok(page) => page,
+        Err(documents::read::ReadError::NothingImported) => {
+            return DOCUMENT_IMPORT_HINT.to_string();
+        }
+        Err(documents::read::ReadError::Unreadable(reason)) => {
+            return format!("Note: the page file could not be read ({reason}).");
+        }
+        Err(_) => {
+            return format!(
+                "No document page found for '{page_id}'. Use wiki_search to find document pages."
+            );
+        }
+    };
+    if section.is_empty() {
+        page_answer(page_id, &page)
+    } else {
+        section_answer(page_id, &page, section)
+    }
+}
+
+fn append_cut(out: &mut String, page_id: &str, text: &str) {
+    let (cut, notice) = documents::read::cap_read(page_id, text);
+    out.push_str("\n\n");
+    out.push_str(&cut);
+    if let Some(notice) = notice {
+        out.push_str("\n\n");
+        out.push_str(&notice);
+    }
+}
+
+fn page_answer(page_id: &str, page: &documents::read::DocumentPage) -> String {
+    let mut out = format!(
+        "# {}\nSource: {} ({}, {} passages)",
+        page.title,
+        page.source,
+        format_label(&page.format),
+        page.passages
+    );
+    if page.as_written {
+        out.push('\n');
+        out.push_str(AS_WRITTEN_LINE);
+    }
+    let contents = documents::read::contents_block(&page.toc);
+    if !contents.is_empty() {
+        out.push_str("\n\n");
+        out.push_str(&contents);
+    }
+    append_cut(&mut out, page_id, &page.text);
+    out
+}
+
+fn section_answer(page_id: &str, page: &documents::read::DocumentPage, section: &str) -> String {
+    let Some(text) = documents::read::section_of(&page.text, section) else {
+        return unknown_section_answer(
+            page_id,
+            section,
+            &documents::read::section_paths(&page.text),
+        );
+    };
+    let mut out = format!(
+        "# {} > {section}\nSource: {} ({})",
+        page.title,
+        page.source,
+        format_label(&page.format)
+    );
+    if page.as_written {
+        out.push('\n');
+        out.push_str(AS_WRITTEN_LINE);
+    }
+    append_cut(&mut out, page_id, &text);
+    out
+}
+
+fn unknown_section_answer(page_id: &str, section: &str, paths: &[String]) -> String {
+    let mut out = format!("No section '{section}' in document page '{page_id}'.");
+    if paths.is_empty() {
+        return out;
+    }
+    let mut list = paths
+        .iter()
+        .take(50)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if paths.len() > 50 {
+        list.push_str(&format!(", and {} more", paths.len() - 50));
+    }
+    out.push_str(" Sections: ");
+    out.push_str(&list);
+    out
 }
 
 #[cfg(test)]

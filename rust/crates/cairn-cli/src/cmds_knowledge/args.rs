@@ -549,12 +549,57 @@ pub enum WikiGroup {
         #[arg(long)]
         force: bool,
     },
-    /// Search promoted wiki pages.
+    /// Search the wiki: generated pages and imported document passages.
     Search {
         /// Query text.
         query: String,
+        /// Most document passages to print.
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(i64).range(1..))]
+        limit: i64,
+        /// Similarity a passage found by meaning must reach, from 0.0 to 1.0.
+        #[arg(long, default_value_t = 0.3, value_parser = parse_unit_interval)]
+        threshold: f64,
+        #[arg(long, default_value = None)]
+        db: Option<String>,
         /// Knowledge bundle override.
         #[arg(long)]
+        knowledge: Option<String>,
+    },
+    /// Import documents as wiki pages: markdown, PDF and DOCX.
+    Import {
+        /// File or directory to import; a directory includes its subfolders.
+        path: String,
+        /// Show what would be imported and write nothing.
+        #[arg(long = "dry-run")]
+        dry_run: bool,
+        /// Import documents exactly as written, without redacting private blocks and credential-shaped strings.
+        #[arg(long = "no-redact")]
+        no_redact: bool,
+        /// Store database path (default: the workspace's store).
+        #[arg(long, default_value = None)]
+        db: Option<String>,
+        /// Knowledge bundle override.
+        #[arg(long, default_value = None)]
+        knowledge: Option<String>,
+    },
+    /// Print an imported document page.
+    Show {
+        /// Page id, as printed by import and search.
+        page_id: String,
+        #[arg(long, default_value = None)]
+        db: Option<String>,
+        /// Knowledge bundle override.
+        #[arg(long, default_value = None)]
+        knowledge: Option<String>,
+    },
+    /// Remove an imported document page with its passages.
+    Remove {
+        /// Page id, as printed by import and search.
+        page_id: String,
+        #[arg(long, default_value = None)]
+        db: Option<String>,
+        /// Knowledge bundle override.
+        #[arg(long, default_value = None)]
         knowledge: Option<String>,
     },
     /// Per-page wiki state.

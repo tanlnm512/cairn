@@ -34,6 +34,7 @@ Deeper material, loaded on demand:
 | Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: retry `fuzzy=true` |
 | Where is X defined | `find_definition("X")` | nothing: `search_symbols("*X*")` |
 | Why was it built this way | `recall_memory("<symbol or title words>")`, `ask_compass(query)` | |
+| What do the workspace's imported documents say about X | `wiki_search("X")`, then `wiki_read(page)` on the passage's page | a passage answer names the page id and heading path; `section="<heading path>"` reads just that section |
 
 `explore` matches symbol names, not sentences: pass a symbol or one code
 word (`refund`, `cancelOrder`), never the question. Stop when the answer
@@ -100,7 +101,7 @@ Full rationale: `references/golden-rules.md`.
 ## Tools by layer
 
 - **Graph:** explore, semantic_search, federated_search, find_definition, get_callers, get_callees, impact_analysis, search_symbols, repo_map, file_api, cross_repo_deps, path, visualize_graph
-- **Flows and compass:** trace_flow, generate_flow, get_compass, search_knowledge
+- **Flows and compass:** trace_flow, generate_flow, get_compass, search_knowledge, wiki_search, wiki_read
 - **Memory:** recall_memory, record_memory
 - **Knowledge documents:** knowledge_add, knowledge_search, knowledge_status, trace_workflow
 - **Router:** ask_compass

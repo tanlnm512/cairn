@@ -23,6 +23,7 @@ use super::memory::{
 use super::skill::skill_generate;
 use super::task_queue::{task_claim, task_complete, task_drop, task_list, task_show};
 use super::wiki::{wiki_enrich, wiki_export, wiki_generate, wiki_retry, wiki_search, wiki_status};
+use super::wiki_documents::{wiki_import, wiki_remove, wiki_show};
 use super::workflow::{workflow_add, workflow_sync, workflow_trace};
 use std::process::ExitCode;
 
@@ -365,7 +366,42 @@ fn run_wiki(group: WikiGroup) -> ExitCode {
             refine_catalog,
             force,
         ),
-        WikiGroup::Search { query, knowledge } => wiki_search(&query, knowledge.as_deref()),
+        WikiGroup::Search {
+            query,
+            limit,
+            threshold,
+            db,
+            knowledge,
+        } => wiki_search(
+            &query,
+            limit,
+            threshold,
+            db.as_deref(),
+            knowledge.as_deref(),
+        ),
+        WikiGroup::Import {
+            path,
+            dry_run,
+            no_redact,
+            db,
+            knowledge,
+        } => wiki_import(
+            &path,
+            dry_run,
+            no_redact,
+            db.as_deref(),
+            knowledge.as_deref(),
+        ),
+        WikiGroup::Show {
+            page_id,
+            db: _,
+            knowledge,
+        } => wiki_show(&page_id, knowledge.as_deref()),
+        WikiGroup::Remove {
+            page_id,
+            db,
+            knowledge,
+        } => wiki_remove(&page_id, db.as_deref(), knowledge.as_deref()),
         WikiGroup::Status { repo, knowledge } => wiki_status(repo.as_deref(), knowledge.as_deref()),
         WikiGroup::Retry { repo, knowledge } => wiki_retry(repo.as_deref(), knowledge.as_deref()),
         WikiGroup::Export {

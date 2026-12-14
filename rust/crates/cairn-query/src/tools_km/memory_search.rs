@@ -320,7 +320,7 @@ fn embed_memory_count(conn: &Connection, model: &str) -> Result<i64, rusqlite::E
 }
 
 /// The configured embedding model stamp, derived without probing any backend.
-fn configured_embed_model() -> String {
+pub fn configured_embed_model() -> String {
     let name = crate::tools_search::backend_name();
     match name.as_str() {
         "local" | "hash" => crate::tools_search::HASH_MODEL.to_string(),

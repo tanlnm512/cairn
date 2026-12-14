@@ -1177,3 +1177,68 @@
 
   setState("running");
 })();
+
+/* Wiki catalog search + document reading view (NFR-009). */
+(function () {
+  "use strict";
+
+  /* The search form's hx-indicator is #wiki-results: htmx puts its request
+     class on the region for the request's whole interval, which shows the
+     "Searching…" status line; aria-busy says the same to assistive tech. */
+  var form = document.getElementById("wiki-filters");
+  var region = document.getElementById("wiki-results");
+  if (form && region) {
+    document.body.addEventListener("htmx:beforeRequest", function (event) {
+      if (event.detail && event.detail.elt === form) {
+        region.setAttribute("aria-busy", "true");
+      }
+    });
+    ["htmx:afterRequest", "htmx:responseError", "htmx:sendError"].forEach(
+      function (name) {
+        document.body.addEventListener(name, function (event) {
+          if (event.detail && event.detail.elt === form) {
+            region.removeAttribute("aria-busy");
+          }
+        });
+      }
+    );
+  }
+
+  /* The reading view's contents is a collapsed disclosure below 1100px and
+     an open docked nav above it (the stylesheet hides the summary there);
+     without scripting it stays collapsed at every width. */
+  var contents = document.querySelector(".doc-contents");
+  if (contents && typeof window.matchMedia === "function") {
+    var docked = window.matchMedia("(min-width: 1100px)");
+    var syncContents = function () {
+      contents.open = docked.matches;
+    };
+    syncContents();
+    if (typeof docked.addEventListener === "function") {
+      docked.addEventListener("change", syncContents);
+    } else if (typeof docked.addListener === "function") {
+      docked.addListener(syncContents);
+    }
+  }
+
+  /* A passage result opens /documents/…?passage=N#passage-N: the browser
+     scrolls to the marked passage; focusing it moves keyboard position
+     there, as the result link promises. */
+  var focusMatchedPassage = function () {
+    if (!window.location.hash) {
+      return;
+    }
+    var passage = document.getElementById(
+      window.location.hash.slice(1)
+    );
+    if (passage && passage.classList.contains("doc-passage")) {
+      passage.focus();
+    }
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", focusMatchedPassage);
+  } else {
+    focusMatchedPassage();
+  }
+  window.addEventListener("hashchange", focusMatchedPassage);
+})();

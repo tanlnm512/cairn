@@ -3,6 +3,7 @@
 use super::helpers::{
     cli_err, knowledge_path_arg, open_db_read_only, open_db_reader, resolve_bundle, resolve_lenient,
 };
+use super::wiki_documents::{document_search_part, document_status_line, has_document_pages};
 use crate::store_paths::resolve_store;
 use cairn_query::tasks;
 use cairn_query::textfmt::title_bool;
@@ -48,27 +49,43 @@ fn wiki_page_hits(bundle: &Bundle, tokens: &[String]) -> Vec<Concept> {
     hits.into_iter().map(|(_, concept)| concept).collect()
 }
 
-/// Search the promoted wiki pages: every whitespace token of the query must occur.
-pub(super) fn wiki_search(query: &str, knowledge: Option<&str>) -> ExitCode {
+/// Search the promoted wiki pages: every whitespace token of the query must
+/// occur; with document pages present, their passages follow the page lines.
+pub(super) fn wiki_search(
+    query: &str,
+    limit: i64,
+    threshold: f64,
+    db: Option<&str>,
+    knowledge: Option<&str>,
+) -> ExitCode {
     let bundle = resolve_bundle(&knowledge_path_arg(knowledge));
     let tokens: Vec<String> = query
         .split_whitespace()
         .map(|token| token.to_lowercase())
         .collect();
     let results = wiki_page_hits(&bundle, &tokens);
+    let documents = has_document_pages(&bundle);
     if results.is_empty() {
-        println!("No wiki matching '{query}'.");
-        return ExitCode::SUCCESS;
-    }
-    for c in results.iter().take(20) {
-        println!(
-            "  {}  ({})",
-            c.title.as_deref().unwrap_or("None"),
-            bundle.relativize_id(&c.concept_id)
-        );
-        if let Some(desc) = c.description.as_deref().filter(|d| !d.is_empty()) {
-            println!("      {desc}");
+        if documents {
+            println!("No wiki page matching '{query}'.");
+        } else {
+            println!("No wiki matching '{query}'.");
+            return ExitCode::SUCCESS;
         }
+    } else {
+        for c in results.iter().take(20) {
+            println!(
+                "  {}  ({})",
+                c.title.as_deref().unwrap_or("None"),
+                bundle.relativize_id(&c.concept_id)
+            );
+            if let Some(desc) = c.description.as_deref().filter(|d| !d.is_empty()) {
+                println!("      {desc}");
+            }
+        }
+    }
+    if documents {
+        document_search_part(&bundle, query, limit, threshold, db);
     }
     ExitCode::SUCCESS
 }
@@ -352,6 +369,9 @@ pub(super) fn wiki_status(repo: Option<&str>, knowledge: Option<&str>) -> ExitCo
     let pages = manifest.get("pages").cloned().unwrap_or(json!({}));
     if pages.as_object().is_none_or(|m| m.is_empty()) {
         println!("No wiki pages planned; run 'cairn wiki generate --llm' first.");
+        if let Some(line) = document_status_line(&bundle) {
+            println!("{line}");
+        }
         return ExitCode::SUCCESS;
     }
     let chains = tools_wiki::page_chains(&bundle);
@@ -412,6 +432,9 @@ pub(super) fn wiki_status(repo: Option<&str>, knowledge: Option<&str>) -> ExitCo
         .collect::<Vec<_>>()
         .join("  ");
     println!("Wiki pages: {shown}  {totals}  {freshness}");
+    if let Some(line) = document_status_line(&bundle) {
+        println!("{line}");
+    }
     ExitCode::SUCCESS
 }
 

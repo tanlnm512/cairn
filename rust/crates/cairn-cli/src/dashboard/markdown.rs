@@ -53,9 +53,13 @@ fn next_inline_token(text: &str) -> Option<(InlineToken<'_>, usize, usize)> {
     }
 }
 
-/// Inline pass over escaped text: code spans (optionally link-mapped) and
-/// allowlisted links; everything else stays escaped literal text.
-fn inline(escaped_text: &str, link_map: &HashMap<String, String>) -> String {
+/// Inline pass over escaped text: code spans, allowlisted links, handler-built
+/// `doc_links` hrefs; everything else stays escaped literal text.
+fn inline(
+    escaped_text: &str,
+    link_map: &HashMap<String, String>,
+    doc_links: &HashMap<String, String>,
+) -> String {
     let mut out = String::new();
     let mut rest = escaped_text;
     while let Some((token, start, end)) = next_inline_token(rest) {
@@ -71,7 +75,12 @@ fn inline(escaped_text: &str, link_map: &HashMap<String, String>) -> String {
                 None => out.push_str(&format!("<code>{code}</code>")),
             },
             InlineToken::Link { label, target } => {
-                if target.starts_with("http://")
+                if let Some(href) = doc_links.get(target) {
+                    out.push_str(&format!(
+                        "<a href=\"{}\">{label}</a>",
+                        href.replace('"', "&quot;")
+                    ));
+                } else if target.starts_with("http://")
                     || target.starts_with("https://")
                     || site_path(target)
                     || target.starts_with('#')
@@ -93,7 +102,7 @@ fn inline(escaped_text: &str, link_map: &HashMap<String, String>) -> String {
 
 /// A same-origin path: one leading `/`, with no second separator once `\`,
 /// whitespace, and control characters are normalized away.
-fn site_path(target: &str) -> bool {
+pub(super) fn site_path(target: &str) -> bool {
     target.strip_prefix('/').is_some_and(|rest| {
         !rest
             .chars()
@@ -115,6 +124,32 @@ pub fn html_escape(text: &str, quote: bool) -> String {
             other => out.push(other),
         }
     }
+    out
+}
+
+/// The inverse of `html_escape(.., false)`: the three entities it emits,
+/// decoded in one pass, so `&amp;lt;` reads back `&lt;`, never `<`.
+pub fn html_unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if let Some(after) = tail.strip_prefix("&amp;") {
+            out.push('&');
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("&lt;") {
+            out.push('<');
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("&gt;") {
+            out.push('>');
+            rest = after;
+        } else {
+            out.push('&');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
     out
 }
 
@@ -218,12 +253,13 @@ fn emit_table_row(
     tag: &str,
     align: &[Option<&str>],
     link_map: &HashMap<String, String>,
+    doc_links: &HashMap<String, String>,
 ) -> String {
     let cells: Vec<String> = split_row(row)
         .iter()
         .enumerate()
         .map(|(i, cell)| {
-            let text = inline(cell, link_map);
+            let text = inline(cell, link_map, doc_links);
             match align.get(i).copied().flatten() {
                 Some(style) => format!("<{tag} style=\"{style}\">{text}</{tag}>"),
                 None => format!("<{tag}>{text}</{tag}>"),
@@ -261,29 +297,157 @@ fn has_unescaped_pipe(line: &str) -> bool {
     false
 }
 
+/// One rendered block and the span of source lines it was built from
+/// (inclusive first, exclusive last).
+struct Block {
+    html: String,
+    span: (usize, usize),
+}
+
+/// The passage a result opened: its index and its source-line span; the
+/// reading view wraps the blocks it meets in one marked, focusable wrapper.
+pub struct PassageMark {
+    pub index: usize,
+    pub start: usize,
+    pub end: usize,
+}
+
 /// `(html, toc)`: rendered body plus the h2/h3 outline as
 /// `[{level, text, anchor}]` with anchors matching the emitted heading ids.
-#[allow(unused_assignments)]
 pub fn render_markdown_with_toc(
     text: &str,
     link_map: &HashMap<String, String>,
 ) -> (String, Vec<serde_json::Value>) {
-    let mut out: Vec<String> = Vec::new();
+    let (html, toc, _) = render_core(text, link_map, &HashMap::new(), false, None);
+    (html, toc)
+}
+
+/// Document mode of the renderer (FR-017, D-008): the title heading emits
+/// nothing, every other heading renders one level deeper (six at most), the
+/// outline covers every level, and the blocks meeting `mark` are wrapped once.
+pub fn render_document(
+    text: &str,
+    link_map: &HashMap<String, String>,
+    doc_links: &HashMap<String, String>,
+    mark: Option<&PassageMark>,
+) -> (String, Vec<serde_json::Value>) {
+    let (html, _, outline) = render_core(text, link_map, doc_links, true, mark);
+    (html, outline)
+}
+
+/// Anchors the document-mode renderer would emit for `text`'s headings, in
+/// document order; the first heading (the page title) carries none.
+pub fn heading_anchors(text: &str) -> Vec<String> {
+    let mut counts = HashMap::new();
+    let mut anchors = Vec::new();
+    let mut seen_first = false;
+    let mut in_fence = false;
+    for raw in text.split('\n') {
+        let fence = raw
+            .strip_prefix("```")
+            .is_some_and(|rest| !rest.trim_end().contains(char::is_whitespace));
+        if in_fence {
+            in_fence = !fence;
+            continue;
+        }
+        if fence {
+            in_fence = true;
+            continue;
+        }
+        let hashes = raw.chars().take_while(|c| *c == '#').count();
+        let is_heading =
+            (1..=6).contains(&hashes) && raw.chars().nth(hashes).is_some_and(char::is_whitespace);
+        if !is_heading {
+            continue;
+        }
+        if !seen_first {
+            seen_first = true;
+            continue;
+        }
+        anchors.push(next_slug(&mut counts, raw[hashes..].trim_start()));
+    }
+    anchors
+}
+
+/// The anchor of the heading `fragment` names in a document-mode rendering of
+/// `text`; the fragment is compared in its own slug form.
+pub fn fragment_anchor(text: &str, fragment: &str) -> Option<String> {
+    let wanted = slugify(fragment);
+    heading_anchors(text)
+        .into_iter()
+        .find(|anchor| *anchor == wanted)
+}
+
+/// Inline-link targets of `text` as the renderer sees them (escaped), outside
+/// fences, in first-appearance order.
+pub fn inline_link_targets(text: &str) -> Vec<String> {
+    let mut targets: Vec<String> = Vec::new();
+    let mut in_fence = false;
+    for raw in text.split('\n') {
+        let fence = raw
+            .strip_prefix("```")
+            .is_some_and(|rest| !rest.trim_end().contains(char::is_whitespace));
+        if in_fence {
+            in_fence = !fence;
+            continue;
+        }
+        if fence {
+            in_fence = true;
+            continue;
+        }
+        let mut rest = html_escape(raw, false);
+        while let Some((token, _, end)) = next_inline_token(&rest) {
+            if let InlineToken::Link { target, .. } = token
+                && !targets.iter().any(|seen| seen.as_str() == target)
+            {
+                targets.push(target.to_string());
+            }
+            rest = rest[end..].to_string();
+        }
+    }
+    targets
+}
+
+/// The one renderer over both modes; every emitted block carries its source
+/// line span so the document mode can wrap a marked passage.
+#[allow(unused_assignments)]
+fn render_core(
+    text: &str,
+    link_map: &HashMap<String, String>,
+    doc_links: &HashMap<String, String>,
+    document: bool,
+    mark: Option<&PassageMark>,
+) -> (String, Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    let mut blocks: Vec<Block> = Vec::new();
     let mut toc: Vec<serde_json::Value> = Vec::new();
+    let mut outline: Vec<serde_json::Value> = Vec::new();
     let mut slug_counts: HashMap<String, usize> = HashMap::new();
-    let mut paragraph: Vec<String> = Vec::new();
-    let mut items: Vec<String> = Vec::new();
+    let mut paragraph: Vec<(String, usize)> = Vec::new();
+    let mut items: Vec<(String, usize)> = Vec::new();
     let mut fence_lang: Option<String> = None;
+    let mut fence_start = 0usize;
     let mut fence_lines: Vec<String> = Vec::new();
     let mut table_cols: Option<usize> = None;
     let mut table_align: Vec<Option<&str>> = Vec::new();
-    let mut table_rows: Vec<String> = Vec::new();
+    let mut table_rows: Vec<(String, usize)> = Vec::new();
+    let mut title_heading_seen = false;
 
     macro_rules! flush_paragraph {
         () => {
             if !paragraph.is_empty() {
-                let joined = paragraph.join(" ");
-                out.push(format!("<p>{}</p>", inline(&joined, link_map)));
+                let joined = paragraph
+                    .iter()
+                    .map(|(line, _)| line.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let span = (
+                    paragraph.first().map(|(_, l)| *l).unwrap_or(0),
+                    paragraph.last().map(|(_, l)| *l + 1).unwrap_or(0),
+                );
+                blocks.push(Block {
+                    html: format!("<p>{}</p>", inline(&joined, link_map, doc_links)),
+                    span,
+                });
                 paragraph.clear();
             }
         };
@@ -293,9 +457,16 @@ pub fn render_markdown_with_toc(
             if !items.is_empty() {
                 let lis: Vec<String> = items
                     .iter()
-                    .map(|item| format!("<li>{}</li>", inline(item, link_map)))
+                    .map(|(item, _)| format!("<li>{}</li>", inline(item, link_map, doc_links)))
                     .collect();
-                out.push(format!("<ul>{}</ul>", lis.concat()));
+                let span = (
+                    items.first().map(|(_, l)| *l).unwrap_or(0),
+                    items.last().map(|(_, l)| *l + 1).unwrap_or(0),
+                );
+                blocks.push(Block {
+                    html: format!("<ul>{}</ul>", lis.concat()),
+                    span,
+                });
                 items.clear();
             }
         };
@@ -303,15 +474,34 @@ pub fn render_markdown_with_toc(
     macro_rules! flush_table {
         () => {
             if let Some(cols) = table_cols {
-                let header = &table_rows[0];
+                let (header, _) = &table_rows[0];
                 let body = &table_rows[2..];
-                if body.iter().all(|row| split_row(row).len() == cols) {
-                    out.push("<table>".into());
-                    out.push(emit_table_row(header, "th", &table_align, link_map));
-                    for row in body {
-                        out.push(emit_table_row(row, "td", &table_align, link_map));
+                if body.iter().all(|(row, _)| split_row(row).len() == cols) {
+                    let span = (
+                        table_rows.first().map(|(_, l)| *l).unwrap_or(0),
+                        table_rows.last().map(|(_, l)| *l + 1).unwrap_or(0),
+                    );
+                    let mut html = String::from("<table>\n");
+                    html.push_str(&emit_table_row(
+                        header,
+                        "th",
+                        &table_align,
+                        link_map,
+                        doc_links,
+                    ));
+                    for (row, _) in body {
+                        html.push('\n');
+                        html.push_str(&emit_table_row(
+                            row,
+                            "td",
+                            &table_align,
+                            link_map,
+                            doc_links,
+                        ));
                     }
-                    out.push("</table>".into());
+                    html.push('\n');
+                    html.push_str("</table>");
+                    blocks.push(Block { html, span });
                 } else {
                     paragraph.extend(table_rows.iter().cloned());
                 }
@@ -321,8 +511,22 @@ pub fn render_markdown_with_toc(
             }
         };
     }
+    macro_rules! push_fence {
+        ($lang:expr, $end:expr) => {
+            let body = fence_lines.join("\n");
+            let html = if $lang == "mermaid" && !document {
+                format!("<pre class=\"mermaid\">{body}</pre>")
+            } else {
+                format!("<pre><code>{body}</code></pre>")
+            };
+            blocks.push(Block {
+                html,
+                span: (fence_start, $end),
+            });
+        };
+    }
 
-    for raw in text.split('\n') {
+    for (index, raw) in text.split('\n').enumerate() {
         let line = html_escape(raw, false);
         let fence = line
             .strip_prefix("```")
@@ -331,12 +535,7 @@ pub fn render_markdown_with_toc(
             .map(|lang| lang.to_string());
         if let Some(lang) = &fence_lang {
             if fence.is_some() {
-                let body = fence_lines.join("\n");
-                if lang == "mermaid" {
-                    out.push(format!("<pre class=\"mermaid\">{body}</pre>"));
-                } else {
-                    out.push(format!("<pre><code>{body}</code></pre>"));
-                }
+                push_fence!(lang, index + 1);
                 fence_lang = None;
                 fence_lines.clear();
             } else {
@@ -349,11 +548,12 @@ pub fn render_markdown_with_toc(
             flush_paragraph!();
             flush_list!();
             fence_lang = fence.clone();
+            fence_start = index;
             continue;
         }
         if table_cols.is_some() {
             if !line.trim().is_empty() && has_unescaped_pipe(&line) {
-                table_rows.push(line.trim().to_string());
+                table_rows.push((line.trim().to_string(), index));
                 continue;
             }
             flush_table!();
@@ -369,11 +569,35 @@ pub fn render_markdown_with_toc(
             flush_list!();
             let escaped_title = line[level..].trim_start();
             let raw_title = raw[level..].trim_start();
+            if document {
+                if !title_heading_seen {
+                    title_heading_seen = true;
+                    continue;
+                }
+                let shown = (level + 1).min(6);
+                let anchor = next_slug(&mut slug_counts, raw_title);
+                blocks.push(Block {
+                    html: format!(
+                        "<h{shown} id=\"{anchor}\">{}</h{shown}>",
+                        inline(escaped_title, link_map, doc_links)
+                    ),
+                    span: (index, index + 1),
+                });
+                outline.push(serde_json::json!({
+                    "level": shown,
+                    "text": strip_code_spans(raw_title),
+                    "anchor": anchor,
+                }));
+                continue;
+            }
             let anchor = next_slug(&mut slug_counts, raw_title);
-            out.push(format!(
-                "<h{level} id=\"{anchor}\">{}</h{level}>",
-                inline(escaped_title, link_map)
-            ));
+            blocks.push(Block {
+                html: format!(
+                    "<h{level} id=\"{anchor}\">{}</h{level}>",
+                    inline(escaped_title, link_map, doc_links)
+                ),
+                span: (index, index + 1),
+            });
             if level == 2 || level == 3 {
                 let text = strip_code_spans(raw_title);
                 toc.push(serde_json::json!({"level": level, "text": text, "anchor": anchor}));
@@ -381,15 +605,16 @@ pub fn render_markdown_with_toc(
             continue;
         }
         if !paragraph.is_empty() && is_delim_row(&line) {
-            let header_cells = split_row(paragraph.last().unwrap());
+            let (last_line, _) = paragraph.last().unwrap();
+            let header_cells = split_row(last_line);
             let align = column_alignment(&line);
-            if has_unescaped_pipe(paragraph.last().unwrap()) && header_cells.len() == align.len() {
+            if has_unescaped_pipe(last_line) && header_cells.len() == align.len() {
                 let header = paragraph.pop().unwrap();
                 flush_paragraph!();
                 flush_list!();
                 table_cols = Some(header_cells.len());
                 table_align = align;
-                table_rows = vec![header, line.trim().to_string()];
+                table_rows = vec![header, (line.trim().to_string(), index)];
                 continue;
             }
         }
@@ -399,7 +624,7 @@ pub fn render_markdown_with_toc(
             .filter(|_| line[1..].starts_with(char::is_whitespace));
         if let Some(item) = list_item {
             flush_paragraph!();
-            items.push(inline(item, link_map));
+            items.push((inline(item, link_map, doc_links), index));
             continue;
         }
         if line.trim().is_empty() {
@@ -408,21 +633,50 @@ pub fn render_markdown_with_toc(
             continue;
         }
         flush_list!();
-        paragraph.push(line.trim().to_string());
+        paragraph.push((line.trim().to_string(), index));
     }
 
     if let Some(lang) = &fence_lang {
-        let body = fence_lines.join("\n");
-        if lang == "mermaid" {
-            out.push(format!("<pre class=\"mermaid\">{body}</pre>"));
-        } else {
-            out.push(format!("<pre><code>{body}</code></pre>"));
-        }
+        let total = text.split('\n').count();
+        push_fence!(lang, total);
     }
     flush_table!();
     flush_paragraph!();
     flush_list!();
-    (out.join("\n"), toc)
+    (join_blocks(&blocks, mark), toc, outline)
+}
+
+/// Blocks joined with newlines; the blocks meeting the marked span sit inside
+/// one labelled, focusable wrapper (FR-018).
+fn join_blocks(blocks: &[Block], mark: Option<&PassageMark>) -> String {
+    let Some(mark) = mark else {
+        return blocks
+            .iter()
+            .map(|block| block.html.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+    };
+    let meets = |block: &Block| block.span.0 < mark.end && mark.start < block.span.1;
+    let mut out: Vec<String> = Vec::new();
+    let mut index = 0;
+    while index < blocks.len() {
+        if !meets(&blocks[index]) {
+            out.push(blocks[index].html.clone());
+            index += 1;
+            continue;
+        }
+        out.push(format!(
+            "<div class=\"doc-passage is-matched\" id=\"passage-{}\" tabindex=\"-1\">\
+             <p class=\"doc-passage-label\">Matched passage</p>",
+            mark.index
+        ));
+        while index < blocks.len() && meets(&blocks[index]) {
+            out.push(blocks[index].html.clone());
+            index += 1;
+        }
+        out.push("</div>".into());
+    }
+    out.join("\n")
 }
 
 #[cfg(test)]
@@ -497,5 +751,66 @@ mod tests {
             html.contains("<pre class=\"mermaid\">graph TD</pre>"),
             "{html}"
         );
+    }
+
+    #[test]
+    fn document_mode_shifts_headings_and_never_runs_mermaid() {
+        let text = "# Guide\nintro\n## Alpha\nalpha\n```mermaid\ngraph TD\n```\n###### Deep\nsix\n";
+        let (html, outline) = render_document(text, &HashMap::new(), &HashMap::new(), None);
+        assert!(
+            !html.contains("<h1"),
+            "the title heading emits nothing: {html}"
+        );
+        assert!(html.contains("<h3 id=\"alpha\">Alpha</h3>"), "{html}");
+        assert!(html.contains("<h6 id=\"deep\">Deep</h6>"), "{html}");
+        assert!(!html.contains("class=\"mermaid\""), "{html}");
+        assert!(html.contains("<pre><code>graph TD</code></pre>"), "{html}");
+        assert_eq!(outline.len(), 2);
+        assert_eq!(outline[0]["level"], 3);
+    }
+
+    #[test]
+    fn the_marked_passage_wraps_only_the_blocks_it_meets() {
+        let text = "# T\n## One\none body\n\n## Two\ntwo body\n";
+        let mark = PassageMark {
+            index: 1,
+            start: 2,
+            end: 4,
+        };
+        let (html, _) = render_document(text, &HashMap::new(), &HashMap::new(), Some(&mark));
+        assert!(
+            html.contains(
+                "<div class=\"doc-passage is-matched\" id=\"passage-1\" tabindex=\"-1\">\
+                 <p class=\"doc-passage-label\">Matched passage</p>"
+            ),
+            "{html}"
+        );
+        let marked_end = html.find("</div>").expect("wrapper closes");
+        assert!(html[..marked_end].contains("one body"), "{html}");
+        assert!(!html[..marked_end].contains("two body"), "{html}");
+        assert!(html[marked_end..].contains("two body"), "{html}");
+    }
+
+    #[test]
+    fn anchors_fragments_and_link_targets_follow_the_renderer() {
+        let text = "# Title\nintro\n## Set Up\n### Set Up\nbody\n```rust\n# Not A Head\n```\n";
+        assert_eq!(heading_anchors(text), ["set-up", "set-up-1"]);
+        assert_eq!(fragment_anchor(text, "set-up-1"), Some("set-up-1".into()));
+        assert_eq!(fragment_anchor(text, "Set Up"), Some("set-up".into()));
+        assert_eq!(fragment_anchor(text, "missing"), None);
+        assert_eq!(
+            inline_link_targets(
+                "[a](guide.md#set-up) and `code` and [b](https://x.io) and [c](g.md)"
+            ),
+            ["guide.md#set-up", "https://x.io", "g.md"]
+        );
+    }
+
+    #[test]
+    fn html_unescape_reverses_the_target_escaping_once() {
+        assert_eq!(html_unescape("Q&amp;A.md"), "Q&A.md");
+        assert_eq!(html_unescape("x&lt;y&gt;.md"), "x<y>.md");
+        assert_eq!(html_escape(&html_unescape("&amp;lt;"), false), "&amp;lt;");
+        assert_eq!(html_unescape("plain.md"), "plain.md");
     }
 }

@@ -7,16 +7,18 @@
 {% block content %}
 <section class="panel">
   <h1>Wiki</h1>
-  <p class="muted">Generated wiki pages and their promotion state.</p>
+  <p class="muted">Generated wiki pages with their promotion state, and your imported documents.</p>
   {#- The search input is an htmx trigger: typing (input changed
       delay:300ms) hx-gets the route and morph-swaps the results region
-      below — no page reload. The form stays OUTSIDE #wiki-results so the
-      swap can never touch the field; Search remains the no-htmx
-      fallback. An unreadable manifest renders the explicit error state
-      alone: the filters would filter nothing. -#}
+      below — no page reload. hx-indicator marks the region busy while the
+      request runs, which shows the "Searching…" status line inside it. The
+      form stays OUTSIDE #wiki-results so the swap can never touch the
+      field; Search remains the no-htmx fallback. An unreadable manifest
+      renders the explicit error state alone: the filters would filter
+      nothing. -#}
   {% if not manifest_error %}
-  {{ forms.form_open('/wiki', hx={'target': '#wiki-results', 'trigger': 'input changed delay:300ms'}, form_id='wiki-filters') }}
-  {{ forms.field('text', 'q', 'Search', filters.q, placeholder='title, page id, or description') }}
+  {{ forms.form_open('/wiki', hx={'target': '#wiki-results', 'trigger': 'input changed delay:300ms', 'indicator': '#wiki-results'}, form_id='wiki-filters') }}
+  {{ forms.field('text', 'q', 'Search', filters.q, placeholder='Search pages and documents by title or meaning') }}
   {{ forms.form_close('Search') }}
   <p class="window-control wiki-state-filter">
     State:
@@ -32,3 +34,4 @@
   {% include "wiki_results.html" %}
 </section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='/app.js') }}?v={{ asset_version }}"></script>{% endblock %}

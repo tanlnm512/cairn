@@ -17,7 +17,7 @@
 {% import "_links.html" as links with context %}
 
 {% macro form_open(action, hidden={}, hx=None, form_id='') -%}
-<form class="filter-bar" method="get" action="{{ action }}"{% if form_id %} id="{{ form_id }}"{% endif %}{% if hx %} hx-get="{{ action }}" hx-target="{{ hx.target }}" hx-swap="morph" hx-sync="this:replace" hx-trigger="{{ hx.trigger }}"{% endif %}>
+<form class="filter-bar" method="get" action="{{ action }}"{% if form_id %} id="{{ form_id }}"{% endif %}{% if hx %} hx-get="{{ action }}" hx-target="{{ hx.target }}" hx-swap="morph" hx-sync="this:replace" hx-trigger="{{ hx.trigger }}"{% if hx.indicator %} hx-indicator="{{ hx.indicator }}"{% endif %}{% endif %}>
   {{ links.store_field() }}
   {%- for key, value in hidden.items() %}
   <input type="hidden" name="{{ key }}" value="{{ value }}">

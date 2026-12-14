@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 mod common;
 
 /// The registered surface: every tool cairn-query ports, in catalog order.
-const EXPECTED_TOOLS: [&str; 24] = [
+const EXPECTED_TOOLS: [&str; 26] = [
     "search_symbols",
     "semantic_search",
     "find_definition",
@@ -35,6 +35,8 @@ const EXPECTED_TOOLS: [&str; 24] = [
     "file_api",
     "generate_flow",
     "federated_search",
+    "wiki_search",
+    "wiki_read",
 ];
 
 #[test]

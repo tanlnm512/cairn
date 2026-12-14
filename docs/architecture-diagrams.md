@@ -29,7 +29,7 @@ flowchart LR
     end
 
     subgraph cairn["cairn — one static binary"]
-        MCP["MCP daemon<br/>Streamable HTTP :9876 · 24 tools"]
+        MCP["MCP daemon<br/>Streamable HTTP :9876 · 26 tools"]
         CLI["CLI<br/>cairn &lt;command&gt;"]
         DASH["Dashboard<br/>127.0.0.1:8765 · read-only"]
     end
@@ -820,7 +820,7 @@ Two details that prevent whole classes of bugs:
 
 Source: `rust/crates/cairn-daemon/src/{server,tools,conn_pool,auth,healthz}.rs`.
 
-#### The 24 tools by layer
+#### The 26 tools by layer
 
 | Layer | Count | Tools | Implemented in |
 |---|---|---|---|
@@ -1340,7 +1340,7 @@ The design principle behind this layout: **golden tests pin order-invariant fact
 | `cairn-parse` | `parser_golden` | per-language symbol / edge / import extraction against committed fixtures |
 | `cairn-build` | `builder_parity` `resolver_semantics` `closure_semantics` `incremental_detect` `incremental_graft` `scip_import` `builder_scip_overlay` `embeddings_parity` | pool-size independence, resolver tiers and arity, closure distances, a grafted update equaling a full rebuild, SCIP overlay authority, swap carrying embeddings |
 | `cairn-query` | `nav_golden` `flow_golden` `golden_search` `km_golden` `federation_walk` `wiki_plan` `native_embed` | byte parity of the nav and flow tools, the plan-to-queue contract, the federation walk |
-| `cairn-daemon` | `daemon_tools` `auth_lifecycle` `tool_metrics` | the 24-tool catalog, bearer and healthz matrix, keyless write refusals, metrics retention |
+| `cairn-daemon` | `daemon_tools` `auth_lifecycle` `tool_metrics` | the 26-tool catalog, bearer and healthz matrix, keyless write refusals, metrics retention |
 | `cairn-cli` | `dashboard_parity` `impact_guard` `update_file` `import_scip_output` `init_hooks` `cli_tool_metrics` `config_display` | route parity over a synthetic store, the impact collision guard, hook installation |
 | `cairn-store` | `canonical_dump_golden` | byte equality of the canonical dump |
 

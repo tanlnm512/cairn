@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::io::Read;
 
+use pdf_extract::Object;
+
 /// Skip reason when a document yields no extractable text.
 pub const EMPTY_EXTRACTION: &str = "empty extraction";
 
@@ -13,6 +15,88 @@ pub fn convert_document(suffix: &str, bytes: &[u8]) -> Result<String, String> {
         ".pdf" => pdf_to_markdown(bytes),
         other => Err(format!("unsupported binary type: {other}")),
     }
+}
+
+/// The format's own title, or `None` when it records none or the bytes cannot be read.
+pub fn document_title(suffix: &str, bytes: &[u8]) -> Option<String> {
+    match suffix {
+        ".docx" => docx_title(bytes),
+        ".pdf" => pdf_title(bytes),
+        _ => None,
+    }
+}
+
+fn pdf_title(bytes: &[u8]) -> Option<String> {
+    let doc = pdf_extract::Document::load_mem(bytes).ok()?;
+    let Object::Reference(info_id) = doc.trailer.get(b"Info").ok()? else {
+        return None;
+    };
+    let info = doc.get_object(*info_id).ok()?.as_dict().ok()?;
+    let (_, title) = doc.dereference(info.get(b"Title").ok()?).ok()?;
+    decode_pdf_string(title.as_str().ok()?)
+}
+
+/// A PDF text string: UTF-16BE when it opens with its byte-order mark, else
+/// Latin-1 (PDFDocEncoding for every printable Latin-1 character).
+fn decode_pdf_string(raw: &[u8]) -> Option<String> {
+    let decoded = if raw.len() >= 2 && raw[0] == 0xFE && raw[1] == 0xFF {
+        let units: Vec<u16> = raw[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_be_bytes(*pair))
+            .collect();
+        String::from_utf16(&units).ok()?
+    } else {
+        raw.iter().map(|byte| *byte as char).collect()
+    };
+    let title = decoded.trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
+fn docx_title(bytes: &[u8]) -> Option<String> {
+    let cursor = std::io::Cursor::new(bytes);
+    let mut zip = zip::ZipArchive::new(cursor).ok()?;
+    let mut budget = MAX_DOCX_TOTAL_BYTES;
+    let xml = zip_part(&mut zip, "docProps/core.xml", &mut budget).ok()??;
+    core_property_title(&xml)
+}
+
+fn core_property_title(xml: &str) -> Option<String> {
+    let mut reader = quick_xml::Reader::from_str(xml);
+    let mut in_title = false;
+    let mut text = String::new();
+    while let Ok(event) = reader.read_event() {
+        match event {
+            Event::Start(ref e) => {
+                if local_name(e.name().as_ref()) == "title" {
+                    in_title = true;
+                    text.clear();
+                }
+            }
+            Event::Text(ref t) if in_title => {
+                if let Ok(decoded) = quick_xml::escape::unescape(t.as_ref()) {
+                    text.push_str(&decoded);
+                }
+            }
+            Event::GeneralRef(ref r) if in_title => {
+                if let Some(decoded) = quick_xml::escape::resolve_predefined_entity(r) {
+                    text.push_str(decoded);
+                } else if let Ok(Some(ch)) = r.resolve_char_ref() {
+                    text.push(ch);
+                }
+            }
+            Event::End(ref e) => {
+                if in_title && local_name(e.name().as_ref()) == "title" {
+                    break;
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let title = text.trim();
+    (!title.is_empty()).then(|| title.to_string())
 }
 
 /// PDF text extraction (pdf-extract) normalized to markdown paragraphs.
@@ -721,5 +805,83 @@ mod tests {
             err.contains("exceeds decompressed size limit"),
             "unexpected error: {err}"
         );
+    }
+
+    #[test]
+    fn document_title_reads_docx_core_properties() {
+        use std::io::Write;
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            writer
+                .start_file("docProps/core.xml", options)
+                .expect("start entry");
+            writer
+                .write_all(
+                    b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+                      <cp:coreProperties xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\
+                      <dc:title>Deploy &amp; Run Guide</dc:title>\
+                      </cp:coreProperties>",
+                )
+                .expect("core.xml");
+            writer.finish().expect("finish zip");
+        }
+        assert_eq!(
+            document_title(".docx", &cursor.into_inner()),
+            Some("Deploy & Run Guide".to_string())
+        );
+    }
+
+    #[test]
+    fn document_title_reads_the_pdf_info_dictionary() {
+        let pdf = pdf_with_info_title("(Deploy Guide)");
+        assert_eq!(
+            document_title(".pdf", &pdf),
+            Some("Deploy Guide".to_string())
+        );
+        let utf16 = pdf_with_info_title(
+            "<FEFF004400650070006C006F00790020004700750069\
+                                        00640065>",
+        );
+        assert_eq!(
+            document_title(".pdf", &utf16),
+            Some("Deploy Guide".to_string())
+        );
+    }
+
+    #[test]
+    fn document_title_is_none_without_a_recorded_title() {
+        assert_eq!(document_title(".md", b"# Heading"), None);
+        assert_eq!(document_title(".pdf", b"%PDF-1.4 garbage"), None);
+        assert_eq!(document_title(".docx", b"not a zip"), None);
+        assert_eq!(document_title(".pdf", &fixture_bytes("blank.pdf")), None);
+    }
+
+    fn pdf_with_info_title(title_object: &str) -> Vec<u8> {
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let objects = [
+            b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_vec(),
+            b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n".to_vec(),
+            format!("3 0 obj\n<< /Title {title_object} >>\nendobj\n").into_bytes(),
+        ];
+        let mut offsets = Vec::new();
+        for object in &objects {
+            offsets.push(out.len() as u32);
+            out.extend_from_slice(object);
+        }
+        let xref_at = out.len();
+        out.extend_from_slice(b"xref\n0 4\n0000000000 65535 f \n");
+        for offset in offsets {
+            out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size 4 /Root 1 0 R /Info 3 0 R >>\nstartxref\n{xref_at}\n%%EOF\n"
+            )
+            .as_bytes(),
+        );
+        out
     }
 }

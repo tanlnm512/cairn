@@ -11,6 +11,7 @@ mod task_queue;
 #[cfg(test)]
 mod tests;
 mod wiki;
+mod wiki_documents;
 mod workflow;
 
 pub use args::{

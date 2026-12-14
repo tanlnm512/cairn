@@ -14,7 +14,7 @@ wiring), `xtask` (dev/release tooling only — not a business flow).
 
 Entry surfaces (from source, not docs):
 
-- MCP: 24 tools registered in `rust/crates/cairn-daemon/src/tools.rs::catalog`
+- MCP: 26 tools registered in `rust/crates/cairn-daemon/src/tools.rs::catalog`
   (`catalog()`), dispatched by name at `tools.rs::dispatch`.
 - CLI: `rust/crates/cairn-cli/src/cli.rs` flattens three families:
   `CoreCommand` (`cmds_core/args.rs`), `KnowledgeCommand` (`cmds_knowledge/args.rs`),

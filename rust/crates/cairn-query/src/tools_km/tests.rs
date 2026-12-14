@@ -9,7 +9,7 @@ use yaml_rust2::yaml::Hash;
 
 use crate::tools_search::semantic_env;
 
-use super::bundle::Bundle;
+use super::bundle::{Bundle, DOCUMENT_PAGES_PREFIX};
 use super::compass_flow::{
     FlowFacts, coverage_resource, flow_coverage_key, flow_template_body, flow_to_workflow,
     gather_flow_facts, generate_flow_workflow,
@@ -44,7 +44,8 @@ use super::refs::{
 use super::scoring::score_memory;
 use super::tools::{get_compass, route_query};
 use super::util::{
-    failure_signature, format_iso_utc, parse_iso_ts, slugify, strip_private_data, unique_ref_id, ys,
+    RedactionCounts, failure_signature, format_iso_utc, parse_iso_ts, slugify, strip_private_data,
+    strip_private_data_counted, unique_ref_id, ys,
 };
 use super::validate::{check_bundle, validate_paths_stale};
 use super::workflow::{
@@ -1593,6 +1594,83 @@ fn strip_private_data_redacts_common_credential_shapes() {
             "{text:?} -> {out}"
         );
     }
+}
+
+#[test]
+fn strip_private_data_counted_counts_each_pass_once() {
+    let text = "<private>plan details</private>\n\
+                primary postgres://app:hunter2@db.internal:5432/app\n\
+                api_key=abcdefghijklmnopqrst\n\
+                plain line\n";
+    let (counted, counts) = strip_private_data_counted(text);
+    assert_eq!(counted, strip_private_data(text));
+    assert_eq!(counts.private_blocks, 1);
+    assert_eq!(counts.secrets, 2);
+    assert_eq!(counts.total(), counts.private_blocks + counts.secrets);
+    assert_eq!(
+        counted,
+        "[REDACTED]\n\
+         primary postgres://[REDACTED_SECRET]@db.internal:5432/app\n\
+         [REDACTED_SECRET]\n\
+         plain line\n"
+    );
+    let (clean, counts) = strip_private_data_counted("nothing secret here");
+    assert_eq!(clean, "nothing secret here");
+    assert_eq!(counts, RedactionCounts::default());
+}
+
+#[test]
+fn search_scored_skips_document_pages_unless_the_prefix_asks() {
+    let (_bundle_dir, bundle) = scratch_bundle("docs-guard");
+    write_memory(&bundle, "notes/entry", "entry", "runway numbers", &[]);
+    let mut page = Concept {
+        type_: "Document".into(),
+        title: Some("deploy guide".into()),
+        concept_id: "wiki/documents/deploy-guide".into(),
+        body: "runway numbers".into(),
+        ..Default::default()
+    };
+    bundle.write_concept(&mut page).expect("write page");
+
+    assert!(bundle.is_document_page("wiki/documents/deploy-guide"));
+    assert!(!bundle.is_document_page("notes/entry"));
+
+    let hits = bundle.search("runway", None).expect("search");
+    assert_eq!(
+        hits.iter()
+            .map(|c| bundle.relativize_id(&c.concept_id))
+            .collect::<Vec<_>>(),
+        vec!["notes/entry".to_string()],
+        "a document page stays out of a whole-bundle search"
+    );
+    let asked = bundle
+        .search_scored("runway", Some(DOCUMENT_PAGES_PREFIX), None)
+        .expect("search");
+    assert_eq!(
+        asked
+            .iter()
+            .map(|(_, c)| bundle.relativize_id(&c.concept_id))
+            .collect::<Vec<_>>(),
+        vec!["wiki/documents/deploy-guide".to_string()]
+    );
+}
+
+#[test]
+fn validate_paths_stale_skips_document_pages() {
+    let (_bundle_dir, bundle) = scratch_bundle("docs-stale");
+    write_memory(&bundle, "notes/entry", "entry", "Cites `DeadSym`.\n", &[]);
+    let mut page = Concept {
+        type_: "Document".into(),
+        title: Some("deploy guide".into()),
+        concept_id: "wiki/documents/deploy-guide".into(),
+        body: "Cites `DeadSym` too.\n".to_string(),
+        ..Default::default()
+    };
+    bundle.write_concept(&mut page).expect("write page");
+    let conn = Connection::open_in_memory().expect("mem db");
+    let stale = validate_paths_stale(&conn, &bundle);
+    assert_eq!(stale.len(), 1, "only the notes concept is judged");
+    assert_eq!(stale[0].concept_id, "notes/entry");
 }
 
 #[test]

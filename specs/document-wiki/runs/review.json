@@ -1,0 +1,871 @@
+{
+  "attempts": [
+    {
+      "attempt": 1,
+      "reviewers": {
+        "api": {
+          "recorded": "2026-12-13T14:02:33Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 1,
+            "NIT": 1
+          },
+          "findings": [
+            {
+              "id": "F-api-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-daemon/src/tools.rs",
+              "line": "1243",
+              "rule": "API-05",
+              "what": "FR-016 promises that wiki_read on a missing page names the pages that exist, but the implementation answers with a fixed pointer line that names no page (only the section miss names sections), so the spec requirement and the shipped error shape drift.",
+              "line_text": "F-api-01 \u00b7 WARN \u00b7 rust/crates/cairn-daemon/src/tools.rs:1243 \u00b7 API-05 \u00b7 FR-016 promises that wiki_read on a missing page names the pages that exist, but the implementation answers with a fixed pointer line that names no page (only the section miss names sections), so the spec requirement and the shipped error shape drift.",
+              "reviewer": "api",
+              "signature": "39eda850ac5effee",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-api-02",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/src/cmds_knowledge/run.rs",
+              "line": "397",
+              "rule": "API-05",
+              "what": "`cairn wiki show` declares `--db` on its command surface but the dispatch discards the value and the handler opens no store, so the advertised override is silently inert while the sibling `remove` command honors the same flag.",
+              "line_text": "F-api-02 \u00b7 NIT \u00b7 rust/crates/cairn-cli/src/cmds_knowledge/run.rs:397 \u00b7 API-05 \u00b7 `cairn wiki show` declares `--db` on its command surface but the dispatch discards the value and the handler opens no store, so the advertised override is silently inert while the sibling `remove` command honors the same flag.",
+              "reviewer": "api",
+              "signature": "03d190263cad63db",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "ux": {
+          "recorded": "2026-12-13T14:03:45Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 5,
+            "NIT": 1
+          },
+          "findings": [
+            {
+              "id": "F-ux-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "96",
+              "rule": "UX-07",
+              "what": "The dashboard shows raw format values \"md\"/\"pdf\"/\"docx\" instead of the contracted labels \"Markdown\"/\"PDF\"/\"Word\", on both the catalog Documents table and the reading-view provenance line, while MCP wiki_read maps them.",
+              "line_text": "F-ux-01 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:96 \u00b7 UX-07 \u00b7 The dashboard shows raw format values \"md\"/\"pdf\"/\"docx\" instead of the contracted labels \"Markdown\"/\"PDF\"/\"Word\", on both the catalog Documents table and the reading-view provenance line, while MCP wiki_read maps them.",
+              "reviewer": "ux",
+              "signature": "8ff6a7bf8a1d8057",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ux-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/dashboard-assets/templates/document_page.html",
+              "line": "13",
+              "rule": "UX-07",
+              "what": "The reading-view provenance line opens \"Source: {path}\" where the contract pins \"Imported from {path} \u00b7 {format} \u00b7 {n} passages\".",
+              "line_text": "F-ux-02 \u00b7 WARN \u00b7 rust/crates/cairn-cli/dashboard-assets/templates/document_page.html:13 \u00b7 UX-07 \u00b7 The reading-view provenance line opens \"Source: {path}\" where the contract pins \"Imported from {path} \u00b7 {format} \u00b7 {n} passages\".",
+              "reviewer": "ux",
+              "signature": "bbc88db238dad93c",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ux-03",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "205",
+              "rule": "UX-04",
+              "what": "Both reading-view error pages drop the contracted way-out copy \u2014 not-found stops at \"No imported document exists at this id.\" and unreadable says \"could not be read: {reason}.\" \u2014 omitting the \"Import \u2026 again with `cairn wiki import PATH`\" instruction ux.md requires of every error.",
+              "line_text": "F-ux-03 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:205 \u00b7 UX-04 \u00b7 Both reading-view error pages drop the contracted way-out copy \u2014 not-found stops at \"No imported document exists at this id.\" and unreadable says \"could not be read: {reason}.\" \u2014 omitting the \"Import \u2026 again with `cairn wiki import PATH`\" instruction ux.md requires of every error.",
+              "reviewer": "ux",
+              "signature": "6ed1edfeab4d7f0e",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ux-04",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "194",
+              "rule": "UX-05",
+              "what": "When a page write fails mid-import the command returns Err before the CLI prints any closing line, so the contracted five-count summary, redaction line and embedding line never appear and the \"{f} failed\" copy is unreachable; the user gets only the live failed line and a store-level error without totals.",
+              "line_text": "F-ux-04 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:194 \u00b7 UX-05 \u00b7 When a page write fails mid-import the command returns Err before the CLI prints any closing line, so the contracted five-count summary, redaction line and embedding line never appear and the \"{f} failed\" copy is unreachable; the user gets only the live failed line and a store-level error without totals.",
+              "reviewer": "ux",
+              "signature": "0caf7ad0585ac628",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ux-05",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/dashboard-assets/templates/wiki_results.html",
+              "line": "27",
+              "rule": "UX-01",
+              "what": "The catalog has no \"Wiki pages\" section heading, so the two labelled level-2 sections ux.md draws reduce to repo headings plus \"Documents ({n})\" \u2014 code honors NFR-010's \"differs only by its documents section\" over ux.md's section-headings clause.",
+              "line_text": "F-ux-05 \u00b7 WARN \u00b7 rust/crates/cairn-cli/dashboard-assets/templates/wiki_results.html:27 \u00b7 UX-01 \u00b7 The catalog has no \"Wiki pages\" section heading, so the two labelled level-2 sections ux.md draws reduce to repo headings plus \"Documents ({n})\" \u2014 code honors NFR-010's \"differs only by its documents section\" over ux.md's section-headings clause.",
+              "reviewer": "ux",
+              "signature": "db3f9458bc03ea9e",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ux-06",
+              "level": "NIT",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "90",
+              "rule": "UX-07",
+              "what": "The store-write error prints \"Error: cannot write the store: {reason}.\" with a trailing period ux.md's exact copy omits.",
+              "line_text": "F-ux-06 \u00b7 NIT \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:90 \u00b7 UX-07 \u00b7 The store-write error prints \"Error: cannot write the store: {reason}.\" with a trailing period ux.md's exact copy omits.",
+              "reviewer": "ux",
+              "signature": "d7376ca593ca48b9",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "ui": {
+          "recorded": "2026-12-13T14:07:11Z",
+          "counts": {
+            "BLOCK": 1,
+            "WARN": 3,
+            "NIT": 2
+          },
+          "findings": [
+            {
+              "id": "F-ui-01",
+              "level": "BLOCK",
+              "path": "rust/crates/cairn-cli/dashboard-assets/templates/document_page.html",
+              "line": "42",
+              "rule": "UI-01",
+              "what": "The reading view loads no app.js (no scripts block, unlike the graph/chains/history/tokens templates), so the matchMedia listener that must hold the contents disclosure open at 1100px and wider never runs while the stylesheet hides the summary there \u2014 the docked table of contents ux.md makes the view's primary action renders as an empty rail on every wide load, and the catalog's aria-busy listener and the matched-passage focus listener die with it.",
+              "line_text": "F-ui-01 \u00b7 BLOCK \u00b7 rust/crates/cairn-cli/dashboard-assets/templates/document_page.html:42 \u00b7 UI-01 \u00b7 The reading view loads no app.js (no scripts block, unlike the graph/chains/history/tokens templates), so the matchMedia listener that must hold the contents disclosure open at 1100px and wider never runs while the stylesheet hides the summary there \u2014 the docked table of contents ux.md makes the view's primary action renders as an empty rail on every wide load, and the catalog's aria-busy listener and the matched-passage focus listener die with it.",
+              "reviewer": "ui",
+              "signature": "e49317dff3f0cfd7",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "96",
+              "rule": "UI-01",
+              "what": "The catalog's format label renders the raw stored extension (\"md\", \"pdf\", \"docx\") instead of the labels ux.md pins (Markdown, PDF, Word), so the dashboard disagrees with the contract and with MCP wiki_read, which maps the same stored values through format_label.",
+              "line_text": "F-ui-02 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:96 \u00b7 UI-01 \u00b7 The catalog's format label renders the raw stored extension (\"md\", \"pdf\", \"docx\") instead of the labels ux.md pins (Markdown, PDF, Word), so the dashboard disagrees with the contract and with MCP wiki_read, which maps the same stored values through format_label.",
+              "reviewer": "ui",
+              "signature": "85eb569589d5e91f",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-03",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/dashboard-assets/templates/document_page.html",
+              "line": "13",
+              "rule": "UI-01",
+              "what": "The reading view's provenance line opens \"Source:\" where ux.md pins the prefix \"Imported from\", a visible deviation of an exact-copy element on the view's most prominent metadata line.",
+              "line_text": "F-ui-03 \u00b7 WARN \u00b7 rust/crates/cairn-cli/dashboard-assets/templates/document_page.html:13 \u00b7 UI-01 \u00b7 The reading view's provenance line opens \"Source:\" where ux.md pins the prefix \"Imported from\", a visible deviation of an exact-copy element on the view's most prominent metadata line.",
+              "reviewer": "ui",
+              "signature": "e49317dff3f0cfd7",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-04",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "205",
+              "rule": "UI-01",
+              "what": "The reading view's error states drop ux.md's pinned way out: the not-found page omits the \"Import the file again\" sentence entirely, and the unreadable page both rewords the reason (\"could not be read: x.\" against the pinned parenthetical form) and omits that sentence too.",
+              "line_text": "F-ui-04 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:205 \u00b7 UI-01 \u00b7 The reading view's error states drop ux.md's pinned way out: the not-found page omits the \"Import the file again\" sentence entirely, and the unreadable page both rewords the reason (\"could not be read: x.\" against the pinned parenthetical form) and omits that sentence too.",
+              "reviewer": "ui",
+              "signature": "85eb569589d5e91f",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-05",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "1763",
+              "rule": "UI-02",
+              "what": "The document TOC indents outline levels 4, 5 and 6 with one shared 0.75rem while level 3 gets none, so nesting beyond the second level renders flat and a document h4 entry sits at the same indent as its h3 parent.",
+              "line_text": "F-ui-05 \u00b7 NIT \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:1763 \u00b7 UI-02 \u00b7 The document TOC indents outline levels 4, 5 and 6 with one shared 0.75rem while level 3 gets none, so nesting beyond the second level renders flat and a document h4 entry sits at the same indent as its h3 parent.",
+              "reviewer": "ui",
+              "signature": "a679d2dbf5a354f6",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-06",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "1726",
+              "rule": "UI-06",
+              "what": "The new .doc-format chip invents a third neutral label shape (10px radius, transparent fill) beside the .badge pill and the code chip that already label cells in the same catalog region.",
+              "line_text": "F-ui-06 \u00b7 NIT \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:1726 \u00b7 UI-06 \u00b7 The new .doc-format chip invents a third neutral label shape (10px radius, transparent fill) beside the .badge pill and the code chip that already label cells in the same catalog region.",
+              "reviewer": "ui",
+              "signature": "a17b4402ca548537",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "code": {
+          "recorded": "2026-12-13T14:07:54Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 2,
+            "NIT": 3
+          },
+          "findings": [
+            {
+              "id": "F-code-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "96",
+              "rule": "CODE-01",
+              "what": "The dashboard renders the raw stored format value (\"md\", \"pdf\", \"docx\") as the format label and prefixes the reading-view provenance with \"Source:\", where ux.md pins the labels Markdown, PDF and Word and a provenance line beginning \"Imported from\" \u2014 the daemon maps the same values through `format_label` but the dashboard context and templates do not.",
+              "line_text": "F-code-01 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:96 \u00b7 CODE-01 \u00b7 The dashboard renders the raw stored format value (\"md\", \"pdf\", \"docx\") as the format label and prefixes the reading-view provenance with \"Source:\", where ux.md pins the labels Markdown, PDF and Word and a provenance line beginning \"Imported from\" \u2014 the daemon maps the same values through `format_label` but the dashboard context and templates do not.",
+              "reviewer": "code",
+              "signature": "9baff79816bb7e11",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-code-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "205",
+              "rule": "CODE-01",
+              "what": "The reading view's not-found and unreadable bodies drop ux.md's exact way-out sentence (\"Import the file again with `cairn wiki import PATH`\") and the unreadable page alters the pinned wording around the reason, contradicting the exact-string contract and ux.md's rule that every error says what failed and the way out.",
+              "line_text": "F-code-02 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:205 \u00b7 CODE-01 \u00b7 The reading view's not-found and unreadable bodies drop ux.md's exact way-out sentence (\"Import the file again with `cairn wiki import PATH`\") and the unreadable page alters the pinned wording around the reason, contradicting the exact-string contract and ux.md's rule that every error says what failed and the way out.",
+              "reviewer": "code",
+              "signature": "9baff79816bb7e11",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-code-03",
+              "level": "NIT",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "750",
+              "rule": "CODE-03",
+              "what": "`embed_and_store` ignores each row's INSERT result and then adds the whole batch to the embedded count, so a failed insert is reported as embedded (the run's awaiting line stays truthful because it recounts rows afterwards, but the per-file and closing embedded counts overstate).",
+              "line_text": "F-code-03 \u00b7 NIT \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:750 \u00b7 CODE-03 \u00b7 `embed_and_store` ignores each row's INSERT result and then adds the whole batch to the embedded count, so a failed insert is reported as embedded (the run's awaiting line stays truthful because it recounts rows afterwards, but the per-file and closing embedded counts overstate).",
+              "reviewer": "code",
+              "signature": "7bdf71d5626ada0e",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-code-04",
+              "level": "NIT",
+              "path": "rust/crates/cairn-query/src/tools_documents/split.rs",
+              "line": "237",
+              "rule": "CODE-02",
+              "what": "The `region_pieces` doc comment claims joining the pieces with a newline reconstructs the region text, which is false when one long line was cut at the 2,048th character (the two pieces must be concatenated directly); FR-008's no-loss rule itself holds.",
+              "line_text": "F-code-04 \u00b7 NIT \u00b7 rust/crates/cairn-query/src/tools_documents/split.rs:237 \u00b7 CODE-02 \u00b7 The `region_pieces` doc comment claims joining the pieces with a newline reconstructs the region text, which is false when one long line was cut at the 2,048th character (the two pieces must be concatenated directly); FR-008's no-loss rule itself holds.",
+              "reviewer": "code",
+              "signature": "a2cb5e70f3625d8d",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-code-05",
+              "level": "NIT",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "265",
+              "rule": "CODE-03",
+              "what": "`walk_dir` silently returns when a subdirectory cannot be listed, so every document under it is neither imported nor reported and the run still exits 0, with no skipped line or warning naming the directory.",
+              "line_text": "F-code-05 \u00b7 NIT \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:265 \u00b7 CODE-03 \u00b7 `walk_dir` silently returns when a subdirectory cannot be listed, so every document under it is neither imported nor reported and the run still exits 0, with no skipped line or warning naming the directory.",
+              "reviewer": "code",
+              "signature": "7bdf71d5626ada0e",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "security": {
+          "recorded": "2026-12-13T14:16:33Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 0
+          },
+          "findings": []
+        },
+        "data": {
+          "recorded": "2026-12-13T14:19:44Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 1,
+            "NIT": 1
+          },
+          "findings": [
+            {
+              "id": "F-data-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-store/src/schema.rs",
+              "line": "214",
+              "rule": "DATA-05",
+              "what": "The new `document_embeddings` table is a Content table the canonical dump exports, but the frozen store contract rust/golden/dump/self-corpus.norm.txt (not in the change set) has no such section and kg-normalize drops only build_runs, events, tool_metrics and dataflow, so every fresh store's dump now differs from the frozen reference and the G2 base gate fails, leaving the schema and its pinned dump contract disagreeing.",
+              "line_text": "F-data-01 \u00b7 WARN \u00b7 rust/crates/cairn-store/src/schema.rs:214 \u00b7 DATA-05 \u00b7 The new `document_embeddings` table is a Content table the canonical dump exports, but the frozen store contract rust/golden/dump/self-corpus.norm.txt (not in the change set) has no such section and kg-normalize drops only build_runs, events, tool_metrics and dataflow, so every fresh store's dump now differs from the frozen reference and the G2 base gate fails, leaving the schema and its pinned dump contract disagreeing.",
+              "reviewer": "data",
+              "signature": "644c9708a6cd3908",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-data-02",
+              "level": "NIT",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "750",
+              "rule": "DATA-06",
+              "what": "A failed INSERT OR REPLACE into document_embeddings is swallowed while `embedded` still adds `blobs.len()`, so the per-file detail and the closing Embedded line can claim vectors the store does not hold until the store-derived awaiting recount prints the truth.",
+              "line_text": "F-data-02 \u00b7 NIT \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:750 \u00b7 DATA-06 \u00b7 A failed INSERT OR REPLACE into document_embeddings is swallowed while `embedded` still adds `blobs.len()`, so the per-file detail and the closing Embedded line can claim vectors the store does not hold until the store-derived awaiting recount prints the truth.",
+              "reviewer": "data",
+              "signature": "40ad707f413d7186",
+              "status": "open",
+              "why": null
+            }
+          ]
+        }
+      },
+      "rework": true
+    },
+    {
+      "attempt": 2,
+      "reviewers": {
+        "security": {
+          "recorded": "2026-12-13T14:37:48Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 0
+          },
+          "findings": []
+        },
+        "api": {
+          "recorded": "2026-12-13T14:45:34Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 3,
+            "NIT": 1
+          },
+          "findings": [
+            {
+              "id": "F-api-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-daemon/src/tools.rs",
+              "line": "1244",
+              "rule": "API-05",
+              "what": "Re-verified still open after the fix round: FR-016 promises that `wiki_read` on a missing page names the pages that exist, but the answer is the fixed pointer line that names no pages (only the section miss names sections), so the spec requirement and the shipped error shape drift.",
+              "line_text": "F-api-01 \u00b7 WARN \u00b7 rust/crates/cairn-daemon/src/tools.rs:1244 \u00b7 API-05 \u00b7 Re-verified still open after the fix round: FR-016 promises that `wiki_read` on a missing page names the pages that exist, but the answer is the fixed pointer line that names no pages (only the section miss names sections), so the spec requirement and the shipped error shape drift.",
+              "reviewer": "api",
+              "signature": "39eda850ac5effee",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-api-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "523",
+              "rule": "API-05",
+              "what": "The import stores `doc_format: md` for a markdown file while tech.md's stored-frontmatter table pins the value `markdown` (`pdf` and `docx` match exactly), so the durable page artifact still carries a value the contract does not name even though the fix round now maps it at every display.",
+              "line_text": "F-api-02 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:523 \u00b7 API-05 \u00b7 The import stores `doc_format: md` for a markdown file while tech.md's stored-frontmatter table pins the value `markdown` (`pdf` and `docx` match exactly), so the durable page artifact still carries a value the contract does not name even though the fix round now maps it at every display.",
+              "reviewer": "api",
+              "signature": "5baf9c46dc0f9e75",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-api-03",
+              "level": "WARN",
+              "path": "rust/crates/cairn-daemon/src/tools.rs",
+              "line": "1277",
+              "rule": "API-05",
+              "what": "tech.md promises both MCP tools fit under the daemon's 60k-per-result cap, but `doc_toc` is stored and rendered with no bound (the 2,000-passage cap does not cover headings, nor their length), so a heading-heavy page pushes the `wiki_read` answer past the cap and the daemon's generic `[TRUNCATED]` notice replaces the FR-016 cut notice and swallows the rest of the contents and text.",
+              "line_text": "F-api-03 \u00b7 WARN \u00b7 rust/crates/cairn-daemon/src/tools.rs:1277 \u00b7 API-05 \u00b7 tech.md promises both MCP tools fit under the daemon's 60k-per-result cap, but `doc_toc` is stored and rendered with no bound (the 2,000-passage cap does not cover headings, nor their length), so a heading-heavy page pushes the `wiki_read` answer past the cap and the daemon's generic `[TRUNCATED]` notice replaces the FR-016 cut notice and swallows the rest of the contents and text.",
+              "reviewer": "api",
+              "signature": "39eda850ac5effee",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-api-04",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/src/cmds_knowledge/run.rs",
+              "line": "397",
+              "rule": "API-05",
+              "what": "Re-verified still open: `cairn wiki show` declares `--db` on its command surface but the dispatch discards the value and the handler opens no store, so the advertised override is silently inert while the sibling `remove` honors the same flag.",
+              "line_text": "F-api-04 \u00b7 NIT \u00b7 rust/crates/cairn-cli/src/cmds_knowledge/run.rs:397 \u00b7 API-05 \u00b7 Re-verified still open: `cairn wiki show` declares `--db` on its command surface but the dispatch discards the value and the handler opens no store, so the advertised override is silently inert while the sibling `remove` honors the same flag.",
+              "reviewer": "api",
+              "signature": "03d190263cad63db",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "ux": {
+          "recorded": "2026-12-13T14:46:08Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 0
+          },
+          "findings": []
+        },
+        "ui": {
+          "recorded": "2026-12-13T14:52:39Z",
+          "counts": {
+            "BLOCK": 1,
+            "WARN": 0,
+            "NIT": 1
+          },
+          "findings": [
+            {
+              "id": "F-ui-01",
+              "level": "BLOCK",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "1786",
+              "rule": "UI-01",
+              "what": "At 1100 CSS pixels and wider the docked table of contents cannot stay in view while the article scrolls, because the new sticky rule is neutralized by the panel's overflow scroll container, so the keep-in-view state ux.md fixes for the reading view is not delivered.",
+              "line_text": "F-ui-01 \u00b7 BLOCK \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:1786 \u00b7 UI-01 \u00b7 At 1100 CSS pixels and wider the docked table of contents cannot stay in view while the article scrolls, because the new sticky rule is neutralized by the panel's overflow scroll container, so the keep-in-view state ux.md fixes for the reading view is not delivered.",
+              "reviewer": "ui",
+              "signature": "3cb92e6468c7826d",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-02",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "1726",
+              "rule": "UI-06",
+              "what": "The `.doc-format` pill repeats every declaration of the existing `.badge` chip instead of extending it, duplicating the token set for one visual role.",
+              "line_text": "F-ui-02 \u00b7 NIT \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:1726 \u00b7 UI-06 \u00b7 The `.doc-format` pill repeats every declaration of the existing `.badge` chip instead of extending it, duplicating the token set for one visual role.",
+              "reviewer": "ui",
+              "signature": "a17b4402ca548537",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "data": {
+          "recorded": "2026-12-13T14:55:11Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 1,
+            "NIT": 0
+          },
+          "findings": [
+            {
+              "id": "F-data-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "750",
+              "rule": "DATA-03",
+              "what": "The importer writes every passage vector with a bare autocommit INSERT OR REPLACE inside its batch loop, skipping the per-batch unchecked_transaction the repo's own embed pass wraps the same kind of writes in for the sibling table, so with the store opened WAL and no synchronous pragma set a full 2,000-passage import commits per row instead of per batch of 32 and pays SQLite's default fsync per commit on a table that grows.",
+              "line_text": "F-data-01 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:750 \u00b7 DATA-03 \u00b7 The importer writes every passage vector with a bare autocommit INSERT OR REPLACE inside its batch loop, skipping the per-batch unchecked_transaction the repo's own embed pass wraps the same kind of writes in for the sibling table, so with the store opened WAL and no synchronous pragma set a full 2,000-passage import commits per row instead of per batch of 32 and pays SQLite's default fsync per commit on a table that grows.",
+              "reviewer": "data",
+              "signature": "f09737769766f4f2",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "code": {
+          "recorded": "2026-12-13T14:57:29Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 2,
+            "NIT": 0
+          },
+          "findings": [
+            {
+              "id": "F-code-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "327",
+              "rule": "CODE-02",
+              "what": "The FR-019 link map is built from targets extracted after HTML escaping, so a relative link whose target holds `&`, `<` or `>` (for example `[see](Q&A.md)` between two imported documents) is resolved against the escaped name, matches no recorded source, builds no href, and renders as literal text instead of opening the linked page.",
+              "line_text": "F-code-01 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:327 \u00b7 CODE-02 \u00b7 The FR-019 link map is built from targets extracted after HTML escaping, so a relative link whose target holds `&`, `<` or `>` (for example `[see](Q&A.md)` between two imported documents) is resolved against the escaped name, matches no recorded source, builds no href, and renders as literal text instead of opening the linked page.",
+              "reviewer": "code",
+              "signature": "75202f03be72785b",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-code-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "771",
+              "rule": "CODE-06",
+              "what": "Every import reaps `document_embeddings` rows whose doc_id is absent from the bundle of this run, so an import pointed by `--knowledge` at a different bundle while the store stays the workspace default silently deletes the workspace pages' passage vectors (search degrades to keyword-only until re-import), and the reap runs even when the import then exits with an error.",
+              "line_text": "F-code-02 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:771 \u00b7 CODE-06 \u00b7 Every import reaps `document_embeddings` rows whose doc_id is absent from the bundle of this run, so an import pointed by `--knowledge` at a different bundle while the store stays the workspace default silently deletes the workspace pages' passage vectors (search degrades to keyword-only until re-import), and the reap runs even when the import then exits with an error.",
+              "reviewer": "code",
+              "signature": "7b4eab23727dce34",
+              "status": "open",
+              "why": null
+            }
+          ]
+        }
+      },
+      "rework": true
+    },
+    {
+      "attempt": 3,
+      "reviewers": {
+        "api": {
+          "recorded": "2026-12-13T15:31:25Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 0
+          },
+          "findings": []
+        },
+        "ui": {
+          "recorded": "2026-12-13T15:31:44Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 1,
+            "NIT": 4
+          },
+          "findings": [
+            {
+              "id": "F-ui-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/dashboard-assets/templates/document_page.html",
+              "line": "11",
+              "rule": "UI-03",
+              "what": "The reading view's page title, breadcrumb title, and table-of-contents entries carry no wrap guard while the view releases the panel's overflow clipping, so a long unbroken title or heading overflows the card into page-level horizontal scroll, against ux.md's pinned bound that long titles wrap with no horizontal page scroll from 320 CSS pixels.",
+              "line_text": "F-ui-01 \u00b7 WARN \u00b7 rust/crates/cairn-cli/dashboard-assets/templates/document_page.html:11 \u00b7 UI-03 \u00b7 The reading view's page title, breadcrumb title, and table-of-contents entries carry no wrap guard while the view releases the panel's overflow clipping, so a long unbroken title or heading overflows the card into page-level horizontal scroll, against ux.md's pinned bound that long titles wrap with no horizontal page scroll from 320 CSS pixels.",
+              "reviewer": "ui",
+              "signature": "893a55b5bd5fc45f",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-02",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/dashboard-assets/templates/document_page.html",
+              "line": "22",
+              "rule": "UI-01",
+              "what": "The docked contents state ux.md specifies at 1100 CSS pixels and wider exists only under scripting: the `<details>` ships closed and the stylesheet hides its summary there, so without JavaScript the docked rail renders as an empty bordered box and the view's primary action is unreachable.",
+              "line_text": "F-ui-02 \u00b7 NIT \u00b7 rust/crates/cairn-cli/dashboard-assets/templates/document_page.html:22 \u00b7 UI-01 \u00b7 The docked contents state ux.md specifies at 1100 CSS pixels and wider exists only under scripting: the `<details>` ships closed and the stylesheet hides its summary there, so without JavaScript the docked rail renders as an empty bordered box and the view's primary action is unreachable.",
+              "reviewer": "ui",
+              "signature": "e49317dff3f0cfd7",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-03",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "1800",
+              "rule": "UI-05",
+              "what": "The matched-passage wash is a one-off `color-mix(in srgb, var(--accent) 8%, transparent)` where the design system defines and everywhere else uses the canonical soft-accent token `--accent-soft`.",
+              "line_text": "F-ui-03 \u00b7 NIT \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:1800 \u00b7 UI-05 \u00b7 The matched-passage wash is a one-off `color-mix(in srgb, var(--accent) 8%, transparent)` where the design system defines and everywhere else uses the canonical soft-accent token `--accent-soft`.",
+              "reviewer": "ui",
+              "signature": "04159c288d6abfcf",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-04",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/src/dashboard/documents.rs",
+              "line": "214",
+              "rule": "UI-05",
+              "what": "The reading view's not-found and unreadable error states render through `not_found_page` as bare unstyled HTML outside the dashboard shell, while every other state of the same feature \u2014 including the catalog's unreadable-manifest error \u2014 is a themed `base.html` page.",
+              "line_text": "F-ui-04 \u00b7 NIT \u00b7 rust/crates/cairn-cli/src/dashboard/documents.rs:214 \u00b7 UI-05 \u00b7 The reading view's not-found and unreadable error states render through `not_found_page` as bare unstyled HTML outside the dashboard shell, while every other state of the same feature \u2014 including the catalog's unreadable-manifest error \u2014 is a themed `base.html` page.",
+              "reviewer": "ui",
+              "signature": "e561f752600758ad",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-05",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "1766",
+              "rule": "UI-02",
+              "what": "The reading-view table of contents emits per-level classes down to level 6 but the stylesheet gives levels 3 through 6 one identical indent, so a deep document's nesting reads flat in its primary navigation.",
+              "line_text": "F-ui-05 \u00b7 NIT \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:1766 \u00b7 UI-02 \u00b7 The reading-view table of contents emits per-level classes down to level 6 but the stylesheet gives levels 3 through 6 one identical indent, so a deep document's nesting reads flat in its primary navigation.",
+              "reviewer": "ui",
+              "signature": "a679d2dbf5a354f6",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "security": {
+          "recorded": "2026-12-13T15:35:14Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 1,
+            "NIT": 0
+          },
+          "findings": [
+            {
+              "id": "F-security-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/cmds_knowledge/wiki_documents.rs",
+              "line": "179",
+              "rule": "SEC-01",
+              "what": "Imported document text reaches the terminal with its control sequences intact, because redaction strips only credential shapes and `normalize_text` only opening blanks, so a document can drive terminal cursor, colour, title and clipboard (OSC 52) sequences when the user runs `cairn wiki show` or reads a `cairn wiki search` excerpt \u2014 the one presentation surface of the untrusted-document boundary with no neutralization.",
+              "line_text": "F-security-01 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/cmds_knowledge/wiki_documents.rs:179 \u00b7 SEC-01 \u00b7 Imported document text reaches the terminal with its control sequences intact, because redaction strips only credential shapes and `normalize_text` only opening blanks, so a document can drive terminal cursor, colour, title and clipboard (OSC 52) sequences when the user runs `cairn wiki show` or reads a `cairn wiki search` excerpt \u2014 the one presentation surface of the untrusted-document boundary with no neutralization.",
+              "reviewer": "security",
+              "signature": "8ecb431b4676337b",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "ux": {
+          "recorded": "2026-12-13T15:38:21Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 1
+          },
+          "findings": [
+            {
+              "id": "F-ux-01",
+              "level": "NIT",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "370",
+              "rule": "UX-01",
+              "what": "Anchor jumps in the reading view have no `scroll-padding-top`/`scroll-margin-top` anywhere in the dashboard styles, so the sticky 56px topbar overlays the target of every contents entry and opened passage result, hiding the jumped-to heading and the matched passage's label and first lines at the top of the viewport.",
+              "line_text": "F-ux-01 \u00b7 NIT \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:370 \u00b7 UX-01 \u00b7 Anchor jumps in the reading view have no `scroll-padding-top`/`scroll-margin-top` anywhere in the dashboard styles, so the sticky 56px topbar overlays the target of every contents entry and opened passage result, hiding the jumped-to heading and the matched passage's label and first lines at the top of the viewport.",
+              "reviewer": "ux",
+              "signature": "d22eb0bb32a1244b",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "code": {
+          "recorded": "2026-12-13T15:39:26Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 1,
+            "NIT": 2
+          },
+          "findings": [
+            {
+              "id": "F-code-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "750",
+              "rule": "CODE-03",
+              "what": "A failed passage-vector INSERT is discarded with `let _` while the batch still counts toward `embedded`, so a store write that fails (disk full, busy database) is reported on the outcome line and the closing \"Embedded {e} passage(s).\" line as embedded even though the passage has no vector.",
+              "line_text": "F-code-01 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:750 \u00b7 CODE-03 \u00b7 A failed passage-vector INSERT is discarded with `let _` while the batch still counts toward `embedded`, so a store write that fails (disk full, busy database) is reported on the outcome line and the closing \"Embedded {e} passage(s).\" line as embedded even though the passage has no vector.",
+              "reviewer": "code",
+              "signature": "7bdf71d5626ada0e",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-code-02",
+              "level": "NIT",
+              "path": "rust/crates/cairn-query/src/tools_documents/read.rs",
+              "line": "168",
+              "rule": "CODE-02",
+              "what": "A heading whose first character is exactly the 16,001st is dropped from the cut notice's continuation list, because `entry.line > cut_line` cannot distinguish a cut at the heading's line start from a cut mid-line, so `wiki_read` says no further section begins after the cut when one begins at the cut.",
+              "line_text": "F-code-02 \u00b7 NIT \u00b7 rust/crates/cairn-query/src/tools_documents/read.rs:168 \u00b7 CODE-02 \u00b7 A heading whose first character is exactly the 16,001st is dropped from the cut notice's continuation list, because `entry.line > cut_line` cannot distinguish a cut at the heading's line start from a cut mid-line, so `wiki_read` says no further section begins after the cut when one begins at the cut.",
+              "reviewer": "code",
+              "signature": "6d9be3818f7d1ff2",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-code-03",
+              "level": "NIT",
+              "path": "rust/crates/cairn-query/src/tools_documents/split.rs",
+              "line": "237",
+              "rule": "CODE-02",
+              "what": "The region-pieces doc comment promises that joining the pieces with `\\n` gives the region text back, but a mid-line cut makes that join insert a newline the original lacks, so the stated roundtrip invariant only holds for plain concatenation.",
+              "line_text": "F-code-03 \u00b7 NIT \u00b7 rust/crates/cairn-query/src/tools_documents/split.rs:237 \u00b7 CODE-02 \u00b7 The region-pieces doc comment promises that joining the pieces with `\\n` gives the region text back, but a mid-line cut makes that join insert a newline the original lacks, so the stated roundtrip invariant only holds for plain concatenation.",
+              "reviewer": "code",
+              "signature": "a2cb5e70f3625d8d",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "data": {
+          "recorded": "2026-12-13T15:39:45Z",
+          "counts": {
+            "BLOCK": 1,
+            "WARN": 1,
+            "NIT": 0
+          },
+          "findings": [
+            {
+              "id": "F-data-01",
+              "level": "BLOCK",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "779",
+              "rule": "DATA-01",
+              "what": "The import reaps any `doc_id` absent from `bundle.list_concepts`, which silently returns an empty or partial listing when the bundle root fails to canonicalize or a directory cannot be read, so one unreadable subtree makes every import silently delete the stored vectors of pages that still exist, where the pinned model reads absence per file and keeps unreadable concepts.",
+              "line_text": "F-data-01 \u00b7 BLOCK \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:779 \u00b7 DATA-01 \u00b7 The import reaps any `doc_id` absent from `bundle.list_concepts`, which silently returns an empty or partial listing when the bundle root fails to canonicalize or a directory cannot be read, so one unreadable subtree makes every import silently delete the stored vectors of pages that still exist, where the pinned model reads absence per file and keeps unreadable concepts.",
+              "reviewer": "data",
+              "signature": "bfcecb7165a8de94",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-data-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "750",
+              "rule": "DATA-03",
+              "what": "Every passage vector is inserted by its own autocommit statement with the insert error swallowed while the passage is still counted embedded, skipping the repository's one-transaction-per-batch idiom that both cited models use, so a large document pays up to 2,000 implicit transactions on the table the contract sizes at 10,000 vectors and an outcome line can report passages as embedded that the store never held.",
+              "line_text": "F-data-02 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:750 \u00b7 DATA-03 \u00b7 Every passage vector is inserted by its own autocommit statement with the insert error swallowed while the passage is still counted embedded, skipping the repository's one-transaction-per-batch idiom that both cited models use, so a large document pays up to 2,000 implicit transactions on the table the contract sizes at 10,000 vectors and an outcome line can report passages as embedded that the store never held.",
+              "reviewer": "data",
+              "signature": "f09737769766f4f2",
+              "status": "open",
+              "why": null
+            }
+          ]
+        }
+      },
+      "rework": true
+    },
+    {
+      "attempt": 4,
+      "reviewers": {
+        "data": {
+          "recorded": "2026-12-13T16:08:39Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 0
+          },
+          "findings": []
+        },
+        "api": {
+          "recorded": "2026-12-13T16:09:29Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 0
+          },
+          "findings": []
+        },
+        "ui": {
+          "recorded": "2026-12-13T16:11:16Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 2,
+            "NIT": 0
+          },
+          "findings": [
+            {
+              "id": "F-ui-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/dashboard-assets/static/app.css",
+              "line": "1753",
+              "rule": "UI-03",
+              "what": "The reading view releases the panel's overflow clip while giving no wrap rule to its dynamic title and contents entries, so a long unbroken title (file-name-derived titles have none) overflows the page instead of wrapping, breaking the pinned bound that at 320 CSS pixels there is no horizontal page scroll because long titles and heading paths wrap.",
+              "line_text": "F-ui-01 \u00b7 WARN \u00b7 rust/crates/cairn-cli/dashboard-assets/static/app.css:1753 \u00b7 UI-03 \u00b7 The reading view releases the panel's overflow clip while giving no wrap rule to its dynamic title and contents entries, so a long unbroken title (file-name-derived titles have none) overflows the page instead of wrapping, breaking the pinned bound that at 320 CSS pixels there is no horizontal page scroll because long titles and heading paths wrap.",
+              "reviewer": "ui",
+              "signature": "0d86033e559f91d5",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ui-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/dashboard/markdown.rs",
+              "line": "577",
+              "rule": "UI-02",
+              "what": "Document mode renders every heading one level deeper than written, so a markdown document titled from its first `#` heading shows its `##` sections at h3 \u2014 two levels beneath the h1 title and bare of the h2 section styling \u2014 where ux.md pins the body's headings \"one level beneath the page title\" and a DOCX with Heading-1 sections lands those same sections on h2, making the level depend on the source format.",
+              "line_text": "F-ui-02 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/dashboard/markdown.rs:577 \u00b7 UI-02 \u00b7 Document mode renders every heading one level deeper than written, so a markdown document titled from its first `#` heading shows its `##` sections at h3 \u2014 two levels beneath the h1 title and bare of the h2 section styling \u2014 where ux.md pins the body's headings \"one level beneath the page title\" and a DOCX with Heading-1 sections lands those same sections on h2, making the level depend on the source format.",
+              "reviewer": "ui",
+              "signature": "0274aad61ab9d766",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "security": {
+          "recorded": "2026-12-13T16:11:47Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 0,
+            "NIT": 0
+          },
+          "findings": []
+        },
+        "code": {
+          "recorded": "2026-12-13T16:13:44Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 1,
+            "NIT": 0
+          },
+          "findings": [
+            {
+              "id": "F-code-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "261",
+              "rule": "CODE-03",
+              "what": "A subdirectory whose listing fails (read_dir error) is silently dropped by the walker, so every document under it gets no outcome line, no skip count and no report while the run still closes with complete-looking counts and exit 0, violating the pinned rule that every non-hidden entry gets a line and an unreadable file is reported with its reason.",
+              "line_text": "F-code-01 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:261 \u00b7 CODE-03 \u00b7 A subdirectory whose listing fails (read_dir error) is silently dropped by the walker, so every document under it gets no outcome line, no skip count and no report while the run still closes with complete-looking counts and exit 0, violating the pinned rule that every non-hidden entry gets a line and an unreadable file is reported with its reason.",
+              "reviewer": "code",
+              "signature": "7bdf71d5626ada0e",
+              "status": "open",
+              "why": null
+            }
+          ]
+        },
+        "ux": {
+          "recorded": "2026-12-13T16:14:50Z",
+          "counts": {
+            "BLOCK": 0,
+            "WARN": 2,
+            "NIT": 0
+          },
+          "findings": [
+            {
+              "id": "F-ux-01",
+              "level": "WARN",
+              "path": "rust/crates/cairn-cli/src/cmds_knowledge/wiki_documents.rs",
+              "line": "49",
+              "rule": "UX-07",
+              "what": "A `--dry-run` with a working embedding backend prints `, 0 embedded` in every `would create`/`would update` detail even though the same preview projects the redaction count, so the line ux.md draws as \"what would happen\" misstates the embedding outcome the real run produces and can read as a missing backend.",
+              "line_text": "F-ux-01 \u00b7 WARN \u00b7 rust/crates/cairn-cli/src/cmds_knowledge/wiki_documents.rs:49 \u00b7 UX-07 \u00b7 A `--dry-run` with a working embedding backend prints `, 0 embedded` in every `would create`/`would update` detail even though the same preview projects the redaction count, so the line ux.md draws as \"what would happen\" misstates the embedding outcome the real run produces and can read as a missing backend.",
+              "reviewer": "ux",
+              "signature": "9acb7b422ed0785d",
+              "status": "open",
+              "why": null
+            },
+            {
+              "id": "F-ux-02",
+              "level": "WARN",
+              "path": "rust/crates/cairn-query/src/tools_documents/import.rs",
+              "line": "261",
+              "rule": "UX-04",
+              "what": "A subdirectory whose listing fails is silently dropped from a directory import \u2014 no outcome line names it, the closing counts exclude it, and the command still exits 0, so the user cannot learn the import was partial, against NFR-007's promise that a file that cannot be read is reported with its reason.",
+              "line_text": "F-ux-02 \u00b7 WARN \u00b7 rust/crates/cairn-query/src/tools_documents/import.rs:261 \u00b7 UX-04 \u00b7 A subdirectory whose listing fails is silently dropped from a directory import \u2014 no outcome line names it, the closing counts exclude it, and the command still exits 0, so the user cannot learn the import was partial, against NFR-007's promise that a file that cannot be read is reported with its reason.",
+              "reviewer": "ux",
+              "signature": "15c3a9b714009209",
+              "status": "open",
+              "why": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

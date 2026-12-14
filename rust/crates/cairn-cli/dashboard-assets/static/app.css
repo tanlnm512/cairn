@@ -1686,6 +1686,141 @@ a.code-ref:focus code {
   font-size: 0.9rem;
 }
 
+/* ---- Wiki catalog: documents section, search status ---- */
+
+.wiki-searching {
+  display: none;
+  margin: 0.4rem 0;
+  color: var(--text-3);
+  font-size: 0.9rem;
+}
+
+#wiki-results.htmx-request .wiki-searching {
+  display: block;
+}
+
+.doc-passages {
+  margin: 0.6rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-passage-hit {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line-1) 55%, transparent);
+}
+
+.doc-passage-hit p {
+  margin: 0.2rem 0 0;
+}
+
+.doc-hit-meta {
+  font-size: 0.82rem;
+}
+
+.doc-search-note {
+  margin: 0.6rem 0;
+  font-size: 0.88rem;
+}
+
+/* The format pill: the badge geometry without the status dot. */
+.doc-format.badge::before {
+  content: none;
+}
+
+/* ---- Document reading view: contents disclosure, matched passage ---- */
+
+.doc-provenance {
+  margin-bottom: 1.1rem;
+  color: var(--text-3);
+  font-size: 0.9rem;
+}
+
+.doc-provenance code {
+  overflow-wrap: anywhere;
+}
+
+.doc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.6rem;
+  align-items: start;
+}
+
+/* Sticky docking binds to the nearest scroll container: the panel's own
+   overflow-x would trap the contents nav, so this view releases it. */
+.panel-doc-view {
+  overflow-x: visible;
+}
+
+.doc-contents summary {
+  margin-bottom: 0.45rem;
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+.doc-toc-l3,
+.doc-toc-l4,
+.doc-toc-l5,
+.doc-toc-l6 {
+  padding-left: 0.75rem;
+}
+
+@media (min-width: 1100px) {
+  .doc-layout {
+    grid-template-columns: minmax(0, 1fr) 210px;
+  }
+
+  .doc-article {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .doc-toc {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: calc(var(--topbar-h) + 1.25rem);
+  }
+
+  .doc-contents summary {
+    display: none;
+  }
+}
+
+.doc-passage {
+  margin: 0.6rem 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.doc-passage-label {
+  margin: 0 0 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--accent);
+}
+
+/* Reflow at 320 CSS pixels: long words wrap and wide blocks scroll inside
+   the article, never the page. */
+.doc-body {
+  overflow-wrap: break-word;
+}
+
+.doc-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 /* ---- Knowledge doc detail: chain, relationships, refs, provenance ---- */
 
 .doc-subpanel {
