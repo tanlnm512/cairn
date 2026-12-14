@@ -352,7 +352,7 @@ four parts.
   verifies every cited file and symbol against the graph before a result
   is promoted.
 
-![Six crates, one direction of dependence: cairn-cli on top; cairn-daemon and cairn-build above cairn-query and cairn-parse; cairn-store as the floor that every other crate reaches](docs/diagrams/crate-architecture.svg)
+![Eight crates, one direction of dependence: cairn-cli on top; cairn-daemon above cairn-query; cairn-build and cairn-query side by side above cairn-embed, cairn-util and cairn-parse; cairn-store as the floor](docs/diagrams/crate-architecture.svg)
 
 Deep dives: [architecture](docs/architecture.md) ·
 [architecture diagrams](docs/architecture-diagrams.md) ·
