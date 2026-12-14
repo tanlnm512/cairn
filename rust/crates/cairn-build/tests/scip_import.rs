@@ -793,6 +793,49 @@ fn stale_document_remains_a_join_target() {
 }
 
 #[test]
+fn a_symbol_several_documents_define_binds_within_the_referencing_document() {
+    let ws = temp_ws("duplicate-symbol");
+    let repo_id = discovered_repo_id(&ws);
+    let conn = open_store(&ws);
+    seed_graph(&conn, &repo_id);
+    let shared = "scip-x pkg 1.0.0/helper().";
+    let mut util = proto::Document {
+        relative_path: "pkg/util.py".to_string(),
+        ..proto::Document::default()
+    };
+    util.occurrences.push(occ(shared, single_line(5, 0, 6), 1));
+    let mut app = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    app.occurrences.push(occ(shared, single_line(8, 4, 10), 1));
+    app.occurrences.push(occ(shared, single_line(3, 0, 6), 0));
+    let index_path = ws.join("duplicate-symbol.scip");
+    fs::write(
+        &index_path,
+        proto::Index {
+            documents: vec![util, app],
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write index");
+
+    cairn_build::scip::importer::import_scip_file_opts(
+        &conn,
+        index_path.to_str().unwrap(),
+        ws.to_str().unwrap(),
+        false,
+    )
+    .expect("import");
+    let edges = scip_edges(&conn);
+    assert_eq!(edges.len(), 1, "{edges:?}");
+    assert_eq!(edges[0].0, "s-main");
+    assert_eq!(edges[0].1.as_deref(), Some("s-method"));
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
 fn scheme_symbol_with_in_index_definition_is_unresolved_not_external() {
     let ws = temp_ws("scheme-def");
     let repo_id = discovered_repo_id(&ws);
