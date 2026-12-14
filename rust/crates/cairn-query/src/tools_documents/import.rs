@@ -897,6 +897,7 @@ mod tests {
         assert_eq!(normalize_text("\n\n   \n"), "");
     }
 
+    #[cfg(unix)]
     fn vector_row(conn: &Connection, doc_id: &str) {
         conn.execute(
             "INSERT INTO document_embeddings \
@@ -907,6 +908,7 @@ mod tests {
         .expect("insert vector row");
     }
 
+    #[cfg(unix)]
     fn stored_rows(conn: &Connection, doc_id: &str) -> usize {
         conn.query_row(
             "SELECT COUNT(*) FROM document_embeddings WHERE doc_id = ?1",
