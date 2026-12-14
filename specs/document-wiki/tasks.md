@@ -2,6 +2,7 @@
 
 **Spec**: [spec.md](spec.md)
 **Delivered**: commit @ 0e2c8e13
+**Shipped**: PR https://github.com/tanlnm512/cairn/pull/268
 - Docs impact: docs/cli-reference.md, docs/mcp-tools.md, CHANGELOG.md, README.md, rust/README.md, docs/architecture.md, docs/modules/*, docs/flows/coverage.md, agent skill references — all updated in this change (FR-029).
 - Proof: TC-103 — user ruling 2026-12-14: the browser-only focus ring, focus order and 320px reflow are accepted on code-level evidence (the ui lens traced them on every attempt; automated TC-098 pins the structure); a person at the dashboard may still verify by eye later.
 <!-- Full-tier status holder (burndown-free per contracts/run.md).
