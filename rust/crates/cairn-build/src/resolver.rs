@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 
-/// Languages whose `calls` edges stay name-based on the repair path.
+/// Languages whose `calls` edges resolve through `resolve_generic_edge`.
 const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
 
 /// Names bound per `IN (...)` list (SQLite parameter-limit chunking).
@@ -106,6 +106,8 @@ pub struct Cand {
     pub arity: Option<i64>,
     /// Declared directly inside a callable, so no other file can name it.
     pub local: bool,
+    /// A method: reached through a receiver, never by its bare name.
+    pub method: bool,
 }
 
 /// Edge-resolution inputs: global symbol index plus repo-scoped side indexes.
@@ -166,7 +168,8 @@ fn build_symbol_index(conn: &Connection) -> rusqlite::Result<HashMap<String, Vec
     let mut index: HashMap<String, Vec<Cand>> = HashMap::new();
     let mut stmt = conn.prepare(
         "SELECT s.id AS sid, s.name AS name, s.qualified_name AS qname,
-                f.repo_id AS repo, f.id AS file_id, s.arity AS arity
+                f.repo_id AS repo, f.id AS file_id, s.arity AS arity,
+                s.kind = 'method' AS method
          FROM symbols s JOIN files f ON s.file_id = f.id
          WHERE s.kind != 'module'",
     )?;
@@ -181,6 +184,7 @@ fn build_symbol_index(conn: &Connection) -> rusqlite::Result<HashMap<String, Vec
                 file_id: r.get("file_id")?,
                 qname: r.get("qname")?,
                 arity: r.get("arity")?,
+                method: r.get("method")?,
             },
         ))
     })?;
@@ -486,6 +490,33 @@ fn receiver_match(
     same_file.next().is_none().then(|| first.id.clone())
 }
 
+/// Resolve a call from a tier with no import or type inference: a typed
+/// receiver or the caller's own file pins the target, a bare name never does.
+pub fn resolve_generic_edge(
+    target_name: &str,
+    source_file_id: &str,
+    ix: &ResolverIndexes,
+    receiver_type: Option<&str>,
+    call_arity: Option<i64>,
+) -> Verdict {
+    let Some(named) = ix.symbols_by_name.get(target_name) else {
+        return UNRESOLVED;
+    };
+    if let Some(recv) = receiver_type.filter(|r| !r.is_empty()) {
+        return receiver_match(named, recv, target_name, source_file_id, ix)
+            .map_or(UNRESOLVED, |id| exact(id, Basis::Receiver));
+    }
+    let same_file: Vec<&Cand> = named
+        .iter()
+        .filter(|c| c.file_id == source_file_id && !c.method)
+        .collect();
+    let pinned = match same_file.as_slice() {
+        [only] => Some(only.id.clone()),
+        several => arity_unique_match(several, call_arity),
+    };
+    pinned.map_or(UNRESOLVED, |id| exact(id, Basis::SameFile))
+}
+
 /// Resolve one edge target: its id, label, and the deciding tier when exact.
 pub fn resolve_edge(
     target_name: &str,
@@ -603,7 +634,13 @@ pub fn resolve_repo_edges(
         for (file_id, edges) in edges_by_file {
             for edge in edges {
                 let (target_id, label, basis) = if edge.generic_tier {
-                    UNRESOLVED
+                    resolve_generic_edge(
+                        &edge.target_name,
+                        file_id,
+                        &ix,
+                        edge.receiver_type.as_deref(),
+                        edge.call_arity,
+                    )
                 } else {
                     resolve_edge(
                         &edge.target_name,
@@ -723,7 +760,13 @@ pub fn repair_incoming_edges(
             };
             let verdict =
                 if row.kind == "calls" && GENERIC_TIER_LANGUAGES.contains(&row.language.as_str()) {
-                    UNRESOLVED
+                    resolve_generic_edge(
+                        target_name,
+                        &row.file_id,
+                        &ix,
+                        row.receiver_type.as_deref(),
+                        row.call_arity,
+                    )
                 } else {
                     resolve_edge(
                         target_name,

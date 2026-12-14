@@ -401,20 +401,63 @@ fn alias_rewrite_targets_the_last_path_segment() {
 }
 
 #[test]
-fn generic_tier_edges_stay_name_based() {
+fn generic_tier_calls_bind_by_receiver_type_or_own_file_never_by_name_alone() {
     let mut fx = fixture();
-    fx.file("f1", "r", "python")
-        .symbol("s1", "f1", "wrap", None, "function", None)
-        .edge("e1", "s1", "wrap", "calls");
-    let signal = EdgeSignal {
+    fx.file("f1", "r", "rust")
+        .file("f2", "r", "rust")
+        .symbol("s_main", "f1", "main", Some("main"), "function", None)
+        .symbol("s_local", "f1", "local", Some("local"), "function", None)
+        .symbol("s_far", "f2", "far", Some("far"), "function", None)
+        .symbol("s_store", "f2", "Store", Some("Store"), "class", None)
+        .symbol("s_open", "f2", "open", Some("Store.open"), "method", None);
+    for (id, target) in [
+        ("e_local", "local"),
+        ("e_far", "far"),
+        ("e_typed", "open"),
+        ("e_untyped", "open"),
+        ("e_bare_method", "open"),
+    ] {
+        fx.edge(id, "s_main", target, "calls");
+    }
+    let generic = |id: &str, target: &str, receiver: Option<&str>| EdgeSignal {
         generic_tier: true,
-        ..Fixture::signal("e1", "wrap")
+        receiver_type: receiver.map(str::to_string),
+        ..Fixture::signal(id, target)
     };
-    fx.resolve("r", vec![("f1", vec![signal])]);
-    assert_eq!(
-        fx.row("e1"),
-        (None, Some("wrap".into()), Some("unresolved".into()))
+    fx.resolve(
+        "r",
+        vec![(
+            "f1",
+            vec![
+                generic("e_local", "local", None),
+                generic("e_far", "far", None),
+                generic("e_typed", "open", Some("Store")),
+                generic("e_untyped", "open", Some("_")),
+                generic("e_bare_method", "open", None),
+            ],
+        )],
     );
+    assert_eq!(
+        fx.row("e_local"),
+        (Some("s_local".into()), None, Some("exact".into()))
+    );
+    assert_eq!(fx.basis("e_local").as_deref(), Some("same_file"));
+    assert_eq!(
+        fx.row("e_typed"),
+        (Some("s_open".into()), None, Some("exact".into()))
+    );
+    assert_eq!(fx.basis("e_typed").as_deref(), Some("receiver"));
+    for (id, target) in [
+        ("e_far", "far"),
+        ("e_untyped", "open"),
+        ("e_bare_method", "open"),
+    ] {
+        assert_eq!(
+            fx.row(id),
+            (None, Some(target.into()), Some("unresolved".into())),
+            "{id}"
+        );
+    }
 }
 
 #[test]

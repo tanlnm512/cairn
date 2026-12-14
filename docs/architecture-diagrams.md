@@ -205,7 +205,7 @@ Every parser walks a tree-sitter concrete syntax tree; the grammars are crates c
 | `parser_apple.rs` | swift, objc | Swift class / actor / struct / protocol; ObjC categories named `Class+Cat` |
 | `parser_web.rs` | typescript (`.ts .tsx .mts .cts`), javascript (`.js .jsx .mjs .cjs`) | relative-import resolution by index + extension probing; capitalized JSX tags → `references` |
 | `parser_sys.rs` | go, c, cpp, csharp | Go anonymous struct fields and interface elements → `embeds` |
-| `parser_sys.rs` RustTier → `generic.rs` | rust | the only generic-tier language: definitions and spans only, call edges forced `unresolved`, no import or hierarchy edges |
+| `parser_sys.rs` RustTier → `generic.rs` | rust | the only generic-tier language: definitions and spans, calls resolved only by a typed receiver (`self`, `Self::`, `Type::`) or to a free function of the same file, no import or hierarchy edges |
 
 Parsers emit `calls` (every language), `extends` / `implements`, `with` (dart), `embeds` (go), `decorates` (python) and `references`. Every reference leaves the parser **name-based**; pinning it to a target is the resolver's job (2.3).
 
@@ -240,7 +240,9 @@ Source: `rust/crates/cairn-build/src/{builder,scanner,gitignore,config,resolver}
 ```mermaid
 flowchart TD
     E["Reference edge from a parser<br/>target_name · ref_name · receiver_type · call_arity"] --> G{"Generic tier?<br/>(rust)"}
-    G -- yes --> U0["unresolved<br/>stays name-based"]
+    G -- yes --> GT{"typed receiver (self · Self:: · Type::)<br/>or a free function of the same file?"}
+    GT -- "one member / one function" --> X
+    GT -- "anything else" --> U0["unresolved<br/>stays name-based"]
     G -- no --> T0{"Tier 0 · receiver dispatch<br/>members of receiver_type,<br/>walking extends / implements ancestors"}
     T0 -- "one survivor" --> X["exact — target_id set, target_name cleared"]
     T0 -- "none or several" --> T1{"Tier 1 · same file"}
