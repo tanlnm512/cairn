@@ -85,5 +85,11 @@
       "call_arity": 0
     }
   ],
-  "imports": []
+  "imports": [
+    {
+      "imported_path": "std::collections::HashMap",
+      "line": 1,
+      "local_alias": null
+    }
+  ]
 }
