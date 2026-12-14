@@ -30,6 +30,37 @@ pub use viz::{
 /// Structural edges followed by default; service edges need opt-in.
 pub const STRUCTURAL_EDGE_KINDS: [&str; 4] = ["call", "calls", "extends", "implements"];
 
+/// Resolver tiers that pin an `exact` edge on name uniqueness alone.
+const NAME_ONLY_BASES: [&str; 2] = ["same_repo", "global"];
+
+/// Which edges a caller lookup trusts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Precision {
+    /// Every edge pinned to a target.
+    Precise,
+    /// Precise plus unresolved edges matching by name.
+    Fuzzy,
+    /// Precise minus the edges pinned on name uniqueness alone.
+    Strict,
+}
+
+impl From<bool> for Precision {
+    fn from(fuzzy: bool) -> Self {
+        if fuzzy { Self::Fuzzy } else { Self::Precise }
+    }
+}
+
+/// True when the store records the tier behind its exact edges, which
+/// `Precision::Strict` filters on.
+pub fn strict_ready(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM edges WHERE resolution_basis IS NOT NULL)",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap_or(false)
+}
+
 /// One symbol row joined with its file.
 #[derive(Clone, Debug)]
 pub struct SymbolRow {
@@ -159,8 +190,8 @@ impl SymbolSet<'_> {
     }
 }
 
-/// Edges of `kinds` (any kind when empty) whose target is in `target` and,
-/// when `fuzzy_name` is set, also edges whose `target_name` equals it.
+/// Edges of `kinds` (any kind when empty) whose target is in `target` and, when `fuzzy_name`
+/// is set, also edges whose `target_name` equals it; `strict` drops name-only exact edges.
 /// Reads `edges."column"` into the paired option only when `include_column` is set.
 pub(crate) fn caller_edges(
     conn: &Connection,
@@ -169,7 +200,16 @@ pub(crate) fn caller_edges(
     kinds: &[&str],
     limit: i64,
     include_column: bool,
+    strict: bool,
 ) -> Result<Vec<(CallerRow, Option<i64>)>, rusqlite::Error> {
+    let trust_clause = if strict {
+        format!(
+            " AND COALESCE(e.resolution_basis, '') NOT IN ('{}')",
+            NAME_ONLY_BASES.join("','")
+        )
+    } else {
+        String::new()
+    };
     let mut params: Vec<String> = Vec::new();
     let target_clause = match fuzzy_name {
         Some(name) => {
@@ -193,7 +233,7 @@ pub(crate) fn caller_edges(
          FROM edges e \
          JOIN symbols s ON e.source_id = s.id \
          JOIN files f ON s.file_id = f.id \
-         WHERE {target_clause}{} \
+         WHERE {target_clause}{}{trust_clause} \
          ORDER BY f.repo_id, f.path, e.line, s.name \
          LIMIT ?",
         kind_clause(kinds)
@@ -312,12 +352,18 @@ fn get_callers_kinds(
     kinds: &[&str],
 ) -> Result<Vec<CallerRow>, rusqlite::Error> {
     let target = symbol_id.map_or(SymbolSet::Named(name), SymbolSet::Id);
-    Ok(
-        caller_edges(conn, target, fuzzy.then_some(name), kinds, limit, false)?
-            .into_iter()
-            .map(|(row, _)| row)
-            .collect(),
-    )
+    Ok(caller_edges(
+        conn,
+        target,
+        fuzzy.then_some(name),
+        kinds,
+        limit,
+        false,
+        false,
+    )?
+    .into_iter()
+    .map(|(row, _)| row)
+    .collect())
 }
 
 /// Edges of any kind whose source is a symbol named `name` (precise omits unresolved targets).

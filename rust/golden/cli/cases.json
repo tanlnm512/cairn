@@ -11,6 +11,14 @@
    "wiki --help": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-13T12:11:04.602055+00:00"
+   },
+   "callers --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-14T07:23:09.692765+00:00"
+   },
+   "impact --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-14T07:23:12.860093+00:00"
    }
   }
  },
@@ -964,7 +972,7 @@
   {
    "label": "callers --help",
    "exit": 0,
-   "stdout": "Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched sites\n\nUsage: cairn callers [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --fuzzy         Also match unresolved edges by name\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n\nExamples:\n  cairn callers build_graph\n  cairn callers --fuzzy invoke\n",
+   "stdout": "Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched sites\n\nUsage: cairn callers [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --fuzzy         Also match unresolved edges by name\n      --strict        Leave out edges pinned on name uniqueness alone\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n\nExamples:\n  cairn callers build_graph\n  cairn callers --fuzzy invoke\n",
    "stderr": ""
   },
   {
@@ -982,7 +990,7 @@
   {
    "label": "impact --help",
    "exit": 0,
-   "stdout": "Recursive impact analysis: what breaks if SYMBOL changes\n\nUsage: cairn impact [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to analyze\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --depth <DEPTH>          Max traversal depth (1-100) [default: 10]\n      --db <DB>                SQLite DB path\n      --json                   Emit JSON\n      --refresh                Reindex drifted files before answering\n      --no-refresh             Answer from the current graph without reindexing\n      --fuzzy                  Also traverse unresolved name-only edges\n      --include-tests          List test symbols among the impacted (hidden by default)\n      --guard                  Flag cycle-carrying results above --threshold as name collisions and\n                               fall back to the dataflow index\n      --threshold <THRESHOLD>  Impacted-symbol count above which --guard treats a cycle-carrying\n                               result as a collision [default: 100]\n  -h, --help                   Print help\n",
+   "stdout": "Recursive impact analysis: what breaks if SYMBOL changes\n\nUsage: cairn impact [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to analyze\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --depth <DEPTH>          Max traversal depth (1-100) [default: 10]\n      --db <DB>                SQLite DB path\n      --json                   Emit JSON\n      --refresh                Reindex drifted files before answering\n      --no-refresh             Answer from the current graph without reindexing\n      --fuzzy                  Also traverse unresolved name-only edges\n      --strict                 Leave out edges pinned on name uniqueness alone\n      --include-tests          List test symbols among the impacted (hidden by default)\n      --guard                  Flag cycle-carrying results above --threshold as name collisions and\n                               fall back to the dataflow index\n      --threshold <THRESHOLD>  Impacted-symbol count above which --guard treats a cycle-carrying\n                               result as a collision [default: 100]\n  -h, --help                   Print help\n",
    "stderr": ""
   },
   {

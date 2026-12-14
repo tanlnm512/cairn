@@ -4,9 +4,9 @@
 use rusqlite::Connection;
 
 use super::{
-    CalleeRow, CallerRow, DefRow, SEED_CAP, callees_data, callers_data, cross_repo_dependents,
-    cross_repo_xref, find_definition, impact_analysis, is_test_symbol, rebuild_banner,
-    render_callees, render_callers, render_find_definition,
+    CalleeRow, CallerRow, DefRow, Precision, SEED_CAP, callees_data, callers_data,
+    cross_repo_dependents, cross_repo_xref, find_definition, impact_analysis, is_test_symbol,
+    rebuild_banner, render_callees, render_callers, render_find_definition,
 };
 
 const SCHEMA: &str = r#"
@@ -150,6 +150,54 @@ fn callers_follow_resolved_class_targets_and_split_precise_fuzzy() {
     // Explicit fuzzy skips the fallback flag.
     let explicit = callers_data(&conn, "missing_thing", true, 200, "").unwrap();
     assert!(!explicit.used_fallback);
+}
+
+#[test]
+fn strict_leaves_out_edges_pinned_by_name_alone() {
+    let conn = store();
+    conn.execute_batch("ALTER TABLE edges ADD COLUMN resolution_basis TEXT")
+        .unwrap();
+    assert!(!crate::graph::strict_ready(&conn));
+    conn.execute_batch(
+        "UPDATE edges SET resolution_basis = 'same_file' WHERE id = 'e4';
+         UPDATE edges SET resolution_basis = 'global' WHERE id = 'e5';",
+    )
+    .unwrap();
+    assert!(crate::graph::strict_ready(&conn));
+
+    let callers = |precision: Precision| -> Vec<String> {
+        callers_data(&conn, "helper", precision, 200, "")
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|r| r.caller_name)
+            .collect()
+    };
+    assert_eq!(callers(Precision::Precise), vec!["caller_fn", "worker"]);
+    assert_eq!(callers(Precision::Strict), vec!["worker"]);
+
+    let impacted = |precision: Precision| -> Vec<String> {
+        let mut symbols: Vec<String> = impact_analysis(&conn, "helper", 5, precision, 100, None)
+            .unwrap()
+            .impacted
+            .into_iter()
+            .map(|e| e.symbol)
+            .collect();
+        symbols.sort();
+        symbols
+    };
+    assert_eq!(
+        impacted(Precision::Precise),
+        vec!["caller_fn", "helper", "test_helper", "worker"]
+    );
+    assert_eq!(impacted(Precision::Strict), vec!["helper", "worker"]);
+
+    let none = callers_data(&conn, "missing_thing", Precision::Strict, 200, "").unwrap();
+    assert!(none.rows.is_empty() && !none.used_fallback);
+    assert_eq!(
+        render_callers(&none),
+        "No callers found for 'missing_thing' (strict: name-only matches left out)."
+    );
 }
 
 #[test]
