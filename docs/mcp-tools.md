@@ -42,8 +42,8 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 |---|---|
 | `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; seeds from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it) |
 | `find_definition` | locate a symbol's definition; `find_definition`, `get_callers`, `get_callees` and `impact_analysis` take `name` (one symbol or a comma-separated list) or `names` (a JSON array) for batch lookup |
-| `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates) |
-| `impact_analysis` | recursive blast radius (precise; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
+| `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates; `get_callers` takes `strict=true` to leave out callers pinned on name uniqueness alone) |
+| `impact_analysis` | recursive blast radius (precise; `strict=true` skips edges pinned on name uniqueness alone; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
 | `semantic_search` | the hybrid pipeline: BM25 + dense vectors fused by RRF; vectors come from the configured `CAIRN_EMBED_BACKEND` (hash by default, or an OpenAI-compatible embeddings server); a matching accepted path answers first ([path cache](#path-cache), `cache=false` skips it) |
 | `search_symbols` | FTS5 name search (wildcards, substrings, camelCase) |
 | `repo_map` | deterministic repository orientation with counts, hubs, hotspots, and dropped counts |

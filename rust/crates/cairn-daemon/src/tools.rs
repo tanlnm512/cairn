@@ -243,6 +243,23 @@ fn arg_bool_or(args: &Value, key: &str, default: bool) -> bool {
     args.get(key).and_then(Value::as_bool).unwrap_or(default)
 }
 
+fn caller_precision(conn: &Connection, args: &Value) -> Result<nav::Precision, ToolFailure> {
+    let fuzzy = arg_bool_or(args, "fuzzy", false);
+    if !arg_bool_or(args, "strict", false) {
+        return Ok(fuzzy.into());
+    }
+    if fuzzy {
+        return Err(ToolFailure("strict and fuzzy cannot be combined".into()));
+    }
+    if !cairn_query::graph::strict_ready(conn) {
+        return Err(ToolFailure(
+            "strict needs a graph that records how each exact edge was resolved; run `cairn build` first"
+                .into(),
+        ));
+    }
+    Ok(nav::Precision::Strict)
+}
+
 /// Extract one or more symbol names from `"name"` (comma-separated) or `"names"` (array).
 fn extract_symbol_names(args: &Value, tool: &str) -> Result<Vec<String>, ToolFailure> {
     let mut out: Vec<String> = Vec::new();
@@ -425,6 +442,7 @@ fn catalog_entries() -> Vec<Tool> {
                 "fuzzy": prop_default("fuzzy", "boolean", "Include unresolved name-match candidates.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum rows (1-1000).", serde_json::json!(200)),
                 "compact": prop_default("compact", "boolean", "Group callers under file headers to reduce tokens.", Value::Bool(false)),
+                "strict": prop_default("strict", "boolean", "Leave out callers pinned on name uniqueness alone; not with fuzzy.", Value::Bool(false)),
             }),
             &[],
             true,
@@ -455,6 +473,7 @@ fn catalog_entries() -> Vec<Tool> {
                 "depth": prop_default("depth", "integer", "Traversal depth (1-10; the default 3 rides the transitive-closure fast path).", serde_json::json!(3)),
                 "fuzzy": prop_default("fuzzy", "boolean", "Traverse unresolved name-match edges too.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum impacted rows (1-1000).", serde_json::json!(500)),
+                "strict": prop_default("strict", "boolean", "Skip edges pinned on name uniqueness alone; not with fuzzy.", Value::Bool(false)),
             }),
             &[],
             true,
@@ -788,13 +807,16 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             let conn = ctx.read_conn()?;
             let symbols = extract_symbol_names(args, name)?;
             let fuzzy = arg_bool_or(args, "fuzzy", false);
+            let precision = caller_precision(&conn, args)?;
             let limit = arg_i64_or(args, "limit", 200);
             let compact = arg_bool_or(args, "compact", false);
             run_symbol_batch(&symbols, |symbol| {
                 let result = match (name, compact) {
-                    ("get_callers", false) => nav::callers_text(&conn, symbol, fuzzy, limit, ""),
+                    ("get_callers", false) => {
+                        nav::callers_text(&conn, symbol, precision, limit, "")
+                    }
                     ("get_callers", true) => {
-                        nav::callers_text_compact(&conn, symbol, fuzzy, limit, "")
+                        nav::callers_text_compact(&conn, symbol, precision, limit, "")
                     }
                     (_, false) => nav::callees_text(&conn, symbol, fuzzy, limit, ""),
                     (_, true) => nav::callees_text_compact(&conn, symbol, fuzzy, limit, ""),
@@ -806,7 +828,7 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             let conn = ctx.read_conn()?;
             let symbols = extract_symbol_names(args, "impact_analysis")?;
             let depth = arg_i64_or(args, "depth", 3);
-            let fuzzy = arg_bool_or(args, "fuzzy", false);
+            let precision = caller_precision(&conn, args)?;
             let limit = arg_i64_or(args, "limit", 500);
             let namespaces = cairn_query::graph::resolve_namespaces(
                 &ctx.workspace,
@@ -817,7 +839,7 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                 .map(|(k, v)| (k.as_str(), v.as_str()))
                 .collect();
             run_symbol_batch(&symbols, |symbol| {
-                nav::impact_analysis_text(&conn, symbol, depth, fuzzy, limit, "", &ns_refs)
+                nav::impact_analysis_text(&conn, symbol, depth, precision, limit, "", &ns_refs)
                     .map_err(|e| ToolFailure(e.to_string()))
             })
         }
