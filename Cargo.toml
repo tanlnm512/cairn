@@ -29,6 +29,13 @@ all = "deny"
 [profile.release]
 strip = true
 
+# Backtraces keep file and line; variable-level debug info is dropped to keep rust/target small.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [patch.crates-io]
 # sqlite-vec vendored: carries the musl typedef fix no crates-io release has.
 sqlite-vec = { path = "rust/vendor/sqlite-vec" }

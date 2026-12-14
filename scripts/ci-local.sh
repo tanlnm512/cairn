@@ -12,6 +12,7 @@
 #   scripts/ci-local.sh precommit                 # prek run --all-files
 #   scripts/ci-local.sh rust                      # rust.yml ubuntu legs: fmt/clippy/test/deny
 #   scripts/ci-local.sh parity                    # rust-parity.yml PR leg: oracles + G2 base
+#   scripts/ci-local.sh clean                     # delete the .cache/ci-local cache
 #
 # Not mirrored (GitHub-only): PR title, dependency review, windows-latest,
 # macos runners, container/Dockerfile build, review.yml pre-submit.
@@ -40,7 +41,7 @@ warn() { printf '\033[1;33m[ci-local]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[ci-local]\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
-  sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -48,13 +49,19 @@ usage() {
 # Host side: dispatch the job into a fresh Linux container.
 # ---------------------------------------------------------------------------
 if [[ -z "${CI_LOCAL_INNER:-}" ]]; then
+  if [[ "${1:-}" == clean ]]; then
+    log "removing $REPO/$CACHE_REL"
+    rm -rf "${REPO:?}/$CACHE_REL"
+    exit 0
+  fi
+
   command -v container >/dev/null 2>&1 || die "apple \`container\` CLI not found (brew install container)"
 
   JOB="${1:-precommit}"
   case "$JOB" in
     -h|--help|help) usage 0 ;;
     precommit|rust|parity) ;;
-    *) die "unknown job '$JOB' (precommit|rust|parity)" ;;
+    *) die "unknown job '$JOB' (precommit|rust|parity|clean)" ;;
   esac
 
   # Boot the container system service if needed (idempotent, ~10s cold).
@@ -121,6 +128,8 @@ ARCH_TAG="${CI_LOCAL_ARCH##*/}"
 export CARGO_HOME="$CACHE/cargo-home"
 export CARGO_TARGET_DIR="$CACHE/cargo-target-$ARCH_TAG"
 export CAIRN_BIN="$CARGO_TARGET_DIR/release/cairn"
+# Clean-room runs rebuild from the same sources; incremental caches only cost disk.
+export CARGO_INCREMENTAL=0
 
 ensure_cargo() {
   if ! command -v cargo >/dev/null 2>&1; then
