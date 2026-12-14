@@ -37,6 +37,16 @@ impl Fixture {
         self
     }
 
+    fn file_at(&mut self, id: &str, repo: &str, language: &str, path: &str) -> &mut Self {
+        self.conn
+            .execute(
+                "INSERT INTO files (id, repo_id, path, language) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![id, repo, path, language],
+            )
+            .expect("file");
+        self
+    }
+
     fn symbol(
         &mut self,
         id: &str,
@@ -457,6 +467,64 @@ fn generic_tier_calls_bind_by_receiver_type_or_own_file_never_by_name_alone() {
             (None, Some(target.into()), Some("unresolved".into())),
             "{id}"
         );
+    }
+}
+
+#[test]
+fn generic_tier_calls_follow_a_module_path_to_its_one_function() {
+    let mut fx = fixture();
+    fx.file_at("f_main", "r", "rust", "app/src/main.rs")
+        .file_at("f_store", "r", "rust", "app/src/store.rs")
+        .file_at("f_b_store", "r", "rust", "lib-b/src/store.rs")
+        .file_at("f_b_util", "r", "rust", "lib-b/src/util/mod.rs")
+        .symbol("s_main", "f_main", "main", Some("main"), "function", None)
+        .symbol("s_open", "f_store", "open", Some("open"), "function", None)
+        .symbol(
+            "s_b_open",
+            "f_b_store",
+            "open",
+            Some("open"),
+            "function",
+            None,
+        )
+        .symbol("s_tick", "f_b_util", "tick", Some("tick"), "function", None)
+        .import("i1", "f_main", "crate::store::open", None)
+        .import("i2", "f_main", "lib_b::util", None)
+        .import("i3", "f_main", "lib_b::util::tick", Some("beat"));
+    let calls = [
+        ("e_imported", "open", None, Some("s_open")),
+        ("e_spelled", "open", Some("lib_b::store"), Some("s_b_open")),
+        ("e_through_use", "tick", Some("util"), Some("s_tick")),
+        ("e_aliased", "beat", None, Some("s_tick")),
+        ("e_relative", "open", Some("super::store"), None),
+        ("e_external", "open", Some("fs"), None),
+    ];
+    let mut signals = Vec::new();
+    for (id, target, receiver, _) in calls {
+        fx.edge(id, "s_main", target, "calls");
+        signals.push(EdgeSignal {
+            generic_tier: true,
+            receiver_type: receiver.map(str::to_string),
+            ..Fixture::signal(id, target)
+        });
+    }
+    fx.resolve("r", vec![("f_main", signals)]);
+    for (id, target, _, bound) in calls {
+        match bound {
+            Some(symbol) => {
+                assert_eq!(
+                    fx.row(id),
+                    (Some(symbol.into()), None, Some("exact".into())),
+                    "{id}"
+                );
+                assert_eq!(fx.basis(id).as_deref(), Some("import"), "{id}");
+            }
+            None => assert_eq!(
+                fx.row(id),
+                (None, Some(target.into()), Some("unresolved".into())),
+                "{id}"
+            ),
+        }
     }
 }
 

@@ -116,6 +116,8 @@ pub struct ResolverIndexes {
     pub aliases_by_file: HashMap<String, HashMap<String, String>>,
     pub members_by_type: HashMap<(String, String), Vec<String>>,
     pub ancestors: HashMap<String, Vec<String>>,
+    /// file id -> (repo, repo-relative path).
+    pub files: HashMap<String, (String, String)>,
 }
 
 /// One edge awaiting resolution (the builder's in-memory signal slots).
@@ -141,6 +143,7 @@ impl ResolverIndexes {
             aliases_by_file,
             members_by_type,
             ancestors,
+            files: build_file_index(conn)?,
         })
     }
 }
@@ -157,6 +160,12 @@ fn callable_local_ids(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
          WHERE c.kind = 'contains' AND c.target_id IS NOT NULL AND p.kind IN ({kinds})"
     ))?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    rows.collect()
+}
+
+fn build_file_index(conn: &Connection) -> rusqlite::Result<HashMap<String, (String, String)>> {
+    let mut stmt = conn.prepare("SELECT id, repo_id, path FROM files")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
     rows.collect()
 }
 
@@ -488,8 +497,76 @@ fn receiver_match(
     same_file.next().is_none().then(|| first.id.clone())
 }
 
-/// Resolve a call from a tier with no import or type inference: a typed
-/// receiver or the caller's own file pins the target, a bare name never does.
+/// The crate directory and module path a Rust source file defines:
+/// `a/b/src/x/y.rs` is module `x::y` of the crate at `a/b`.
+fn crate_module(path: &str) -> Option<(&str, Vec<&str>)> {
+    let (crate_dir, in_src) = match path.rsplit_once("/src/") {
+        Some(split) => split,
+        None => ("", path.strip_prefix("src/")?),
+    };
+    let mut module: Vec<&str> = in_src.strip_suffix(".rs")?.split('/').collect();
+    if module.last() == Some(&"mod") || matches!(module.as_slice(), ["lib"] | ["main"]) {
+        module.pop();
+    }
+    (module.first() != Some(&"bin")).then_some((crate_dir, module))
+}
+
+/// The one free function among `named` that the module path `module` (its
+/// crate root first) holds, as seen from `source_file_id`.
+fn module_function(
+    named: &[Cand],
+    module: &[&str],
+    source_file_id: &str,
+    ix: &ResolverIndexes,
+    call_arity: Option<i64>,
+) -> Option<String> {
+    let (root, submodules) = module.split_first()?;
+    let (source_repo, source_path) = ix.files.get(source_file_id)?;
+    let source_crate = crate_module(source_path).map(|(dir, _)| dir);
+    let in_named_crate = |repo: &str, dir: &str| match *root {
+        "self" | "super" => false,
+        "crate" => repo == source_repo && Some(dir) == source_crate,
+        name => {
+            dir.rsplit('/')
+                .next()
+                .map(|d| d.replace('-', "_"))
+                .as_deref()
+                == Some(name)
+        }
+    };
+    let held: Vec<&Cand> = named
+        .iter()
+        .filter(|c| !c.method && !c.local)
+        .filter(|c| {
+            ix.files
+                .get(&c.file_id)
+                .and_then(|(repo, path)| Some((repo, crate_module(path)?)))
+                .is_some_and(|(repo, (dir, held_in))| {
+                    held_in == submodules && in_named_crate(repo, dir)
+                })
+        })
+        .collect();
+    match held.as_slice() {
+        [only] => Some(only.id.clone()),
+        several => arity_unique_match(several, call_arity),
+    }
+}
+
+/// The path `use` binds `name` to in `file_id`, by alias or by last segment.
+fn imported_path<'a>(name: &str, file_id: &str, ix: &'a ResolverIndexes) -> Option<&'a str> {
+    if let Some(path) = ix.aliases_by_file.get(file_id).and_then(|a| a.get(name)) {
+        return Some(path);
+    }
+    ix.imports_by_file
+        .get(file_id)?
+        .iter()
+        .map(String::as_str)
+        .find(|path| path.rsplit("::").next() == Some(name))
+}
+
+/// Resolve a call from a tier with no type inference: a typed receiver, the
+/// caller's own file, or a module path spelled by the call or a `use` pins
+/// the target; a bare name alone never does.
 pub fn resolve_generic_edge(
     target_name: &str,
     source_file_id: &str,
@@ -497,14 +574,26 @@ pub fn resolve_generic_edge(
     receiver_type: Option<&str>,
     call_arity: Option<i64>,
 ) -> Verdict {
-    let Some(named) = ix.symbols_by_name.get(target_name) else {
-        return UNRESOLVED;
+    let no_cands: Vec<Cand> = Vec::new();
+    let named = |name: &str| ix.symbols_by_name.get(name).unwrap_or(&no_cands);
+    let in_module = |path: &str, function: &str| {
+        let module: Vec<&str> = path.split("::").collect();
+        module_function(named(function), &module, source_file_id, ix, call_arity)
+            .map_or(UNRESOLVED, |id| exact(id, Basis::Import))
     };
     if let Some(recv) = receiver_type.filter(|r| !r.is_empty()) {
-        return receiver_match(named, recv, target_name, source_file_id, ix)
-            .map_or(UNRESOLVED, |id| exact(id, Basis::Receiver));
+        if !cairn_parse::generic::is_module_path(recv) {
+            return receiver_match(named(target_name), recv, target_name, source_file_id, ix)
+                .map_or(UNRESOLVED, |id| exact(id, Basis::Receiver));
+        }
+        let (head, rest) = recv.split_once("::").unwrap_or((recv, ""));
+        return match imported_path(head, source_file_id, ix) {
+            Some(imported) if rest.is_empty() => in_module(imported, target_name),
+            Some(imported) => in_module(&format!("{imported}::{rest}"), target_name),
+            None => in_module(recv, target_name),
+        };
     }
-    let same_file: Vec<&Cand> = named
+    let same_file: Vec<&Cand> = named(target_name)
         .iter()
         .filter(|c| c.file_id == source_file_id && !c.method)
         .collect();
@@ -512,7 +601,13 @@ pub fn resolve_generic_edge(
         [only] => Some(only.id.clone()),
         several => arity_unique_match(several, call_arity),
     };
-    pinned.map_or(UNRESOLVED, |id| exact(id, Basis::SameFile))
+    if let Some(id) = pinned {
+        return exact(id, Basis::SameFile);
+    }
+    match imported_path(target_name, source_file_id, ix).and_then(|p| p.rsplit_once("::")) {
+        Some((module, function)) => in_module(module, function),
+        None => UNRESOLVED,
+    }
 }
 
 /// Resolve one edge target: its id, label, and the deciding tier when exact.
@@ -736,6 +831,7 @@ pub fn repair_incoming_edges(
     // scoped to the source repo, mirroring resolve_repo_edges.
     let mut ix = ResolverIndexes {
         symbols_by_name: build_symbol_index(conn)?,
+        files: build_file_index(conn)?,
         ..ResolverIndexes::default()
     };
     (ix.imports_by_file, ix.aliases_by_file) = build_import_index(conn, None)?;

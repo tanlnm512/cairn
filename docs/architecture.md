@@ -54,7 +54,8 @@ decoupled task queue. The platform direction is recorded in
 - Rust sources use the generic tree-sitter tier with a pinned grammar. It
   records definitions and spans and resolves a call only where its syntax
   pins the target — a free function of the same file, `self.method()`,
-  `Self::f()` and `Type::f()` — leaving every other call `unresolved`, and
+  `Self::f()`, `Type::f()`, and a function a `use` or a module path names
+  in its defining file — leaving every other call `unresolved`, and
   records `.rs` files as parser-unavailable skips when the grammar cannot load.
 - `cairn.json` `include_nested_repos` defaults to false. When true, initialized
   submodules and nested child repositories are indexed once under
