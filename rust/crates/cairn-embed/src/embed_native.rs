@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 
 use fastembed::{EmbeddingModel, TextEmbedding, TextInitOptions};
 
-use crate::tools_search::NATIVE_HF_MODEL_ID;
+use crate::NATIVE_HF_MODEL_ID;
 
 /// The warm model; one instance process-wide, every batch serialized.
 static MODEL: OnceLock<Result<Mutex<TextEmbedding>, String>> = OnceLock::new();

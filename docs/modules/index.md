@@ -2,7 +2,7 @@
 
 ← [Architecture](../architecture.md) · Generated map: [module-map.md](module-map.md)
 
-Every engine source file under `rust/crates/cairn-{store,parse,build,query,daemon,cli}/src`
+Every engine source file under `rust/crates/cairn-{util,store,embed,parse,build,query,daemon,cli}/src`
 belongs to exactly one module. The registry
 ([modules.json](modules.json)) names the modules, their files, flows,
 surfaces, tables, allowed imports and tests; [module-map.md](module-map.md)
@@ -26,9 +26,12 @@ registry drift. The debt still tolerated lives in
 - Each table has exactly one writing module (see the ownership table in
   [module-map.md](module-map.md)). Schema DDL in `store.schema` is exempt;
   the staged swap's database-to-database copies are not table writes.
+- `cairn-util` and `cairn-embed` sit below both engines: `cairn-build` and
+  `cairn-query` import them, and `cairn-build` never imports `cairn-query`.
+  What the build needs from the query side arrives as a trait the CLI
+  implements (`ConceptSource`, `ImpactSource`).
 - `query.util` and `build.util` import nothing from their own crates — they
-  are the shared-helper floor. `cairn-util` and `cairn-embed` will take over
-  the first role in a follow-up phase.
+  are each crate's shared-helper floor.
 
 ## Triage recipe
 

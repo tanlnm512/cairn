@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `exact` edges record which resolver tier pinned them in the new `edges.resolution_basis` column (`receiver`, `same_file`, `import`, `same_repo`, `global`; added by a migration, filled on the next build or update). `same_repo` and `global` mean the one definition of that name was picked on name uniqueness alone; `cairn report` counts them per language as `exact_name_only` and prints `N by name only` beside the exact share.
+- `cairn-build` no longer depends on `cairn-query`. The embedding backends live in a new `cairn-embed` crate and the JSON rendering helpers in `cairn-util`; both engines import them, and `cairn_query::tools_search`, `cairn_query::http` and `cairn_query::json_compat` keep re-exporting the same names. `cairn_build::embeddings` reads concepts through a `ConceptSource` trait and `cairn_build::dataflow::build_dataflow_index` takes the traversal as an `ImpactSource`; the CLI supplies both.
 
 ### Fixed
 - A reference no longer resolves to a symbol declared inside another file's function or method. Such a symbol has no name outside its own file, yet a unique one was bound as `exact`: a call to an external `run()` became a caller of a test's nested `run`, which put unrelated production code into that test's callers and impact. These references are now `unresolved` (or resolve to the remaining nameable definition).

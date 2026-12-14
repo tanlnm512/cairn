@@ -4,9 +4,11 @@ members = [
     "rust/crates/cairn-build",
     "rust/crates/cairn-cli",
     "rust/crates/cairn-daemon",
+    "rust/crates/cairn-embed",
     "rust/crates/cairn-parse",
     "rust/crates/cairn-query",
     "rust/crates/cairn-store",
+    "rust/crates/cairn-util",
     "rust/crates/xtask",
     "rust/vendor/tree-sitter-dart",
 ]

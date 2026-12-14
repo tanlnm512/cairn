@@ -27,8 +27,7 @@ pub use viz::{
     get_symbol_neighbors, get_symbol_overview, to_dot, to_html, to_json, to_mermaid, viz_embed,
 };
 
-/// Structural edges followed by default; service edges need opt-in.
-pub const STRUCTURAL_EDGE_KINDS: [&str; 4] = ["call", "calls", "extends", "implements"];
+pub use cairn_store::schema::STRUCTURAL_EDGE_KINDS;
 
 /// Resolver tiers that pin an `exact` edge on name uniqueness alone.
 const NAME_ONLY_BASES: [&str; 2] = ["same_repo", "global"];

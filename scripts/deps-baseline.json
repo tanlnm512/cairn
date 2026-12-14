@@ -34,6 +34,11 @@
       "tokio",
       "tokio-util"
     ],
+    "cairn-embed": [
+      "fastembed",
+      "serde_json",
+      "sha2"
+    ],
     "cairn-parse": [
       "serde_json",
       "sha2",
@@ -54,7 +59,6 @@
       "tree-sitter-typescript"
     ],
     "cairn-query": [
-      "fastembed",
       "pdf-extract",
       "quick-xml",
       "regex",
@@ -71,6 +75,10 @@
     ],
     "cairn-tree-sitter-dart": [
       "tree-sitter-language"
+    ],
+    "cairn-util": [
+      "serde_json",
+      "yaml-rust2"
     ],
     "xtask": [
       "clap",

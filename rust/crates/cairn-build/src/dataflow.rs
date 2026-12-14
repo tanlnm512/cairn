@@ -125,6 +125,19 @@ fn public_symbols(conn: &Connection) -> Result<Vec<(String, String)>, String> {
     Ok(distinct)
 }
 
+/// The graph reads a dataflow row is computed from.
+pub trait ImpactSource {
+    /// (symbol, repo) of every transitive caller of `name`.
+    fn callers(&self, conn: &Connection, name: &str) -> Result<Vec<(String, String)>, String>;
+    /// Repos that depend on `repo`.
+    fn dependents(
+        &self,
+        conn: &Connection,
+        workspace: &Path,
+        repo: &str,
+    ) -> Result<Vec<String>, String>;
+}
+
 struct DataflowPayload {
     within: Vec<String>,
     cross: Vec<String>,
@@ -137,17 +150,17 @@ fn compute_dataflow_row(
     name: &str,
     repo: &str,
     cross_cache: &mut std::collections::HashMap<String, Vec<String>>,
+    source: &dyn ImpactSource,
 ) -> DataflowPayload {
     let mut errors: Vec<String> = Vec::new();
     let mut within: Vec<String> = Vec::new();
-    match cairn_query::graph::impact_analysis(conn, name, 5, false, 500) {
-        Ok(impact) => {
-            let mut names: BTreeSet<String> = BTreeSet::new();
-            for item in &impact.impacted {
-                if item.symbol != name && item.repo == repo {
-                    names.insert(item.symbol.clone());
-                }
-            }
+    match source.callers(conn, name) {
+        Ok(callers) => {
+            let names: BTreeSet<String> = callers
+                .into_iter()
+                .filter(|(symbol, caller_repo)| symbol != name && caller_repo == repo)
+                .map(|(symbol, _)| symbol)
+                .collect();
             within = names.into_iter().collect();
         }
         Err(e) => {
@@ -158,10 +171,8 @@ fn compute_dataflow_row(
         cached.clone()
     } else {
         let mut cross = Vec::new();
-        let env_raw = std::env::var("CAIRN_REPO_NAMESPACES").ok();
-        let namespaces = cairn_query::graph::resolve_namespaces(workspace, env_raw.as_deref());
-        match cairn_query::graph::cross_repo_deps(conn, repo, &namespaces) {
-            Ok(xref) => cross = xref.dependents.iter().map(|d| d.repo.clone()).collect(),
+        match source.dependents(conn, workspace, repo) {
+            Ok(dependents) => cross = dependents,
             Err(e) => errors.push(format!("cross_repo_deps: {e}")),
         }
         cross_cache.insert(repo.to_string(), cross.clone());
@@ -205,6 +216,7 @@ pub fn build_dataflow_index(
     conn: &mut Connection,
     workspace: &str,
     max_symbols: Option<i64>,
+    source: &dyn ImpactSource,
 ) -> Result<usize, String> {
     let max_symbols = resolve_max_symbols(max_symbols);
     let workspace = Path::new(workspace)
@@ -228,7 +240,8 @@ pub fn build_dataflow_index(
         std::collections::HashMap::new();
     let mut computed: Vec<(String, String, DataflowPayload)> = Vec::with_capacity(symbols.len());
     for (name, repo) in symbols {
-        let payload = compute_dataflow_row(conn, &workspace, &name, &repo, &mut cross_cache);
+        let payload =
+            compute_dataflow_row(conn, &workspace, &name, &repo, &mut cross_cache, source);
         computed.push((name, repo, payload));
     }
 
@@ -312,6 +325,30 @@ pub fn symbol_exists(conn: &Connection, symbol: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Direct callers read from the edges table; no repo depends on another.
+    struct DirectCallers;
+
+    impl ImpactSource for DirectCallers {
+        fn callers(&self, conn: &Connection, name: &str) -> Result<Vec<(String, String)>, String> {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT s.name, f.repo_id FROM edges e \
+                     JOIN symbols t ON t.id = e.target_id \
+                     JOIN symbols s ON s.id = e.source_id \
+                     JOIN files f ON f.id = s.file_id WHERE t.name = ?1",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([name], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+        }
+
+        fn dependents(&self, _: &Connection, _: &Path, _: &str) -> Result<Vec<String>, String> {
+            Ok(Vec::new())
+        }
+    }
+
     fn test_store() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db");
         cairn_store::schema::apply_schema(&conn).expect("schema");
@@ -365,7 +402,10 @@ mod tests {
         seed_symbol(&conn, "s2", "f1", "beta");
         seed_call(&conn, "e1", "s2", "s1", "alpha");
 
-        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        assert_eq!(
+            build_dataflow_index(&mut conn, ".", None, &DirectCallers).unwrap(),
+            2
+        );
         assert!(!is_dataflow_stale(&conn));
         let row = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
         assert!(!row.stale);
@@ -377,7 +417,10 @@ mod tests {
         let stale_row = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
         assert!(stale_row.stale);
 
-        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        assert_eq!(
+            build_dataflow_index(&mut conn, ".", None, &DirectCallers).unwrap(),
+            2
+        );
         assert!(!is_dataflow_stale(&conn));
         let refreshed = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
         assert!(!refreshed.stale);
@@ -393,7 +436,10 @@ mod tests {
         seed_symbol(&conn, "sb1", "fb", "shared");
         seed_symbol(&conn, "sb2", "fb", "zeta");
 
-        assert_eq!(build_dataflow_index(&mut conn, ".", Some(10)).unwrap(), 4);
+        assert_eq!(
+            build_dataflow_index(&mut conn, ".", Some(10), &DirectCallers).unwrap(),
+            4
+        );
         assert!(!is_dataflow_truncated(&conn));
         let before = get_dataflow(&conn, "shared").unwrap().expect("shared row");
         assert!(before.ambiguous);
@@ -404,7 +450,10 @@ mod tests {
             .unwrap();
         crate::state::mark_derived_stale(&conn);
 
-        assert_eq!(build_dataflow_index(&mut conn, ".", Some(2)).unwrap(), 2);
+        assert_eq!(
+            build_dataflow_index(&mut conn, ".", Some(2), &DirectCallers).unwrap(),
+            2
+        );
         assert!(is_dataflow_truncated(&conn));
         assert!(!is_dataflow_stale(&conn));
         assert!(
@@ -421,7 +470,10 @@ mod tests {
         assert!(!shared.stale);
 
         // Full uncapped build restores coverage and clears the truncated flag.
-        assert_eq!(build_dataflow_index(&mut conn, ".", Some(10)).unwrap(), 3);
+        assert_eq!(
+            build_dataflow_index(&mut conn, ".", Some(10), &DirectCallers).unwrap(),
+            3
+        );
         assert!(!is_dataflow_truncated(&conn));
         let zeta = get_dataflow(&conn, "zeta").unwrap().expect("zeta row");
         assert!(!zeta.truncated);
@@ -435,7 +487,10 @@ mod tests {
         seed_symbol(&conn, "s2", "f1", "beta");
         seed_call(&conn, "e1", "s2", "s1", "alpha");
 
-        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        assert_eq!(
+            build_dataflow_index(&mut conn, ".", None, &DirectCallers).unwrap(),
+            2
+        );
         crate::state::mark_derived_stale(&conn);
 
         // Abort mid-insert: DELETE FROM dataflow must roll back with the failed tx.
@@ -445,7 +500,7 @@ mod tests {
              BEGIN SELECT RAISE(ABORT, 'refused'); END;",
         )
         .unwrap();
-        let err = build_dataflow_index(&mut conn, ".", None)
+        let err = build_dataflow_index(&mut conn, ".", None, &DirectCallers)
             .expect_err("mid-insert abort must fail build");
         assert!(err.contains("refused"), "{err}");
         let count: i64 = conn
@@ -464,7 +519,10 @@ mod tests {
              BEGIN DELETE FROM edges; END;",
         )
         .unwrap();
-        assert_eq!(build_dataflow_index(&mut conn, ".", None).unwrap(), 2);
+        assert_eq!(
+            build_dataflow_index(&mut conn, ".", None, &DirectCallers).unwrap(),
+            2
+        );
         let row = get_dataflow(&conn, "alpha").unwrap().expect("alpha row");
         assert_eq!(
             row.within_repo,

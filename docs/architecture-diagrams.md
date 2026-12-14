@@ -82,6 +82,8 @@ flowchart TB
     BUILD["cairn-build — lib<br/>scanner · builder · resolver · incremental · closure · embeddings · SCIP"]
     QUERY["cairn-query — lib<br/>search · navigation · graph traversal · knowledge · memory · wiki · tasks"]
     PARSE["cairn-parse — lib<br/>15 tree-sitter grammars → ParsedFile"]
+    EMBED["cairn-embed — lib<br/>embedding backends: hash · server · in-process model"]
+    UTIL["cairn-util — lib<br/>JSON rendering helpers"]
     STORE["cairn-store — lib<br/>.kg schema · connections · vec0 · staged swap · canonical dump"]
     XTASK["xtask — bin, dev only<br/>repo gates · replay oracles · bump"]
     VEND[("vendored<br/>tree-sitter-dart · sqlite-vec")]
@@ -94,9 +96,13 @@ flowchart TB
     DAEMON --> QUERY
     DAEMON --> STORE
     BUILD --> PARSE
-    BUILD --> QUERY
+    BUILD --> EMBED
+    BUILD --> UTIL
     BUILD --> STORE
+    QUERY --> EMBED
+    QUERY --> UTIL
     QUERY --> STORE
+    EMBED --> STORE
     XTASK --> BUILD
     XTASK --> QUERY
     XTASK --> STORE
@@ -107,10 +113,10 @@ flowchart TB
 Arrows read "depends on". Three things to notice:
 
 - **`cairn-store` is the floor** and depends on no workspace crate; everything above it opens the store through it.
-- **`cairn-build` sits above `cairn-query`**, not beside it: the embedding index build reuses the query crate's embedding transport (`embeddings.rs` → `tools_search::{semantic_env, server_embed, hash_vec}`).
+- **`cairn-build` and `cairn-query` sit side by side**: neither depends on the other. Both embed through `cairn-embed`, so the index build and the query path agree on the backend and model stamp. What the build needs from the query side (concept text for the knowledge and memory passes, the caller traversal for the dataflow index) reaches it as a trait `cairn-cli` implements (`ConceptSource`, `ImpactSource`).
 - **The daemon is a library with no binary of its own**: `cairn-cli` links it and `cairn serve` / `cairn connect` are what actually start it. The CLI and the MCP server therefore share one query core; every MCP tool is a thin dispatch arm over a `cairn-query` function.
 
-Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crates/cairn-build/src/embeddings.rs`.
+Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crates/cairn-build/src/{embeddings,dataflow}.rs`, `rust/crates/cairn-cli/src/concept_source.rs`.
 
 ### 1.3 Repository map
 
@@ -118,6 +124,8 @@ Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crat
 Cargo.toml                     workspace manifest at the repo root; crates live under rust/
 rust/crates/
   cairn-store/                 schema.rs · conn.rs · vec0.rs · swap.rs · dump.rs · paths.rs
+  cairn-util/                  json_compat.rs
+  cairn-embed/                 lib.rs · http.rs · embed_native.rs · rerank_native.rs
   cairn-parse/                 registry.rs · model.rs · parser_{script,jvm,apple,web,sys}.rs · generic.rs
   cairn-query/                 tools_{nav,search,flow,repo,federation,km,wiki}.rs · graph.rs · blast.rs
                                tasks.rs · ingest.rs · review.rs · skillgen.rs
