@@ -28,13 +28,14 @@ One owning module per engine source file under `rust/crates/cairn-{store,parse,b
 
 | Module | Responsibility | Files | Flows | Surfaces | Writes | Allowed imports | Tests |
 |---|---|---|---|---|---|---|---|
-| `build.scan` | Workspace scan: file discovery, ignore rules, build config | `rust/crates/cairn-build/src/config.rs`, `rust/crates/cairn-build/src/gitignore.rs`, `rust/crates/cairn-build/src/scanner.rs` | `F1` | `cairn build`, `cairn update` | — | `build.util`, `store.*` | — |
-| `build.graph` | Graph builder: staged full build and parse dispatch | `rust/crates/cairn-build/src/builder.rs`, `rust/crates/cairn-build/src/lib.rs`, `rust/crates/cairn-build/src/parse_dispatch.rs` | `F1` | `cairn build`, `cairn update`, `cairn import-scip` | `closure_state`, `edges`, `files`, `imports`, `parse_errors`, `rationale`, `repo_build_state`, `repos`, `skipped_files`, `symbols` | `build.scan`, `build.resolver`, `build.scip`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/builder_parity.rs`, `rust/crates/cairn-build/tests/builder_scip_overlay.rs` |
+| `build.scan` | Workspace scan: file discovery, ignore rules, build config | `rust/crates/cairn-build/src/config.rs`, `rust/crates/cairn-build/src/gitignore.rs`, `rust/crates/cairn-build/src/scanner.rs` | `F1` | `cairn build`, `cairn update` | — | `build.util`, `parse.*`, `store.*` | — |
+| `build.graph` | Graph builder: staged full build and parse dispatch | `rust/crates/cairn-build/src/builder.rs`, `rust/crates/cairn-build/src/lib.rs`, `rust/crates/cairn-build/src/parse_dispatch.rs` | `F1` | `cairn build`, `cairn update`, `cairn import-scip` | `edges`, `files`, `imports`, `parse_errors`, `rationale`, `repo_build_state`, `repos`, `skipped_files`, `symbols` | `build.resolver`, `build.scan`, `build.scip`, `build.state`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/builder_parity.rs`, `rust/crates/cairn-build/tests/builder_scip_overlay.rs` |
 | `build.resolver` | Call-edge resolution: exact/ambiguous/unresolved triage | `rust/crates/cairn-build/src/resolver.rs` | `F1` | `cairn build` | — | `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/resolver_semantics.rs` |
-| `build.incremental` | Incremental graft: changed-file detection and re-merge | `rust/crates/cairn-build/src/incremental.rs` | `F1` | `cairn update`, `cairn sync` | — | `build.graph`, `build.scan`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/incremental_detect.rs`, `rust/crates/cairn-build/tests/incremental_graft.rs`, `rust/crates/cairn-build/tests/review_incremental_embed.rs` |
-| `build.scip` | SCIP import and indexer overlay | `rust/crates/cairn-build/src/scip/importer.rs`, `rust/crates/cairn-build/src/scip/indexers.rs`, `rust/crates/cairn-build/src/scip/mod.rs`, `rust/crates/cairn-build/src/scip/proto.rs` | `F1` | `cairn import-scip`, `cairn build (SCIP overlay)` | — | `build.scan`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/scip_import.rs` |
-| `build.derived` | Derived indexes: transitive closure, dataflow | `rust/crates/cairn-build/src/closure.rs`, `rust/crates/cairn-build/src/dataflow.rs` | `F1`, `F2` | `cairn closure`, `cairn dataflow build` | `dataflow`, `transitive_edges` | `build.graph`, `build.scan`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/closure_semantics.rs` |
+| `build.incremental` | Incremental graft: changed-file detection and re-merge | `rust/crates/cairn-build/src/incremental.rs` | `F1` | `cairn update`, `cairn sync` | — | `build.graph`, `build.scan`, `build.state`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/incremental_detect.rs`, `rust/crates/cairn-build/tests/incremental_graft.rs`, `rust/crates/cairn-build/tests/review_incremental_embed.rs` |
+| `build.scip` | SCIP import and indexer overlay | `rust/crates/cairn-build/src/scip/importer.rs`, `rust/crates/cairn-build/src/scip/indexers.rs`, `rust/crates/cairn-build/src/scip/mod.rs`, `rust/crates/cairn-build/src/scip/proto.rs` | `F1` | `cairn import-scip`, `cairn build (SCIP overlay)` | — | `build.scan`, `build.state`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/scip_import.rs` |
+| `build.derived` | Derived indexes: transitive closure, dataflow | `rust/crates/cairn-build/src/closure.rs`, `rust/crates/cairn-build/src/dataflow.rs` | `F1`, `F2` | `cairn closure`, `cairn dataflow build` | `dataflow`, `transitive_edges` | `build.graph`, `build.scan`, `build.state`, `build.util`, `parse.*`, `store.*` | `rust/crates/cairn-build/tests/closure_semantics.rs` |
 | `build.embed` | Embedding index build over store tables | `rust/crates/cairn-build/src/embeddings.rs` | `F3` | `cairn embed`, `cairn sync` | `embeddings`, `embeddings_mv`, `term_df` | `build.scan`, `build.util`, `store.*` | `rust/crates/cairn-build/tests/embeddings_parity.rs` |
+| `build.state` | Shared store state: staleness flags and stored repository ids | `rust/crates/cairn-build/src/state.rs` | `F1` | — | `closure_state` | `build.scan`, `build.util`, `store.*` | — |
 | `build.util` | Time formatting helpers | `rust/crates/cairn-build/src/timefmt.rs` | — | — | — | — | — |
 
 ## `cairn-query`
@@ -88,7 +89,7 @@ The one module allowed to run `INSERT`/`REPLACE`/`UPDATE`/`DELETE` on each table
 | Table | Writer |
 |---|---|
 | `build_runs` | `cli.lifecycle` |
-| `closure_state` | `build.graph` |
+| `closure_state` | `build.state` |
 | `dataflow` | `build.derived` |
 | `document_embeddings` | `query.documents` |
 | `edges` | `build.graph` |
@@ -123,18 +124,12 @@ Shrink-only: the gate fails on debt outside these lists and on entries that no l
 ### Illegal imports
 
 - `build.derived` → `query.graph`
-- `build.embed` → `build.resolver`
 - `build.embed` → `query.km`
 - `build.embed` → `query.search`
-- `build.graph` → `build.derived`
 - `build.graph` → `build.incremental`
 - `build.graph` → `query.util`
-- `build.incremental` → `build.derived`
 - `build.incremental` → `build.embed`
 - `build.incremental` → `build.resolver`
-- `build.scan` → `build.graph`
-- `build.scip` → `build.derived`
-- `build.scip` → `build.incremental`
 - `cli.agents` → `cli.app`
 - `cli.agents` → `cli.knowledge`
 - `cli.core` → `cli.agents`
@@ -186,7 +181,6 @@ Shrink-only: the gate fails on debt outside these lists and on entries that no l
 
 ### Extra table writers
 
-- `closure_state` also written by `build.derived`
 - `edges` also written by `build.incremental`
 - `edges` also written by `build.resolver`
 - `edges` also written by `build.scip`

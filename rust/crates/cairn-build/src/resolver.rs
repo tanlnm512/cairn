@@ -2,13 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 
+use cairn_store::conn::SQLITE_IN_CHUNK;
 use rusqlite::Connection;
 
 /// Languages whose `calls` edges resolve through `resolve_generic_edge`.
 const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
-
-/// Names bound per `IN (...)` list (SQLite parameter-limit chunking).
-pub(crate) const SQLITE_IN_CHUNK: usize = 400;
 
 /// Symbol kinds that are members of a type (never types themselves).
 const MEMBER_KINDS: &[&str] = &[

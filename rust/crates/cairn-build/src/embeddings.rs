@@ -391,7 +391,7 @@ fn select_embed_rows(
         return collect("WHERE s.kind IS NOT NULL", vec![&model]);
     };
     let mut all: Vec<EmbedRow> = Vec::new();
-    for chunk in ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+    for chunk in ids.chunks(cairn_store::conn::SQLITE_IN_CHUNK) {
         let placeholders = vec!["?"; chunk.len()].join(",");
         let mut params: Vec<&dyn rusqlite::ToSql> = vec![&model];
         params.extend(chunk.iter().map(|id| id as &dyn rusqlite::ToSql));
@@ -658,7 +658,7 @@ fn owed_embeddings(
 /// owes every symbol rather than none.
 fn missing_embeddings(conn: &Connection, symbol_ids: &[String], stamps: &[String]) -> usize {
     let mut missing = 0usize;
-    for chunk in symbol_ids.chunks(crate::resolver::SQLITE_IN_CHUNK) {
+    for chunk in symbol_ids.chunks(cairn_store::conn::SQLITE_IN_CHUNK) {
         let placeholders = vec!["?"; chunk.len()].join(", ");
         let stamp_params = vec!["?"; stamps.len()].join(", ");
         let sql = format!(

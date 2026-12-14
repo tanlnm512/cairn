@@ -8,12 +8,6 @@ use cairn_parse::parser_jvm::{JavaParser, KotlinParser};
 use cairn_parse::parser_script::{DartParser, PhpParser, PythonParser, RubyParser};
 use cairn_parse::parser_sys::{CFamilyParser, CSharpParser, GoParser};
 use cairn_parse::parser_web::WebParser;
-use cairn_parse::registry;
-
-/// Whether the routed grammars cover `language`.
-pub fn is_language_available(language: &str) -> bool {
-    registry::is_language_available(language)
-}
 
 /// Parse one file with the parser for `language`; a failed parse is a
 /// parse_errors row, never a build abort.
