@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rust: a `use` inside a function body or inline module no longer binds calls
   elsewhere in the file, and a module path no longer resolves to a function
   declared inside an inline module of that file (such as `mod tests`).
+- Rust: a crate named in a module path (`other_crate::store::open()`) resolves
+  within the caller's repository first, so a same-named crate directory in
+  another indexed repository no longer makes the call unresolved or binds it
+  across repositories.
+- `cairn import-scip`: a reference to a symbol several other documents define
+  binds to its first definition again unless the index is rust-analyzer's, which
+  reuses one symbol for distinct items across test crates; a definition in the
+  referencing document still wins.
+- Dashboard: a link from one imported document to another keeps the selected
+  `?store=`.
 
 ## [0.26.0] - 2026-12-14
 

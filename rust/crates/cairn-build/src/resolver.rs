@@ -546,6 +546,16 @@ fn module_function(
                 })
         })
         .collect();
+    let in_source_repo: Vec<&Cand> = held
+        .iter()
+        .copied()
+        .filter(|c| c.repo == *source_repo)
+        .collect();
+    let held = if in_source_repo.is_empty() {
+        held
+    } else {
+        in_source_repo
+    };
     match held.as_slice() {
         [only] => Some(only.id.clone()),
         several => arity_unique_match(several, call_arity),

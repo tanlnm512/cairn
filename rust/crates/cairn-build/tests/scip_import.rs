@@ -836,6 +836,63 @@ fn a_symbol_several_documents_define_binds_within_the_referencing_document() {
 }
 
 #[test]
+fn a_symbol_other_documents_define_binds_first_unless_rust_analyzer_reused_it() {
+    let ws = temp_ws("duplicate-symbol-elsewhere");
+    let repo_id = discovered_repo_id(&ws);
+    let conn = open_store(&ws);
+    seed_graph(&conn, &repo_id);
+    let partial = "scip-x pkg 1.0.0/Partial#helper().";
+    let reused = "rust-analyzer cargo pkg 1.0.0 helper().";
+    let mut util = proto::Document {
+        relative_path: "pkg/util.py".to_string(),
+        ..proto::Document::default()
+    };
+    let mut other = proto::Document {
+        relative_path: "pkg/other.py".to_string(),
+        ..proto::Document::default()
+    };
+    let mut app = proto::Document {
+        relative_path: "pkg/app.py".to_string(),
+        ..proto::Document::default()
+    };
+    for symbol in [partial, reused] {
+        util.occurrences.push(occ(symbol, single_line(5, 0, 6), 1));
+        other.occurrences.push(occ(symbol, single_line(1, 0, 6), 1));
+    }
+    app.occurrences.push(occ(partial, single_line(3, 0, 6), 0));
+    app.occurrences.push(occ(reused, single_line(3, 10, 16), 0));
+    let index_path = ws.join("duplicate-symbol-elsewhere.scip");
+    fs::write(
+        &index_path,
+        proto::Index {
+            documents: vec![util, other, app],
+            ..proto::Index::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("write index");
+
+    cairn_build::scip::importer::import_scip_file_opts(
+        &conn,
+        index_path.to_str().unwrap(),
+        ws.to_str().unwrap(),
+        false,
+    )
+    .expect("import");
+    let edges = scip_edges(&conn);
+    assert_eq!(edges.len(), 2, "{edges:?}");
+    assert_eq!(
+        (edges[0].1.as_deref(), edges[0].6.as_str()),
+        (Some("s-helper"), "exact")
+    );
+    assert_eq!(
+        (edges[1].1.as_deref(), edges[1].6.as_str()),
+        (None, "unresolved")
+    );
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
 fn scheme_symbol_with_in_index_definition_is_unresolved_not_external() {
     let ws = temp_ws("scheme-def");
     let repo_id = discovered_repo_id(&ws);

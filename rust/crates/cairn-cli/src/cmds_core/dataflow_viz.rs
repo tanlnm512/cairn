@@ -62,7 +62,6 @@ pub(super) fn dataflow_lookup(args: DataflowLookupArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The `stale` / `truncated` notes a dataflow row carries, text form.
 /// Dataflow rows computed from the query crate's traversals.
 struct QueryGraph;
 
@@ -91,6 +90,7 @@ impl cairn_build::dataflow::ImpactSource for QueryGraph {
     }
 }
 
+/// The `stale` / `truncated` notes a dataflow row carries, text form.
 fn dataflow_notes(row: &cairn_build::dataflow::DataflowRow) -> Vec<String> {
     let mut notes = Vec::new();
     if row.stale {

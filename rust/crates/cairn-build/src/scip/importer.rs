@@ -384,12 +384,14 @@ fn resolve_target(
     doc_rel: &str,
 ) -> TargetResolution {
     let sites = def_sites.get(symbol).map(Vec::as_slice).unwrap_or(&[]);
-    // A symbol several documents define names a different item in each, so
-    // only the referencing document's own definition is a sound target.
+    let several_documents = sites
+        .iter()
+        .any(|(rel, _)| norm_rel(rel) != norm_rel(&sites[0].0));
+    let defined_here = sites.iter().any(|(rel, _)| norm_rel(rel) == doc_rel);
+    // rust-analyzer reuses one symbol for distinct items across test crates; other
+    // indexers define one item in several documents (partial classes, reopened classes).
     let own_document_only = symbol.starts_with("local ")
-        || sites
-            .iter()
-            .any(|(rel, _)| norm_rel(rel) != norm_rel(&sites[0].0));
+        || (several_documents && (defined_here || symbol.starts_with("rust-analyzer ")));
     let filtered: Vec<(String, Option<Span>)>;
     let candidates = if own_document_only {
         filtered = sites
