@@ -480,6 +480,14 @@ fn generic_tier_calls_follow_a_module_path_to_its_one_function() {
         .symbol("s_main", "f_main", "main", Some("main"), "function", None)
         .symbol("s_open", "f_store", "open", Some("open"), "function", None)
         .symbol(
+            "s_nested_open",
+            "f_store",
+            "open",
+            Some("tests.open"),
+            "function",
+            None,
+        )
+        .symbol(
             "s_b_open",
             "f_b_store",
             "open",
@@ -488,6 +496,15 @@ fn generic_tier_calls_follow_a_module_path_to_its_one_function() {
             None,
         )
         .symbol("s_tick", "f_b_util", "tick", Some("tick"), "function", None)
+        .file_at("f_far_store", "far", "rust", "lib-b/src/store.rs")
+        .symbol(
+            "s_far_open",
+            "f_far_store",
+            "open",
+            Some("open"),
+            "function",
+            None,
+        )
         .import("i1", "f_main", "crate::store::open", None)
         .import("i2", "f_main", "lib_b::util", None)
         .import("i3", "f_main", "lib_b::util::tick", Some("beat"));

@@ -13,6 +13,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard reading view: a list item holding a link whose target contains
+  another link no longer breaks out of the `href` attribute (stored XSS through
+  imported documents), and a code span in a list item stays code instead of
+  becoming a live link.
+- `cargo xtask cli-golden` masks the cairn version, so a version bump no
+  longer fails the `version` and `report` goldens.
+- `--strict` (CLI and MCP) refuses a graph where any resolver-pinned `exact`
+  edge still lacks a `resolution_basis`, instead of answering almost
+  unfiltered after an incremental update backfilled only some edges.
+- MCP `get_callees` ignores `strict`, which it does not take, instead of
+  failing on it.
+- Rust: a `use` inside a function body or inline module no longer binds calls
+  elsewhere in the file, and a module path no longer resolves to a function
+  declared inside an inline module of that file (such as `mod tests`).
+- Rust: a crate named in a module path (`other_crate::store::open()`) resolves
+  within the caller's repository first, so a same-named crate directory in
+  another indexed repository no longer makes the call unresolved or binds it
+  across repositories.
+- `cairn import-scip`: a reference to a symbol several other documents define
+  binds to its first definition again unless the index is rust-analyzer's, which
+  reuses one symbol for distinct items across test crates; a definition in the
+  referencing document still wins.
+- Dashboard: a link from one imported document to another keeps the selected
+  `?store=`.
+
 ## [0.26.0] - 2026-12-14
 
 ### Added
@@ -21,7 +48,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `cairn wiki search QUERY` prints passages of imported documents below the generated-page matches it has always printed, ranked by fused meaning and keyword score — `--limit` caps the passages (default 20) and `--threshold` is the similarity a passage found by meaning must reach (default 0.3). Search still answers when embeddings are missing: passages without vectors, or no embedding backend, return keyword matches with a note saying why, and a store that cannot be read is reported as document search unavailable while everything that does not need the store still answers. Two read-only MCP tools, `wiki_search` and `wiki_read`, let an agent find passages and read a page or one of its sections (cut at 16,000 characters of document text, naming where to continue); the catalog is 26 tools. The dashboard wiki catalog lists imported documents beside the generated pages, searches their passages as the user types, and serves a reading view of every document with its table of contents — a selected passage result opens at that passage, and a link to another imported document opens that page. The generated-wiki pipeline (`generate`, `retry`, `enrich`, `export`) and the knowledge commands neither list nor change a document page; a document page passes `cairn validate`, is never marked stale by `cairn validate-paths`, and counts as wiki content in `cairn status`. (document-wiki)
 
+- `cairn callers --strict` and `cairn impact --strict` (MCP: `strict=true` on `get_callers` and `impact_analysis`) leave out edges the resolver pinned on name uniqueness alone (`resolution_basis` `same_repo` or `global`), so the answer holds only callers backed by a receiver type, the same file, an import or a SCIP index. Strict never falls back to fuzzy matches and cannot be combined with `fuzzy`; a graph built before `resolution_basis` existed is refused with a hint to run `cairn build`. The default answers are unchanged.
+
+- Rust `use` declarations are recorded as imports, and a Rust call resolves along a module path: `open()` after `use crate::store::open`, `store::open()` after `use crate::store`, and a spelled `crate::store::open()` or `other_crate::store::open()` bind to the one free function of that name in the file that is that module. Paths through `self::` / `super::`, glob imports and re-exports stay `unresolved`. On cairn's own source this pins 1,761 more call edges (10,525 of 68,832 in total); against a rust-analyzer SCIP index 1,752 agree and none points at a different definition.
+
+- Rust call edges resolve where the syntax pins the target, without a SCIP index: `self.method()`, `Self::f()` and `Type::f()` bind to the one member of that type, and a bare `f()` binds to the one free function `f` of the same file. Every other Rust call (a method on another value, a module path, an imported function) stays `unresolved` as before, never `ambiguous`. On cairn's own source this pins 8,739 of 68,669 call edges; against a rust-analyzer SCIP index of the same tree none of them points at a different definition outside integration-test helpers whose SCIP symbols collide. A store picks this up on its next `cairn build`.
+
+### Changed
+
+- `exact` edges record which resolver tier pinned them in the new `edges.resolution_basis` column (`receiver`, `same_file`, `import`, `same_repo`, `global`; added by a migration, filled for every edge by the next full `cairn build`; `cairn update` fills only the edges it re-resolves, and `--strict` is refused until the full build). `same_repo` and `global` mean the one definition of that name was picked on name uniqueness alone; `cairn report` counts them per language as `exact_name_only` and prints `N by name only` beside the exact share.
+
+- `cairn-build` no longer depends on `cairn-query`. The embedding backends live in a new `cairn-embed` crate and the JSON rendering helpers in `cairn-util`; both engines import them, and `cairn_query::tools_search`, `cairn_query::http` and `cairn_query::json_compat` keep re-exporting the same names. `cairn_build::embeddings` reads concepts through a `ConceptSource` trait and `cairn_build::dataflow::build_dataflow_index` takes the traversal as an `ImpactSource`; the CLI supplies both.
+
 ### Fixed
+
+- A reference no longer resolves to a symbol declared inside another file's function or method. Such a symbol has no name outside its own file, yet a unique one was bound as `exact`: a call to an external `run()` became a caller of a test's nested `run`, which put unrelated production code into that test's callers and impact. These references are now `unresolved` (or resolve to the remaining nameable definition).
+
+- `cairn update` and repo rebuilds find the next row id with one primary-key range lookup per table instead of reading every id of six tables on each run.
+
+- `cairn import-scip` no longer binds a reference to another file's definition when several files define the same SCIP symbol (integration-test helpers and crate roots share one symbol across test crates in a rust-analyzer index). Such a reference now resolves to the definition in its own file, or stays `unresolved` when that file has none; before, the first definition in the index won, which made production code a caller of unrelated test files. On cairn's own index 1,385 wrong `exact` edges are gone.
 
 - `cairn install-agents --refresh` upgrades installs written before the manifest existed. Those releases stamped no ownership marker, so their files were taken for hand-edited or foreign ones: a plain refresh skipped them all, and even `--force` kept the retired `cairn-explorer.md`, `knowledge-steward.md` and `scripts/impact_guard.py`. A file now counts as cairn's and unedited when its body, without frontmatter and marker lines, matches a template body any release shipped, so a refresh replaces such files and removes retired ones; a file that matches none stays without `--force`, and a retired one stays even with it. Uninstall recognises the same files. A global Claude Code install whose `claude mcp add` reports the server already exists in the user config now counts as registered instead of failing the run. (480424f6)
 

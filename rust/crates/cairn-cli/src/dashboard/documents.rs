@@ -235,7 +235,7 @@ pub(super) async fn document_page(
                     end: passage.line_end,
                 })
         });
-    let doc_links = document_link_map(&bundle, &doc);
+    let doc_links = document_link_map(&bundle, &doc, &selection.store_key);
     let (html, outline) = render_document(&doc.text, &HashMap::new(), &doc_links, mark.as_ref());
     state.render(
         uri.path(),
@@ -275,7 +275,11 @@ fn unreadable_page(reason: &str) -> Response {
 /// Hrefs for the document's links that name another imported document page
 /// (FR-019); the renderer emits them as same-origin links, everything else
 /// stays escaped literal text.
-fn document_link_map(bundle: &Bundle, page: &DocumentPage) -> HashMap<String, String> {
+fn document_link_map(
+    bundle: &Bundle,
+    page: &DocumentPage,
+    store_key: &str,
+) -> HashMap<String, String> {
     let mut sources: HashMap<PathBuf, String> = HashMap::new();
     for cid in bundle.list_concepts(Some(DOCUMENT_PAGES_PREFIX)) {
         if cid == page.page_id {
@@ -305,7 +309,7 @@ fn document_link_map(bundle: &Bundle, page: &DocumentPage) -> HashMap<String, St
         {
             continue;
         }
-        let Some(href) = resolve_doc_link(&base, &target, &sources, bundle) else {
+        let Some(href) = resolve_doc_link(&base, &target, &sources, bundle, store_key) else {
             continue;
         };
         // The renderer parses escaped text, so the key is the escaped target.
@@ -319,6 +323,7 @@ fn resolve_doc_link(
     target: &str,
     sources: &HashMap<PathBuf, String>,
     bundle: &Bundle,
+    store_key: &str,
 ) -> Option<String> {
     let (path_part, fragment) = match target.split_once('#') {
         Some((path, fragment)) => (path, Some(fragment)),
@@ -334,6 +339,10 @@ fn resolve_doc_link(
         .or_else(|| canonical_match(&joined, sources))?;
     let tail = cid.strip_prefix(DOCUMENT_PAGES_PREFIX).unwrap_or(&cid);
     let mut href = format!("/documents/{tail}");
+    if !store_key.is_empty() {
+        href.push_str("?store=");
+        href.push_str(&super::shell::urlencode(store_key));
+    }
     if let Some(fragment) = fragment
         && let Ok(other) = read_document(bundle, &cid)
         && let Some(anchor) = fragment_anchor(&other.text, fragment)

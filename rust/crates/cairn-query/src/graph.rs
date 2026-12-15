@@ -49,11 +49,14 @@ impl From<bool> for Precision {
     }
 }
 
-/// True when the store records the tier behind its exact edges, which
-/// `Precision::Strict` filters on.
+/// True when every resolver-pinned exact edge records its tier, which
+/// `Precision::Strict` filters on; an incremental update after the migration
+/// backfills only the edges it re-resolves.
 pub fn strict_ready(conn: &Connection) -> bool {
     conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM edges WHERE resolution_basis IS NOT NULL)",
+        "SELECT NOT EXISTS(SELECT 1 FROM edges WHERE resolution = 'exact' \
+         AND resolution_basis IS NULL AND kind NOT IN ('contains', 'imports') \
+         AND COALESCE(source, '') != 'scip')",
         [],
         |r| r.get(0),
     )

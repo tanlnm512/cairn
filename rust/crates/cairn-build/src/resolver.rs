@@ -536,7 +536,7 @@ fn module_function(
     };
     let held: Vec<&Cand> = named
         .iter()
-        .filter(|c| !c.method && !c.local)
+        .filter(|c| !c.method && !c.local && !nested_in_file(c))
         .filter(|c| {
             ix.files
                 .get(&c.file_id)
@@ -546,10 +546,25 @@ fn module_function(
                 })
         })
         .collect();
+    let in_source_repo: Vec<&Cand> = held
+        .iter()
+        .copied()
+        .filter(|c| c.repo == *source_repo)
+        .collect();
+    let held = if in_source_repo.is_empty() {
+        held
+    } else {
+        in_source_repo
+    };
     match held.as_slice() {
         [only] => Some(only.id.clone()),
         several => arity_unique_match(several, call_arity),
     }
+}
+
+/// Declared inside an inline module or type, so its file's module path alone does not name it.
+fn nested_in_file(c: &Cand) -> bool {
+    c.qname.as_deref().is_some_and(|q| q.contains('.'))
 }
 
 /// The path `use` binds `name` to in `file_id`, by alias or by last segment.

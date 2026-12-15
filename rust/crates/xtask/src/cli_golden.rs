@@ -346,6 +346,11 @@ fn extra_scrub_rules() -> Vec<ScrubRule> {
             r#"(?m)^(\s*"?(?:python|platform|sqlite|db_schema_user_version)"?:).*$"#,
             "${1} <ENV>",
         ),
+        ScrubRule::new(
+            "cairn_version",
+            r"(?m)^(cairn:? )\d+\.\d+\.\d+",
+            "${1}<VERSION>",
+        ),
         ScrubRule::new("progress_elapsed", r"%  \d+s", "% <S>"),
         ScrubRule::new(
             "embed_elapsed",
