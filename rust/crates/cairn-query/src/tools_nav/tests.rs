@@ -155,12 +155,23 @@ fn callers_follow_resolved_class_targets_and_split_precise_fuzzy() {
 #[test]
 fn strict_leaves_out_edges_pinned_by_name_alone() {
     let conn = store();
-    conn.execute_batch("ALTER TABLE edges ADD COLUMN resolution_basis TEXT")
-        .unwrap();
+    conn.execute_batch(
+        "ALTER TABLE edges ADD COLUMN resolution_basis TEXT;
+         ALTER TABLE edges ADD COLUMN source TEXT;",
+    )
+    .unwrap();
     assert!(!crate::graph::strict_ready(&conn));
     conn.execute_batch(
         "UPDATE edges SET resolution_basis = 'same_file' WHERE id = 'e4';
          UPDATE edges SET resolution_basis = 'global' WHERE id = 'e5';",
+    )
+    .unwrap();
+    assert!(
+        !crate::graph::strict_ready(&conn),
+        "a partly backfilled graph"
+    );
+    conn.execute_batch(
+        "UPDATE edges SET resolution_basis = 'import' WHERE resolution = 'exact' AND resolution_basis IS NULL;",
     )
     .unwrap();
     assert!(crate::graph::strict_ready(&conn));

@@ -119,7 +119,9 @@ impl<T: GenericTier> Walk<'_, T> {
         }
 
         if node.kind() == "use_declaration" {
-            if let Some(argument) = node.child_by_field_name("argument") {
+            // Imports are kept per file, so a `use` scoped to a body or inline module would leak.
+            let file_level = node.parent().is_some_and(|p| p.kind() == "source_file");
+            if file_level && let Some(argument) = node.child_by_field_name("argument") {
                 self.use_leaves(argument, "", &mut parsed.imports);
             }
             return;
@@ -552,6 +554,8 @@ impl Counter {
         let source = r#"use std::fs;
 use crate::store::{self, open as open_store, schema::{migrate, Version}};
 use super::*;
+fn run() { use crate::fake::helper; helper(); }
+mod tests { use crate::fake::open; }
 "#;
         let parsed = parse_source(&RustTier, Path::new("lib.rs"), source.as_bytes());
         let imports: Vec<(&str, Option<&str>)> = parsed

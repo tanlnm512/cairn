@@ -480,6 +480,14 @@ fn generic_tier_calls_follow_a_module_path_to_its_one_function() {
         .symbol("s_main", "f_main", "main", Some("main"), "function", None)
         .symbol("s_open", "f_store", "open", Some("open"), "function", None)
         .symbol(
+            "s_nested_open",
+            "f_store",
+            "open",
+            Some("tests.open"),
+            "function",
+            None,
+        )
+        .symbol(
             "s_b_open",
             "f_b_store",
             "open",

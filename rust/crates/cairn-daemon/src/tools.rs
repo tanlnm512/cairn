@@ -807,7 +807,11 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             let conn = ctx.read_conn()?;
             let symbols = extract_symbol_names(args, name)?;
             let fuzzy = arg_bool_or(args, "fuzzy", false);
-            let precision = caller_precision(&conn, args)?;
+            let precision = if name == "get_callers" {
+                caller_precision(&conn, args)?
+            } else {
+                fuzzy.into()
+            };
             let limit = arg_i64_or(args, "limit", 200);
             let compact = arg_bool_or(args, "compact", false);
             run_symbol_batch(&symbols, |symbol| {
