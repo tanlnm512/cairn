@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard reading view: a list item holding a link whose target contains
+  another link no longer breaks out of the `href` attribute (stored XSS through
+  imported documents), and a code span in a list item stays code instead of
+  becoming a live link.
+- `cargo xtask cli-golden` masks the cairn version, so a version bump no
+  longer fails the `version` and `report` goldens.
+
 ## [0.26.0] - 2026-12-14
 
 ### Added

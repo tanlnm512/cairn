@@ -624,7 +624,7 @@ fn render_core(
             .filter(|_| line[1..].starts_with(char::is_whitespace));
         if let Some(item) = list_item {
             flush_paragraph!();
-            items.push((inline(item, link_map, doc_links), index));
+            items.push((item.to_string(), index));
             continue;
         }
         if line.trim().is_empty() {
@@ -717,7 +717,9 @@ mod tests {
         map.insert("explore".to_string(), "/graph?scope=symbol".to_string());
         let (html, _) = render_markdown_with_toc(
             "See `explore` and [docs](https://x.io) and [bad](javascript:x) and [proto](//evil.io/x) \
-             and [bs](/\\evil.io) and [tab](/\t/evil.io) and `[y](/z)`.\n",
+             and [bs](/\\evil.io) and [tab](/\t/evil.io) and `[y](/z)`.\n\n\
+             - `[w](/v)`\n\
+             - [a](https://q/[b](https://r/onmouseover=alert//)c)\n",
             &map,
         );
         assert!(
@@ -732,6 +734,8 @@ mod tests {
         assert!(html.contains("[bs](/\\evil.io)"), "{html}");
         assert!(html.contains("[tab](/\t/evil.io)"), "{html}");
         assert!(html.contains("<code>[y](/z)</code>"), "{html}");
+        assert!(html.contains("<li><code>[w](/v)</code></li>"), "{html}");
+        assert!(!html.contains("<a href=\"https://q/<a"), "{html}");
         assert!(!html.contains("evil.io\">"), "{html}");
     }
 
