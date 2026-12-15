@@ -13,32 +13,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-15
+
 ### Fixed
 
-- Dashboard reading view: a list item holding a link whose target contains
-  another link no longer breaks out of the `href` attribute (stored XSS through
-  imported documents), and a code span in a list item stays code instead of
-  becoming a live link.
-- `cargo xtask cli-golden` masks the cairn version, so a version bump no
-  longer fails the `version` and `report` goldens.
-- `--strict` (CLI and MCP) refuses a graph where any resolver-pinned `exact`
-  edge still lacks a `resolution_basis`, instead of answering almost
-  unfiltered after an incremental update backfilled only some edges.
-- MCP `get_callees` ignores `strict`, which it does not take, instead of
-  failing on it.
+- Dashboard reading view: fixes a stored XSS through imported documents. A
+  list item holding a link whose target contains another link no longer breaks
+  out of the `href` attribute, and a code span in a list item stays code
+  instead of becoming a live link. (49b6e7eb)
+- Dashboard: following a link from one imported document to another keeps the
+  store you selected (`?store=`). (ca5ca556)
+- `--strict` (CLI and MCP) is now refused until every resolver-pinned `exact`
+  edge has a `resolution_basis`. Before, an incremental `cairn update` that
+  filled only some edges let it answer almost unfiltered. (ea184904)
+- MCP `get_callees` no longer fails when a client passes `strict`. The tool
+  does not take that option and now ignores it. (ea184904)
 - Rust: a `use` inside a function body or inline module no longer binds calls
-  elsewhere in the file, and a module path no longer resolves to a function
-  declared inside an inline module of that file (such as `mod tests`).
+  elsewhere in the file. A module path also no longer resolves to a function
+  declared inside an inline module of that file (such as `mod tests`). (ea184904)
 - Rust: a crate named in a module path (`other_crate::store::open()`) resolves
-  within the caller's repository first, so a same-named crate directory in
-  another indexed repository no longer makes the call unresolved or binds it
-  across repositories.
-- `cairn import-scip`: a reference to a symbol several other documents define
-  binds to its first definition again unless the index is rust-analyzer's, which
-  reuses one symbol for distinct items across test crates; a definition in the
-  referencing document still wins.
-- Dashboard: a link from one imported document to another keeps the selected
-  `?store=`.
+  within the caller's repository first. A crate directory with the same name in
+  another indexed repository no longer leaves the call unresolved or binds it
+  across repositories. (ca5ca556)
+- `cairn import-scip`: a reference to a symbol that several other documents
+  define binds to its first definition again, which 0.26.0 left unresolved.
+  rust-analyzer indexes are the exception, because they reuse one symbol for
+  different items across test crates. A definition in the referencing document
+  still wins. (ca5ca556)
+- Contributors: `cargo xtask cli-golden` masks the cairn version, so a version
+  bump no longer fails the `version` and `report` goldens. (49b6e7eb)
+
+### Upgrade notes
+
+- If your store was built before `resolution_basis` existed, `--strict` stays
+  refused until you run a full `cairn build`. A `cairn update` alone no longer
+  makes it available. (ea184904)
+- If you used 0.26.0 to import a SCIP index from an indexer other than
+  rust-analyzer, run `cairn import-scip` again to bind the references that
+  release left unresolved. (ca5ca556)
 
 ## [0.26.0] - 2026-12-14
 
