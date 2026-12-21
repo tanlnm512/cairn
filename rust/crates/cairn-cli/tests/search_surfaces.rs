@@ -406,6 +406,9 @@ fn files_under(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
+/// Windows caps a whole command line at 32,767 characters; MCP still gets the full query.
+const CLI_QUERY_MAX: usize = if cfg!(windows) { 30_000 } else { usize::MAX };
+
 #[test]
 fn a_hostile_query_is_searched_as_plain_text() {
     let ws = Ws::new("surfaces-hostile");
@@ -425,7 +428,8 @@ fn a_hostile_query_is_searched_as_plain_text() {
     for query in &queries {
         for mode in MODES {
             let shown = || query.chars().take(40).collect::<String>();
-            let cli = ws.search(HASH, &[query.as_str(), "--mode", mode]);
+            let cli_query: String = query.chars().take(CLI_QUERY_MAX).collect();
+            let cli = ws.search(HASH, &[cli_query.as_str(), "--mode", mode]);
             match cli.code {
                 Some(0) => assert!(cli.stdout.starts_with("=== search: "), "{}", shown()),
                 Some(1) => assert!(

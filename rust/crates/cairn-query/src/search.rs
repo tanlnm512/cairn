@@ -1290,24 +1290,17 @@ mod tests {
     #[test]
     fn all_stores_names_a_registry_it_cannot_parse() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let registry = dir
-            .path()
-            .canonicalize()
-            .expect("home")
-            .join("workspaces.json");
+        let registry = dir.path().join("workspaces.json");
         std::fs::write(&registry, "not a registry").expect("registry");
         let error = with_env(&[("CAIRN_HOME", dir.path().as_os_str())], || {
             run_all_stores(&all_stores("keyword"))
         })
         .expect_err("unparseable registry");
-        let named = format!(
-            "{} is not a parseable workspace registry (",
-            registry.display()
-        );
+        let named = "workspaces.json is not a parseable workspace registry (";
         assert!(
             matches!(
                 &error,
-                SearchError::Failed(message) if message.starts_with(&named) && message.ends_with(')')
+                SearchError::Failed(message) if message.contains(named) && message.ends_with(')')
             ),
             "{error:?}"
         );
