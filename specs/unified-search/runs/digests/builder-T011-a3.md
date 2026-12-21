@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T011 · status implemented · files 0 · commit-line refactor(unified-search): T011 remove cairn semantic, federated-search and ask with their handlers, help and tests (FR-014) · deviation none · note cargo test -p cairn-cli --test review_core_b green (test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out); no edits this round, the round's fixes belong to other tasks and nothing in T011 Touches needed a change; no notes/T011.md exists so the payload carrying no fix-round evidence is consistent

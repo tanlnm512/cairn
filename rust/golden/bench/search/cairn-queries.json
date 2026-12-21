@@ -1,0 +1,118 @@
+{
+  "fixture": "cairn",
+  "queries": [
+    {
+      "id": "C01",
+      "query": "fraction of memory references that exist in the graph",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/scoring.rs#graph_verification"]
+    },
+    {
+      "id": "C02",
+      "query": "hash embedding vector from token overlap",
+      "relevant": ["code:rust/crates/cairn-embed/src/lib.rs#hash_vec"]
+    },
+    {
+      "id": "C03",
+      "query": "split a document into passages at its headings",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_documents/split.rs#split_passages"]
+    },
+    {
+      "id": "C04",
+      "query": "backtick symbol references in a memory body",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/refs.rs#extract_symbol_refs"]
+    },
+    {
+      "id": "C05",
+      "query": "backtick file path references in a memory body",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/refs.rs#extract_file_refs"]
+    },
+    {
+      "id": "C06",
+      "query": "slug segment for a document page id",
+      "relevant": [
+        "code:rust/crates/cairn-query/src/tools_km/util.rs#slug_segment",
+        "code:rust/crates/cairn-query/src/tools_documents/import.rs#page_id_for"
+      ]
+    },
+    {
+      "id": "C07",
+      "query": "load the registry of workspace stores",
+      "relevant": ["code:rust/crates/cairn-store/src/paths.rs#load_registry"]
+    },
+    {
+      "id": "C08",
+      "query": "redact private blocks and secret-looking tokens",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/util.rs#strip_private_data"]
+    },
+    {
+      "id": "C09",
+      "query": "chunk a memory body at Why and How to apply lines",
+      "relevant": ["code:rust/crates/cairn-build/src/embeddings.rs#chunk_memory_body"]
+    },
+    {
+      "id": "C10",
+      "query": "turn a search pattern into an FTS5 query",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_search.rs#pattern_to_fts"]
+    },
+    {
+      "id": "C11",
+      "query": "build the code graph of a workspace",
+      "relevant": ["code:rust/crates/cairn-build/src/builder.rs#build_graph"]
+    },
+    {
+      "id": "C12",
+      "query": "callers of a symbol",
+      "relevant": ["code:rust/crates/cairn-query/src/graph.rs#get_callers"]
+    },
+    {
+      "id": "C13",
+      "query": "memory tier from its score",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/memory.rs#tier_for_score"]
+    },
+    {
+      "id": "C14",
+      "query": "usage error exits 2",
+      "relevant": ["code:rust/crates/cairn-cli/src/cmds_core/shared.rs#usage_error"]
+    },
+    {
+      "id": "C15",
+      "query": "concept path escapes the bundle root",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/bundle.rs#resolve_lenient"]
+    },
+    {
+      "id": "C16",
+      "query": "embed a query with the active backend",
+      "relevant": ["code:rust/crates/cairn-embed/src/lib.rs#embed_query"]
+    },
+    {
+      "id": "C17",
+      "query": "whole-word keyword occurrences in a passage",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_documents/keywords.rs#occurrences"]
+    },
+    {
+      "id": "C18",
+      "query": "unreviewed draft memory",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/memory.rs#is_pending"]
+    },
+    {
+      "id": "C19",
+      "query": "parse an ISO-8601 timestamp",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_km/util.rs#parse_iso_ts"]
+    },
+    {
+      "id": "C20",
+      "query": "cosine similarity scan over stored vectors",
+      "relevant": ["code:rust/crates/cairn-query/src/tools_search.rs#cosine_scan"]
+    },
+    {
+      "id": "C21",
+      "query": "embedding chunk text for one symbol",
+      "relevant": ["code:rust/crates/cairn-build/src/embeddings.rs#chunk_for_symbol"]
+    },
+    {
+      "id": "C22",
+      "query": "cairn home directory override",
+      "relevant": ["code:rust/crates/cairn-store/src/paths.rs#cairn_home"]
+    }
+  ]
+}

@@ -59,8 +59,8 @@ Rebuild the release binary first; both compare modes fail on regression.
 `cargo xtask flow-bench` measures how well cairn turns a user story into
 its implementing flow. It builds a temp store for the fixture app under
 `rust/golden/bench/`, runs every available approach (`cairn story` when
-the binary has it, then `ask`, `ask` + `compass flow`, and `pack`) on
-each story, and scores step recall, precision and order against the
+the binary has it, then `pack`) on each story, and scores step recall,
+precision and order against the
 expected answers, acceptance-criterion gaps detected in planted variants,
 false alarms, and token cost (characters / 4) against a grep baseline that
 reads every file matching a story keyword. With `cairn story` available it
@@ -115,12 +115,13 @@ Whether you're a human or an AI agent, **before editing a file**, use the
 cairn tools to load context — this catches blast radius that grep misses:
 
 1. `explore("<query>")` first — verbatim source + call paths in one call.
-2. `ask_compass(file_path="<path>")` — load compass + memory for the file.
+2. `get_compass("<module>")` and `search("<topic>", scope="memory")` — load
+   the module's compass and the past decisions about it.
 3. `get_callers("<symbol>")` — see who depends on what you're changing.
 4. `impact_analysis("<symbol>")` — for anything potentially breaking.
 
 If MCP tools aren't available, the `cairn` CLI mirrors them: `cairn context <file>`,
-`cairn callers <symbol>`, `cairn impact <symbol>`, `cairn def <symbol>`, `cairn ask "<q>"`.
+`cairn callers <symbol>`, `cairn impact <symbol>`, `cairn def <symbol>`, `cairn search "<q>"`.
 Run `cairn --help` for the full command list; `fuzzy=true` widens precise results to name matches.
 
 ## Coding style

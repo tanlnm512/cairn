@@ -213,7 +213,7 @@ mod tests {
             FlowSpec {
                 id: "F7".into(),
                 name: "federation".into(),
-                patterns: vec!["federated_search".into()],
+                patterns: vec!["registered_stores".into()],
             },
         ]
     }
@@ -231,7 +231,7 @@ mod tests {
             ),
             (
                 "rust/crates/cairn-query/tests/nav.rs".into(),
-                "federated_search_text();".into(),
+                "registered_stores();".into(),
             ),
             (
                 "rust/crates/cairn-build/tests/watcher_service.rs".into(),

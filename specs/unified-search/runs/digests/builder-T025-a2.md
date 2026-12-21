@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T025 · status implemented · files 0 · commit-line docs(unified-search): T025 register the search module and update module map and flow registries (FR-015) · deviation none · note TC-077 make gates exited 0 after T015 cleared the stale comment-style baseline entry; no edits needed in Touches; one non-failing warning remains for pre-existing unmodified tests config_display.rs and canonical_dump_golden.rs matching no flow in flows.json

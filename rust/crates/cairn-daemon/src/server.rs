@@ -66,15 +66,13 @@ impl DaemonConfig {
 
 const ROUTING_INSTRUCTIONS: &str = "\
 Tool routing:
-- exact name: find_definition; partial or wildcard: search_symbols
-- meaning: semantic_search
+- exact name: find_definition; partial or wildcard name (mode keyword): search
+- meaning across code, docs and memories: search
 - how X works: explore
-- before an edit: ask_compass, file_api, recall_memory
+- before an edit: search, file_api
 - callers, callees, blast radius: get_callers, get_callees, impact_analysis, cross_repo_deps
-- past decisions: recall_memory
-- docs, specs: knowledge_search
-- wiki, compass: search_knowledge
-- imported documents: wiki_search, wiki_read
+- past decisions (scope memory): search
+- docs, specs, wiki, compass, imported documents (scope docs): search; open a docs hit: wiki_read
 - call flow: trace_flow
 - does the code match a story or requirement (story argument): trace_flow
 - the user accepted a story flow or an answer (type=flow or type=path; matching queries reuse it): record_memory";
@@ -118,6 +116,8 @@ impl ServerHandler for CairnServer {
             .arguments
             .map(Value::Object)
             .unwrap_or_else(|| json!({}));
+        let vector_search =
+            tool_name == "search" && args.get("mode").and_then(Value::as_str) != Some("keyword");
         let req_chars = args.to_string().chars().count();
         let args_summary: String = {
             let raw = args.to_string();
@@ -148,6 +148,7 @@ impl ServerHandler for CairnServer {
                         args_summary: &summary,
                         truncated,
                         empty_result,
+                        vector_search,
                     })
                 })
                 .await;
@@ -169,6 +170,7 @@ impl ServerHandler for CairnServer {
                         args_summary: &summary,
                         truncated: None,
                         empty_result: false,
+                        vector_search: false,
                     })
                 })
                 .await;
@@ -209,6 +211,7 @@ fn is_empty_tool_result(_tool: &str, text: &str) -> bool {
         "No workflow found matching ",
         "0 results matching ",
         "0 symbols matching ",
+        "No results for ",
     ];
     EMPTY_PREFIXES.iter().any(|prefix| text.starts_with(prefix))
 }

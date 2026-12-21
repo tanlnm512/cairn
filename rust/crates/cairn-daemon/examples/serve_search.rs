@@ -1,4 +1,4 @@
-//! Serve the `search_symbols` tool from a `.kg` path: cargo run --release -p cairn-daemon --example serve_search -- <store.kg>.
+//! Serve the MCP tools over a `.kg` path: cargo run --release -p cairn-daemon --example serve_search -- <store.kg>.
 
 use std::path::PathBuf;
 
@@ -9,7 +9,7 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     };
     let (addr, handle) = cairn_daemon::server::serve(PathBuf::from(store)).await?;
-    println!("serving search_symbols on http://{addr}/mcp");
+    println!("serving MCP tools on http://{addr}/mcp");
     tokio::signal::ctrl_c().await?;
     handle.stop();
     Ok(())

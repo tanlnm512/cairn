@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T008 · status implemented · files 0 · commit-line feat(unified-search): T008 search the code layer of every registered store with --all-stores as one attributed list (FR-010) · deviation none · note fix round 2 changed nothing; cargo test -p cairn-cli --test search_stores green (4 passed); the remaining red row (comment-style stale baseline entry for rust/crates/cairn-query/tests/km_golden.rs, failing TC-077 and the workspace test run) is outside Touches and owned by T015

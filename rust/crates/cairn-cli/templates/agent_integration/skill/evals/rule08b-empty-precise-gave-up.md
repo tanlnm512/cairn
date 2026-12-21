@@ -6,8 +6,8 @@ scenario: "Agent is asked for callers of a symbol defined in an external pod (no
 expected_calls:
   - tool: get_callers
     reason: precise first; if empty, retry with fuzzy=true before concluding there are no callers
-  - tool: search_symbols
-    reason: confirm the symbol has no local definition (empty result), distinguishing external-pod case from rule01's ambiguous-name case
+  - tool: search
+    reason: confirm the symbol has no local definition (no code hit with scope=code, mode=keyword), distinguishing external-pod case from rule01's ambiguous-name case
 wrong_calls:
   - tool: get_callers
     why: "reporting 'no callers' / 'cannot enumerate' from an empty precise result alone, when a real caller exists and was never queried via fuzzy=true"
@@ -30,8 +30,9 @@ symbol for the resolver to pin an edge to.
 
 ## What actually happened
 
-The agent ran `search_symbols("startLoadURL")` (empty), then `get_callers` precise
-(empty), and reported "could not enumerate real callers" — stopping there. A parallel
+The agent ran `search("startLoadURL", scope="code", mode="keyword")` (no hit),
+then `get_callers` precise (empty), and reported "could not enumerate real
+callers" — stopping there. A parallel
 run using only `grep -rn startLoadURL` found the real caller in one shot:
 `BEInternetConnectionManager.pingGoogle()` at
 `beCustomer/Infrastructure/beSDK/BEInternetConnectionManager.swift:87`. Manually

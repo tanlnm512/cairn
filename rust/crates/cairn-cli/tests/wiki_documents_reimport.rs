@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{DocFixture, FakeServer, no_backend_env, page_lines, run_cairn};
+use common::{DocFixture, FakeServer, borrowed, no_backend_env, run_cairn};
 use std::path::Path;
 
 /// A note holding one private block, worth exactly one redaction.
@@ -624,22 +624,15 @@ fn import_again_updates_a_changed_document_in_place() {
         run.stdout
     );
     assert!(!run.stdout.contains("Drop"), "{}", run.stdout);
-    let run = fx.wiki(&[], &["wiki", "search", "freshbody"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("page: wiki/documents/note"),
+    let answer = fx.search_docs(&[], "freshbody", &[]);
+    assert_eq!(
+        answer.passages("page_id"),
+        vec!["wiki/documents/note"],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "search", "droppedbody"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("No document passages matching 'droppedbody'."),
-        "{}",
-        run.stdout
-    );
+    let answer = fx.search_docs(&no_backend_env(), "droppedbody", &[]);
+    assert!(answer.passages("id").is_empty(), "{}", answer.run.stdout);
     let status = fx.status();
     assert!(
         status
@@ -687,12 +680,12 @@ fn import_never_deletes_the_page_of_a_file_that_is_gone() {
     ] {
         let run = fx.wiki(&[], &["wiki", "show", id]);
         assert!(run.ok(), "{}", run.report());
-        let run = fx.wiki(&[], &["wiki", "search", marker]);
-        assert!(run.ok(), "{}", run.report());
-        assert!(
-            run.stdout.contains(&format!("page: {id}")),
+        let answer = fx.search_docs(&[], marker, &[]);
+        assert_eq!(
+            answer.passages("page_id"),
+            vec![id],
             "{}",
-            run.stdout
+            answer.run.stdout
         );
     }
 }
@@ -729,23 +722,19 @@ fn import_again_embeds_passages_left_awaiting_by_a_new_model() {
         ("CAIRN_DB", fx.db.clone()),
         ("CAIRN_KNOWLEDGE", fx.knowledge.clone()),
     ]);
-    let search_args = ["wiki", "search", "modelswap"];
-    let run = run_cairn(&fx.home, Some(&fx.ws), &env, &search_args, None);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("5 document passage(s) for 'modelswap':"),
+    let lacks_vectors = |notes: &[&str]| {
+        notes
+            .iter()
+            .any(|note| note.contains(": no vectors for model "))
+    };
+    let answer = fx.search_docs(&borrowed(&env), "modelswap", &[]);
+    assert_eq!(
+        answer.passages("via"),
+        vec!["keyword"; 5],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    assert!(
-        run.stdout.contains(
-            "(5 of 5 passages not embedded -- they match by keyword only; \
-             run `cairn wiki import PATH` again with an embedding backend available)",
-        ),
-        "{}",
-        run.stdout
-    );
+    assert!(lacks_vectors(&answer.notes()), "{}", answer.run.stdout);
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     assert!(
@@ -760,15 +749,14 @@ fn import_again_embeds_passages_left_awaiting_by_a_new_model() {
         "{}",
         run.stdout
     );
-    let run = run_cairn(&fx.home, Some(&fx.ws), &env, &search_args, None);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("5 document passage(s) for 'modelswap':"),
+    let answer = fx.search_docs(&borrowed(&env), "modelswap", &[]);
+    assert_eq!(
+        answer.passages("via"),
+        vec!["keyword+vector"; 5],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    assert!(!run.stdout.contains("not embedded"), "{}", run.stdout);
+    assert!(!lacks_vectors(&answer.notes()), "{}", answer.run.stdout);
     let status_args = ["wiki", "status", "--knowledge", &fx.knowledge];
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &status_args, None);
     assert!(run.ok(), "{}", run.report());
@@ -820,9 +808,13 @@ fn import_repeated_never_duplicates_a_page_or_a_vector() {
         assert_eq!(rows, pairs, "{round}: duplicated vector rows");
     }
     for marker in ["alpha", "beta", "gamma", "delta", "epsilon"] {
-        let run = fx.wiki(&no_backend, &["wiki", "search", marker]);
-        assert!(run.ok(), "{}", run.report());
-        assert_eq!(page_lines(&run.stdout).len(), 1, "{marker}: {}", run.stdout);
+        let answer = fx.search_docs(&no_backend, marker, &[]);
+        assert_eq!(
+            answer.passages("id").len(),
+            1,
+            "{marker}: {}",
+            answer.run.stdout
+        );
     }
     let status = fx.status();
     assert!(
@@ -909,12 +901,12 @@ fn import_twice_at_once_never_duplicates_a_page_or_a_vector() {
         let show = fx.wiki(&[], &["wiki", "show", id]);
         assert!(show.ok(), "{}", show.report());
         assert!(show.stdout.contains(marker), "{}", show.stdout);
-        let run = fx.wiki(&[], &["wiki", "search", marker]);
-        assert!(run.ok(), "{}", run.report());
-        assert!(
-            run.stdout.contains(&format!("page: {id}")),
+        let answer = fx.search_docs(&[], marker, &[]);
+        assert_eq!(
+            answer.passages("page_id"),
+            vec![id],
             "{}",
-            run.stdout
+            answer.run.stdout
         );
     }
 }

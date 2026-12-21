@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T002 · status implemented · files 0 · commit-line refactor(unified-search): T002 rename the retained symbol pipeline and expose its dense and rerank stages (FR-002, FR-015) · deviation none · note cargo test -p cairn-query --lib tools_search green (16 passed); no change needed, remaining red (workspace tests exit 101, TC-077) is the stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs in scripts/hooks/comment-style-baseline.json, owned by T015 and outside T002 Touches

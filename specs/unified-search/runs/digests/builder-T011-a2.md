@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T011 · status implemented · files 0 · commit-line refactor(unified-search): T011 remove cairn semantic, federated-search and ask with their handlers, help and tests (FR-014) · deviation none · note cargo test -p cairn-cli --test review_core_b green (15 passed); no edits this round, the remaining red (stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs behind the workspace test and TC-077) is outside T011 Touches and owned by T015

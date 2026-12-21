@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T016 · status implemented · files 0 · commit-line feat(unified-search): T016 report the empty-result rate and backend mix from search events in metrics and the dashboard (NFR-004) · deviation none · note fix round 3 changed nothing in T016 Touches; TC-073 proof green on the current tree (search_surfaces metrics_report_the_empty_result_rate_from_search, 1 passed, 0 failed, 6 filtered out) and dashboard_parity green (12 passed, 0 failed); no other command was run this round

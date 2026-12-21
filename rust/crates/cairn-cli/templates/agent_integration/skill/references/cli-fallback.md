@@ -10,7 +10,8 @@ files before answering (`--no-refresh` skips that):
   -- prefer `cairn impact <symbol> --guard` there.
 - `cairn deps <repo>` -- cross-repo dependency map
 - `cairn context <file>` -- load context for a file
-- `cairn ask "<question>"` -- router across all layers
+- `cairn search "<question>"` -- one ranked list over code, documents and memories
+  (`--scope code|docs|memory`, `--mode keyword|semantic`, `--json`)
 - `cairn story --file story.md [--entry-id <id>] [--json]` -- map a story to its flow and
   report each acceptance criterion as found / NOT FOUND / unclear; `--confirm` stores the
   flow so matching stories answer from it, `--no-cache` searches afresh

@@ -1,0 +1,8 @@
+{
+  "verdict": "APPROVE",
+  "gates": "4/4 green",
+  "blocks": 0,
+  "deviations": 11,
+  "reasons": "all four user rulings are implemented and match the relocked contract (kind filter on a cache answer, configured-name backend, named registry error, smoke line and CHANGELOG entry); the attempt-2 data WARN and code NIT (a kind-miss search still writes one path cache hit row) breach no FR or TC and are acceptable to deliver with as a named follow-up; all 11 deviations stay accepted; F-performance-01, F-ux-01 and round-1 F-data-01 carry forward unchanged; commit-gate condition is that docs/ingest-query-model.md and docs/team-server-architecture.md stay out of the commit per the user ruling",
+  "recorded": "2026-12-21T09:55:25Z"
+}

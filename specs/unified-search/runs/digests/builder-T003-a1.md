@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T003 · status implemented · files 0 · commit-line refactor(unified-search): T003 expose scored memory and knowledge-document rankings, rename knowledge_search to knowledge_rank (FR-003, FR-008, FR-009) · deviation none · note fix round 1 found no red in T003 Touches; cargo test -p cairn-query --lib tools_km green (69 passed) and cargo test -p cairn-query --test km_golden green (10 passed); no change made

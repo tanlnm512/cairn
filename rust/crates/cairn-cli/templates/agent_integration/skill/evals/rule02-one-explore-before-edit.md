@@ -2,7 +2,7 @@
 id: rule02-one-explore-before-edit
 rule: 2
 title: before an edit, one explore call; impact analysis only for a contract change
-scenario: "User asks to fix a bug inside one function body. Before editing, the agent runs ask_compass, find_definition, get_callers, cross_repo_deps and impact_analysis on it."
+scenario: "User asks to fix a bug inside one function body. Before editing, the agent runs search, find_definition, get_callers, cross_repo_deps and impact_analysis on it."
 expected_calls:
   - tool: explore
     reason: one call returns the source, callers, callees and a depth-2 blast radius, which is all a body-only fix needs
@@ -11,7 +11,7 @@ expected_calls:
 wrong_calls:
   - tool: cross_repo_deps
     why: "called as a fixed pre-edit step in a single-repo workspace, or for an edit that changes no contract; it adds a round trip and output that answers nothing"
-  - tool: ask_compass
+  - tool: search
     why: "called as the first of a fixed five-call chain before every edit, when explore already returned the code being changed"
 coverage: single-repo
 ---
@@ -28,7 +28,7 @@ parameters, same return type, same callers.
 
 ## What a fixed chain costs
 
-The agent runs `ask_compass(file_path)`, `find_definition`, `get_callers`,
+The agent runs `search("parseInvoiceDate")`, `find_definition`, `get_callers`,
 `cross_repo_deps` and `impact_analysis` before touching the file. Five round
 trips, each output kept in context for the rest of the session, and none of
 them changes the edit: the fix needs the function's source and, at most, who

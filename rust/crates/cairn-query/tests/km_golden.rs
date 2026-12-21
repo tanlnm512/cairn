@@ -1,10 +1,6 @@
-//! km-tool parity: golden-equal fixtures for the deterministic km tools, plus
-//! contract tests for `recall_memory`/`ask_compass` semantics whose capture
-//! corpus (the 490-file live memory bundle + full graph) is not checked in.
-//!
-//! Golden inputs are reconstructed exactly as the golden recorder
-//! (`cargo xtask golden-record`) builds them: a fresh store + the recorder's own
-//! `seed_concepts` bytes (checked in under `rust/golden/km/bundle-seed/`).
+//! km-tool parity: golden-equal fixtures for the deterministic km tools, plus memory search
+//! and lifecycle contract tests whose live capture corpus is not checked in. Golden inputs are
+//! rebuilt as `cargo xtask golden-record` does: a fresh store plus `rust/golden/km/bundle-seed/`.
 
 mod common;
 
@@ -15,6 +11,7 @@ use regex::Regex;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
+use cairn_query::search::{self, RawRequest};
 use cairn_query::tools_km as km;
 use common::{EnvPin, Rule, normalize_value, scrub_rules};
 
@@ -249,14 +246,6 @@ const GOLDEN_CASES: &[(&str, &str, ToolCall)] = &[
     ("compass", "get_compass", |fx| {
         km::get_compass(&fx.bundle, "golden-capture").expect("get_compass")
     }),
-    ("search-knowledge", "search_knowledge", |fx| {
-        km::search_knowledge(&fx.bundle, "golden capture rollback", "", 10, false)
-            .expect("search_knowledge")
-    }),
-    ("knowledge-search", "knowledge_search", |fx| {
-        km::knowledge_search(&fx.conn, &fx.bundle, "golden capture rollback", 20)
-            .expect("knowledge_search")
-    }),
     ("record", "record_memory", |fx| {
         km::record_memory(
             &fx.conn,
@@ -282,7 +271,7 @@ fn km_tools_are_golden_equal() {
     }
 }
 
-// --- recall_memory contract tests (refs-verified fraction semantics) ------------
+// --- memory search contract tests (refs-verified fraction semantics) -----------
 
 const MEMORY_FRONTMATTER: &str = "\
 type: Tribal-{mtype}
@@ -362,84 +351,101 @@ fn recall_fixture() -> Fixture {
     fx
 }
 
+/// `(id, title, location)` of each memory hit, sorted by id.
+fn memory_hits(fx: &Fixture, query: &str, filters: RawRequest) -> Vec<(String, String, String)> {
+    let request = RawRequest {
+        query: query.to_string(),
+        mode: Some("keyword".to_string()),
+        scope: Some("memory".to_string()),
+        ..filters
+    }
+    .validate()
+    .expect("valid memory search");
+    let response = search::run(&fx.conn, &fx.bundle, &request, None).expect("memory search");
+    let mut hits: Vec<(String, String, String)> = response
+        .hits
+        .into_iter()
+        .map(|hit| (hit.id, hit.title, hit.location))
+        .collect();
+    hits.sort();
+    hits
+}
+
+fn memory_ids(fx: &Fixture, query: &str, filters: RawRequest) -> Vec<String> {
+    memory_hits(fx, query, filters)
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect()
+}
+
 #[test]
-fn recall_memory_refs_verified_semantics() {
+fn memory_search_shows_refs_verified_fractions_of_visible_memories() {
     let fx = recall_fixture();
-    let out =
-        km::recall_memory(&fx.conn, &fx.bundle, "probe", "", false, None, None).expect("recall");
     // gamma is superseded and delta's validity window closed: 2 visible hits.
-    assert!(out.starts_with("2 memories matching 'probe':"), "{out}");
-    assert!(
-        out.contains("[tribal 0.632, refs-verified=n/a (0 refs)] probe alpha memory"),
-        "{out}"
-    );
-    assert!(
-        out.contains("[tribal 0.550, refs-verified=0.5] probe beta memory [STALE]"),
-        "{out}"
-    );
-    assert!(
-        out.contains(
-            "    ^ a cited file/symbol no longer exists in the graph -- verify before relying on this memory"
-        ),
-        "{out}"
-    );
-    assert!(!out.contains("probe gamma"), "{out}");
-    assert!(!out.contains("probe delta"), "{out}");
-    assert!(
-        out.ends_with(
-            "(4 of 4 memories not yet embedded -- run `cairn memory embed` for semantic recall)"
-        ),
-        "{out}"
-    );
-    // Description line: memories carry description == title.
-    assert!(out.contains("    probe alpha memory"), "{out}");
-}
-
-#[test]
-fn recall_memory_superseded_and_as_of_filters() {
-    let fx = recall_fixture();
-    let out = km::recall_memory(&fx.conn, &fx.bundle, "probe", "", true, None, None)
-        .expect("recall include_superseded");
-    assert!(
-        out.contains("[tribal 0.600, refs-verified=n/a (0 refs)] probe gamma memory [SUPERSEDED]"),
-        "{out}"
-    );
-    assert!(out.starts_with("3 memories matching 'probe':"), "{out}");
-
-    let past = km::recall_memory(
-        &fx.conn,
-        &fx.bundle,
-        "probe",
-        "",
-        false,
-        Some("2025-06-01T00:00:00Z"),
-        None,
-    )
-    .expect("recall as_of");
-    assert!(past.contains("probe delta memory"), "{past}");
-    assert!(!past.contains("probe gamma"), "{past}");
-
-    let tiered = km::recall_memory(&fx.conn, &fx.bundle, "probe", "drafts", false, None, None)
-        .expect("recall tier filter");
-    assert!(
-        tiered.starts_with("No memories matching 'probe'."),
-        "{tiered}"
-    );
-}
-
-#[test]
-fn recall_memory_empty_message() {
-    let fx = recall_fixture();
-    let out = km::recall_memory(&fx.conn, &fx.bundle, "zzzunfindable", "", false, None, None)
-        .expect("recall empty");
     assert_eq!(
-        out,
-        "No memories matching 'zzzunfindable'. Nothing was recorded under those \
-         tokens. Try broader/fewer keywords, a symbol name instead of prose, \
-         or `cairn memory digest` (via the CLI, no query) to see top tribal \
-         memories for orientation. If you expected a memory here, it may not \
-         have been captured -- see the Memory Capture Workflow in the skill."
+        memory_hits(&fx, "probe", RawRequest::default()),
+        [
+            (
+                "mem:memory/tribal/alpha-probe".to_string(),
+                "pattern \"probe alpha memory\"".to_string(),
+                "(tribal, refs-verified=n/a (0 refs))".to_string(),
+            ),
+            (
+                "mem:memory/tribal/beta-probe".to_string(),
+                "mistake \"probe beta memory\"".to_string(),
+                "(tribal, refs-verified=0.5) [STALE]".to_string(),
+            ),
+        ]
     );
+}
+
+#[test]
+fn memory_search_superseded_as_of_and_tier_filters() {
+    let fx = recall_fixture();
+    let with_superseded = memory_hits(
+        &fx,
+        "probe",
+        RawRequest {
+            include_superseded: true,
+            ..RawRequest::default()
+        },
+    );
+    assert_eq!(with_superseded.len(), 3, "{with_superseded:?}");
+    assert!(
+        with_superseded.contains(&(
+            "mem:memory/tribal/gamma-probe".to_string(),
+            "decision \"probe gamma memory\"".to_string(),
+            "(tribal, refs-verified=n/a (0 refs)) [SUPERSEDED]".to_string(),
+        )),
+        "{with_superseded:?}"
+    );
+
+    let past = memory_ids(
+        &fx,
+        "probe",
+        RawRequest {
+            as_of: Some("2025-06-01T00:00:00Z".to_string()),
+            ..RawRequest::default()
+        },
+    );
+    assert!(
+        past.contains(&"mem:memory/tribal/delta-probe".to_string()),
+        "{past:?}"
+    );
+    assert!(
+        !past.contains(&"mem:memory/tribal/gamma-probe".to_string()),
+        "{past:?}"
+    );
+
+    let drafts = memory_ids(
+        &fx,
+        "probe",
+        RawRequest {
+            tier: Some("drafts".to_string()),
+            ..RawRequest::default()
+        },
+    );
+    assert_eq!(drafts, Vec::<String>::new());
 }
 
 // --- record + lifecycle contract tests ------------------------------------------
@@ -522,13 +528,10 @@ fn record_recall_roundtrip_and_supersession() {
         .expect("old concept readable");
     assert_eq!(superseded.ext_bool("memory_is_latest"), Some(false));
 
-    let recall = km::recall_memory(&fx.conn, &fx.bundle, "epsilon", "", false, None, None)
-        .expect("recall after supersession");
     // Both latest revisions surface; the superseded one is hidden.
-    assert!(
-        recall.contains("2 memories matching 'epsilon':"),
-        "{recall}"
-    );
+    let recall = memory_ids(&fx, "epsilon", RawRequest::default());
+    assert_eq!(recall.len(), 2, "{recall:?}");
+    assert!(!recall.contains(&format!("mem:{old_path}")), "{recall:?}");
 }
 
 #[test]
@@ -696,130 +699,10 @@ fn memory_demote_delete_decay_promote_lifecycle() {
     );
 }
 
-// --- ask_compass contract tests (cross-layer routing) ----------------------------
+// --- knowledge-document graph bridge -------------------------------------------
 
 #[test]
-fn classify_intent_matches_table() {
-    let cases: &[(&str, &str, &str)] = &[
-        ("what is the refund policy", "knowledge_lookup", "L5"),
-        ("epic requirement scope", "knowledge_lookup", "L5"),
-        ("where is ApiFactory defined", "definition_lookup", "L1"),
-        ("who calls submit_order", "call_graph", "L1"),
-        ("what breaks if i change pricing", "impact_analysis", "L1"),
-        (
-            "how does the build resolve call edges",
-            "feature_understanding",
-            "L2",
-        ),
-        ("what design pattern is used here", "architecture", "L2"),
-        ("guide for onboarding", "module_navigation", "L3"),
-        ("why did we chose sqlite", "past_decisions", "L4"),
-        ("mistake we keep making", "common_mistakes", "L4"),
-        ("xyzzy gibberish", "complex", "ALL"),
-    ];
-    for (query, intent, layer) in cases {
-        assert_eq!(
-            km::classify_intent(query),
-            (*intent, *layer),
-            "intent mismatch for {query:?}"
-        );
-    }
-}
-
-#[test]
-fn ask_compass_routes_to_nonempty_layer() {
-    let fx = fixture("ask-routed");
-    fx.seed_graph();
-    km::knowledge_add(
-        &fx.bundle,
-        "refund policy",
-        "customers may request a refund within 30 days",
-        "business-rule",
-        "",
-        "",
-        "",
-        "",
-        "",
-        false,
-    )
-    .expect("seed policy doc");
-    let out = km::ask_compass(&fx.conn, &fx.bundle, "refund policy", "").expect("ask_compass");
-    assert!(
-        out.starts_with("Intent: knowledge_lookup (routed to L5; queried: knowledge)"),
-        "{out}"
-    );
-    assert!(out.contains("[knowledge]"), "{out}");
-    assert!(out.contains("refund policy"), "{out}");
-    assert!(!out.contains("(Showing fallback results"), "{out}");
-}
-
-#[test]
-fn ask_compass_degrades_when_targeted_layer_is_thin() {
-    let fx = fixture("ask-degraded");
-    fx.seed_graph();
-    let out = km::ask_compass(
-        &fx.conn,
-        &fx.bundle,
-        "how does the build resolve call edges",
-        "",
-    )
-    .expect("ask_compass degraded");
-    assert!(
-        out.contains("Intent: feature_understanding (routed to L2; queried: graph)"),
-        "{out}"
-    );
-    assert!(
-        out.contains("(Showing fallback results — targeted layer had no coverage.)"),
-        "{out}"
-    );
-    // The graph fallback is non-empty on the seeded store, so the
-    // all-layers-empty note must not fire (same shape as the captured fixture).
-    assert!(!out.contains("(No results from any layer"), "{out}");
-}
-
-#[test]
-fn ask_compass_graph_layer_lists_neighbors() {
-    let fx = fixture("ask-graph");
-    fx.seed_graph();
-    let out =
-        km::ask_compass(&fx.conn, &fx.bundle, "who calls edge_builder", "").expect("graph route");
-    assert!(
-        out.starts_with("Intent: call_graph (routed to L1; queried: graph)"),
-        "{out}"
-    );
-    assert!(out.contains("[graph]"), "{out}");
-    assert!(out.contains("edge_builder"), "{out}");
-    assert!(out.contains("caller_fn (src/main.py:13)"), "{out}");
-}
-
-#[test]
-fn ask_compass_file_context_loads_compass_and_critic() {
-    let fx = fixture("ask-file");
-    fx.seed_graph();
-    let out = km::ask_compass(
-        &fx.conn,
-        &fx.bundle,
-        "",
-        "scripts/rust_migration/golden_record.py",
-    )
-    .expect("file context");
-    assert!(
-        out.contains("Context for scripts/rust_migration/golden_record.py:"),
-        "{out}"
-    );
-    assert!(
-        out.contains("  inferred module: scripts/rust_migration"),
-        "{out}"
-    );
-    assert!(out.contains("# Compass: golden capture compass"), "{out}");
-    assert!(out.contains("```cairn-critic"), "{out}");
-    assert!(out.contains("\"passed\": false"), "{out}");
-}
-
-// --- knowledge_search semantics (expansion + graph bridge degradation) -----------
-
-#[test]
-fn knowledge_search_bridge_without_imports_is_silent() {
+fn knowledge_docs_bridge_without_imports_is_silent() {
     let fx = fixture("bridge");
     km::knowledge_add(
         &fx.bundle,
@@ -834,10 +717,21 @@ fn knowledge_search_bridge_without_imports_is_silent() {
         false,
     )
     .expect("seed doc");
-    let out = km::knowledge_search(&fx.conn, &fx.bundle, "deploy rollback", 20).expect("search");
-    assert!(out.contains("affects_repos: cairn"), "{out}");
-    // No imports rows in the fixture store: the bridge degrades silently.
-    assert!(!out.contains("depends on:"), "{out}");
+    let hits = km::search_knowledge_docs(&fx.conn, &fx.bundle, "deploy rollback", 20)
+        .expect("knowledge docs");
+    let hit = hits
+        .iter()
+        .find(|hit| hit.title == "deploy rollback rule")
+        .expect("seeded doc found");
+    assert_eq!(hit.affects_repos, ["cairn"]);
+    // No imports rows in the fixture store: the bridge names no dependency.
+    assert!(
+        hit.graph_deps
+            .iter()
+            .all(|(_, deps)| deps["dependencies"].as_vec().is_none_or(Vec::is_empty)),
+        "{:?}",
+        hit.graph_deps
+    );
 }
 
 #[test]
@@ -873,11 +767,10 @@ fn demoted_memory_keeps_its_refs_and_recall_under_the_new_id() {
         .expect("demote")
         .expect("moved");
     assert_ne!(new_path, path);
-    let recall = km::recall_memory(&fx.conn, &fx.bundle, "id move probe", "", false, None, None)
-        .expect("recall");
-    assert!(
-        recall.contains("1 memories matching") && recall.contains("id move probe"),
-        "recall must find the memory under its new id: {recall}"
+    assert_eq!(
+        memory_ids(&fx, "id move probe", RawRequest::default()),
+        [format!("mem:{new_path}")],
+        "memory search must find the memory under its new id"
     );
     let refs: i64 = fx
         .conn

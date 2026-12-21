@@ -6,8 +6,8 @@ scenario: "Agent skips the precise step and calls get_callers(\"install\", fuzzy
 expected_calls:
   - tool: get_callers
     reason: start precise on the resolved qualified name (AutoTracker.install) -- this is the ground-truth caller list
-  - tool: search_symbols
-    reason: resolve the qualified name before calling get_callers so fuzzy noise is avoided
+  - tool: search
+    reason: resolve the qualified name (scope=code, mode=keyword) before calling get_callers so fuzzy noise is avoided
 wrong_calls:
   - tool: get_callers
     why: "calling fuzzy=true first and citing every same-token hit as a real dependent, inflating the blast radius with unrelated same-named methods"

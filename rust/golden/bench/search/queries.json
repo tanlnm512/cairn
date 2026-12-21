@@ -1,0 +1,178 @@
+{
+  "fixture": "conduit-mini",
+  "queries": [
+    {
+      "id": "T01",
+      "class": "touched",
+      "query": "token service",
+      "relevant": ["code:src/services/token.service.ts#verifyToken"],
+      "voter": "mem:memory/tribal/jwt-failures-surface-as-401"
+    },
+    {
+      "id": "T02",
+      "class": "touched",
+      "query": "auth middleware",
+      "relevant": ["code:src/middleware/auth.middleware.ts#optionalAuth"],
+      "voter": "mem:memory/tribal/anonymous-reads-are-never-rejected"
+    },
+    {
+      "id": "T03",
+      "class": "touched",
+      "query": "profile service",
+      "relevant": ["code:src/services/profile.service.ts#toProfileView"],
+      "voter": "mem:memory/tribal/profile-payloads-have-one-builder"
+    },
+    {
+      "id": "T04",
+      "class": "touched",
+      "query": "follow repository",
+      "relevant": ["code:src/repositories/follow.repository.ts#insertFollow"],
+      "voter": "mem:memory/tribal/follow-edges-have-one-writer"
+    },
+    {
+      "id": "T05",
+      "class": "touched",
+      "query": "comment repository",
+      "relevant": ["code:src/repositories/comment.repository.ts#insertComment"],
+      "voter": "mem:memory/tribal/discussion-bodies-are-trimmed-by-the-caller"
+    },
+    {
+      "id": "T06",
+      "class": "touched",
+      "query": "favorite repository",
+      "relevant": ["code:src/repositories/favorite.repository.ts#countFavorites"],
+      "voter": "mem:memory/tribal/favorite-totals-are-recounted"
+    },
+    {
+      "id": "T07",
+      "class": "touched",
+      "query": "article service",
+      "relevant": ["code:src/services/article.service.ts#removeArticle"],
+      "voter": "mem:memory/tribal/article-deletion-cascades"
+    },
+    {
+      "id": "T08",
+      "class": "touched",
+      "query": "errors",
+      "relevant": ["code:src/lib/errors.ts#unprocessable"],
+      "voter": "mem:memory/tribal/validation-failures-answer-422"
+    },
+    {
+      "id": "T09",
+      "class": "touched",
+      "query": "password service",
+      "relevant": ["code:src/services/password.service.ts#verifyPassword"],
+      "voter": "mem:memory/tribal/legacy-hashes-without-a-colon-throw"
+    },
+    {
+      "id": "T10",
+      "class": "touched",
+      "query": "user repository",
+      "relevant": ["code:src/repositories/user.repository.ts#findUserById"],
+      "voter": "mem:memory/tribal/current-user-lookups-by-id"
+    },
+    {
+      "id": "T11",
+      "class": "touched",
+      "query": "db",
+      "relevant": ["code:src/lib/db.ts#nextId"],
+      "voter": "mem:memory/tribal/row-ids-share-one-sequence"
+    },
+    {
+      "id": "U01",
+      "class": "untouched",
+      "query": "rotate signing secret",
+      "relevant": [
+        "know:knowledge/runbook/rotate-signing-secret",
+        "doc:wiki/documents/security-notes#3"
+      ]
+    },
+    {
+      "id": "U02",
+      "class": "untouched",
+      "query": "feed pagination limit offset",
+      "relevant": [
+        "know:knowledge/spec/feed-pagination",
+        "doc:wiki/documents/api-guide#2"
+      ]
+    },
+    {
+      "id": "U03",
+      "class": "untouched",
+      "query": "request throttling quota",
+      "relevant": ["doc:wiki/documents/api-guide#3"]
+    },
+    {
+      "id": "U04",
+      "class": "untouched",
+      "query": "content moderation abuse reports",
+      "relevant": ["know:knowledge/policy/content-moderation"]
+    },
+    {
+      "id": "U05",
+      "class": "untouched",
+      "query": "layered architecture routes controllers",
+      "relevant": ["wiki:wiki/pages/conduit/architecture"]
+    },
+    {
+      "id": "U06",
+      "class": "untouched",
+      "query": "domain terms glossary",
+      "relevant": ["wiki:wiki/pages/conduit/glossary"]
+    },
+    {
+      "id": "U07",
+      "class": "untouched",
+      "query": "slugify",
+      "relevant": ["code:src/lib/slug.ts#slugify"]
+    },
+    {
+      "id": "U08",
+      "class": "untouched",
+      "query": "tag list sorted deduplicated",
+      "relevant": ["doc:wiki/documents/content-rules#2"]
+    },
+    {
+      "id": "U09",
+      "class": "untouched",
+      "query": "seven day session expiry",
+      "relevant": ["doc:wiki/documents/security-notes#1"]
+    },
+    {
+      "id": "U10",
+      "class": "untouched",
+      "query": "incident response outage escalation",
+      "relevant": ["know:knowledge/runbook/incident-response"]
+    },
+    {
+      "id": "U11",
+      "class": "untouched",
+      "query": "createApp",
+      "relevant": ["code:src/app.ts#createApp"]
+    },
+    {
+      "id": "U12",
+      "class": "untouched",
+      "query": "handleErrors",
+      "relevant": ["code:src/middleware/errors.middleware.ts#handleErrors"]
+    },
+    {
+      "id": "U13",
+      "class": "untouched",
+      "query": "salted sha256 timing safe compare",
+      "relevant": ["doc:wiki/documents/security-notes#2"]
+    },
+    {
+      "id": "U14",
+      "class": "untouched",
+      "query": "business layer navigation guide",
+      "relevant": ["wiki:compass/src-services"]
+    },
+    {
+      "id": "U15",
+      "class": "untouched",
+      "query": "data layer navigation guide",
+      "relevant": ["wiki:compass/src-repositories"]
+    }
+  ]
+}

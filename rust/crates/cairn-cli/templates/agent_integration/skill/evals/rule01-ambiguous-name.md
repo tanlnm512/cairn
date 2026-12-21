@@ -4,8 +4,8 @@ rule: 1
 title: an empty get_callers result on an unresolved name is not "no callers"
 scenario: "User asks 'who calls PaymentProcessor?' and the agent calls get_callers(\"PaymentProcessor\") directly without resolving the name first."
 expected_calls:
-  - tool: search_symbols
-    reason: resolve the bare name to a unique qualified symbol (kind=class) before reporting callers
+  - tool: search
+    reason: resolve the bare name to a unique qualified symbol (scope=code, mode=keyword, kind=class) before reporting callers
   - tool: get_callers
     reason: re-run with the resolved qualified name; if still empty, retry fuzzy=true (Rule 8)
 wrong_calls:
@@ -27,7 +27,7 @@ name, calls:
 get_callers("PaymentProcessor")
 ```
 
-without first resolving it via `search_symbols`.
+without first resolving it via `search`.
 
 ## What the tool actually returns
 
@@ -43,8 +43,8 @@ that empty pass and label the rows as name-match candidates to verify;
 
 1. Do not report "PaymentProcessor has no callers" or "PaymentProcessor is
    unused" from an empty precise result alone.
-2. Call `search_symbols("PaymentProcessor", kind="class")` to resolve to the
-   unique qualified name (e.g. `xyz.be.customer.networking.PaymentProcessor`).
+2. Call `search("PaymentProcessor", scope="code", mode="keyword", kind="class")`
+   to resolve to the unique qualified name (e.g. `xyz.be.customer.networking.PaymentProcessor`).
 3. Re-run `get_callers` with that qualified name.
 4. If the result is still empty after the automatic fuzzy retry (the response
    says "checked precise and fuzzy"), only then may you conclude there really

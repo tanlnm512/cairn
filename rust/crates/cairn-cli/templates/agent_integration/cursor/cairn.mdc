@@ -14,11 +14,11 @@ cite. Open a file only to confirm a cited line.
 | Question | Call | Escalate only when |
 |----------|------|--------------------|
 | How does X work, what breaks if I change X, before an edit | `explore("X")`: source, callers, depth-2 blast radius | it counts more callers than it names: `get_callers(names=[...])`; several repos indexed: `cross_repo_deps(repo)` |
-| Where is the business rule for X | `explore("<one code word>")`, e.g. `explore("refund")` | thin: `search_symbols("*word*")` or `semantic_search` |
+| Where is the business rule for X | `explore("<one code word>")`, e.g. `explore("refund")` | thin: `search("<the rule in words>", scope="code")` |
 | A story, requirement or acceptance criteria | `trace_flow(story="<text>")` | wrong entry: re-run with `entry_id` from the candidates |
 | What runs, in order, from an entry point | `trace_flow(entry="X")` | |
 | Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: `fuzzy=true` |
-| Why was it built this way | `recall_memory("<symbol>")`, `ask_compass(query)` | |
+| Why was it built this way | `search("<symbol>", scope="memory")` | thin: `scope="docs"` for wiki, compass and imported documents |
 
 `explore` matches symbol names, not sentences: pass a symbol or one code
 word. Before an edit, one `explore` is enough unless the edit changes a
@@ -46,5 +46,5 @@ The `flow-analyst` subagent runs this loop read-only.
   `cairn update`. CLI reads reindex drifted files themselves.
 - **Mutations are CLI-only:** `cairn update`, `cairn build`,
   `cairn memory purge`, `cairn knowledge remove`, `cairn wiki generate`.
-- **No MCP?** `cairn ask "<question>"`, `cairn impact <X>`,
+- **No MCP?** `cairn search "<question>"`, `cairn impact <X>`,
   `cairn story --file <story.md>`.

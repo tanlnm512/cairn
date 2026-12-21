@@ -17,24 +17,26 @@
         "nav_golden", "flow_golden", "tools_nav", "callers_text", "callees_text",
         "impact_analysis", "trace_flow", "find_definition", "explore",
         "blast_radius", "build_pack", "pre_submit", "rationale",
-        "search_symbols", "impact_guard"
+        "keyword_symbols", "impact_guard"
       ]
     },
     {
       "id": "F3",
-      "name": "Semantic search & embedding index",
+      "name": "Search & embedding index",
       "patterns": [
-        "golden_search", "embeddings_parity", "native_embed", "semantic_search", "rerank_native",
+        "golden_search", "embeddings_parity", "native_embed", "rerank_native",
+        "cairn_query::search", "search_cli", "search_mcp", "search_ranking", "search_cache",
+        "search_surfaces", "search_bench",
         "embed_all", "tools_search", "embed_backend", "hash_vec", "rrf_fuse",
         "embed_knowledge", "embed_memory", "vec0"
       ]
     },
     {
       "id": "F4",
-      "name": "Knowledge base, compass, routing",
+      "name": "Knowledge base & compass",
       "patterns": [
-        "km_golden", "tools_km", "ask_compass", "generate_compass", "knowledge_add",
-        "search_knowledge", "route_query", "skillgen", "ingest", "generate_flow",
+        "km_golden", "tools_km", "get_compass", "generate_compass", "knowledge_add",
+        "knowledge_status", "knowledge_rank", "skillgen", "ingest", "generate_flow",
         "trace_workflow", "Bundle"
       ]
     },
@@ -51,7 +53,7 @@
       "id": "F6",
       "name": "Memory lifecycle",
       "patterns": [
-        "record_memory", "recall_memory", "capture_memory", "search_memory",
+        "record_memory", "rank_memories", "capture_memory", "search_memory",
         "decay_memory", "promote_memory", "demote_memory", "memory_refs",
         "tier_for_score", "agent_hooks", "supersede", "reflect_store"
       ]
@@ -60,8 +62,8 @@
       "id": "F7",
       "name": "Federation & cross-repo",
       "patterns": [
-        "federated_search", "tools_federation", "cross_repo_deps", "load_registry",
-        "iter_stores"
+        "all_stores", "search_stores", "tools_federation", "registered_stores",
+        "cross_repo_deps", "load_registry"
       ]
     },
     {

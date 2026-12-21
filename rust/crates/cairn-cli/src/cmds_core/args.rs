@@ -30,7 +30,7 @@ pub enum CoreCommand {
     Def(DefArgs),
     /// Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched sites.
     Callers(CallersArgs),
-    /// Search symbols by PATTERN (supports * wildcards).
+    /// Search code, documents and memories as one ranked list.
     Search(SearchArgs),
     /// Find what a SYMBOL calls.
     Callees(CalleesArgs),
@@ -38,11 +38,6 @@ pub enum CoreCommand {
     Impact(ImpactArgs),
     /// Cross-repo dependencies for REPO.
     Deps(DepsArgs),
-    /// Search every registered store as one merged ranking.
-    #[command(name = "federated-search")]
-    FederatedSearch(FederatedSearchArgs),
-    /// Semantic (concept) search over symbols.
-    Semantic(SemanticArgs),
     /// Build the semantic embedding index over the symbol graph.
     Embed(EmbedArgs),
     /// Search indexed files and group matches by enclosing symbol.
@@ -56,8 +51,6 @@ pub enum CoreCommand {
     /// Print shortest structural paths between two symbols.
     #[command(name = "path")]
     Path(PathArgs),
-    /// Natural-language question across all layers.
-    Ask(AskArgs),
     /// Load relevant context (compass + memory + wiki) for a file.
     Context(ContextArgs),
     /// Map a user story to its flow: entry candidates, numbered steps, diagram, criteria gaps.
@@ -235,23 +228,62 @@ pub struct CallersArgs {
 
 #[derive(clap::Args)]
 pub struct SearchArgs {
-    /// Name pattern with optional * wildcards.
-    pub pattern: String,
-    /// Filter by kind: class|function|method|...
+    /// Search text; `*` wildcards match code names in keyword ranking.
+    pub query: String,
+    /// Ranking: keyword and vectors fused, vectors only, or keyword only.
+    #[arg(long = "mode", default_value = "hybrid",
+          value_parser = ["hybrid", "semantic", "keyword"])]
+    pub mode: String,
+    /// Layers searched: code, docs (passages, knowledge documents, generated pages), memory or all.
+    #[arg(long = "scope", default_value = "all",
+          value_parser = ["code", "docs", "memory", "all"])]
+    pub scope: String,
+    /// Search the code of every registered workspace store (with --scope code).
+    #[arg(long = "all-stores")]
+    pub all_stores: bool,
+    /// Max hits in the whole list (1-1000).
+    #[arg(long = "limit", default_value_t = 20, allow_negative_numbers = true,
+          value_parser = clap::value_parser!(i64).range(1..=1000))]
+    pub limit: i64,
+    /// Min cosine similarity of a code or docs vector match (0.0-1.0).
+    #[arg(long = "threshold", default_value_t = 0.3, allow_negative_numbers = true,
+          value_parser = parse_threshold)]
+    pub threshold: f64,
+    /// Search afresh even when an accepted path matches the query.
+    #[arg(long = "no-cache")]
+    pub no_cache: bool,
+    /// Attach each code hit's own 1-hop callers/callees (precise-only, capped at 5 each; --scope code).
+    #[arg(long = "include-callers")]
+    pub include_callers: bool,
+    /// Keep only code hits of this kind: class|function|method|... (--scope code).
     #[arg(long = "kind")]
     pub kind: Option<String>,
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
+    /// Memory tier: raw|drafts|tribal|archived|pending (--scope memory).
+    #[arg(long = "tier")]
+    pub tier: Option<String>,
+    /// Memories as of this ISO-8601 date or date-time (--scope memory).
+    #[arg(long = "as-of")]
+    pub as_of: Option<String>,
+    /// Include superseded memory revisions (--scope memory).
+    #[arg(long = "include-superseded")]
+    pub include_superseded: bool,
     /// Emit JSON.
     #[arg(long = "json")]
     pub as_json: bool,
-    /// Reindex drifted files before answering.
-    #[arg(long = "refresh", conflicts_with = "no_refresh")]
-    pub refresh: bool,
-    /// Answer from the current graph without reindexing.
-    #[arg(long = "no-refresh")]
-    pub no_refresh: bool,
+    /// SQLite DB path.
+    #[arg(long = "db")]
+    pub db: Option<String>,
+    /// Knowledge bundle searched for documents and memories (default: the store's `.knowledge`).
+    #[arg(long = "knowledge")]
+    pub knowledge: Option<String>,
+}
+
+fn parse_threshold(value: &str) -> Result<f64, String> {
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|threshold| threshold.is_finite() && (0.0..=1.0).contains(threshold))
+        .ok_or_else(|| "must be a finite number from 0.0 to 1.0".to_string())
 }
 
 #[derive(clap::Args)]
@@ -330,18 +362,6 @@ pub struct DepsArgs {
 }
 
 #[derive(clap::Args)]
-pub struct FederatedSearchArgs {
-    /// Query text.
-    pub query: String,
-    /// Max merged hits.
-    #[arg(long = "limit", default_value_t = 20)]
-    pub limit: i64,
-    /// Emit JSON.
-    #[arg(long = "json")]
-    pub as_json: bool,
-}
-
-#[derive(clap::Args)]
 pub struct TreeArgs {
     /// Repo id to summarize.
     pub repo: String,
@@ -382,27 +402,6 @@ pub struct PathArgs {
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
     pub no_refresh: bool,
-}
-
-#[derive(clap::Args)]
-pub struct SemanticArgs {
-    /// Query text.
-    pub query: String,
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Max results.
-    #[arg(long = "limit", default_value_t = 20)]
-    pub limit: usize,
-    /// Min cosine similarity (0..1). Lower = more recall, more noise.
-    #[arg(long = "threshold", default_value_t = 0.3)]
-    pub threshold: f64,
-    /// Emit JSON.
-    #[arg(long = "json")]
-    pub as_json: bool,
-    /// Attach each hit's own 1-hop callers/callees (precise-only, capped at 5 each).
-    #[arg(long = "include-callers")]
-    pub include_callers: bool,
 }
 
 #[derive(clap::Args)]
@@ -528,24 +527,6 @@ pub struct BlastArgs {
     /// Write to file instead of stdout.
     #[arg(long = "output")]
     pub output: Option<String>,
-}
-
-#[derive(clap::Args)]
-pub struct AskArgs {
-    /// Question text.
-    pub question: String,
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Knowledge bundle path.
-    #[arg(long = "knowledge")]
-    pub knowledge: Option<String>,
-    /// Emit JSON.
-    #[arg(long = "json")]
-    pub as_json: bool,
-    /// Route across every registered workspace store.
-    #[arg(long = "all-repos")]
-    pub all_repos: bool,
 }
 
 #[derive(clap::Args)]

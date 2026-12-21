@@ -9,34 +9,27 @@ use serde_json::{Value, json};
 
 mod common;
 
-/// The registered surface: every tool cairn-query ports, in catalog order.
-const EXPECTED_TOOLS: [&str; 26] = [
-    "search_symbols",
-    "semantic_search",
+/// The registered surface, in catalog order.
+const EXPECTED_TOOLS: [&str; 19] = [
+    "explore",
     "find_definition",
     "get_callers",
     "get_callees",
     "impact_analysis",
     "path",
-    "explore",
-    "trace_flow",
+    "repo_map",
+    "file_api",
     "cross_repo_deps",
     "visualize_graph",
-    "recall_memory",
+    "trace_flow",
     "record_memory",
     "knowledge_add",
-    "knowledge_search",
     "knowledge_status",
     "trace_workflow",
     "get_compass",
-    "search_knowledge",
-    "ask_compass",
-    "repo_map",
-    "file_api",
     "generate_flow",
-    "federated_search",
-    "wiki_search",
     "wiki_read",
+    "search",
 ];
 
 #[test]
@@ -119,24 +112,16 @@ async fn keyless_daemon_serves_tools_and_healthz() {
     // Dispatch round-trips on graph + km tools (parity text lives in the
     // cairn-query goldens; here the contract is the served envelope).
     for (tool, args) in [
-        ("search_symbols", json!({"pattern": "search_symbols"})),
-        ("find_definition", json!({"name": "search_symbols"})),
-        ("get_callers", json!({"name": "search_symbols"})),
-        ("explore", json!({"query": "search_symbols"})),
-        (
-            "trace_flow",
-            json!({"entry": "search_symbols", "max_depth": 2}),
-        ),
+        ("search", json!({"query": "OKFBundle"})),
+        ("find_definition", json!({"name": "OKFBundle"})),
+        ("get_callers", json!({"name": "OKFBundle"})),
+        ("explore", json!({"query": "OKFBundle"})),
+        ("trace_flow", json!({"entry": "get_db", "max_depth": 2})),
         (
             "trace_flow",
             json!({"story": "# Search symbols\nI want to search symbols by pattern.\nAC1: wildcard patterns match"}),
         ),
-        ("recall_memory", json!({"query": "search_symbols"})),
         ("get_compass", json!({"module": "cairn-daemon"})),
-        (
-            "ask_compass",
-            json!({"query": "where do we handle retries"}),
-        ),
     ] {
         let message = client.call_tool(tool, args);
         let result = &message["result"];
@@ -306,7 +291,7 @@ async fn compact_daemon_omits_output_schema_and_structured_content() {
         );
     }
 
-    let ok = client.call_tool("search_symbols", json!({"pattern": "search_symbols"}));
+    let ok = client.call_tool("search", json!({"query": "OKFBundle", "mode": "keyword"}));
     assert_eq!(ok["result"]["isError"], false);
     assert!(
         ok["result"]["content"][0]["text"]
@@ -340,51 +325,7 @@ fn call_text(client: &mut McpClient, tool: &str, args: Value) -> (bool, String) 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_accepted_path_answers_a_matching_query_from_the_cache() {
-    let temp = seeded_store("path-cache");
-    let mut config = DaemonConfig::for_store(temp.0.join("nav-store.kg"));
-    config.api_key = None;
-    config.allow_writes = true;
-    let (addr, handle) = server::serve_config(config, "127.0.0.1:0".parse().unwrap())
-        .await
-        .expect("serve");
-    let mut client = McpClient::connect(addr).expect("connect");
-    client.initialize();
-    let query = "search symbols by wildcard pattern";
-
-    let (err, text) = call_text(
-        &mut client,
-        "record_memory",
-        json!({"type": "path", "tool": "semantic_search", "title": query, "body": "`search_symbols`"}),
-    );
-    assert!(
-        !err && text.contains("Confirmed semantic_search path"),
-        "{text}"
-    );
-
-    let (err, text) = call_text(&mut client, "semantic_search", json!({"query": query}));
-    assert!(
-        !err && text.contains("(cached path, 1 match(es))"),
-        "{text}"
-    );
-    assert!(text.contains("search_symbols"), "{text}");
-    let (_, text) = call_text(
-        &mut client,
-        "semantic_search",
-        json!({"query": query, "cache": false}),
-    );
-    assert!(!text.contains("cached path"), "{text}");
-    let (err, text) = call_text(&mut client, "explore", json!({"query": query}));
-    assert!(
-        !err && text.starts_with("Cached: accepted semantic_search path"),
-        "{text}"
-    );
-
-    handle.stop();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn explore_compass_batch_and_compact_reduce_turns_and_tokens() {
+async fn explore_batch_and_compact_reduce_turns_and_tokens() {
     let temp = seeded_store("token-turn");
     let mut config = DaemonConfig::for_store(temp.0.join("nav-store.kg"));
     config.api_key = None;
@@ -414,22 +355,6 @@ async fn explore_compass_batch_and_compact_reduce_turns_and_tokens() {
     assert!(!err, "explore budget failed: {text}");
     assert!(text.contains("[token budget:"), "{text}");
 
-    let (err, text) = call_text(
-        &mut client,
-        "ask_compass",
-        json!({"query": "build resolve", "file_path": "src/cairn/graph/embeddings.py"}),
-    );
-    assert!(!err, "ask_compass merged mode failed: {text}");
-    assert!(text.contains("Intent:"), "{text}");
-    assert!(!text.contains("ignored in routing mode"), "{text}");
-
-    let (err, _) = call_text(
-        &mut client,
-        "ask_compass",
-        json!({"query": "", "file_path": ""}),
-    );
-    assert!(err, "empty ask_compass query + file_path must fail");
-
     let (err, csv_text) = call_text(
         &mut client,
         "find_definition",
@@ -451,18 +376,6 @@ async fn explore_compass_batch_and_compact_reduce_turns_and_tokens() {
         arr_text.contains("=== OKFBundle ===") && arr_text.contains("=== chunk_for_symbol ==="),
         "{arr_text}"
     );
-
-    let (_, search_full) = call_text(&mut client, "search_symbols", json!({"pattern": "*chunk*"}));
-    let (err, search_compact) = call_text(
-        &mut client,
-        "search_symbols",
-        json!({"pattern": "*chunk*", "compact": true}),
-    );
-    assert!(
-        !err && search_compact.contains("[cairn] "),
-        "{search_compact}"
-    );
-    assert!(search_compact.len() < search_full.len(), "{search_compact}");
 
     let (_, callers_full) = call_text(
         &mut client,
@@ -511,7 +424,7 @@ fn seed_namespace_dependent(temp: &common::TempStore) {
     conn.execute_batch(
         "INSERT INTO repos (id, name, path, language) VALUES ('consumer', 'consumer', '/ws/consumer', 'kotlin');
          INSERT INTO files (id, repo_id, path, language) VALUES ('f-ns-dep', 'consumer', 'src/Dep.kt', 'kotlin');
-         INSERT INTO imports (id, file_id, imported_path) VALUES ('i-ns-dep', 'f-ns-dep', 'com.acme.core.search_symbols');",
+         INSERT INTO imports (id, file_id, imported_path) VALUES ('i-ns-dep', 'f-ns-dep', 'com.acme.core.get_db');",
     )
     .expect("seed dependent");
 }
@@ -531,11 +444,7 @@ async fn impact_analysis_honours_the_namespace_override() {
             .expect("serve");
         let mut client = McpClient::connect(addr).expect("connect");
         client.initialize();
-        let (is_err, text) = call_text(
-            &mut client,
-            "impact_analysis",
-            json!({"name": "search_symbols"}),
-        );
+        let (is_err, text) = call_text(&mut client, "impact_analysis", json!({"name": "get_db"}));
         assert!(!is_err, "impact_analysis errored: {text}");
         drop(client);
         handle.stop();

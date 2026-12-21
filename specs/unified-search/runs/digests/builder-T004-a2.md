@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T004 · status implemented · files 0 · commit-line feat(unified-search): T004 expose passage keyword and vector rankings over a shared env and query vector (FR-002, FR-003) · deviation none · note cargo test -p cairn-query --test wiki_documents_ranking green (1 passed); the remaining red is the stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs in scripts/hooks/comment-style-baseline.json, outside T004 Touches and owned by T015; no edits made

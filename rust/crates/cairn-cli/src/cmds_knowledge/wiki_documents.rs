@@ -1,25 +1,16 @@
 //! `cairn wiki` document-page commands: import, show, remove, and the
-//! document parts of search and status.
+//! document part of status.
 
-use std::collections::HashMap;
 use std::process::ExitCode;
 
 use super::helpers::{
     cli_err, knowledge_path_arg, open_db_read_only, open_db_writable, resolve_bundle,
 };
 use crate::cli_paths::db_path;
-use cairn_query::tools_documents::excerpt;
 use cairn_query::tools_documents::import::{self, FileOutcome, ImportRequest, OutcomeKind};
 use cairn_query::tools_documents::read::{ReadError, contents_block, read_document};
-use cairn_query::tools_documents::search::search_passages;
-use cairn_query::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX};
+use cairn_query::tools_km::Bundle;
 use std::path::PathBuf;
-
-/// Whether any document page is in the bundle; gates the document part of
-/// every command so a workspace without documents reads as before (NFR-010).
-pub(super) fn has_document_pages(bundle: &Bundle) -> bool {
-    !bundle.list_concepts(Some(DOCUMENT_PAGES_PREFIX)).is_empty()
-}
 
 /// One outcome line: the outcome word, the file and a detail, separated by at
 /// least two spaces (FR-003, FR-004).
@@ -203,70 +194,6 @@ pub(super) fn wiki_remove(page_id: &str, db: Option<&str>, knowledge: Option<&st
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e.0),
-    }
-}
-
-fn store_unavailable(reason: &str) {
-    println!("Document search is unavailable: the store database could not be read ({reason}).");
-}
-
-/// The document part of `cairn wiki search`: the fused passages best first with
-/// label, heading path, page id and excerpt, then why a match is keyword only
-/// (FR-012, FR-013, FR-024). Runs only when a document page exists.
-pub(super) fn document_search_part(
-    bundle: &Bundle,
-    query: &str,
-    limit: i64,
-    threshold: f64,
-    db: Option<&str>,
-) {
-    let path = db_path(db);
-    if !path.exists() {
-        println!("Document search is unavailable: this workspace has no store database yet.");
-        return;
-    }
-    let conn = match open_db_read_only(&path) {
-        Ok(conn) => conn,
-        Err(e) => return store_unavailable(&e.to_string()),
-    };
-    // The open is lazy and the search pass swallows query errors, so a
-    // foreign or corrupt file would otherwise answer as if it held no vectors.
-    if let Err(e) = conn.query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0)) {
-        return store_unavailable(&e.to_string());
-    }
-    let outcome = match search_passages(&conn, bundle, query, limit.max(1) as usize, threshold) {
-        Ok(outcome) => outcome,
-        Err(e) => return store_unavailable(&e.0),
-    };
-    if outcome.hits.is_empty() {
-        println!("No document passages matching '{query}'.");
-    } else {
-        println!("{} document passage(s) for '{query}':", outcome.hits.len());
-        let mut titles: HashMap<String, String> = HashMap::new();
-        for hit in &outcome.hits {
-            let title = titles.entry(hit.doc_id.clone()).or_insert_with(|| {
-                read_document(bundle, &hit.doc_id)
-                    .map(|page| page.title)
-                    .unwrap_or_else(|_| hit.doc_id.clone())
-            });
-            let place = if hit.heading_path.is_empty() {
-                "(start of document)".to_string()
-            } else {
-                hit.heading_path.clone()
-            };
-            println!("  [{}] {title} > {place}", hit.provenance);
-            println!("      page: {}", hit.doc_id);
-            println!("      {}", excerpt(&hit.text));
-        }
-    }
-    if !outcome.backend_available {
-        println!("(embedding backend unavailable -- keyword matches only)");
-    } else if outcome.awaiting > 0 {
-        println!(
-            "({} of {} passages not embedded -- they match by keyword only; \
-             run `cairn wiki import PATH` again with an embedding backend available)",
-            outcome.awaiting, outcome.passages_total
-        );
     }
 }
 

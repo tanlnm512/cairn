@@ -99,7 +99,8 @@ fn phrase_hint(text: &str) -> String {
     format!(
         "cairn: this reads like a behavior question. `cairn story \"{echo}\"` returns the \
          implementing flow with file:line steps and acceptance-criteria gaps; \
-         `cairn ask \"{echo}\"` or MCP explore gathers context. Keep grep for literal text."
+         `cairn search \"{echo}\"` (MCP: search) ranks code, docs and memory together; \
+         MCP explore gathers context. Keep grep for literal text."
     )
 }
 

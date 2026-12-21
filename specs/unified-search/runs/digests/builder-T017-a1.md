@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T017 · status implemented · files 0 · commit-line feat(unified-search): T017 point the Grep/Glob hook hint and doctor memory hint at cairn search and MCP search (FR-015) · deviation none · note fix round 1 re-verification only; no red gate row traces to search_hint.rs or store_checks.rs; review_agents_hooks 21 passed, review_lifecycle_doctor 20 passed, lib search_hint 2 passed; no edits made

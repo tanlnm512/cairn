@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T011 · status implemented · files 0 · commit-line refactor(unified-search): T011 remove cairn semantic, federated-search and ask commands (FR-014) · deviation none · note fix round 1 re-verified with no edits; review_core_b 15/15 pass, lib cmds_core 5/5 pass, cairn semantic/federated-search/ask each exit 2 on the fresh debug build, rustfmt --edition 2024 --check clean on all Touches files; no red gate row traces to T011 Touches

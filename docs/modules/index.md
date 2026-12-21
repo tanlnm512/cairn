@@ -20,6 +20,10 @@ registry drift. The debt still tolerated lives in
   knowledge layer (`query.km` and its satellites) may reach across the query
   crate; nothing reaches back into it except `query.tasks` and the wiki /
   ingest / skillgen trio it serves.
+- `query.unified_search` (`search.rs` and `search/`) sits on top of the
+  query crate: it fuses the layer rankings of `query.search`, `query.km`,
+  `query.documents`, `query.flow` and `query.federation`, and only the CLI
+  and the daemon import it.
 - `cairn-build` flows parse → scan → graph → (resolver, scip, incremental,
   derived, embed). Scan and util sit at the bottom; nothing below imports
   anything above.

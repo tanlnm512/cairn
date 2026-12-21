@@ -6,6 +6,7 @@ pub mod graph;
 pub mod grep;
 pub mod ingest;
 pub mod review;
+pub mod search;
 pub mod skillgen;
 pub mod tasks;
 pub mod textfmt;

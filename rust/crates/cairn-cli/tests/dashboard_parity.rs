@@ -74,16 +74,16 @@ fn fixture(tag: &str) -> Fixture {
             VALUES ('e1', 's1', 's3', 'calls', 12),
                    ('e2', 's3', 's2', 'calls', 4);
         INSERT INTO tool_metrics (tool_name, session_id, invoked_at, duration_ms, status, req_chars, resp_chars, args_summary, source)
-            VALUES ('search_symbols', 'sess1', {now}.0 - 7200.0, 12.5, 'ok', 800, 1600, '{{"name": "run_app"}}', 'mcp'),
-                   ('search_symbols', 'sess1', {now}.0 - 7140.0, 8.0, 'ok', 400, 900, '{{"name": "app"}}', 'mcp'),
+            VALUES ('search', 'sess1', {now}.0 - 7200.0, 12.5, 'ok', 800, 1600, '{{"query": "run_app"}}', 'mcp'),
+                   ('search', 'sess1', {now}.0 - 7140.0, 8.0, 'ok', 400, 90, '{{"query": "zzqxv"}}', 'mcp'),
                    ('explore', 'sess1', {now}.0 - 5400.0, 200.0, 'error', 900, 100, '{{}}', 'cli'),
                    ('explore', 'sess2', {now}.0 - 600.0, 40.0, 'ok', 1200, 3000, '{{}}', 'cli');
         INSERT INTO build_runs (kind, started_at, duration_s)
             VALUES ('full', '2026-10-01T00:00:00Z', 3.2);
         INSERT INTO events (ts, name, session_id, attrs)
-            VALUES ('{now}.0', 'empty_result', 'sess1', '{{"tool": "semantic_search", "query_kind": "semantic_search"}}'),
+            VALUES ('{now}.0', 'empty_result', 'sess1', '{{"query_kind": "search"}}'),
                    ('{now}.0', 'truncate_result', 'sess1', '{{"tool": "explore", "from_chars": 90000, "to_chars": 40000}}'),
-                   ('{now}.0', 'semantic_backend', 'sess1', '{{"tool": "semantic_search", "backend": "hash"}}');
+                   ('{now}.0', 'semantic_backend', 'sess1', '{{"backend": "hash"}}');
         INSERT INTO knowledge_edges (doc_id, related_id, relation, kind)
             VALUES ('knowledge/business-rule/auth-rule', 'knowledge/spec/auth-spec', 'relates', 'curated');
         INSERT INTO knowledge_doc_refs (doc_id, ref, ref_kind, verified)
@@ -275,7 +275,7 @@ async fn core_routes_serve_the_shell() {
     assert!(
         body.contains("1 empty")
             && body.contains("1 truncated")
-            && body.contains("empty rate 100.0%"),
+            && body.contains("searches: 2 · empty rate 50.0%"),
         "health quality counters missing: {body}"
     );
 
@@ -366,13 +366,13 @@ async fn history_tokens_chains_routes_parity() {
     let (status, body, _) = server.get("/history").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(
-        body.contains("search_symbols") && body.contains("explore"),
+        body.contains("<td>search</td>") && body.contains("explore"),
         "{body}"
     );
 
     let (status, body, _) = server.get("/history?tool=search&window=24h").await;
     assert_eq!(status, StatusCode::OK, "tool+window: {body}");
-    assert!(body.contains("search_symbols"), "{body}");
+    assert!(body.contains("<td>search</td>"), "{body}");
     assert!(
         body.contains("history.csv?tool=search&amp;window=24h"),
         "export link keeps the active filters: {body}"
@@ -403,7 +403,7 @@ async fn history_tokens_chains_routes_parity() {
             .unwrap()
             .contains("attachment")
     );
-    assert!(body.contains("search_symbols"), "{body}");
+    assert!(body.contains("\"search\""), "{body}");
 
     let (status, body, _) = server.get("/tokens").await;
     assert_eq!(status, StatusCode::OK);
@@ -412,7 +412,7 @@ async fn history_tokens_chains_routes_parity() {
     let (status, body, _) = server.get("/tokens?source=mcp").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        body.contains("search_symbols") && !body.contains(">explore<"),
+        body.contains(">search<") && !body.contains(">explore<"),
         "source=mcp filter: {body}"
     );
     assert!(
@@ -423,7 +423,7 @@ async fn history_tokens_chains_routes_parity() {
     let (status, body, _) = server.get("/tokens?source=cli").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        body.contains("explore") && !body.contains(">search_symbols<"),
+        body.contains("explore") && !body.contains(">search<"),
         "source=cli filter: {body}"
     );
 
@@ -431,7 +431,7 @@ async fn history_tokens_chains_routes_parity() {
     assert_eq!(status, StatusCode::OK);
     assert!(
         body.starts_with("tool_name,")
-            && body.contains("search_symbols")
+            && body.lines().any(|line| line.starts_with("search,"))
             && !body.contains("explore"),
         "tokens.csv source=mcp filter: {body}"
     );

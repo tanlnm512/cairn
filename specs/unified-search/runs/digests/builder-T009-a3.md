@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T009 · status implemented · files 0 · commit-line feat(unified-search): T009 render search responses as ux.md text and JSON with CLI and MCP spellings (FR-005, FR-006, FR-012) · deviation none · note fix round 3 with no change in Touches; cargo test -p cairn-query --lib search::render is green, result line: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 258 filtered out; no other command was run this round

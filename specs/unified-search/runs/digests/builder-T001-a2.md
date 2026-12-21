@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T001 · status implemented · files 0 · commit-line test(unified-search): T001 freeze symbol pipeline spike queries as ranking oracle for golden_search (FR-015) · deviation none · note cargo test -p cairn-query --test golden_search green (2 passed); no edits this round, the remaining workspace and TC-077 red is the stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs in scripts/hooks/comment-style-baseline.json, owned by T015 and outside T001 Touches

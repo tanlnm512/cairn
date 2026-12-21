@@ -5,10 +5,7 @@
 mod common;
 use common::*;
 
-use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 const CALLER_CHAIN: &str = "def leaf():\n    return 1\n\ndef branch():\n    leaf()\n";
 
@@ -53,105 +50,8 @@ fn write_event(fx: &Fixture, file: &str, line: usize) -> PathBuf {
     event
 }
 
-/// An embeddings server for one CLI run: `/models` lists the model, `/embeddings`
-/// rejects the request; every request gets an answer until the run drops it.
-struct RejectingEmbedServer {
-    base_url: String,
-    stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl RejectingEmbedServer {
-    fn start() -> Self {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        listener
-            .set_nonblocking(true)
-            .expect("non-blocking listener");
-        let addr = listener.local_addr().expect("addr");
-        let stop = Arc::new(AtomicBool::new(false));
-        let thread = std::thread::spawn({
-            let stop = Arc::clone(&stop);
-            move || serve_rejecting(listener, stop)
-        });
-        Self {
-            base_url: format!("http://{addr}"),
-            stop,
-            thread: Some(thread),
-        }
-    }
-}
-
-impl Drop for RejectingEmbedServer {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-/// Answer embeddings requests until `stop` is set; the listener closes on return.
-fn serve_rejecting(listener: std::net::TcpListener, stop: Arc<AtomicBool>) {
-    while !stop.load(Ordering::SeqCst) {
-        let (mut stream, _) = match listener.accept() {
-            Ok(accepted) => accepted,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-                continue;
-            }
-            Err(_) => break,
-        };
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
-        let mut raw = Vec::new();
-        if !read_request(&mut stream, &mut raw) {
-            continue;
-        }
-        let head = String::from_utf8_lossy(&raw).to_string();
-        let (status, reply) = if head.starts_with("GET /models") {
-            ("200 OK", "{\"data\":[{\"id\":\"bge-m3\"}]}")
-        } else {
-            (
-                "404 Not Found",
-                "{\"error\":{\"message\":\"model not found\"}}",
-            )
-        };
-        let _ = stream.write_all(
-            format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
-                reply.len()
-            )
-            .as_bytes(),
-        );
-        let _ = stream.flush();
-    }
-}
-
-/// Read one whole request (headers and its Content-Length body) into `raw`; false when the client hangs up first.
-fn read_request(stream: &mut std::net::TcpStream, raw: &mut Vec<u8>) -> bool {
-    let mut buf = [0u8; 4096];
-    loop {
-        if let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-            let head = String::from_utf8_lossy(&raw[..end]).to_ascii_lowercase();
-            let body_len = head
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length:"))
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-            if raw.len() >= end + 4 + body_len {
-                return true;
-            }
-        }
-        let n = stream.read(&mut buf).unwrap_or(0);
-        if n == 0 {
-            return false;
-        }
-        raw.extend_from_slice(&buf[..n]);
-    }
-}
-
 #[test]
-fn def_and_search_report_their_row_caps_and_a_leading_wildcard_matches_anywhere() {
+fn def_reports_its_row_cap_and_a_leading_wildcard_search_matches_anywhere() {
     let fx = Fixture::new("coreb-lookups");
     let mut source = String::from("class RequestHandlerFactory:\n    pass\n");
     for _ in 0..60 {
@@ -179,7 +79,16 @@ fn def_and_search_report_their_row_caps_and_a_leading_wildcard_matches_anywhere(
     let search = run(
         &fx,
         &[],
-        &["search", "*Handler", "--no-refresh", "--db", db(&fx)],
+        &[
+            "search",
+            "*Handler",
+            "--mode",
+            "keyword",
+            "--scope",
+            "code",
+            "--db",
+            db(&fx),
+        ],
     );
     assert!(search.ok(), "{}", search.report());
     assert!(
@@ -366,42 +275,6 @@ fn update_decays_the_memories_of_the_bundle_next_to_the_db() {
     assert!(
         !memory.exists(),
         "the stale raw memory must move to the archived tier"
-    );
-}
-
-#[test]
-fn ask_reads_the_bundle_next_to_the_db() {
-    let fx = Fixture::new("coreb-ask-knowledge");
-    write_source(&fx, "def leaf():\n    return 1\n");
-    fx.build();
-    let title = "Leaf returns one by contract";
-    let recorded = run(
-        &fx,
-        &[],
-        &[
-            "memory",
-            "record",
-            "decision",
-            title,
-            "--body",
-            "`leaf` returns 1.",
-            "--confidence",
-            "0.9",
-            "--db",
-            db(&fx),
-        ],
-    );
-    assert!(recorded.ok(), "{}", recorded.report());
-    let asked = run(
-        &fx,
-        &[],
-        &["ask", "why does leaf return one", "--db", db(&fx)],
-    );
-    assert!(asked.ok(), "{}", asked.report());
-    assert!(
-        asked.stdout.contains(title),
-        "ask must read memories from the --db sibling bundle: {}",
-        asked.report()
     );
 }
 
@@ -657,94 +530,6 @@ fn update_refuses_a_workspace_without_repositories_and_an_unresolvable_range() {
 }
 
 #[test]
-fn semantic_pins_neighbors_to_the_hit_and_fails_loudly_when_the_query_cannot_be_embedded() {
-    let fx = Fixture::new("coreb-semantic");
-    std::fs::write(
-        fx.repo.join("mod.py"),
-        "def leaf():\n    return 1\n\ndef branch():\n    leaf()\n",
-    )
-    .expect("a.py");
-    std::fs::write(
-        fx.repo.join("second.py"),
-        "def shared():\n    leaf_b()\n\ndef leaf_b():\n    return 2\n",
-    )
-    .expect("b.py");
-    std::fs::write(
-        fx.repo.join("third.py"),
-        "def shared():\n    leaf_c()\n\ndef leaf_c():\n    return 3\n",
-    )
-    .expect("c.py");
-    fx.build();
-    let embedded = run(&fx, &[], &["embed", "--db", db(&fx)]);
-    assert!(embedded.ok(), "{}", embedded.report());
-
-    let json = run(
-        &fx,
-        &[],
-        &[
-            "semantic",
-            "shared",
-            "--json",
-            "--include-callers",
-            "--db",
-            db(&fx),
-        ],
-    );
-    assert!(json.ok(), "{}", json.report());
-    let parsed: serde_json::Value = serde_json::from_str(json.stdout.trim()).expect("json");
-    let callees_of = |file: &str| -> Vec<String> {
-        parsed
-            .as_array()
-            .expect("rows")
-            .iter()
-            .filter(|hit| hit["file_path"] == file)
-            .flat_map(|hit| hit["callees"].as_array().expect("callees"))
-            .filter_map(|entry| entry["name"].as_str().map(str::to_string))
-            .collect()
-    };
-    assert!(
-        !callees_of("second.py").is_empty(),
-        "the fixture must hit both `shared` symbols: {parsed}"
-    );
-    assert_eq!(callees_of("second.py"), ["leaf_b"], "{parsed}");
-    assert_eq!(callees_of("third.py"), ["leaf_c"], "{parsed}");
-
-    let text = run(
-        &fx,
-        &[],
-        &["semantic", "leaf_b", "--include-callers", "--db", db(&fx)],
-    );
-    assert!(text.ok(), "{}", text.report());
-    assert!(
-        text.stdout.contains("callers: function shared ("),
-        "{}",
-        text.stdout
-    );
-
-    let server = RejectingEmbedServer::start();
-    let failed = run(
-        &fx,
-        &[
-            ("CAIRN_EMBED_BACKEND", "server"),
-            ("CAIRN_EMBED_BASE_URL", server.base_url.as_str()),
-            ("CAIRN_EMBED_SERVER_MODEL", "bge-m3"),
-            ("CAIRN_EMBED_MODEL_STAMP", "hash-256-v1"),
-        ],
-        &["semantic", "leaf_b", "--db", db(&fx)],
-    );
-    assert_eq!(failed.code, Some(1), "{}", failed.report());
-    assert!(
-        failed
-            .stderr
-            .contains("query embedding failed, vector scan skipped")
-            && failed.stderr.contains("model not found"),
-        "{}",
-        failed.report()
-    );
-    assert!(failed.stdout.is_empty(), "{}", failed.stdout);
-}
-
-#[test]
 fn context_resolves_an_absolute_path_against_the_index_and_reports_an_empty_result() {
     let fx = Fixture::new("coreb-context");
     let knowledge = fx.home.join("empty-knowledge");
@@ -786,55 +571,6 @@ fn context_resolves_an_absolute_path_against_the_index_and_reports_an_empty_resu
     );
 }
 
-#[test]
-fn ask_prints_the_empty_notice_and_answers_negatively_when_no_layer_matches() {
-    let fx = Fixture::new("coreb-ask-empty");
-    fx.build();
-    let knowledge = fx.home.join("empty-knowledge");
-    std::fs::create_dir_all(&knowledge).expect("knowledge dir");
-    let knowledge = knowledge.to_str().expect("utf8 knowledge");
-
-    let asked = run(
-        &fx,
-        &[],
-        &[
-            "ask",
-            "zzqqxxyy vvwweerrtt",
-            "--knowledge",
-            knowledge,
-            "--db",
-            db(&fx),
-        ],
-    );
-    assert_eq!(asked.code, Some(1), "{}", asked.report());
-    assert!(
-        asked.stdout.contains("(No results from any layer"),
-        "{}",
-        asked.stdout
-    );
-}
-
-#[test]
-fn federated_search_json_carries_the_per_store_error_map() {
-    let fx = Fixture::new("coreb-fed");
-    let registered = run_in(
-        &fx.home,
-        Some(&fx.ws),
-        &[
-            "init",
-            "--no-build",
-            "--workspace",
-            fx.ws.to_str().expect("utf8 ws"),
-        ],
-    );
-    assert!(registered.ok(), "{}", registered.report());
-
-    let searched = run(&fx, &[], &["federated-search", "one", "--json"]);
-    assert_eq!(searched.code, Some(1), "{}", searched.report());
-    let parsed: serde_json::Value = serde_json::from_str(searched.stdout.trim()).expect("json");
-    assert!(parsed["errors"].is_object(), "no errors map: {parsed}");
-}
-
 /// The newest `tool_metrics` row of `tool` in `db`: `(status, error_message)`.
 fn newest_metric(db: &str, tool: &str) -> (String, Option<String>) {
     let conn = rusqlite::Connection::open(db).expect("open store");
@@ -847,30 +583,11 @@ fn newest_metric(db: &str, tool: &str) -> (String, Option<String>) {
     .expect("metric row")
 }
 
-/// The registry file holding exactly `workspace -> key`.
-fn registry_of(home: &Path, workspace: &Path) -> PathBuf {
-    let path = home.join("workspaces.json");
-    let mut entries = serde_json::Map::new();
-    entries.insert(
-        workspace.to_string_lossy().into_owned(),
-        serde_json::Value::String(cairn_cli::store_paths::store_key(workspace)),
-    );
-    std::fs::write(&path, serde_json::Value::Object(entries).to_string()).expect("registry");
-    path
-}
-
 #[test]
 fn a_failing_query_records_its_error_message_in_the_metrics_row() {
-    use serde_json::Value;
     let fx = Fixture::new("coreb-metric");
     write_source(&fx, CALLER_CHAIN);
     fx.build();
-    let ws = fx.ws.to_str().expect("utf8 ws");
-    // federated-search has no --db: its metric row goes to the home-default store.
-    let central = central_store(&fx.home, &fx.ws);
-    let built = run_in(&fx.home, Some(&fx.ws), &["build", "--workspace", ws]);
-    assert!(built.ok(), "{}", built.report());
-    let central = central.to_str().expect("utf8 central store");
     let on = [("CAIRN_TELEMETRY", "on")];
     let records = |run: &Run, code: i32, db: &str, tool: &str, message: &str| {
         assert_eq!(run.code, Some(code), "{tool}: {}", run.report());
@@ -889,88 +606,6 @@ fn a_failing_query_records_its_error_message_in_the_metrics_row() {
     let blank = run(&fx, &on, &["def", "", "--no-refresh", "--db", db(&fx)]);
     records(&blank, 2, db(&fx), "def", "symbol must be non-empty");
 
-    // A registered workspace without a store on disk is dropped by every fan-out.
-    let ghost = fx.ws.join("ghost");
-    let registry = registry_of(&fx.home, &ghost);
-    let searched = run(&fx, &on, &["federated-search", "one"]);
-    assert!(
-        searched.stdout.contains("Dropped stores (1)"),
-        "{}",
-        searched.report()
-    );
-    records(
-        &searched,
-        1,
-        central,
-        "federated-search",
-        "No store could be searched.",
-    );
-
-    let json = run(&fx, &on, &["federated-search", "one", "--json"]);
-    let parsed: Value = serde_json::from_str(json.stdout.trim()).expect("json");
-    assert_eq!(
-        parsed["dropped"],
-        Value::Array([ghost.to_string_lossy().into_owned().into()].to_vec()),
-        "{parsed}"
-    );
-    assert_eq!(
-        parsed["states"][ghost.to_string_lossy().as_ref()],
-        "missing"
-    );
-    records(
-        &json,
-        1,
-        central,
-        "federated-search",
-        "No store could be searched.",
-    );
-
-    for extra in [vec!["--json"], vec![]] {
-        let mut args = vec!["ask", "--all-repos", "--db", db(&fx)];
-        args.extend(extra);
-        args.extend(["where is one"]);
-        let asked = run(&fx, &on, &args);
-        records(&asked, 1, db(&fx), "ask", "No store could be searched.");
-    }
-
-    std::fs::remove_file(&registry).expect("drop the registry");
-    let unregistered = run(&fx, &on, &["federated-search", "one"]);
-    records(
-        &unregistered,
-        1,
-        central,
-        "federated-search",
-        "No stores are registered.",
-    );
-    let asked = run(
-        &fx,
-        &on,
-        &["ask", "--all-repos", "--db", db(&fx), "where is one"],
-    );
-    assert!(asked.stdout.is_empty(), "{}", asked.report());
-    records(&asked, 1, db(&fx), "ask", "No stores are registered.");
-
-    let offline = run(
-        &fx,
-        &[("CAIRN_TELEMETRY", "on"), ("CAIRN_EMBED_BACKEND", "server")],
-        &["semantic", "one", "--db", db(&fx)],
-    );
-    assert_eq!(offline.code, Some(1), "{}", offline.report());
-    assert!(
-        offline.stdout.contains("Embedding server unavailable"),
-        "{}",
-        offline.report()
-    );
-    assert_eq!(
-        newest_metric(db(&fx), "semantic"),
-        (
-            "error".to_string(),
-            Some("Embedding server unavailable".to_string())
-        )
-    );
-
-    let blank_ask = run(&fx, &on, &["ask", "", "--db", db(&fx)]);
-    records(&blank_ask, 2, db(&fx), "ask", "Question must not be empty.");
     let gated = run(&fx, &on, &["review", "--gate", "--db", db(&fx)]);
     records(
         &gated,

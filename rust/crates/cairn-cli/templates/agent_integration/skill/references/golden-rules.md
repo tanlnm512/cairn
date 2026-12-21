@@ -19,7 +19,7 @@ candidates to verify, not a resolved name, so resolve first anyway.
 
 **Do this first:**
 ```
-search_symbols("PaymentProcessor", kind="class")
+search("PaymentProcessor", scope="code", mode="keyword", kind="class")
     →  xyz.be.customer.networking.PaymentProcessor
 ```
 **Then call nav tools with that qualified name.**
@@ -27,7 +27,8 @@ search_symbols("PaymentProcessor", kind="class")
 `find_definition` has a built-in 3-step fallback (exact name → qualified name →
 substring LIKE) so it works as a shortcut when you're fairly confident in the
 name — but it can return up to 50 results on substring match, which is noisy.
-`search_symbols` with BM25 ranking is the safer entry point.
+`search` in keyword mode, with BM25 ranking and a `kind` filter, is the safer
+entry point.
 
 ## Rule 2 — One question = one call (no fan-out, no fixed chain)
 
@@ -48,16 +49,22 @@ explore(symbol)                  →  enough for most edits
               cross_repo_deps(repo)                     [Rule 9]
 ```
 
-## Rule 3 — search_symbols is the default entry point for discovery
+## Rule 3 — search is the one entry point for discovery
 
-`search_symbols` uses FTS5 with BM25 ranking — fast, ranked by relevance,
-handles wildcards and underscore-split names. It's the reliable first step from
-"something about payments" to the exact symbol.
+`search` returns one ranked list over code, documents and memories; `scope`
+narrows the layers (`code`, `docs`, `memory`, `all`). Its `mode` picks the
+ranking:
 
-**Complementary entry point:** `semantic_search` finds code by *meaning*
-(synonyms, paraphrases, cross-language concepts) when no token matches. The
-`explore` tool orchestrates both automatically (FTS5 first, semantic fallback
-when FTS5 finds < 3 results).
+- `keyword` uses FTS5 with BM25 ranking — fast, ranked by relevance, handles
+  wildcards and underscore-split names. It's the reliable first step from a
+  partial name to the exact symbol.
+- `hybrid` (the default) fuses that ranking with vector similarity, so it also
+  finds code by *meaning* (synonyms, paraphrases, cross-language concepts)
+  when no token matches.
+- `semantic` ranks by vectors only.
+
+The `explore` tool seeds from names itself (FTS5 first, semantic fallback when
+FTS5 finds < 3 results).
 
 ## Rule 4 — MCP answers do not check freshness; CLI reads do
 
@@ -86,7 +93,7 @@ expect empty or incomplete results. This is a parser-level limitation, not a
 resolver bug.
 
 **Don't retry** inheritance lookups for these languages. Use `explore` or
-`semantic_search` for conceptual type relationships instead.
+`search` for conceptual type relationships instead.
 
 ## Rule 6 — impact_analysis needs specific names; guard against response blowups
 
@@ -113,18 +120,20 @@ results — large enough to trigger a client-side "large MCP response" warning.
   instead of a misleading total. See `evals/rule06-impact-common-name.md` for
   the exact failure this guards against.
 
-## Rule 7 — explore before ask_compass for structural questions
+## Rule 7 — explore before search for structural questions
 
 `explore` is pure L1 graph data — deterministic, no dependency on compass/wiki
 coverage. It always returns concrete results: source spans, call paths, blast
 radius, ambiguous dispatch hops.
 
-`ask_compass` routes through the compass router (L2-L5) which depends on
-wiki/compass/memory coverage. When coverage is thin, it returns empty body
-skeletons.
+`search` ranks text — symbol names, documents, memories — and does not walk
+the call graph. Its docs and memory layers are only as good as the workspace's
+wiki, compass, document and memory coverage; when coverage is thin they return
+little.
 
 **For "how does X work" / "what calls Y":** `explore` first.
-**For business context, past decisions, tribal knowledge:** `ask_compass` first.
+**For business context, past decisions, tribal knowledge:**
+`search(query, scope="memory")` or `search(query, scope="docs")` first.
 
 ## Rule 8 — Precise first, fuzzy retry; never the reverse
 

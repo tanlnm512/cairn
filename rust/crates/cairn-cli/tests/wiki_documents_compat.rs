@@ -55,6 +55,15 @@ fn seed_concept(knowledge: &Path, rel: &str, front: &str, body: &str) {
     std::fs::write(path, format!("---\n{front}---\n\n{body}\n")).expect("concept file");
 }
 
+/// The `(source, id, title)` of each `cairn search --scope docs --json` hit for `query`.
+fn docs_hits(fx: &DocFixture, env: &[(&str, &str)], query: &str) -> Vec<[String; 3]> {
+    fx.search_docs(env, query, &[])
+        .hits()
+        .iter()
+        .map(|hit| ["source", "id", "title"].map(|key| hit[key].as_str().unwrap_or("").to_string()))
+        .collect()
+}
+
 /// Run a wiki command that takes `--knowledge` but no `--db` (retry, export,
 /// enrich); the store still resolves through `CAIRN_DB`.
 fn wiki_knowledge_only(fx: &DocFixture, args: &[&str]) -> Run {
@@ -185,11 +194,11 @@ fn knowledge_commands_neither_list_nor_change_document_pages() {
     assert!(!run.stdout.contains("wiki/documents"), "{}", run.stdout);
     assert!(!run.stdout.contains("Doc"), "{}", run.stdout);
 
-    let run = fx.run(&env, &["knowledge", "search", "zephyrword", "--db", &fx.db]);
-    assert!(run.ok(), "{}", run.report());
-    assert_eq!(
-        run.stdout.trim(),
-        "No knowledge documents matching 'zephyrword'."
+    let hits = docs_hits(&fx, &env, "zephyrword");
+    assert!(!hits.is_empty(), "the document's passage is found");
+    assert!(
+        hits.iter().all(|[source, ..]| source == "passage"),
+        "a document page is never a knowledge document: {hits:?}"
     );
 
     let run = fx.run(
@@ -278,25 +287,15 @@ fn references_document_the_commands_tools_and_change_log() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let cli_reference =
         std::fs::read_to_string(root.join("docs/cli-reference.md")).expect("cli reference");
-    for command in [
-        "cairn wiki import",
-        "cairn wiki search",
-        "cairn wiki show",
-        "cairn wiki remove",
-    ] {
+    for command in ["cairn wiki import", "cairn wiki show", "cairn wiki remove"] {
         assert!(cli_reference.contains(command), "{command} missing");
     }
-    assert!(
-        cli_reference.contains("[--limit N] [--threshold F]"),
-        "the search options are missing: {}",
-        cli_reference.len()
-    );
     let mcp_tools =
         std::fs::read_to_string(root.join("docs/mcp-tools.md")).expect("mcp tools reference");
-    for tool in ["wiki_search", "wiki_read"] {
+    for tool in ["`search`", "`wiki_read`"] {
         assert!(mcp_tools.contains(tool), "{tool} missing");
     }
-    assert!(mcp_tools.contains("26 tools"), "the tool count is stale");
+    assert!(mcp_tools.contains("19 tools"), "the tool count is stale");
     let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).expect("changelog");
     assert!(
         changelog.contains("`cairn wiki import PATH` brings documents into the wiki"),
@@ -417,33 +416,44 @@ fn commands_in_a_workspace_without_documents_read_as_before() {
     );
     let env = [("CAIRN_KNOWLEDGE", fx.knowledge.as_str())];
 
-    let run = fx.wiki(&[], &["wiki", "search", "permeate"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("Overview  (wiki/pages/yarl/overview)"),
+    let answer = fx.search_docs(&[], "permeate", &[]);
+    let ids: Vec<&str> = answer
+        .hits()
+        .iter()
+        .filter_map(|hit| hit["id"].as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        ["wiki:wiki/pages/yarl/overview"],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    assert!(!run.stdout.contains("document passage"), "{}", run.stdout);
     assert!(
-        !run.stdout.contains("Document search is unavailable"),
+        answer
+            .notes()
+            .iter()
+            .all(|note| !note.contains("docs layer")),
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-
-    let run = fx.wiki(&[], &["wiki", "search", "zzznothing"]);
-    assert!(run.ok(), "{}", run.report());
-    assert_eq!(run.stdout.trim(), "No wiki matching 'zzznothing'.");
+    let answer = fx.search_docs(&[], "zzznothing", &[]);
+    assert!(answer.hits().is_empty(), "{}", answer.run.stdout);
 
     let run = fx.status();
     assert!(run.ok(), "{}", run.report());
     assert!(run.stdout.contains("Wiki pages: 1"), "{}", run.stdout);
     assert!(!run.stdout.contains("Document pages"), "{}", run.stdout);
 
-    let run = fx.run(&env, &["knowledge", "search", "ledgerline", "--db", &fx.db]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("Widget notes"), "{}", run.stdout);
-    assert!(!run.stdout.contains("wiki/documents"), "{}", run.stdout);
+    let hits = docs_hits(&fx, &env, "ledgerline");
+    assert!(
+        hits.iter()
+            .any(|[source, _, title]| source == "knowledge" && title == "Widget notes"),
+        "{hits:?}"
+    );
+    assert!(
+        hits.iter().all(|[_, id, _]| !id.contains("wiki/documents")),
+        "{hits:?}"
+    );
     let run = fx.run(&env, &["knowledge", "list"]);
     assert!(run.ok(), "{}", run.report());
     assert!(run.stdout.contains("Widget notes"), "{}", run.stdout);

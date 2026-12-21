@@ -1,17 +1,12 @@
-//! `cairn semantic` and `cairn embed`.
+//! `cairn embed`.
 
-use super::args::{EmbedArgs, SemanticArgs};
-use super::shared::{
-    command_error, conn_store_workspace, fmt_int, negative_answer, number_value, read_or_exit,
-    remember_error, str_of, usage_error,
-};
+use super::args::EmbedArgs;
+use super::shared::{command_error, conn_store_workspace, fmt_int, remember_error};
 use crate::cli_paths::db_arg;
 use crate::display;
-use crate::json_compat;
 use crate::rail;
 use cairn_query::tools_search::{self, EffectiveBackend};
 use rusqlite::Connection;
-use serde_json::{Map, Value};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -85,156 +80,6 @@ fn embed_download_model() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// semantic handler.
-pub(super) fn semantic(args: SemanticArgs) -> ExitCode {
-    if args.query.trim().is_empty() {
-        return usage_error("query must not be empty");
-    }
-    if !(0.0..=1.0).contains(&args.threshold) {
-        return usage_error("--threshold must be a number between 0 and 1");
-    }
-    let env = tools_search::semantic_env(None);
-    if env.backend == EffectiveBackend::Unavailable {
-        return exit_backend_unavailable();
-    }
-    let db = db_arg(&args.db);
-    let conn = match read_or_exit(&db) {
-        Ok(conn) => conn,
-        Err(code) => return code,
-    };
-    if embed_count(&conn, &env.model) == 0 {
-        return command_error(&format!(
-            "semantic index is empty under model '{}'; run `cairn embed` once to index, then retry",
-            env.model
-        ));
-    }
-    let rows = tools_search::semantic_search(&conn, &args.query, args.limit, args.threshold, &env);
-    // A failed query embedding is an error, not a lexical-only answer.
-    if let Some(reason) = tools_search::take_dense_error() {
-        return command_error(&format!(
-            "query embedding failed, vector scan skipped: {reason}"
-        ));
-    }
-    let neighbors: Vec<(Vec<Value>, Vec<Value>)> = if args.include_callers {
-        rows.iter()
-            .map(|row| attach_neighbors(&conn, &row.id))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let rows_json: Vec<Value> = rows
-        .iter()
-        .enumerate()
-        .map(|(index, row)| {
-            let mut map = Map::new();
-            map.insert("id".into(), Value::from(row.id.clone()));
-            map.insert("name".into(), Value::from(row.name.clone()));
-            map.insert("kind".into(), Value::from(row.kind.clone()));
-            map.insert(
-                "qualified_name".into(),
-                row.qualified_name
-                    .clone()
-                    .map(Value::from)
-                    .unwrap_or(Value::Null),
-            );
-            map.insert("file_path".into(), Value::from(row.file_path.clone()));
-            map.insert("repo".into(), Value::from(row.repo.clone()));
-            map.insert("score".into(), number_value(row.score));
-            map.insert("chunk".into(), Value::from(row.chunk.clone()));
-            map.insert("provenance".into(), Value::from(row.provenance.clone()));
-            map.insert("reranked".into(), Value::from(row.reranked));
-            if row.reranked {
-                map.insert("rerank_score".into(), number_value(row.score));
-            }
-            if let Some((callers, callees)) = neighbors.get(index) {
-                map.insert("callers".into(), Value::Array(callers.clone()));
-                map.insert("callees".into(), Value::Array(callees.clone()));
-            }
-            Value::Object(map)
-        })
-        .collect();
-    if args.as_json {
-        println!("{}", json_compat::dumps(&Value::Array(rows_json)));
-        return ExitCode::SUCCESS;
-    }
-    if rows.is_empty() {
-        display::warning(&format!(
-            "No semantic matches for '{}' (threshold {})",
-            args.query, args.threshold
-        ));
-        return negative_answer();
-    }
-    let mut out = vec![format!(
-        "{} semantic match(es) for '{}':",
-        rows.len(),
-        args.query
-    )];
-    for (row, neighbors) in rows.iter().zip(&neighbors) {
-        let score_label = if row.reranked {
-            format!("rerank {:.2}", row.score)
-        } else {
-            format!("{:.2}", row.score)
-        };
-        out.push(format!(
-            "  [{score_label}] {} {}  ({}/{})",
-            row.kind,
-            row.qualified_name.as_deref().unwrap_or(&row.name),
-            row.repo,
-            row.file_path
-        ));
-        let name = |entry: &Value| {
-            format!(
-                "{} {} ({})",
-                str_of(entry.get("kind")),
-                str_of(entry.get("name")),
-                str_of(entry.get("file_path"))
-            )
-        };
-        if !neighbors.0.is_empty() {
-            out.push(format!(
-                "    callers: {}",
-                neighbors.0.iter().map(name).collect::<Vec<_>>().join(", ")
-            ));
-        }
-        if !neighbors.1.is_empty() {
-            out.push(format!(
-                "    callees: {}",
-                neighbors.1.iter().map(name).collect::<Vec<_>>().join(", ")
-            ));
-        }
-    }
-    println!("{}", out.join("\n"));
-    ExitCode::SUCCESS
-}
-
-/// The hit's own 1-hop callers and callees, each capped at 5, pinned to `id`.
-fn attach_neighbors(conn: &Connection, id: &str) -> (Vec<Value>, Vec<Value>) {
-    let caller_rows =
-        cairn_query::graph::get_callers(conn, "", false, 5, Some(id)).unwrap_or_default();
-    let callee_rows =
-        cairn_query::graph::get_callees(conn, "", false, 5, Some(id)).unwrap_or_default();
-    let mut callers = Vec::new();
-    for row in caller_rows.iter().take(5) {
-        let mut map = Map::new();
-        map.insert("name".into(), Value::from(row.caller_name.clone()));
-        map.insert("kind".into(), Value::from(row.caller_kind.clone()));
-        map.insert("file_path".into(), Value::from(row.file_path.clone()));
-        callers.push(Value::Object(map));
-    }
-    let mut callees = Vec::new();
-    for row in callee_rows.iter().take(5) {
-        let Some(callee_name) = &row.callee_name else {
-            continue;
-        };
-        let mut map = Map::new();
-        map.insert("name".into(), Value::from(callee_name.clone()));
-        map.insert("kind".into(), Value::from(row.callee_kind.clone()));
-        map.insert("file_path".into(), Value::from(row.file_path.clone()));
-        callees.push(Value::Object(map));
-    }
-    (callers, callees)
 }
 
 /// embed handler.

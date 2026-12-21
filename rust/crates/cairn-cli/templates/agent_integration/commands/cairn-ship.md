@@ -12,7 +12,7 @@ session (a pull, a branch switch, codegen), run `cairn update` first.
 2. For each learning worth keeping, call
    `record_memory(type, title, body, confidence)` with type `decision`,
    `pattern`, `mistake` or `workaround`. Put the key symbol name in the
-   title, since `recall_memory` matches titles and symbols first. Good:
+   title, since `search` matches memory titles and symbols first. Good:
    "ApiFactory uses per-flavor base URLs". Bad: "we changed how URLs work".
 3. Skip it when nothing non-obvious was learned.
 

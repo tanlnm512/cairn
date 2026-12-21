@@ -23,7 +23,7 @@ async fn dispatched_calls_record_tool_metrics_rows() {
 
     let mut client = McpClient::connect(addr).expect("connect");
     client.initialize();
-    let ok = client.call_tool("search_symbols", json!({"pattern": "search_symbols"}));
+    let ok = client.call_tool("search", json!({"query": "OKFBundle", "mode": "keyword"}));
     assert!(
         ok["result"]["structuredContent"]["result"].is_string(),
         "ok call: {ok}"
@@ -61,7 +61,7 @@ async fn dispatched_calls_record_tool_metrics_rows() {
         .collect::<Result<_, _>>()
         .expect("rows");
     assert_eq!(rows.len(), 2, "one row per dispatched call: {rows:?}");
-    assert_eq!(rows[0].0, "search_symbols");
+    assert_eq!(rows[0].0, "search");
     assert_eq!(rows[0].1, "ok");
     assert_eq!(rows[0].2, "mcp");
     assert!(
@@ -93,12 +93,12 @@ async fn distinct_clients_get_distinct_session_ids_and_quality_events() {
 
     let mut c1 = McpClient::connect(addr).expect("connect c1");
     c1.initialize();
-    let _ = c1.call_tool("search_symbols", json!({"pattern": "search_symbols"}));
+    let _ = c1.call_tool("search", json!({"query": "OKFBundle", "mode": "keyword"}));
     let _ = c1.call_tool("find_definition", json!({"name": "no_such_symbol_xyz"}));
 
     let mut c2 = McpClient::connect(addr).expect("connect c2");
     c2.initialize();
-    let _ = c2.call_tool("semantic_search", json!({"query": "navigation"}));
+    let _ = c2.call_tool("search", json!({"query": "navigation"}));
     drop(c1);
     drop(c2);
     handle.stop();
@@ -160,7 +160,7 @@ async fn retention_prunes_excess_rows_and_telemetry_off_skips_writes() {
     let mut client = McpClient::connect(addr).expect("connect");
     client.initialize();
     for _ in 0..4 {
-        let _ = client.call_tool("search_symbols", json!({"pattern": "search_symbols"}));
+        let _ = client.call_tool("search", json!({"query": "OKFBundle", "mode": "keyword"}));
     }
 
     let conn =

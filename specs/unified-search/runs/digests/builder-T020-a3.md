@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T020 · status implemented · files 0 · commit-line refactor(unified-search): T020 drop ask and ask-flow approaches and their baseline entries from flow-bench (FR-015) · deviation none · note TC-061 cargo xtask flow-bench --debug --compare ran green in fix round 3, exit 0, approaches story and pack only, output line "compare: no regression against rust/golden/bench/baseline.json"; no edits this round, nothing in Touches needed a change; payload carried no Fix-round evidence section and no notes/T020.md exists

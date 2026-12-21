@@ -1,4 +1,5 @@
-//! Search-family tools: `search_symbols` (FTS5 bm25 + LIKE fallback) and `semantic_search` (fusion pipeline).
+//! Symbol search: `keyword_symbols` (FTS5 bm25 + LIKE fallback), `dense_symbols` (vector ranking),
+//! `rerank_symbols` (cross-encoder stage) and `hybrid_symbols` (the fusion pipeline over all three).
 
 use std::collections::{HashMap, HashSet};
 
@@ -8,13 +9,7 @@ pub use cairn_embed::*;
 
 // --- lexical: FTS5 bm25 with the LIKE fallback ------------------------------
 
-/// Shown rows before the "... and N more" truncation line.
-const SHOWN: usize = 50;
-
-/// Primitive result cap (100 rows).
-const SEARCH_LIMIT: i64 = 100;
-
-/// One `search_symbols` result row.
+/// One `keyword_symbols` result row.
 #[derive(Clone)]
 pub struct SymbolRow {
     pub id: String,
@@ -158,7 +153,7 @@ fn like_rows(
 
 /// Search symbols by name/docstring, ranked by bm25, with the LIKE fallback and
 /// non-prefix LIKE merge.
-pub fn search_symbols(
+pub fn keyword_symbols(
     conn: &Connection,
     pattern: &str,
     kind: Option<&str>,
@@ -187,100 +182,6 @@ pub fn search_symbols(
     Ok(rows)
 }
 
-/// Render the `search_symbols` prose response.
-pub fn render_search_symbols(pattern: &str, rows: &[SymbolRow]) -> String {
-    let total = rows.len();
-    if total == 0 {
-        return format!(
-            "No symbols matching '{pattern}'. The token may not be indexed or \
-             may use different casing/wording. Try a broader pattern (fewer \
-             characters, a leading wildcard), or semantic_search(\"{pattern}\") \
-             to match by meaning."
-        );
-    }
-    let mut out = format!("{total} symbols matching '{pattern}':");
-    for s in rows.iter().take(SHOWN) {
-        // A NULL line_start renders as "None".
-        let line = s
-            .line_start
-            .map(|l| l.to_string())
-            .unwrap_or_else(|| "None".to_string());
-        out.push_str(&format!(
-            "\n  {} {}  {}:{}  ({})",
-            s.kind, s.name, s.file_path, line, s.repo
-        ));
-    }
-    if total > SHOWN {
-        out.push_str(&format!("\n  ... and {} more", total - SHOWN));
-    }
-    out
-}
-
-/// Tool-boundary `search_symbols`: primitive run at its default limit, then rendered.
-pub fn search_symbols_response(conn: &Connection, pattern: &str, kind: Option<&str>) -> String {
-    match search_symbols(conn, pattern, kind, SEARCH_LIMIT) {
-        Ok(rows) => render_search_symbols(pattern, &rows),
-        Err(_) => render_search_symbols(pattern, &[]),
-    }
-}
-
-/// Render `search_symbols` grouped by `(repo, file_path)` for compact token output.
-pub fn render_search_symbols_compact(pattern: &str, rows: &[SymbolRow]) -> String {
-    let total = rows.len();
-    if total == 0 {
-        return render_search_symbols(pattern, rows);
-    }
-    let mut grouped: std::collections::BTreeMap<(&str, &str), Vec<&SymbolRow>> =
-        std::collections::BTreeMap::new();
-    for s in rows.iter().take(SHOWN) {
-        grouped.entry((&s.repo, &s.file_path)).or_default().push(s);
-    }
-    let mut out = format!("{total} symbols matching '{pattern}':");
-    for ((repo, file_path), items) in grouped {
-        out.push_str(&format!("\n[{repo}] {file_path}:"));
-        for s in items {
-            let line = s
-                .line_start
-                .map(|l| l.to_string())
-                .unwrap_or_else(|| "None".to_string());
-            out.push_str(&format!("\n  {} {} :{line}", s.kind, s.name));
-        }
-    }
-    if total > SHOWN {
-        out.push_str(&format!("\n  ... and {} more", total - SHOWN));
-    }
-    out
-}
-
-/// Tool-boundary `search_symbols` rendered grouped by file for compact token output.
-pub fn search_symbols_response_compact(
-    conn: &Connection,
-    pattern: &str,
-    kind: Option<&str>,
-) -> String {
-    match search_symbols(conn, pattern, kind, SEARCH_LIMIT) {
-        Ok(rows) => render_search_symbols_compact(pattern, &rows),
-        Err(_) => render_search_symbols(pattern, &[]),
-    }
-}
-
-/// Wrapper text shown when the store carries no embeddings for the model.
-pub fn empty_index_hint() -> String {
-    let mismatches = last_dim_mismatch();
-    if mismatches > 0 {
-        return format!(
-            "Semantic index has {mismatches} vector(s) whose model/dimension does \
-             not match the query — the index was embedded under a different backend \
-             or model. Re-run `cairn embed` with the current backend to re-index."
-        );
-    }
-    "Semantic index is empty. Run `cairn embed` once to index the \
-     corpus (build-time, ~1-2 min for 50k symbols), then retry \
-     this query. Embedding is not done lazily during search to \
-     avoid write-lock contention with the running server."
-        .to_string()
-}
-
 // --- cosine scan + RRF -------------------------------------------------------
 
 /// Rank `(vec, dim)` rows by cosine to `q_blob`; returns `(score, row index)`
@@ -291,20 +192,10 @@ pub fn cosine_scan(
     rows: &[(Vec<u8>, i64)],
     threshold: f64,
 ) -> Vec<(f64, usize)> {
-    cosine_scan_with_mismatches(q_blob, q_dim, rows, threshold).0
-}
-
-/// The scan plus a count of rows skipped for model/dimension mismatch.
-pub fn cosine_scan_with_mismatches(
-    q_blob: &[u8],
-    q_dim: usize,
-    rows: &[(Vec<u8>, i64)],
-    threshold: f64,
-) -> (Vec<(f64, usize)>, usize) {
     let q = decode_f32s(q_blob);
     let q_norm = l2_norm(&q);
     if q_norm == 0.0 {
-        return (Vec::new(), 0);
+        return Vec::new();
     }
     let q_unit: Vec<f64> = q
         .iter()
@@ -312,10 +203,8 @@ pub fn cosine_scan_with_mismatches(
         .collect();
     let blob_size = q_dim * 4;
     let mut scored: Vec<(f64, usize)> = Vec::new();
-    let mut dim_mismatches = 0usize;
     for (index, (vec_blob, dim)) in rows.iter().enumerate() {
         if *dim != q_dim as i64 || vec_blob.len() != blob_size {
-            dim_mismatches += 1;
             continue;
         }
         let v = decode_f32s(vec_blob);
@@ -334,7 +223,7 @@ pub fn cosine_scan_with_mismatches(
         }
     }
     scored.sort_by(|(a, _), (b, _)| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
-    (scored, dim_mismatches)
+    scored
 }
 
 fn decode_f32s(blob: &[u8]) -> Vec<f32> {
@@ -347,17 +236,6 @@ fn decode_f32s(blob: &[u8]) -> Vec<f32> {
 
 fn l2_norm(v: &[f32]) -> f32 {
     v.iter().map(|x| x * x).sum::<f32>().sqrt()
-}
-
-thread_local! {
-    /// Rows the last brute scan skipped for model/dimension mismatch.
-    static LAST_DIM_MISMATCH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// The mismatch count of the most recent brute scan (0 = none): the caller's
-/// "index empty" message turns into a model/dim hint when it is non-zero.
-pub fn last_dim_mismatch() -> usize {
-    LAST_DIM_MISMATCH.with(|c| c.get())
 }
 
 thread_local! {
@@ -558,15 +436,17 @@ fn fused_provenance(env: &SemanticEnv) -> String {
     }
 }
 
-/// Dense retrieval: ANN when enabled and non-empty for the model, else brute cosine scan.
-fn dense_retrieve(
+/// Vector ranking of symbols, best first: ANN when enabled and non-empty for the
+/// model, else a brute cosine scan; at most `pool_size` rows scoring `threshold` or
+/// more. An embedding failure yields no rows and is kept for [`take_dense_error`].
+pub fn dense_symbols(
     conn: &Connection,
     env: &SemanticEnv,
-    embedded: Result<(Vec<u8>, usize), String>,
+    embedded: Result<(&[u8], usize), &str>,
     threshold: f64,
     pool_size: usize,
 ) -> Vec<SemanticMatch> {
-    LAST_DENSE_ERROR.with(|cell| *cell.borrow_mut() = embedded.as_ref().err().cloned());
+    LAST_DENSE_ERROR.with(|cell| *cell.borrow_mut() = embedded.err().map(str::to_string));
     let Ok((q_blob, q_dim)) = embedded else {
         return Vec::new();
     };
@@ -574,7 +454,7 @@ fn dense_retrieve(
         && let Ok(Some(hits)) = cairn_store::vec0::ann_query(
             conn,
             &env.model,
-            &q_blob,
+            q_blob,
             pool_size as i64,
             cairn_store::vec0::VecSource::Embeddings,
         )
@@ -587,11 +467,7 @@ fn dense_retrieve(
         return Vec::new();
     }
     let vectors: Vec<(Vec<u8>, i64)> = rows.iter().map(|row| (row.vec.clone(), row.dim)).collect();
-    let (scored, dim_mismatches) = cosine_scan_with_mismatches(&q_blob, q_dim, &vectors, threshold);
-    if dim_mismatches > 0 {
-        LAST_DIM_MISMATCH.with(|c| c.set(dim_mismatches));
-    }
-    scored
+    cosine_scan(q_blob, q_dim, &vectors, threshold)
         .into_iter()
         .take(pool_size)
         .filter_map(|(score, index)| {
@@ -671,8 +547,9 @@ fn confidence_gate(
         && fused_confident(query, candidates, limit, env)
 }
 
-/// Return top-k symbols by cosine similarity to a natural-language query.
-pub fn semantic_search(
+/// Return top-k symbols for a natural-language query: dense ranking fused with
+/// `keyword_symbols` by RRF when fusion is on, then the rerank stage.
+pub fn hybrid_symbols(
     conn: &Connection,
     query: &str,
     limit: usize,
@@ -680,11 +557,11 @@ pub fn semantic_search(
     env: &SemanticEnv,
 ) -> Vec<SemanticMatch> {
     let embedded = embed_query(env, query);
-    semantic_search_with_vec(conn, query, limit, threshold, env, embedded)
+    hybrid_symbols_with_vec(conn, query, limit, threshold, env, embedded)
 }
 
-/// `semantic_search` reusing an already-embedded query vector.
-pub(crate) fn semantic_search_with_vec(
+/// `hybrid_symbols` reusing an already-embedded query vector.
+pub(crate) fn hybrid_symbols_with_vec(
     conn: &Connection,
     query: &str,
     limit: usize,
@@ -697,11 +574,15 @@ pub(crate) fn semantic_search_with_vec(
     } else {
         limit
     };
-    let mut candidates = dense_retrieve(conn, env, embedded, threshold, pool_size);
+    let embedded = embedded
+        .as_ref()
+        .map(|(blob, dim)| (blob.as_slice(), *dim))
+        .map_err(String::as_str);
+    let mut candidates = dense_symbols(conn, env, embedded, threshold, pool_size);
     let mut fusion_used = false;
 
     if env.fusion_enabled
-        && let Ok(sparse) = search_symbols(conn, query, None, 30)
+        && let Ok(sparse) = keyword_symbols(conn, query, None, 30)
     {
         let bm25_map: HashMap<String, &SymbolRow> =
             sparse.iter().map(|r| (r.id.clone(), r)).collect();
@@ -747,20 +628,35 @@ pub(crate) fn semantic_search_with_vec(
         fusion_used = true;
     }
 
+    let mut ranked = rerank_symbols(query, candidates, limit, env, fusion_used);
+    ranked.truncate(limit);
+    ranked
+}
+
+/// Cross-encoder rerank stage: reorders `candidates` when the env enables it
+/// and a reranker answers; otherwise returns them unchanged. `fused` marks
+/// RRF-scored candidates, whose decisive exact-name top hit skips the stage.
+pub fn rerank_symbols(
+    query: &str,
+    candidates: Vec<SemanticMatch>,
+    limit: usize,
+    env: &SemanticEnv,
+    fused: bool,
+) -> Vec<SemanticMatch> {
     // Confidence gate: skip rerank only with a decisive margin and an exact
     // raw-query name hit; never when hash vectors carry the ranking.
     let rerank_on = env.rerank_on
         && !(env.rerank_override.is_none()
-            && fusion_used
+            && fused
             && confidence_gate(query, &candidates, limit, env));
-    if rerank_on {
-        let passages: Vec<String> = candidates.iter().map(rerank_passage).collect();
-        if let Some(scores) = cairn_embed::rerank_native::rerank_scores(query, &passages) {
-            candidates = apply_rerank_scores(candidates, &scores, env.min_margin);
-        }
+    if !rerank_on {
+        return candidates;
     }
-    candidates.truncate(limit);
-    candidates
+    let passages: Vec<String> = candidates.iter().map(rerank_passage).collect();
+    match cairn_embed::rerank_native::rerank_scores(query, &passages) {
+        Some(scores) => apply_rerank_scores(candidates, &scores, env.min_margin),
+        None => candidates,
+    }
 }
 
 /// The passage a cross-encoder scores: the qualified identity plus the chunk head.
@@ -799,89 +695,6 @@ fn apply_rerank_scores(
             m
         })
         .collect()
-}
-
-/// Render the semantic-search prose response.
-pub fn render_semantic_search(query: &str, rows: &[SemanticMatch], fusion_on: bool) -> String {
-    if rows.is_empty() {
-        let threshold_note = if fusion_on {
-            ""
-        } else {
-            " above the cosine threshold"
-        };
-        return format!(
-            "No matches for '{query}' -- neither the vector scan nor the \
-             BM25 fallback found anything{threshold_note}. \
-             The corpus may not be embedded yet (run `cairn embed` to index), or the \
-             wording may not match any token. Try search_symbols(\"...\") for a \
-             lexical match, or rephrase with more specific terms.{}",
-            dense_error_note()
-        );
-    }
-    let mut out = format!(
-        "=== semantic_search: \"{query}\" ({} match(es)) ===",
-        rows.len()
-    );
-    for r in rows {
-        let short = r.file_path.rsplit('/').next().unwrap_or("");
-        let label = if r.reranked {
-            format!("rerank {:.2}", r.score)
-        } else {
-            format!("{} {:.2}", r.provenance, r.score)
-        };
-        out.push_str(&format!(
-            "\n  [{label}] {} {}  ({short})  [{}]",
-            r.kind,
-            r.qualified_name.as_deref().unwrap_or(&r.name),
-            r.repo
-        ));
-        if !r.chunk.is_empty()
-            && let Some(first_line) = r.chunk.split('\n').next()
-            && !first_line.is_empty()
-        {
-            out.push_str(&format!("\n    {first_line}"));
-        }
-    }
-    out.push_str("\n\n");
-    out.push_str(
-        "Note: these are similarity-scored fuzzy matches, not structural edges. \
-         Use get_callers/impact_analysis to verify precise relationships.",
-    );
-    out.push_str(&dense_error_note());
-    out
-}
-
-/// Trailing line naming why the vector scan was skipped, or empty when it ran.
-fn dense_error_note() -> String {
-    take_dense_error().map_or_else(String::new, |reason| {
-        format!("\n  Vector scan skipped: {reason}")
-    })
-}
-
-/// Tool-boundary `semantic_search`: gates, runs the pipeline, renders.
-pub fn semantic_search_response(
-    conn: &Connection,
-    query: &str,
-    limit: usize,
-    rerank: Option<bool>,
-) -> String {
-    let limit = limit.clamp(1, 1000);
-    let env = semantic_env(rerank);
-    if env.backend == EffectiveBackend::Unavailable {
-        return install_hint();
-    }
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) AS c FROM embeddings WHERE model = ?",
-            [&env.model],
-            |row| row.get("c"),
-        )
-        .unwrap_or(0);
-    if count == 0 {
-        return empty_index_hint();
-    }
-    let matches = semantic_search(conn, query, limit, 0.3, &env);
-    render_semantic_search(query, &matches, env.fusion_enabled)
 }
 
 #[cfg(test)]

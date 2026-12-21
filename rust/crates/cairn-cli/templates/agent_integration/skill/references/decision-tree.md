@@ -28,9 +28,9 @@ escalation tool:
 |-----------------|-------------|-------------|
 | Blast radius is **depth-2 only** | Recursive callers (breaking change) | `impact_analysis(name)` (+ `cross_repo_deps(repo)` across repos, Rule 9) |
 | Neighborhood is **unordered** | Execution order (what runs when) | `trace_flow(entry)` |
-| Results are **pure L1 structural** | Why/decisions/wiki/tribal knowledge | `ask_compass(query)` or `recall_memory(query)` |
+| Results are **pure L1 structural** | Why/decisions/wiki/tribal knowledge | `search(query, scope="memory")` or `search(query, scope="docs")` |
 | Seeds are symbols, not a **feature** | The flow a story or requirement describes, checked against its criteria | `trace_flow(story=...)` |
-| FTS5 seeds are **token-based** | Meaning-based match (synonyms, paraphrases) | `semantic_search(query)` |
+| FTS5 seeds are **token-based** | Meaning-based match (synonyms, paraphrases) | `search(query, scope="code")` |
 
 These are additive — call them *after* `explore` to go deeper, not instead
 of it. `explore` already gave you the seed names and file locations the
@@ -55,15 +55,15 @@ What's your question?
 │    │    └→ trace_flow(entry)                               [downward]
 │    │
 │    ├─ Need WHY / decisions / wiki?
-│    │    └→ ask_compass(query)  or  recall_memory(query)
+│    │    └→ search(query, scope="memory")  or  search(query, scope="docs")
 │    │
 │    └─ explore returned thin?
-│         ├→ search_symbols(pattern)      [lexical, broader]  [Rule 3]
-│         └→ semantic_search(query)       [meaning-based]
+│         ├→ search(pattern, scope="code", mode="keyword")  [lexical, broader]  [Rule 3]
+│         └→ search(query)                                  [meaning-based, every layer]
 │
 ├─ "Where is X defined" (exact or partial name)
 │    └→ find_definition(name)
-│         └→ nothing? search_symbols(pattern)                [Rule 1]
+│         └→ nothing? search("*X*", scope="code", mode="keyword")   [Rule 1]
 │
 ├─ "Who calls X" / "what breaks if I change X"
 │    ├─ Default:    explore("X")    ← callers with source, depth-2 blast radius
@@ -85,11 +85,15 @@ What's your question?
 │    └─ Full chain:  trace_flow(entry)                       [ordered]
 │
 ├─ "Why did we choose..." / past decisions
-│    └→ recall_memory(query)    [symbol/title-keyed, Rule on recall]
+│    └→ search(query, scope="memory")    [symbol/title-keyed]
+│
+├─ "What do the docs / specs / wiki say about X"
+│    └→ search(query, scope="docs")
+│         └→ wiki_read(page, section) on a passage hit       [page id + heading path]
 │
 ├─ "Where is the business rule for X?"
 │    └→ explore("<one code word from the rule>")   (symbol names, not sentences)
-│         └─ no hit holds the check? semantic_search(query), then read the cited line
+│         └─ no hit holds the check? search(query, scope="code"), then read the cited line
 │
 └─ Business change, PO view ("what does story Y touch", "impact of changing X")
      ├─ Story text in hand → trace_flow(story=...)
@@ -127,6 +131,7 @@ explore(symbol)                       ← source, callers/callees, depth-2 blast
          └ several repos indexed? cross_repo_deps(repo)                  [Rule 9]
 ```
 
-`ask_compass(file_path=...)` adds compass, wiki and memory notes for a file;
-reach for it when the area has compass coverage and `explore` left the
-"why" open.
+`get_compass(module)` adds the module's compass guide and
+`search("<symbol>", scope="memory")` the memories about it; reach for them
+when the area has compass or memory coverage and `explore` left the "why"
+open.

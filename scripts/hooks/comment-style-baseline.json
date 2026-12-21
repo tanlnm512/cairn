@@ -21,13 +21,6 @@
       "paths": [
         "rust/crates/cairn-daemon/tests/auth_lifecycle.rs"
       ]
-    },
-    {
-      "count": 1,
-      "fingerprint": "doc:a1e324d2764729223dea733375e2d6d3ab685522a56a06a0ecfbc59f30237ed2",
-      "paths": [
-        "rust/crates/cairn-query/tests/km_golden.rs"
-      ]
     }
   ]
 }

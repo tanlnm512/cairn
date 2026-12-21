@@ -37,11 +37,11 @@ behavioral pass/fail remains a human audit. Use the specs to:
 
 | File | Rule | Failure mode it guards against |
 |------|------|--------------------------------|
-| `rule02-one-explore-before-edit.md` | Rule 2 | Running a fixed multi-tool chain (`ask_compass` → `find_definition` → `get_callers` → `cross_repo_deps` → `impact_analysis`) before an edit that one `explore` covers |
+| `rule02-one-explore-before-edit.md` | Rule 2 | Running a fixed multi-tool chain (`search` → `find_definition` → `get_callers` → `cross_repo_deps` → `impact_analysis`) before an edit that one `explore` covers |
 | `rule06-impact-common-name.md` | Rule 6 | Reporting a name-collision-inflated `impact_analysis` count as real blast radius |
 | `rule01-ambiguous-name.md` | Rule 1 | Treating an empty `get_callers` result on an unresolved name as "no callers" instead of "unresolved name" |
 | `rule08-precise-then-fuzzy.md` | Rule 8 | Starting with `fuzzy=true` and treating candidate noise as ground truth |
-| `rule08b-empty-precise-gave-up.md` | Rule 8 | Reporting "no callers" after precise comes up empty for a symbol defined outside the indexed workspace, without retrying `fuzzy=true` (distinct from rule01: `search_symbols` can't help here since the symbol has no indexed definition to disambiguate) |
+| `rule08b-empty-precise-gave-up.md` | Rule 8 | Reporting "no callers" after precise comes up empty for a symbol defined outside the indexed workspace, without retrying `fuzzy=true` (distinct from rule01: `search` can't help here since the symbol has no indexed definition to disambiguate) |
 | `rule09-impact-plus-cross-repo.md` | Rule 9 | In a multi-repo workspace, calling `impact_analysis` alone for a shared-library symbol and missing cross-repo consumers; in a single-repo one, calling `cross_repo_deps` for nothing |
 | `rule10-mutations-via-cli.md` | Rule 10 | Attempting a graph rebuild, dataflow build, or memory purge via MCP (read-only for L1) instead of the CLI, and reporting the mutation as done |
 | `rule11-story-flow.md` | Rule 11 | Rebuilding a story's flow by hand instead of `trace_flow(story=...)`, or recording the flow before the user confirmed it |

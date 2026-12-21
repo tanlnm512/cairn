@@ -137,7 +137,6 @@ fn a_failed_drift_repair_answers_from_the_graph_with_a_banner() {
     for args in [
         vec!["def", "one", "--db", db.as_str()],
         vec!["callers", "two", "--db", db.as_str()],
-        vec!["search", "--json", "one*", "--db", db.as_str()],
     ] {
         let run = cli(&fx.home, Some(&fx.ws), &[], &args);
         assert!(
@@ -323,8 +322,8 @@ fn read_commands_never_create_the_store() {
         &["review", "--pre-submit"],
         &["tree", "repo"],
         &["path", "--from", "one", "--to", "two"],
-        &["ask", "where is one"],
-        &["semantic", "one"],
+        &["search", "where is one", "--mode", "semantic"],
+        &["search", "one", "--scope", "docs"],
         &["stats"],
         &["viz", "--symbol", "one"],
         &["rationale"],
@@ -410,7 +409,6 @@ fn json_no_match_prints_an_empty_array() {
             "--db",
             fx.db.as_str(),
         ],
-        vec!["search", "--json", "no_such*", "--db", fx.db.as_str()],
     ] {
         let run = cli(&fx.home, Some(&fx.ws), &[], &args);
         let parsed: serde_json::Value = serde_json::from_str(run.stdout.trim())
@@ -775,138 +773,7 @@ fn init_regenerates_an_empty_api_key() {
     );
 }
 
-#[test]
-fn shared_embed_is_not_a_flag() {
-    let fx = Fixture::new("no-shared-embed");
-    let run = cli(
-        &fx.home,
-        Some(&fx.ws),
-        &[],
-        &["federated-search", "one", "--shared-embed"],
-    );
-    assert_eq!(run.code, Some(2), "{}{}", run.stdout, run.stderr);
-}
-
-#[test]
-fn federated_search_names_an_unreadable_registry() {
-    let fx = Fixture::new("bad-registry");
-    std::fs::write(fx.home.join("workspaces.json"), "{ truncated").expect("registry");
-    let run = cli(&fx.home, Some(&fx.ws), &[], &["federated-search", "one"]);
-    assert_eq!(run.code, Some(1), "{}{}", run.stdout, run.stderr);
-    assert!(
-        run.stderr.contains("not a parseable workspace registry"),
-        "a corrupt registry reads as an empty one: {}",
-        run.stderr
-    );
-}
-
-#[test]
-fn federated_search_fails_when_no_store_was_searched() {
-    let fx = Fixture::new("fed-zero");
-    let db = build_central(&fx, CALLER);
-    // A store that carries embeddings needs the backend; under an unavailable
-    // one it is dropped, and a run that searched no store is a failure.
-    let embedded = cli(&fx.home, Some(&fx.ws), &[], &["embed", "--db", &db]);
-    assert!(embedded.ok(), "{}", embedded.report());
-    let run = cli(
-        &fx.home,
-        Some(&fx.ws),
-        &[("CAIRN_TELEMETRY", "on"), ("CAIRN_EMBED_BACKEND", "server")],
-        &["federated-search", "one", "--json"],
-    );
-    assert_eq!(run.code, Some(1), "{}", run.report());
-    assert_eq!(
-        column(
-            &db,
-            "SELECT status FROM tool_metrics WHERE tool_name = 'federated-search'"
-        ),
-        ["error"],
-        "a run that searched no store is recorded as a failure"
-    );
-    let ws = fx.ws.to_str().expect("utf8 ws");
-    let parsed: serde_json::Value = serde_json::from_str(run.stdout.trim()).expect("json");
-    assert_eq!(parsed["dropped"], serde_json::json!([ws]), "{parsed}");
-    assert_eq!(parsed["states"][ws], "error", "{parsed}");
-    assert_eq!(
-        parsed["errors"][ws], "embedding backend unavailable",
-        "{parsed}"
-    );
-    assert!(
-        run.stderr.contains("No store could be searched."),
-        "the JSON mode still names the failure on stderr: {}",
-        run.report()
-    );
-}
-
-#[test]
-fn ask_all_repos_fails_when_no_store_answers() {
-    let fx = Fixture::new("ask-all");
-    let none = cli(
-        &fx.home,
-        Some(&fx.ws),
-        &[],
-        &["ask", "--all-repos", "where is one"],
-    );
-    assert_eq!(none.code, Some(1), "{}{}", none.stdout, none.stderr);
-    assert!(none.stdout.is_empty(), "{}", none.stdout);
-
-    register(&fx);
-    let unindexed = cli(
-        &fx.home,
-        Some(&fx.ws),
-        &[],
-        &["ask", "--all-repos", "--json", "where is one"],
-    );
-    assert_eq!(
-        unindexed.code,
-        Some(1),
-        "{}{}",
-        unindexed.stdout,
-        unindexed.stderr
-    );
-    let parsed: serde_json::Value = serde_json::from_str(unindexed.stdout.trim()).expect("json");
-    assert_eq!(
-        parsed["answers"].as_object().map(|answers| answers.len()),
-        Some(0),
-        "{}",
-        unindexed.stdout
-    );
-}
-
-// --- Semantic, viz, read-only guards, and SIGPIPE --------------------------------
-
-#[test]
-fn semantic_rejects_a_blank_query_and_a_bad_threshold() {
-    let fx = Fixture::new("semantic-args");
-    build(&fx, CALLER);
-    for args in [
-        vec!["semantic", "", "--db", fx.db.as_str()],
-        vec!["semantic", "   ", "--db", fx.db.as_str()],
-        vec!["semantic", "one", "--threshold=nan", "--db", fx.db.as_str()],
-        vec!["semantic", "one", "--threshold=inf", "--db", fx.db.as_str()],
-        vec![
-            "semantic",
-            "one",
-            "--threshold=-0.1",
-            "--db",
-            fx.db.as_str(),
-        ],
-        vec!["semantic", "one", "--threshold=1.5", "--db", fx.db.as_str()],
-    ] {
-        let run = cli(&fx.home, Some(&fx.ws), &[], &args);
-        assert_eq!(run.code, Some(2), "{args:?}: {}{}", run.stdout, run.stderr);
-    }
-    for threshold in ["0", "1", "0.3"] {
-        let args = ["semantic", "one", "--threshold", threshold, "--db", &fx.db];
-        let run = cli(&fx.home, Some(&fx.ws), &[], &args);
-        assert_ne!(
-            run.code,
-            Some(2),
-            "--threshold {threshold} must parse: {}",
-            run.stderr
-        );
-    }
-}
+// --- Viz, read-only guards, and SIGPIPE ------------------------------------------
 
 #[test]
 fn viz_reports_an_unknown_symbol_and_requires_symbol_flag() {

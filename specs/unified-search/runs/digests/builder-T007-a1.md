@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T007 · status implemented · files 2 · commit-line feat(unified-search): T007 mark route-cache hits with the cache list in via (FR-007, FR-013) · deviation none · note added ListName::Cache (as_str "cache") after Memory in search/fuse.rs and set via to [Cache] in search/cache.rs hits(); TC-026 and TC-027 green, search_cache 6/6, cairn-query tests all green, clippy -D warnings and fmt --check clean

@@ -117,61 +117,6 @@ fn require_tier(usage: &str, tier: &str) -> Result<(), ExitCode> {
     ))
 }
 
-pub(super) fn memory_search(
-    query: &str,
-    tier: Option<&str>,
-    as_of: Option<&str>,
-    limit: i64,
-    db: Option<&str>,
-    knowledge: Option<&str>,
-) -> ExitCode {
-    const USAGE: &str = "memory search [OPTIONS] QUERY";
-    if let Some(tier) = tier
-        && let Err(code) = require_tier(USAGE, tier)
-    {
-        return code;
-    }
-    if let Err(code) = (|| -> Result<(), ExitCode> {
-        let db_file = db_path(db);
-        // Search records its references, so the store must already exist.
-        if !db_file.exists() {
-            return Err(cli_err(&format!(
-                "no graph DB at {} — run `cairn build` first",
-                db_file.display()
-            )));
-        }
-        let conn = match open_db_writable(&db_file) {
-            Ok(conn) => conn,
-            Err(e) => return Err(open_failed(&db_file, e)),
-        };
-        let bundle = memory_bundle(knowledge, db);
-        let mut results =
-            match tools_km::search_memory(&conn, &bundle, query, tier, Some("cli"), false, as_of) {
-                Ok(rows) => rows,
-                Err(e) => {
-                    return Err(usage_error(USAGE, &e.0));
-                }
-            };
-        if results.is_empty() {
-            println!("No memories matching '{query}'.");
-            return Ok(());
-        }
-        results.truncate(limit as usize);
-        for c in &results {
-            println!("{}", memory_line(c, Some(&conn), true, true));
-        }
-        if let Ok(hint) = tools_km::unembedded_memory_hint(&conn, &bundle)
-            && !hint.is_empty()
-        {
-            println!("{hint}");
-        }
-        Ok(())
-    })() {
-        return code;
-    }
-    ExitCode::SUCCESS
-}
-
 pub(super) fn memory_timeline(symbol: &str, knowledge: Option<&str>) -> ExitCode {
     let bundle = memory_bundle(knowledge, None);
     let symbol_lower = symbol.to_lowercase();

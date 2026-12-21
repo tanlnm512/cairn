@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T006 · status implemented · files 0 · commit-line feat(unified-search): T006 add the memory vote list to the fusion with bounded weight and boosted_by attribution (FR-008) · deviation none · note fix round 3 needed no change in Touches; cargo test -p cairn-cli --test search_memory ran green after this round's edits by other tasks, result line: test result: ok. 10 passed, 0 failed, 0 ignored, 0 measured, 0 filtered out; TC-031 a_tribal_memory_lifts_the_code_hit_it_names ok; no other command was run this round

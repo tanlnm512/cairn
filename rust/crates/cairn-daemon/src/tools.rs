@@ -1,6 +1,5 @@
 //! The MCP tool surface: catalog and dispatch over the cairn-query ports.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -8,13 +7,16 @@ use rmcp::model::{Tool, ToolAnnotations};
 use rusqlite::Connection;
 use serde_json::Value;
 
+use cairn_query::search::{
+    self as unified, DEFAULT_LIMIT, DEFAULT_THRESHOLD, HitDetail, MAX_LIMIT, RouteCache,
+    SearchRequest, SearchResponse, Surface,
+};
 use cairn_query::tools_documents as documents;
-use cairn_query::tools_federation as federations;
 use cairn_query::tools_flow as flow;
-use cairn_query::tools_km as km;
+use cairn_query::tools_km::{self as km, TIERS};
 use cairn_query::tools_nav as nav;
 use cairn_query::tools_repo as repo;
-use cairn_query::tools_search as search;
+use cairn_query::tools_search;
 
 use crate::conn_pool::{ConnLease, ConnPool};
 
@@ -145,7 +147,7 @@ impl ToolCtx {
 }
 
 fn telemetry_off() -> bool {
-    cairn_query::tools_search::telemetry_off()
+    tools_search::telemetry_off()
 }
 
 fn record_quality_events(
@@ -170,8 +172,8 @@ fn record_quality_events(
             rusqlite::params![ts, session, attrs],
         );
     }
-    if call.tool == "semantic_search" {
-        let attrs = serde_json::json!({ "backend": search::backend_name() }).to_string();
+    if call.vector_search {
+        let attrs = serde_json::json!({ "backend": tools_search::backend_name() }).to_string();
         let _ = conn.execute(
             "INSERT INTO events (ts, name, session_id, attrs) \
              VALUES (?1, 'semantic_backend', ?2, ?3)",
@@ -217,6 +219,8 @@ pub(crate) struct ToolCallMetrics<'a> {
     pub(crate) args_summary: &'a str,
     pub(crate) truncated: Option<(usize, usize)>,
     pub(crate) empty_result: bool,
+    /// An answered search that ranked by vectors (hybrid or semantic mode).
+    pub(crate) vector_search: bool,
 }
 
 impl From<String> for ToolFailure {
@@ -375,6 +379,32 @@ fn prop_default(name: &str, type_: &str, description: &str, default: Value) -> V
     value
 }
 
+fn prop_enum_optional(name: &str, description: &str, values: &[&str]) -> Value {
+    let mut value = prop(name, "string", description);
+    value["enum"] = serde_json::json!(values);
+    value
+}
+
+fn prop_enum(name: &str, description: &str, values: &[&str], default: &str) -> Value {
+    let mut value = prop_enum_optional(name, description, values);
+    value["default"] = Value::String(default.into());
+    value
+}
+
+fn prop_range(
+    name: &str,
+    type_: &str,
+    description: &str,
+    minimum: Value,
+    maximum: Value,
+    default: Value,
+) -> Value {
+    let mut value = prop_default(name, type_, description, default);
+    value["minimum"] = minimum;
+    value["maximum"] = maximum;
+    value
+}
+
 /// The full registered tool surface (one entry per cairn-query tool).
 pub fn catalog() -> Vec<Tool> {
     catalog_with_options(true)
@@ -394,26 +424,14 @@ pub fn catalog_with_options(include_output_schema: bool) -> Vec<Tool> {
 fn catalog_entries() -> Vec<Tool> {
     vec![
         text_tool(
-            "search_symbols",
-            "Lexical symbol search (FTS5/BM25, wildcards, optional kind filter) — the default discovery entry point.",
+            "explore",
+            "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, and rationale.",
             serde_json::json!({
-                "pattern": { "type": "string", "description": "Symbol name pattern with optional trailing * wildcard." },
-                "kind": prop_default("kind", "string", "Filter by symbol kind (function, class, ...).", Value::String(String::new())),
-                "compact": prop_default("compact", "boolean", "Group matches under file headers to reduce tokens.", Value::Bool(false)),
-            }),
-            &["pattern"],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
-            "semantic_search",
-            "Search symbols by meaning (BM25+vector fusion by default, CAIRN_FUSION=0 for cosine; optional rerank).",
-            serde_json::json!({
-                "query": prop("query", "string", "Natural-language query."),
-                "limit": prop_default("limit", "integer", "Maximum matches to return (1-1000).", serde_json::json!(20)),
-                "rerank": { "type": "boolean", "description": "Force on/off the cross-encoder rerank stage when enabled.", "nullable": true },
-                "cache": prop_default("cache", "boolean", "Answer from an accepted path (record_memory type=path or flow) when one matches the query; false searches afresh.", Value::Bool(true)),
+                "query": prop("query", "string", "Symbol name or natural-language question."),
+                "budget": { "type": "integer", "description": "Optional approximate output token budget." },
+                "include_source": prop_default("include_source", "boolean", "Include source excerpts for matched symbols.", Value::Bool(true)),
+                "max_lines": prop_default("max_lines", "integer", "Maximum source lines across matched files.", serde_json::json!(400)),
+                "cache": prop_default("cache", "boolean", "Seed from an accepted path (record_memory type=path or flow) when one matches the query; false searches afresh.", Value::Bool(true)),
             }),
             &["query"],
             true,
@@ -422,7 +440,7 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "find_definition",
-            "Where a symbol is defined (file:line, kind, qualified name; exact -> qualified -> substring fallback). Use to resolve an ambiguous name before get_callers/impact_analysis; use search_symbols for wildcard discovery.",
+            "Where a symbol is defined (file:line, kind, qualified name; exact -> qualified -> substring fallback). Use to resolve an ambiguous name before get_callers/impact_analysis; use search with mode=keyword for wildcard discovery.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to locate."),
                 "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
@@ -496,31 +514,22 @@ fn catalog_entries() -> Vec<Tool> {
             true,
         ),
         text_tool(
-            "explore",
-            "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, and rationale.",
-            serde_json::json!({
-                "query": prop("query", "string", "Symbol name or natural-language question."),
-                "budget": { "type": "integer", "description": "Optional approximate output token budget." },
-                "include_source": prop_default("include_source", "boolean", "Include source excerpts for matched symbols.", Value::Bool(true)),
-                "max_lines": prop_default("max_lines", "integer", "Maximum source lines across matched files.", serde_json::json!(400)),
-                "cache": prop_default("cache", "boolean", "Seed from an accepted path (record_memory type=path or flow) when one matches the query; false searches afresh.", Value::Bool(true)),
-            }),
-            &["query"],
+            "repo_map",
+            "Return a deterministic repository orientation map (clusters, hubs, hotspots, dropped counts).",
+            serde_json::json!({}),
+            &[],
             true,
             false,
             true,
         ),
         text_tool(
-            "trace_flow",
-            "Execution order for an entry point: ordered chain, branch points, terminal calls. With story, maps a user story or requirement to its flow: ranked entry candidates, numbered steps with file:line, a Mermaid diagram, and found / not_found / unclear per acceptance criterion; use it for 'does the code match this story'.",
+            "file_api",
+            "Return every stored symbol in one indexed file (no bodies); repo disambiguates duplicate relative paths.",
             serde_json::json!({
-                "entry": prop("entry", "string", "Entry-point symbol name (HTTP handler, CLI command, ...); with story, picks a candidate by handler name or route label."),
-                "story": prop("story", "string", "User story or requirement text, optionally with acceptance criteria lines; switches to the story report."),
-                "entry_id": prop("entry_id", "string", "Candidate id or symbol id from a previous story report: the entry to trace."),
-                "max_depth": prop_default("max_depth", "integer", "Deepest call hop to follow.", serde_json::json!(8)),
-                "cache": prop_default("cache", "boolean", "With story, answer from a confirmed flow (record_memory type=flow) when one matches; false searches afresh.", Value::Bool(true)),
+                "path": prop("path", "string", "File path as stored in the graph (workspace-relative)."),
+                "repo": { "type": "string", "description": "Repo id when the path exists in several repos.", "nullable": true },
             }),
-            &[],
+            &["path"],
             true,
             false,
             true,
@@ -554,22 +563,23 @@ fn catalog_entries() -> Vec<Tool> {
             true,
         ),
         text_tool(
-            "recall_memory",
-            "Recall past decisions, patterns, mistakes, and workarounds by symbol or title tokens, with live refs-verified fractions. Use before editing; use search_knowledge for wiki/compass content.",
+            "trace_flow",
+            "Execution order for an entry point: ordered chain, branch points, terminal calls. With story, maps a user story or requirement to its flow: ranked entry candidates, numbered steps with file:line, a Mermaid diagram, and found / not_found / unclear per acceptance criterion; use it for 'does the code match this story'.",
             serde_json::json!({
-                "query": prop("query", "string", "Symbol name or title tokens."),
-                "tier": prop_default("tier", "string", "Filter by memory tier: raw|drafts|tribal|archived|pending (auto-captured, awaiting review).", Value::String(String::new())),
-                "include_superseded": prop_default("include_superseded", "boolean", "Include the full revision history.", Value::Bool(false)),
-                "as_of": { "type": "string", "description": "Point-in-time recall (YYYY-MM-DD).", "nullable": true },
+                "entry": prop("entry", "string", "Entry-point symbol name (HTTP handler, CLI command, ...); with story, picks a candidate by handler name or route label."),
+                "story": prop("story", "string", "User story or requirement text, optionally with acceptance criteria lines; switches to the story report."),
+                "entry_id": prop("entry_id", "string", "Candidate id or symbol id from a previous story report: the entry to trace."),
+                "max_depth": prop_default("max_depth", "integer", "Deepest call hop to follow.", serde_json::json!(8)),
+                "cache": prop_default("cache", "boolean", "With story, answer from a confirmed flow (record_memory type=flow) when one matches; false searches afresh.", Value::Bool(true)),
             }),
-            &["query"],
+            &[],
             true,
             false,
             true,
         ),
         text_tool(
             "record_memory",
-            "Capture a learning (type: decision|pattern|mistake|workaround); Why:/How to apply: body lines make it durable; stance optional. type=flow confirms a story flow (body: the story text; entry_id optional); type=path records an accepted explore/semantic_search answer (title: the query; body: the answering symbols; tool). Accepted paths answer similar later queries from the path cache and expire when their symbols are renamed or removed.",
+            "Capture a learning (type: decision|pattern|mistake|workaround); Why:/How to apply: body lines make it durable; stance optional. type=flow confirms a story flow (body: the story text; entry_id optional); type=path records an accepted explore or search answer (title: the query; body: the answering symbols; tool). Accepted paths answer similar later queries from the path cache and expire when their symbols are renamed or removed.",
             serde_json::json!({
                 "type": prop("type", "string", "decision|pattern|mistake|workaround, or flow|path for an accepted answer."),
                 "title": prop("title", "string", "Short title."),
@@ -579,7 +589,7 @@ fn catalog_entries() -> Vec<Tool> {
                 "stance": { "type": "string", "description": "Optional stance: preferred | tentative | contested.", "nullable": true },
                 "supersedes": prop_default("supersedes", "string", "Concept id of the latest memory this one replaces; a same-title match alone never supersedes.", Value::String(String::new())),
                 "entry_id": prop("entry_id", "string", "type=flow: the story report's candidate id to confirm instead of the top entry."),
-                "tool": prop_default("tool", "string", "type=path: the tool whose answer is accepted (explore | semantic_search).", Value::String("explore".into())),
+                "tool": prop_default("tool", "string", "type=path: the tool whose answer is accepted (explore | search).", Value::String("explore".into())),
             }),
             &["type", "title", "body"],
             false,
@@ -603,18 +613,6 @@ fn catalog_entries() -> Vec<Tool> {
             false,
             false,
             false,
-        ),
-        text_tool(
-            "knowledge_search",
-            "Search business knowledge docs by meaning.",
-            serde_json::json!({
-                "query": prop("query", "string", "Meaning-based query."),
-                "limit": prop_default("limit", "integer", "Maximum docs (1-1000).", serde_json::json!(20)),
-            }),
-            &["query"],
-            true,
-            false,
-            true,
         ),
         text_tool(
             "knowledge_status",
@@ -651,53 +649,6 @@ fn catalog_entries() -> Vec<Tool> {
             true,
         ),
         text_tool(
-            "search_knowledge",
-            "Search the knowledge base (wiki, compass, patterns, memory).",
-            serde_json::json!({
-                "query": prop("query", "string", "Query string."),
-                "type_filter": prop_default("type_filter", "string", "Wiki|Pattern|Compass|Memory or empty for all.", Value::String(String::new())),
-                "limit": prop_default("limit", "integer", "Maximum results.", serde_json::json!(10)),
-                "full_body": prop_default("full_body", "boolean", "Return full concept bodies.", Value::Bool(false)),
-            }),
-            &["query"],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
-            "ask_compass",
-            "Natural language across all layers. Routes to graph/wiki/compass/memory.",
-            serde_json::json!({
-                "query": prop_default("query", "string", "Natural language question, e.g. 'where do we handle retries'.", Value::String(String::new())),
-                "file_path": prop_default("file_path", "string", "Optional source file for file-path-aware mode.", Value::String(String::new())),
-            }),
-            &[],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
-            "repo_map",
-            "Return a deterministic repository orientation map (clusters, hubs, hotspots, dropped counts).",
-            serde_json::json!({}),
-            &[],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
-            "file_api",
-            "Return every stored symbol in one indexed file (no bodies); repo disambiguates duplicate relative paths.",
-            serde_json::json!({
-                "path": prop("path", "string", "File path as stored in the graph (workspace-relative)."),
-                "repo": { "type": "string", "description": "Repo id when the path exists in several repos.", "nullable": true },
-            }),
-            &["path"],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
             "generate_flow",
             "Generate a flow compass (and optionally a workflow) from a call-graph trace.",
             serde_json::json!({
@@ -711,38 +662,35 @@ fn catalog_entries() -> Vec<Tool> {
             true,
         ),
         text_tool(
-            "federated_search",
-            "Search every registered store by meaning, merging rank-fused hits attributed per workspace; unavailable stores are named, never fatal.",
-            serde_json::json!({
-                "query": prop("query", "string", "Natural-language phrase."),
-                "limit": prop_default("limit", "integer", "Maximum merged hits (1-1000).", serde_json::json!(20)),
-            }),
-            &["query"],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
-            "wiki_search",
-            "Search imported document pages for passages, by meaning and by keyword. Each result names the page id and heading path to read with wiki_read.",
-            serde_json::json!({
-                "query": prop("query", "string", "Question or keywords."),
-                "limit": prop_default("limit", "integer", "Most passages to return.", serde_json::json!(10)),
-                "threshold": prop_default("threshold", "number", "Similarity a passage found by meaning must reach, from 0.0 to 1.0.", serde_json::json!(0.3)),
-            }),
-            &["query"],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
             "wiki_read",
-            "Read an imported document page: its table of contents and text, or the text of one section named by its heading path, as wiki_search prints it.",
+            "Read an imported document page: its table of contents and text, or the text of one section named by its heading path, as a search docs hit names them.",
             serde_json::json!({
                 "page": prop("page", "string", "Document page id."),
                 "section": prop("section", "string", "Heading path of one section."),
             }),
             &["page"],
+            true,
+            false,
+            true,
+        ),
+        text_tool(
+            "search",
+            "Search code, documents and memories in one ranked list, where scope narrows the layers searched, mode picks keyword, semantic or hybrid ranking, and wiki_read opens a docs hit by its page id and heading path.",
+            serde_json::json!({
+                "query": prop("query", "string", "Symbol name, keywords or a natural-language question; must not be empty."),
+                "mode": prop_enum("mode", "Ranking: hybrid (keyword and vector rankings fused), semantic (vectors only) or keyword (BM25, * wildcards on code names).", &["hybrid", "semantic", "keyword"], "hybrid"),
+                "scope": prop_enum("scope", "Layers searched: code, docs (document passages, knowledge documents, wiki and compass pages), memory, or all.", &["code", "docs", "memory", "all"], "all"),
+                "all_stores": prop_default("all_stores", "boolean", "Search the code of every registered workspace store; true or false, true only with scope=code.", Value::Bool(false)),
+                "limit": prop_range("limit", "integer", "Most hits in the whole list, an integer from 1 to 1000.", serde_json::json!(1), serde_json::json!(MAX_LIMIT), serde_json::json!(DEFAULT_LIMIT)),
+                "threshold": prop_range("threshold", "number", "Similarity a code or docs vector hit must reach, a number from 0.0 to 1.0; no effect in keyword mode.", serde_json::json!(0.0), serde_json::json!(1.0), serde_json::json!(DEFAULT_THRESHOLD)),
+                "cache": prop_default("cache", "boolean", "Answer from an accepted path (record_memory type=path or flow) when one matches the query in hybrid or semantic mode over scope=code or all; true or false, false searches afresh.", Value::Bool(true)),
+                "include_callers": prop_default("include_callers", "boolean", "Attach each code hit's own callers and callees (precise, at most 5 each); true or false, true only with scope=code.", Value::Bool(false)),
+                "kind": prop("kind", "string", "Keep only code hits of this symbol kind (function, class, method, ...); only with scope=code."),
+                "tier": prop_enum_optional("tier", "Memory tier to keep: raw, drafts, tribal, archived or pending; only with scope=memory.", TIERS),
+                "as_of": prop("as_of", "string", "Memories as they stood at this ISO-8601 date or date-time; only with scope=memory."),
+                "include_superseded": prop_default("include_superseded", "boolean", "Include superseded memory revisions; true or false, true only with scope=memory.", Value::Bool(false)),
+            }),
+            &["query"],
             true,
             false,
             true,
@@ -755,45 +703,7 @@ fn catalog_entries() -> Vec<Tool> {
 /// Run one named tool; unknown names and store failures surface as ToolFailure.
 pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFailure> {
     match name {
-        "search_symbols" => {
-            let conn = ctx.read_conn()?;
-            let kind = arg_str_or(args, "kind", "");
-            let kind = if kind.is_empty() { None } else { Some(kind) };
-            let pattern = arg_str(args, "pattern")
-                .ok_or_else(|| ToolFailure("search_symbols requires a string pattern".into()))?;
-            if arg_bool_or(args, "compact", false) {
-                Ok(search::search_symbols_response_compact(
-                    &conn, pattern, kind,
-                ))
-            } else {
-                Ok(search::search_symbols_response(&conn, pattern, kind))
-            }
-        }
-        "semantic_search" => {
-            let query = arg_str(args, "query")
-                .ok_or_else(|| ToolFailure("semantic_search requires a string query".into()))?;
-            let limit = arg_i64_or(args, "limit", 20).clamp(1, 1000) as usize;
-            let rerank = args.get("rerank").and_then(Value::as_bool);
-            if arg_bool_or(args, "cache", true) {
-                // A writable-capable conn: a hit counts its reuse, a stale path expires.
-                let conn = ctx.conn()?;
-                let cached = flow::cached_search_text(
-                    &conn,
-                    &ctx.bundle(),
-                    &ctx.workspace,
-                    query,
-                    limit,
-                    !ctx.read_only,
-                );
-                if let Some(text) = cached {
-                    return Ok(text);
-                }
-            }
-            let conn = ctx.read_conn()?;
-            Ok(search::semantic_search_response(
-                &conn, query, limit, rerank,
-            ))
-        }
+        "search" => search_text(ctx, args),
         "find_definition" => {
             let conn = ctx.read_conn()?;
             let symbols = extract_symbol_names(args, "find_definition")?;
@@ -956,20 +866,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             )
             .map_err(|e| ToolFailure(e.to_string()))
         }
-        "recall_memory" => {
-            let conn = ctx.conn()?;
-            km::recall_memory(
-                &conn,
-                &ctx.bundle(),
-                arg_str(args, "query")
-                    .ok_or_else(|| ToolFailure("recall_memory requires a string query".into()))?,
-                arg_str_or(args, "tier", ""),
-                arg_bool_or(args, "include_superseded", false),
-                arg_str(args, "as_of"),
-                ctx.session_id.as_deref(),
-            )
-            .map_err(|e| ToolFailure(e.0))
-        }
         "record_memory" => {
             if let Some(msg) = ctx.refuse_writes() {
                 return Err(ToolFailure(msg));
@@ -1051,18 +947,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             )
             .map_err(|e| ToolFailure(e.0))
         }
-        "knowledge_search" => {
-            let conn = ctx.read_conn()?;
-            km::knowledge_search(
-                &conn,
-                &ctx.bundle(),
-                arg_str(args, "query").ok_or_else(|| {
-                    ToolFailure("knowledge_search requires a string query".into())
-                })?,
-                arg_i64_or(args, "limit", 20),
-            )
-            .map_err(|e| ToolFailure(e.0))
-        }
         "knowledge_status" => {
             if let Some(msg) = ctx.refuse_writes() {
                 return Err(ToolFailure(msg));
@@ -1091,26 +975,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                 .ok_or_else(|| ToolFailure("get_compass requires a string module".into()))?,
         )
         .map_err(|e| ToolFailure(e.0)),
-        "search_knowledge" => km::search_knowledge(
-            &ctx.bundle(),
-            arg_str(args, "query")
-                .ok_or_else(|| ToolFailure("search_knowledge requires a string query".into()))?,
-            arg_str_or(args, "type_filter", ""),
-            arg_i64_or(args, "limit", 10),
-            arg_bool_or(args, "full_body", false),
-        )
-        .map_err(|e| ToolFailure(e.0)),
-        "ask_compass" => {
-            let conn = ctx.read_conn()?;
-            let query = arg_str_or(args, "query", "");
-            let file_path = arg_str_or(args, "file_path", "");
-            if query.is_empty() && file_path.is_empty() {
-                return Err(ToolFailure(
-                    "ask_compass requires a string query or non-empty file_path".into(),
-                ));
-            }
-            km::ask_compass(&conn, &ctx.bundle(), query, file_path).map_err(|e| ToolFailure(e.0))
-        }
         "generate_flow" => {
             if let Some(msg) = ctx.refuse_writes() {
                 return Err(ToolFailure(msg));
@@ -1127,37 +991,6 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             )
             .map_err(|e| ToolFailure(e.0))
         }
-        "federated_search" => federations::federated_search_text(
-            arg_str(args, "query")
-                .ok_or_else(|| ToolFailure("federated_search requires a string query".into()))?,
-            arg_i64_or(args, "limit", 20),
-        )
-        .map_err(ToolFailure),
-        "wiki_search" => {
-            let query = arg_str(args, "query")
-                .ok_or_else(|| ToolFailure("wiki_search requires a string query".into()))?;
-            let limit = arg_i64_or(args, "limit", 10).clamp(1, 1000) as usize;
-            let threshold = args.get("threshold").and_then(Value::as_f64).unwrap_or(0.3);
-            let bundle = ctx.bundle();
-            if bundle
-                .list_concepts(Some(km::DOCUMENT_PAGES_PREFIX))
-                .is_empty()
-            {
-                return Ok(DOCUMENT_IMPORT_HINT.to_string());
-            }
-            let outcome = match ctx.read_conn() {
-                Ok(conn) => {
-                    documents::search::search_passages(&conn, &bundle, query, limit, threshold)
-                        .map_err(|e| e.0)
-                }
-                Err(failure) => Err(failure.0),
-            };
-            let outcome = match outcome {
-                Ok(outcome) => outcome,
-                Err(reason) => return Ok(document_store_note(ctx.db_path.exists(), &reason)),
-            };
-            Ok(render_wiki_search(&bundle, query, &outcome))
-        }
         "wiki_read" => {
             let page = arg_str(args, "page")
                 .ok_or_else(|| ToolFailure("wiki_read requires a string page".into()))?;
@@ -1169,22 +1002,58 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
     }
 }
 
+/// MCP `search`: strict arguments, the shared core, and the text rendering.
+fn search_text(ctx: &ToolCtx, args: &Value) -> Result<String, ToolFailure> {
+    let failure = |error: unified::SearchError| ToolFailure(error.message().to_string());
+    let request = SearchRequest::from_mcp(args).map_err(failure)?;
+    if request.all_stores {
+        let response = unified::run_all_stores(&request).map_err(failure)?;
+        return Ok(unified::render_text(&response, Surface::Mcp));
+    }
+    let consults_cache = request.cache
+        && request.mode.uses_vectors()
+        && request.scope.includes(unified::Layer::Code);
+    let records_refs = ctx.session_id.is_some()
+        && !ctx.read_only
+        && request.scope.includes(unified::Layer::Memory);
+    // A writable-capable conn: a cache hit counts its reuse, a stale path
+    // expires, and tribal memory hits record their references.
+    let conn = if consults_cache || records_refs {
+        ctx.conn()?
+    } else {
+        ctx.read_conn()?
+    };
+    let route = RouteCache {
+        workspace: &ctx.workspace,
+        writable: !ctx.read_only,
+    };
+    let response = unified::run(&conn, &ctx.bundle(), &request, Some(route)).map_err(failure)?;
+    if records_refs && let Some(session) = ctx.session_id.as_deref() {
+        km::record_references_batch(&conn, &tribal_memory_refs(&response), session);
+    }
+    Ok(unified::render_text(&response, Surface::Mcp))
+}
+
+/// `(memory id, query)` for every tribal memory hit, as memory recall recorded them.
+fn tribal_memory_refs(response: &SearchResponse) -> Vec<(String, String)> {
+    response
+        .hits
+        .iter()
+        .filter_map(|hit| match &hit.detail {
+            HitDetail::Memory(memory) if memory.tier == "tribal" => hit
+                .id
+                .strip_prefix("mem:")
+                .map(|id| (id.to_string(), response.query.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
 const DOCUMENT_IMPORT_HINT: &str = "No document pages are imported in this workspace. \
 Documents are imported from the terminal: cairn wiki import PATH";
 
 const AS_WRITTEN_LINE: &str = "Imported as written (--no-redact): private blocks and \
 credential-shaped strings are not redacted.";
-
-fn document_store_note(store_exists: bool, reason: &str) -> String {
-    if store_exists {
-        format!(
-            "Note: document search is unavailable: the store database could not be read ({reason})."
-        )
-    } else {
-        "Note: document search is unavailable: this workspace has no store database yet."
-            .to_string()
-    }
-}
 
 fn format_label(format: &str) -> &str {
     match format {
@@ -1193,67 +1062,6 @@ fn format_label(format: &str) -> &str {
         "docx" => "Word",
         other => other,
     }
-}
-
-fn heading_path_display(heading_path: &str) -> &str {
-    if heading_path.is_empty() {
-        "(start of document)"
-    } else {
-        heading_path
-    }
-}
-
-fn page_title(
-    bundle: &km::Bundle,
-    titles: &mut HashMap<String, String>,
-    doc_id: &str,
-) -> Option<String> {
-    if let Some(title) = titles.get(doc_id) {
-        return Some(title.clone());
-    }
-    let title = documents::read::read_document(bundle, doc_id).ok()?.title;
-    titles.insert(doc_id.to_string(), title.clone());
-    Some(title)
-}
-
-fn render_wiki_search(
-    bundle: &km::Bundle,
-    query: &str,
-    outcome: &documents::search::SearchOutcome,
-) -> String {
-    let mut titles = HashMap::new();
-    let mut entries: Vec<String> = Vec::new();
-    for hit in &outcome.hits {
-        let Some(title) = page_title(bundle, &mut titles, &hit.doc_id) else {
-            continue;
-        };
-        let number = entries.len() + 1;
-        entries.push(format!(
-            "{number}. {title} > {}\n   page: {}\n   match: {}\n   {}",
-            heading_path_display(&hit.heading_path),
-            hit.doc_id,
-            hit.provenance,
-            documents::excerpt(&hit.text),
-        ));
-    }
-    if entries.is_empty() {
-        return format!("No document passages matching '{query}'.");
-    }
-    let mut out = format!("{} document passages matching '{query}':\n", entries.len());
-    out.push_str(&entries.join("\n"));
-    if !outcome.backend_available {
-        out.push_str(
-            "\nNote: the embedding backend is unavailable; these are keyword matches only.",
-        );
-    } else if outcome.awaiting > 0 {
-        out.push_str(&format!(
-            "\nNote: {} of {} passages are not embedded and match by keyword only. \
-             Importing the documents again from the terminal with an embedding backend \
-             available enables search by meaning.",
-            outcome.awaiting, outcome.passages_total
-        ));
-    }
-    out
 }
 
 fn wiki_read_text(bundle: &km::Bundle, page_id: &str, section: &str) -> String {
@@ -1267,7 +1075,7 @@ fn wiki_read_text(bundle: &km::Bundle, page_id: &str, section: &str) -> String {
         }
         Err(_) => {
             return format!(
-                "No document page found for '{page_id}'. Use wiki_search to find document pages."
+                "No document page found for '{page_id}'. Use search with scope=docs to find document pages."
             );
         }
     };

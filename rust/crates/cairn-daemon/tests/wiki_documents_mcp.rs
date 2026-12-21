@@ -1,6 +1,6 @@
 // F8
-//! MCP document tools: wiki_search and wiki_read answer over the wire, the
-//! catalog gains exactly those two read-only tools, and no call changes a page.
+//! MCP document reads: wiki_read answers over the wire, search finds imported
+//! passages only in the docs layer, and no call changes a page.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -11,37 +11,6 @@ use common::{McpClient, seeded_store};
 use serde_json::{Value, json};
 
 mod common;
-
-/// Temporary env override; the fixture's held ENV_LOCK serializes every write.
-struct EnvOverride {
-    saved: Vec<(&'static str, Option<String>)>,
-}
-
-impl EnvOverride {
-    fn new(overrides: &[(&'static str, &str)]) -> Self {
-        let mut saved = Vec::new();
-        for (key, value) in overrides {
-            saved.push((*key, std::env::var(key).ok()));
-            // SAFETY: the fixture's EnvPin holds ENV_LOCK for the test's lifetime.
-            unsafe { std::env::set_var(key, value) };
-        }
-        Self { saved }
-    }
-}
-
-impl Drop for EnvOverride {
-    fn drop(&mut self) {
-        for (key, value) in &self.saved {
-            // SAFETY: ENV_LOCK is still held by the fixture.
-            unsafe {
-                match value {
-                    Some(restored) => std::env::set_var(key, restored),
-                    None => std::env::remove_var(key),
-                }
-            }
-        }
-    }
-}
 
 fn import_source(workspace: &std::path::Path, name: &str, body: &str, redact: bool) {
     let docs = workspace.join("docs-src");
@@ -85,35 +54,23 @@ fn client_at(addr: SocketAddr) -> McpClient {
 }
 
 #[test]
-fn mcp_catalog_gains_exactly_wiki_search_and_wiki_read_as_read_only() {
+fn wiki_read_and_search_are_cataloged_read_only() {
     let catalog = cairn_daemon::tools::catalog();
-    assert_eq!(catalog.len(), 26, "the catalog grows from 24 to 26 tools");
-    let names: Vec<&str> = catalog.iter().map(|tool| tool.name.as_ref()).collect();
-    assert_eq!(&names[24..], &["wiki_search", "wiki_read"]);
-
     let tool_of = |name: &str| {
         catalog
             .iter()
             .find(|tool| tool.name.as_ref() == name)
             .unwrap_or_else(|| panic!("{name} cataloged"))
     };
-    let search = tool_of("wiki_search");
-    assert_eq!(
-        search.description.as_deref(),
-        Some(
-            "Search imported document pages for passages, by meaning and by keyword. \
-              Each result names the page id and heading path to read with wiki_read."
-        )
-    );
     let read = tool_of("wiki_read");
     assert_eq!(
         read.description.as_deref(),
         Some(
             "Read an imported document page: its table of contents and text, or the text \
-              of one section named by its heading path, as wiki_search prints it."
+              of one section named by its heading path, as a search docs hit names them."
         )
     );
-    for (tool, required) in [(search, &["query"][..]), (read, &["page"][..])] {
+    for (tool, required) in [(read, &["page"][..]), (tool_of("search"), &["query"][..])] {
         let annotations = tool.annotations.as_ref().expect("annotations");
         assert_eq!(annotations.read_only_hint, Some(true), "{}", tool.name);
         assert_eq!(annotations.destructive_hint, Some(false), "{}", tool.name);
@@ -126,10 +83,6 @@ fn mcp_catalog_gains_exactly_wiki_search_and_wiki_read_as_read_only() {
             .collect();
         assert_eq!(required_names, required, "{}", tool.name);
     }
-    let search_props = search.input_schema.get("properties").expect("properties");
-    assert_eq!(search_props["query"]["type"], "string");
-    assert_eq!(search_props["limit"]["default"], json!(10));
-    assert_eq!(search_props["threshold"]["default"], json!(0.3));
     let read_props = read.input_schema.get("properties").expect("properties");
     assert_eq!(read_props["page"]["type"], "string");
     assert_eq!(read_props["section"]["type"], "string");
@@ -137,165 +90,6 @@ fn mcp_catalog_gains_exactly_wiki_search_and_wiki_read_as_read_only() {
         read_props["section"].get("default").is_none(),
         "section stays optional without a default: {read_props}"
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn wiki_search_returns_ten_passages_by_default_at_a_zero_point_three_threshold() {
-    let temp = seeded_store("mcp-wiki-search-defaults");
-    let mut body = String::from("# Widget Notes\ngadget index of the manual\n");
-    for section in 1..=12 {
-        body.push_str(&format!(
-            "## Section {section}\ngadget fact number {section}\n"
-        ));
-    }
-    import_source(&temp.0, "widgets.md", &body, true);
-    let (addr, handle) = serve(&temp.0).await;
-    let mut client = client_at(addr);
-
-    let text = tool_text(&mut client, "wiki_search", json!({"query": "gadget"}));
-    assert!(
-        text.starts_with("10 document passages matching 'gadget':\n"),
-        "the default limit cuts at ten: {text}"
-    );
-    assert_eq!(
-        text.matches("\n   page: wiki/documents/widgets").count(),
-        10,
-        "ten numbered passages: {text}"
-    );
-    assert!(
-        !text.contains("Note:"),
-        "a fully embedded corpus adds no note: {text}"
-    );
-
-    drop(client);
-    handle.stop();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn wiki_search_says_when_nothing_is_imported() {
-    let temp = seeded_store("mcp-wiki-search-empty");
-    let (addr, handle) = serve(&temp.0).await;
-    let mut client = client_at(addr);
-
-    let text = tool_text(&mut client, "wiki_search", json!({"query": "anything"}));
-    assert_eq!(
-        text,
-        "No document pages are imported in this workspace. \
-         Documents are imported from the terminal: cairn wiki import PATH"
-    );
-
-    drop(client);
-    handle.stop();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn wiki_search_says_when_matches_are_keyword_only_or_the_store_cannot_be_read() {
-    let body = "# Field Notes\noverview sentence\n## Calibration\ncalibration needs a \
-                steady hand\n## Storage\nstorage keeps the unit dry\n";
-
-    // A passage without a vector matches by keyword only, and the answer says so.
-    let temp = seeded_store("mcp-wiki-search-keyword");
-    import_source(&temp.0, "notes.md", body, true);
-    {
-        let conn = rusqlite::Connection::open(temp.0.join("nav-store.kg")).expect("open store");
-        conn.execute(
-            "DELETE FROM document_embeddings \
-             WHERE doc_id = 'wiki/documents/notes' AND passage_index = 2",
-            [],
-        )
-        .expect("drop one vector");
-    }
-    let (addr, handle) = serve(&temp.0).await;
-    let mut client = client_at(addr);
-    let text = tool_text(&mut client, "wiki_search", json!({"query": "storage"}));
-    assert!(text.contains("match: lexical"), "{text}");
-    assert!(
-        text.contains(
-            "Note: 1 of 3 passages are not embedded and match by keyword only. \
-             Importing the documents again from the terminal with an embedding backend \
-             available enables search by meaning."
-        ),
-        "{text}"
-    );
-    drop(client);
-    handle.stop();
-    drop(temp);
-
-    // No embedding backend: the unavailable note replaces the awaiting count.
-    let temp = seeded_store("mcp-wiki-search-nobackend");
-    import_source(&temp.0, "notes.md", body, true);
-    let _unavailable = EnvOverride::new(&[
-        ("CAIRN_EMBED_BACKEND", "server"),
-        ("CAIRN_EMBED_BASE_URL", "not-a-url"),
-    ]);
-    let (addr, handle) = serve(&temp.0).await;
-    let mut client = client_at(addr);
-    let text = tool_text(&mut client, "wiki_search", json!({"query": "storage"}));
-    assert!(text.contains("match: lexical"), "{text}");
-    assert!(
-        text.contains(
-            "Note: the embedding backend is unavailable; these are keyword matches only."
-        ),
-        "{text}"
-    );
-    assert!(!text.contains("not embedded"), "{text}");
-    drop(client);
-    handle.stop();
-    drop(_unavailable);
-    drop(temp);
-
-    // A missing store returns no passages and the missing-store note.
-    let temp = seeded_store("mcp-wiki-search-nostore");
-    import_source(&temp.0, "notes.md", body, true);
-    std::fs::remove_file(temp.0.join("nav-store.kg")).expect("remove the store file");
-    let (addr, handle) = serve(&temp.0).await;
-    let mut client = client_at(addr);
-    let text = tool_text(&mut client, "wiki_search", json!({"query": "storage"}));
-    assert_eq!(
-        text,
-        "Note: document search is unavailable: this workspace has no store database yet."
-    );
-    drop(client);
-    handle.stop();
-    drop(temp);
-
-    // An existing store that cannot be opened is reported with its reason.
-    #[cfg(unix)]
-    {
-        let temp = seeded_store("mcp-wiki-search-unreadable");
-        import_source(&temp.0, "notes.md", body, true);
-        // A unix socket stand-in fails the read-only open; the short path
-        // keeps the socket address under SUN_LEN.
-        let store = std::env::temp_dir().join(format!(
-            "cairn-mcp-store-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ));
-        let listener =
-            std::os::unix::net::UnixListener::bind(&store).expect("socket stands in for the store");
-        let mut config = DaemonConfig::for_store(store.clone());
-        config.api_key = None;
-        config.workspace = temp.0.clone();
-        config.knowledge_path = temp.0.join(".knowledge");
-        let bind: SocketAddr = "127.0.0.1:0".parse().expect("bind addr");
-        let (addr, handle) = server::serve_config(config, bind).await.expect("serve");
-        let mut client = client_at(addr);
-        let text = tool_text(&mut client, "wiki_search", json!({"query": "storage"}));
-        assert!(
-            text.starts_with(
-                "Note: document search is unavailable: the store database could not be read ("
-            ),
-            "{text}"
-        );
-        drop(client);
-        handle.stop();
-        drop(listener);
-        std::fs::remove_file(&store).expect("remove the socket stand-in");
-        drop(temp);
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -366,7 +160,7 @@ async fn wiki_read_names_what_exists_for_an_unknown_page_or_section() {
     assert_eq!(
         text,
         "No document page found for 'wiki/documents/ghost'. \
-         Use wiki_search to find document pages."
+         Use search with scope=docs to find document pages."
     );
 
     let text = tool_text(
@@ -464,7 +258,7 @@ async fn wiki_read_marks_a_page_imported_as_written_with_and_without_a_section()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn existing_mcp_tools_return_no_document_page() {
+async fn only_a_docs_search_returns_a_document_page() {
     let temp = seeded_store("mcp-wiki-search-isolation");
     import_source(
         &temp.0,
@@ -475,29 +269,33 @@ async fn existing_mcp_tools_return_no_document_page() {
     let (addr, handle) = serve(&temp.0).await;
     let mut client = client_at(addr);
 
-    for tool in ["search_knowledge", "recall_memory"] {
-        let text = tool_text(&mut client, tool, json!({"query": "quokkafarming"}));
+    for scope in ["code", "memory"] {
+        let text = tool_text(
+            &mut client,
+            "search",
+            json!({"query": "quokkafarming", "scope": scope}),
+        );
         assert!(
             !text.contains("wiki/documents/"),
-            "{tool} named a document page: {text}"
+            "scope {scope} named a document page: {text}"
         );
         assert!(
             !text.contains("Quokka Care"),
-            "{tool} leaked the page title: {text}"
+            "scope {scope} leaked the page title: {text}"
         );
         assert!(
             !text.contains("shade"),
-            "{tool} leaked document text: {text}"
+            "scope {scope} leaked document text: {text}"
         );
     }
 
     let text = tool_text(
         &mut client,
-        "wiki_search",
-        json!({"query": "quokkafarming"}),
+        "search",
+        json!({"query": "quokkafarming", "scope": "docs"}),
     );
     assert!(
-        text.contains("page: wiki/documents/quokka"),
+        text.contains("page wiki/documents/quokka"),
         "positive control: {text}"
     );
 
@@ -568,13 +366,15 @@ async fn mcp_calls_never_change_a_document_page() {
 
     let (addr, handle) = serve(&temp.0).await;
     let mut client = client_at(addr);
-    let _ = tool_text(&mut client, "wiki_search", json!({"query": "storage"}));
-    let _ = tool_text(&mut client, "wiki_search", json!({"query": "zzz-no-match"}));
-    let _ = tool_text(
-        &mut client,
-        "wiki_search",
-        json!({"query": "storage", "limit": 2}),
-    );
+    for args in [
+        json!({"query": "storage", "scope": "docs"}),
+        json!({"query": "zzz-no-match", "scope": "docs"}),
+        json!({"query": "storage", "scope": "docs", "limit": 2}),
+        json!({"query": "storage"}),
+        json!({"query": "storage", "scope": "memory"}),
+    ] {
+        let _ = tool_text(&mut client, "search", args);
+    }
     let _ = tool_text(
         &mut client,
         "wiki_read",
@@ -590,8 +390,6 @@ async fn mcp_calls_never_change_a_document_page() {
         "wiki_read",
         json!({"page": "wiki/documents/ghost"}),
     );
-    let _ = tool_text(&mut client, "search_knowledge", json!({"query": "storage"}));
-    let _ = tool_text(&mut client, "recall_memory", json!({"query": "storage"}));
     drop(client);
     handle.stop();
 

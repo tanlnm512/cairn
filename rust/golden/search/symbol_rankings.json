@@ -1,0 +1,516 @@
+{
+  "schema": "cairn-golden-symbol-rankings/1",
+  "keyword": {
+    "store": "rust/golden/stores/self/store.kg",
+    "limit": 100,
+    "shown": 50,
+    "entries": [
+      {
+        "pattern": "A*",
+        "total": 100,
+        "rows": [
+          {
+            "kind": "function",
+            "name": "applyLabels",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/app.js",
+            "line": 389,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "applyTheme",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/app.js",
+            "line": 536,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "_assemble",
+            "file": "src/cairn/cli/prs.py",
+            "line": 122,
+            "repo": "corpus"
+          },
+          {
+            "kind": "module",
+            "name": "test_audit_r2_a13",
+            "file": "tests/test_audit_r2_a13.py",
+            "line": 1,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "_import_alias",
+            "file": "src/cairn/parsers/dart.py",
+            "line": 455,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "aggregateDisplay",
+            "file": "extensions/vscode/src/statusModel.ts",
+            "line": 66,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "test_alias_directive_records_target_path_and_alias",
+            "file": "tests/test_signals_csharp.py",
+            "line": 60,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "test_this_and_bare_and_lowercase_receivers_abstain",
+            "file": "tests/test_signals_csharp.py",
+            "line": 207,
+            "repo": "corpus"
+          },
+          {
+            "kind": "class",
+            "name": "AgentReport",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 491,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "_median_arm",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 688,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "tool_tokens_aggregate_and_sort",
+            "file": "rust/crates/cairn-cli/src/dashboard/data.rs",
+            "line": 1408,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "_as_items",
+            "file": "src/cairn/knowledge/relationships.py",
+            "line": 90,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "appendGroup",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/knowledge-graph.js",
+            "line": 256,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "applyFilters",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/knowledge-graph.js",
+            "line": 311,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "applyTheme",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/knowledge-graph.js",
+            "line": 380,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "ae",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-SLDQ463B.mjs",
+            "line": 2,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "arcTo",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-SLDQ463B.mjs",
+            "line": 87,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "A",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-WUBWJARI.mjs",
+            "line": 1,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "ae",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-WUBWJARI.mjs",
+            "line": 1,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "ae",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/diagram-EYOLEXXS.mjs",
+            "line": 3,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "file_api",
+            "file": "rust/crates/cairn-query/src/tools_repo.rs",
+            "line": 345,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "arg_str",
+            "file": "rust/crates/cairn-daemon/src/tools.rs",
+            "line": 78,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "ae",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "A",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "addState",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "addLink",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "addRelationObjs",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "addRelation",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "addDescription",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "addStyleClass",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-NF366YI6.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "capture_all",
+            "file": "scripts/rust_migration/semantic_golden.py",
+            "line": 87,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "_abi_tag",
+            "file": "src/cairn/paths.py",
+            "line": 85,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "age_str",
+            "file": "rust/crates/cairn-cli/src/dashboard/data.rs",
+            "line": 381,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "a",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 1,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "Ae",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "A",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "at",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 6,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "At",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 7,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "autolink",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 31,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "ae",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 70,
+            "repo": "corpus"
+          },
+          {
+            "kind": "variable",
+            "name": "An",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/chunks/mermaid.esm.min/chunk-DZP67EKU.mjs",
+            "line": 70,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "_remove_agents",
+            "file": "src/cairn/cli/uninstall.py",
+            "line": 43,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "_add_doc",
+            "file": "tests/test_knowledge_index.py",
+            "line": 122,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "test_pool_reopens_after_atomic_swap",
+            "file": "tests/test_conn_pool.py",
+            "line": 67,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "test_tick_and_finish_with_no_active_step_are_noops",
+            "file": "tests/test_display_rail.py",
+            "line": 145,
+            "repo": "corpus"
+          },
+          {
+            "kind": "class",
+            "name": "_ControlAgent",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 87,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "test_params_array_arity_is_none",
+            "file": "tests/test_signals_csharp.py",
+            "line": 296,
+            "repo": "corpus"
+          },
+          {
+            "kind": "module",
+            "name": "app",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/app.js",
+            "line": 1,
+            "repo": "corpus"
+          },
+          {
+            "kind": "function",
+            "name": "test_corrupt_index_aborts_before_any_write",
+            "file": "tests/test_scip_import.py",
+            "line": 662,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "as_str",
+            "file": "rust/crates/cairn-store/src/dump.rs",
+            "line": 36,
+            "repo": "corpus"
+          }
+        ]
+      },
+      {
+        "pattern": "applyLabels*",
+        "total": 1,
+        "rows": [
+          {
+            "kind": "function",
+            "name": "applyLabels",
+            "file": "rust/crates/cairn-cli/dashboard-assets/static/app.js",
+            "line": 389,
+            "repo": "corpus"
+          }
+        ]
+      },
+      {
+        "pattern": "_assemble",
+        "total": 1,
+        "rows": [
+          {
+            "kind": "function",
+            "name": "_assemble",
+            "file": "src/cairn/cli/prs.py",
+            "line": 122,
+            "repo": "corpus"
+          }
+        ]
+      },
+      {
+        "pattern": "AgentReport*",
+        "total": 5,
+        "rows": [
+          {
+            "kind": "method",
+            "name": "_totals",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 500,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "to_dict",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 508,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "to_json",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 526,
+            "repo": "corpus"
+          },
+          {
+            "kind": "class",
+            "name": "AgentReport",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 491,
+            "repo": "corpus"
+          },
+          {
+            "kind": "method",
+            "name": "to_table",
+            "file": "src/cairn/bench/agent_suite.py",
+            "line": 529,
+            "repo": "corpus"
+          }
+        ]
+      },
+      {
+        "pattern": "test_alias_directive_records_target_path_and_alias",
+        "total": 1,
+        "rows": [
+          {
+            "kind": "method",
+            "name": "test_alias_directive_records_target_path_and_alias",
+            "file": "tests/test_signals_csharp.py",
+            "line": 60,
+            "repo": "corpus"
+          }
+        ]
+      },
+      {
+        "pattern": "zzz_no_match_spike*",
+        "total": 0,
+        "rows": []
+      }
+    ]
+  },
+  "hybrid": {
+    "store": "rust/golden/stores/self/store.kg",
+    "threshold": 0.3,
+    "env_pins": {
+      "CAIRN_EMBED_BACKEND": "hash",
+      "CAIRN_RERANK": "0"
+    },
+    "entries": [
+      {
+        "query": "how does the build resolve call edges",
+        "limit": 10,
+        "matches": [],
+        "dense_error": null
+      },
+      {
+        "query": "search_symbols",
+        "limit": 10,
+        "matches": [
+          {
+            "provenance": "bm25",
+            "score": "0.02",
+            "kind": "function",
+            "name": "search_symbols",
+            "file": "lexical.py",
+            "repo": "corpus",
+            "chunk_line": null
+          },
+          {
+            "provenance": "bm25",
+            "score": "0.02",
+            "kind": "function",
+            "name": "search_symbols_terms",
+            "file": "lexical.py",
+            "repo": "corpus",
+            "chunk_line": null
+          },
+          {
+            "provenance": "bm25",
+            "score": "0.02",
+            "kind": "function",
+            "name": "_install_boundary_spies",
+            "file": "test_semantic_enrichment.py",
+            "repo": "corpus",
+            "chunk_line": null
+          },
+          {
+            "provenance": "bm25",
+            "score": "0.02",
+            "kind": "function",
+            "name": "_bounded_tag",
+            "file": "test_cardinality_guard.py",
+            "repo": "corpus",
+            "chunk_line": null
+          }
+        ],
+        "dense_error": null
+      },
+      {
+        "query": "zzz_no_match_probe_queried",
+        "limit": 10,
+        "matches": [],
+        "dense_error": null
+      }
+    ]
+  }
+}

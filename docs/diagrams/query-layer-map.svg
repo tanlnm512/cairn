@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="query-layer-map-title query-layer-map-desc" id="query-layer-map-root">
   <title id="query-layer-map-title">Query layer map — one core, three fronts</title>
-  <desc id="query-layer-map-desc">Map of the cairn query layer: MCP tools, CLI commands and the dashboard are three fronts onto one core; a shared bus feeds the cairn-query tool modules, the modules call the graph.rs traversal core, and everything reads the same .kg tables.</desc>
+  <desc id="query-layer-map-desc">Map of the cairn query layer: MCP tools, CLI commands and the dashboard are three fronts onto one core; a shared bus feeds the cairn-query tool modules, the unified search module ranks the code layer through tools_search.rs, the modules call the graph.rs traversal core, and everything reads the same .kg tables.</desc>
   <defs>
     <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
     #query-layer-map-root { --color-paper:   #f5f5f5;
@@ -39,7 +39,7 @@
   <line x1="268" y1="92" x2="268" y2="446" stroke="#4f5d75" stroke-width="1.2"/>
   <line x1="268" y1="92" x2="292" y2="92" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
   <line x1="268" y1="162" x2="292" y2="162" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
-  <line x1="268" y1="234" x2="292" y2="234" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
+  <line x1="268" y1="234" x2="292" y2="234" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#query-layer-map-arrow)"/>
   <line x1="268" y1="286" x2="292" y2="286" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
   <line x1="268" y1="338" x2="292" y2="338" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#query-layer-map-arrow)"/>
   <line x1="268" y1="390" x2="292" y2="390" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#query-layer-map-arrow)"/>
@@ -115,13 +115,13 @@
   <rect x="292" y="212" width="196" height="44" rx="6" fill="#f5f5f5"/>
   <rect x="292" y="212" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
   <text x="304" y="230" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_search.rs</text>
-  <text x="304" y="244" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">search_symbols · semantic_search</text>
+  <text x="304" y="244" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">keyword · dense · hybrid_symbols</text>
 
-  <!-- node: FED -->
+  <!-- node: UNI -->
   <rect x="292" y="264" width="196" height="44" rx="6" fill="#f5f5f5"/>
   <rect x="292" y="264" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-  <text x="304" y="282" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_federation.rs</text>
-  <text x="304" y="296" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">federated_search</text>
+  <text x="304" y="282" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">search.rs + search/</text>
+  <text x="304" y="296" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">search · code · docs · memory</text>
 
   <!-- node: REPO -->
   <rect x="292" y="316" width="196" height="44" rx="6" fill="#f5f5f5"/>

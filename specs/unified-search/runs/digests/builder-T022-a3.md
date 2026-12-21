@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T022 · status implemented · files 0 · commit-line docs(unified-search): T022 rewrite agent templates, skill references and skill evals to use search (FR-015) · deviation none · note TC-060 cargo xtask skill-evals green this round (8 specs scanned, 8 valid, 0 failing, 0 problems, exit 0); no edits made in fix round 3, nothing under Touches needed a change; no other command was run

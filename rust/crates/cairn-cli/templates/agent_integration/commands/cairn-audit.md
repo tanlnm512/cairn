@@ -16,8 +16,8 @@ steps are bulk operations — CLI is the correct surface for these (Golden Rule 
 7. `cairn memory decay` -- clean up stale memories
 
 For targeted MCP-side checks during the audit:
-- `recall_memory("<area>", tier="tribal")` to spot-check tribal-memory quality
-- `search_knowledge("<module>")` to verify a knowledge doc's graph bridge
+- `search("<area>", scope="memory", tier="tribal")` to spot-check tribal-memory quality
+- `search("<module>", scope="docs")` to check which knowledge docs and compass pages cover a module
 - `impact_analysis` (plus `cross_repo_deps` when several repos are indexed,
   Golden Rule 9) to validate any blast-radius claims in existing docs
 

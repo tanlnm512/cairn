@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T016 · status implemented · files 0 · commit-line feat(unified-search): T016 report the empty-result rate and backend mix from search events in metrics and the dashboard (NFR-004) · deviation none · note TC-073 proof green (1 passed) and dashboard_parity green (12 passed) on the current tree, no edits this round; the remaining red (comment-style stale baseline entry for rust/crates/cairn-query/tests/km_golden.rs, failing TC-077 and the workspace test run) is outside T016 Touches and owned by T015

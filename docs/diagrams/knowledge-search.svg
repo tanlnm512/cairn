@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="knowledge-search-title knowledge-search-desc" id="knowledge-search-root">
+        <title id="knowledge-search-title">Searching the knowledge layers</title>
+        <desc id="knowledge-search-desc">The scope of one search picks its layers: code symbols; imported passages, knowledge documents and generated pages for docs; memories for memory. Each source contributes keyword and, where it has vectors, vector rankings; verified tribal memories also vote for the code hits they reference; everything fuses into one list by weighted reciprocal rank, and each hit names its layer and id for the drill-down tools.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #knowledge-search-root { --color-paper:   #f5f5f5;   
+      --color-ink:     #2d3142;   
+      --color-muted:   #4f5d75;   
+      --color-accent:  #bf4520;   
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #knowledge-search-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #knowledge-search-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#knowledge-search-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="knowledge-search-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="knowledge-search-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="knowledge-search-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- connectors (drawn before nodes) -->
+        <line x1="208" y1="88" x2="248" y2="88" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="336" y1="120" x2="336" y2="144" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="112" y1="144" x2="828" y2="144" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="112" y1="144" x2="112" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="276" y1="144" x2="276" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="460" y1="144" x2="460" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="644" y1="144" x2="644" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="828" y1="144" x2="828" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="112" y1="248" x2="112" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="276" y1="248" x2="276" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="460" y1="248" x2="460" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="644" y1="248" x2="644" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="880" y1="248" x2="880" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="790" y1="248" x2="790" y2="280" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="742" y1="344" x2="742" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="112" y1="376" x2="880" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="496" y1="376" x2="496" y2="400" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="596" y1="436" x2="640" y2="436" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+
+        <!-- arrow labels (masks sit clear of their strokes) -->
+        <rect x="800" y="256" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="820" y="266" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">VOTES</text>
+
+        <!-- callout near FUSE -->
+        <path d="M 266,440 Q 330,446 390,440" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="394" cy="439" r="2" fill="#2d3142"/>
+        <text x="48" y="432" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">A missing bundle leaves docs and memory</text>
+        <text x="48" y="452" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">out with a note, never an error.</text>
+
+        <!-- node: search (input) -->
+        <rect x="48" y="56" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="56" width="160" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="56" y="62" width="40" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="76" y="71" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">INPUT</text>
+        <text x="128" y="92" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">search</text>
+        <text x="128" y="108" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">query · scope · mode</text>
+
+        <!-- node: Scope (gate) -->
+        <rect x="248" y="56" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="248" y="56" width="176" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
+        <rect x="256" y="62" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="273" y="71" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">GATE</text>
+        <text x="336" y="92" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Scope</text>
+        <text x="336" y="108" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">code · docs · memory · all</text>
+
+        <!-- node: Code layer (step) -->
+        <rect x="48" y="176" width="128" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="176" width="128" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="56" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="73" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">CODE</text>
+        <text x="112" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Symbols</text>
+        <text x="112" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">sym:</text>
+        <text x="112" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword · vector</text>
+
+        <!-- node: Passages (step) -->
+        <rect x="192" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="200" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="217" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
+        <text x="276" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Imported passages</text>
+        <text x="276" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">doc:PAGE#N</text>
+        <text x="276" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword · vector</text>
+
+        <!-- node: Knowledge documents (step) -->
+        <rect x="376" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="376" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="384" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="401" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
+        <text x="460" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Knowledge documents</text>
+        <text x="460" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">know:</text>
+        <text x="460" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword · vector</text>
+
+        <!-- node: Generated pages (step) -->
+        <rect x="560" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="560" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="568" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="585" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
+        <text x="644" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Generated pages</text>
+        <text x="644" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">wiki: · wiki/ and compass/</text>
+        <text x="644" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword only</text>
+
+        <!-- node: Memories (step) -->
+        <rect x="744" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="744" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="752" y="182" width="46" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="775" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">MEMORY</text>
+        <text x="828" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Memories</text>
+        <text x="828" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">mem:</text>
+        <text x="828" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lexical · vector</text>
+
+        <!-- node: Memory votes (step) -->
+        <rect x="664" y="280" width="156" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="664" y="280" width="156" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="672" y="286" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="689" y="295" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
+        <text x="742" y="316" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Memory votes</text>
+        <text x="742" y="332" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">verified tribal · ×0.5</text>
+
+        <!-- node: Fuse (focal) -->
+        <rect x="396" y="400" width="200" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="396" y="400" width="200" height="72" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <rect x="404" y="406" width="40" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
+        <text x="424" y="415" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FOCAL</text>
+        <text x="496" y="436" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">One fused list</text>
+        <text x="496" y="452" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">weighted RRF, k = 60</text>
+
+        <!-- node: Drill down (result) -->
+        <rect x="640" y="400" width="272" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="640" y="400" width="272" height="72" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="648" y="406" width="46" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="671" y="415" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">RESULT</text>
+        <text x="776" y="436" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Drill down</text>
+        <text x="776" y="452" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">wiki_read opens a doc: hit</text>
+        <text x="776" y="466" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">get_compass · explore · find_definition</text>
+
+        <!-- legend -->
+        <line x1="48" y1="562" x2="912" y2="562" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="48" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="140" y="572" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <text x="162" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">input</text>
+        <rect x="232" y="572" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="254" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">layer source</text>
+        <rect x="356" y="572" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,2" stroke-opacity="0.50"/>
+        <text x="378" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">gate</text>
+        <rect x="440" y="572" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="462" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal</text>
+        <rect x="524" y="572" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <text x="546" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">result</text>
+        <text x="912" y="580" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">search/ — docs · pages · memory · votes</text>
+      </svg>

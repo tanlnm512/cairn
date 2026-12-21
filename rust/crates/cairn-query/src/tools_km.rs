@@ -1,4 +1,4 @@
-//! Knowledge/memory-family tools: recall/record, memory lifecycle, knowledge docs, compass router; responses are byte-parity frozen in `rust/golden/mcp/*.json`.
+//! Knowledge/memory-family tools: record, memory lifecycle, knowledge docs, compass; responses are byte-parity frozen in `rust/golden/mcp/*.json`.
 
 mod bundle;
 mod compass_flow;
@@ -7,13 +7,12 @@ mod concept;
 mod critic;
 mod knowledge_docs;
 mod knowledge_index;
-mod knowledge_search;
+mod knowledge_rank;
 mod memory;
 mod memory_capture;
 mod memory_lifecycle;
 mod memory_search;
 mod refs;
-mod router;
 mod scoring;
 #[cfg(test)]
 mod tests;
@@ -51,8 +50,9 @@ pub use knowledge_index::{
     ChainMember, RelatedDoc, doc_islands, doc_link_tasks, related_docs, resolve_knowledge_doc,
     supersede_chain,
 };
-pub use knowledge_search::{
-    KnowledgeHit, search_knowledge_docs, search_knowledge_docs_with_threshold,
+pub use knowledge_rank::{
+    KnowledgeHit, keyword_knowledge_docs, knowledge_vectors_exist, search_knowledge_docs,
+    vector_knowledge_docs,
 };
 pub use memory::{
     DEFAULT_CRITIC_SCORE, DRAFT_TTL_DAYS, STANCES, TIER_ORDER, TIERS, create_memory, decay,
@@ -69,19 +69,16 @@ pub use memory_lifecycle::{
 };
 pub(crate) use memory_search::record_internal_reference;
 pub use memory_search::{
-    configured_embed_model, memory_is_current, record_references_batch, search_memory,
-    unembedded_memory_hint,
+    MemoryFilter, MemoryRankings, configured_embed_model, memory_is_current, memory_vectors_exist,
+    rank_memories, record_references_batch, search_memory, unembedded_memory_hint,
 };
 pub use refs::{
     FILE_EXTENSIONS, extract_file_refs, extract_symbol_refs, file_exists, path_match_params,
     symbol_exists,
 };
-pub use router::classify_intent;
 pub use scoring::{compute_score, graph_verification, score_memory};
 pub use tools::{
-    RouteOutcome, ask_compass, get_compass, knowledge_add, knowledge_search, knowledge_status,
-    recall_memory, record_memory, route_query, router_display, search_knowledge, split_csv,
-    trace_workflow_tool,
+    get_compass, knowledge_add, knowledge_status, record_memory, split_csv, trace_workflow_tool,
 };
 pub(crate) use util::instant_key;
 pub use util::{

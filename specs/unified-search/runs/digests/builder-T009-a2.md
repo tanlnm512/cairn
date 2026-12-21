@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T009 · status implemented · files 0 · commit-line feat(unified-search): T009 render search responses as ux.md text and JSON with CLI and MCP spellings (FR-005, FR-006, FR-012) · deviation none · note cargo test -p cairn-query --lib search::render green (3 passed); no change needed, the remaining red rows (workspace test exit 101, TC-077) come from the stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs in scripts/hooks/comment-style-baseline.json, owned by T015

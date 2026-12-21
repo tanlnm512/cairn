@@ -10,19 +10,18 @@ use super::compass::{
 use super::docs::{
     knowledge_add, knowledge_chain, knowledge_embed, knowledge_export, knowledge_impact,
     knowledge_import, knowledge_ingest, knowledge_islands, knowledge_list, knowledge_rebuild,
-    knowledge_related, knowledge_remove, knowledge_search, knowledge_status, validate_cmd,
-    validate_paths_cmd, verify_cmd,
+    knowledge_related, knowledge_remove, knowledge_status, validate_cmd, validate_paths_cmd,
+    verify_cmd,
 };
 use super::helpers::{MEMORY_TYPES, usage_error};
 use super::memory::{
     memory_batch_critic, memory_capture, memory_consolidate, memory_decay, memory_demote,
     memory_digest, memory_embed, memory_evolve, memory_forget, memory_list, memory_promote,
-    memory_purge, memory_record, memory_reflect, memory_review, memory_search, memory_stats,
-    memory_timeline,
+    memory_purge, memory_record, memory_reflect, memory_review, memory_stats, memory_timeline,
 };
 use super::skill::skill_generate;
 use super::task_queue::{task_claim, task_complete, task_drop, task_list, task_show};
-use super::wiki::{wiki_enrich, wiki_export, wiki_generate, wiki_retry, wiki_search, wiki_status};
+use super::wiki::{wiki_enrich, wiki_export, wiki_generate, wiki_retry, wiki_status};
 use super::wiki_documents::{wiki_import, wiki_remove, wiki_show};
 use super::workflow::{workflow_add, workflow_sync, workflow_trace};
 use std::process::ExitCode;
@@ -129,13 +128,6 @@ fn run_knowledge(group: KnowledgeGroup) -> ExitCode {
             as_json,
             db,
         } => knowledge_chain(&doc_id, as_json, db.as_deref()),
-        KnowledgeGroup::Search {
-            query,
-            limit,
-            threshold,
-            as_json,
-            db,
-        } => knowledge_search(&query, limit, threshold, as_json, db.as_deref()),
         KnowledgeGroup::List {
             doc_type,
             status,
@@ -233,21 +225,6 @@ fn run_memory(group: MemoryGroup) -> ExitCode {
                 knowledge.as_deref(),
             )
         }
-        MemoryGroup::Search {
-            query,
-            tier,
-            as_of,
-            limit,
-            db,
-            knowledge,
-        } => memory_search(
-            &query,
-            tier.as_deref(),
-            as_of.as_deref(),
-            limit,
-            db.as_deref(),
-            knowledge.as_deref(),
-        ),
         MemoryGroup::Timeline { symbol, knowledge } => {
             memory_timeline(&symbol, knowledge.as_deref())
         }
@@ -365,19 +342,6 @@ fn run_wiki(group: WikiGroup) -> ExitCode {
             diagrams,
             refine_catalog,
             force,
-        ),
-        WikiGroup::Search {
-            query,
-            limit,
-            threshold,
-            db,
-            knowledge,
-        } => wiki_search(
-            &query,
-            limit,
-            threshold,
-            db.as_deref(),
-            knowledge.as_deref(),
         ),
         WikiGroup::Import {
             path,

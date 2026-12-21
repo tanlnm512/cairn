@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T003 · status implemented · files 0 · commit-line feat(unified-search): T003 expose scored memory and split knowledge-document rankings (FR-003, FR-008, FR-009) · deviation none · note fix round 3 carried no finding inside T003 Touches; cargo test -p cairn-query --lib tools_km green (test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 190 filtered out); no edits made; this round's fixes belong to T005, T007, T008, T010 and T023

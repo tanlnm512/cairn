@@ -6,7 +6,7 @@ Read this when MCP tools aren't available or you're scripting cairn. Every
 command runs through the `cairn` entry point. Pass `--db` / `--workspace`
 explicitly in scripts — `CAIRN_HOME` and friends are read at process start,
 not per call. No read command creates a store: on a missing store every read
-— `def`/`callers`/`search`/`impact`/`tree`/`grep`/`semantic`/`stats`, the
+— `def`/`callers`/`search`/`impact`/`tree`/`grep`/`stats`, the
 `knowledge` and `memory` reads, `dataflow build`,
 `import-scip` — exits 1 with `no graph DB at … — run \`cairn build\` first`;
 `status` and `metrics` say `store not found at … — run cairn build first`,
@@ -63,8 +63,7 @@ conflict and passing both is a usage error (exit 2).
 | `cairn import-scip <file> [--with-closure]` | import an external SCIP index as an edges-only overlay (`--with-closure` also rebuilds the transitive closure, skipped by default) |
 | `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); an empty precise result retries fuzzy automatically, exits 0 when any candidate is found and FAILURE only when nothing matches (a stderr note marks the fuzzy fallback and the result cap); text rows carry `[edge_kind resolution]`; `--strict` leaves out callers pinned on name uniqueness alone (`resolution_basis` `same_repo` / `global`), never retries fuzzy, and needs a full `cairn build` since that column exists (an incremental `cairn update` fills only the edges it re-resolves) |
 | `cairn callees <symbol>` | what this calls (same ladder resolution and row labels as `callers`) |
-| `cairn search <query>` | symbol search (FTS5, `*` wildcards; row count capped, with a note naming the cap when truncating) |
-| `cairn semantic <query>` | hybrid semantic search (`--limit`, `--threshold`, `--include-callers`, `--json`); a failed query embedding is an error (exit 1), never a BM25-only answer |
+| `cairn search <query>` | code, documents and memories as one ranked list (`--mode hybrid\|semantic\|keyword`, `--scope code\|docs\|memory\|all`, `--limit` 1-1000 default 20, `--threshold` 0.0-1.0 default 0.3, `--no-cache`, `--json`, `--db`, `--knowledge`; `--all-stores`, `--include-callers` and `--kind` with `--scope code`; `--tier`, `--as-of`, `--include-superseded` with `--scope memory`); no hit exits 1, a bad flag exits 2 — see [below](#cairn-search) |
 | `cairn impact <symbol>` | what breaks if changed (`--strict` skips edges pinned on name uniqueness alone, as in `callers`) — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
 | `cairn blast` | reverse-dependency radius of a git diff |
 | `cairn map` | deterministic repository orientation map |
@@ -72,13 +71,84 @@ conflict and passing both is a usage error (exit 2).
 | `cairn rationale` | `NOTE:`/`WHY:`/`HACK:` marker-comment records for a symbol or file (see [below](#cairn-rationale)) |
 | `cairn deps <repo>` | cross-repo dependency map (`--json` names unindexed repos in `unknown_repos`, and text warns `unknown repo '<name>'` on stderr) |
 | `cairn tree <path>` | file/module symbol tree |
-| `cairn ask "<question>"` | natural-language query across layers (`--all-repos` fans out across registered stores) |
-| `cairn federated-search "QUERY"` | cross-store search with per-repo attribution (`--limit`, `--json`); embedding-less stores answer from BM25 even when the embed server is down, `--json` carries a per-store `errors` map, and "No stores are registered." / "No store could be searched." print as `Error:` lines with exit 1 |
 | `cairn pack --task "<text>" --budget <N>` | one-shot token-budgeted context block (`--json`; drops lowest-centrality content first and reports counts) |
 | `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
 | `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache]` / `cairn story --recheck [FLOW] [--all]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it and renders it as a skill; `--recheck` re-runs confirmed flows against the current code (see [below](#cairn-story)) |
+
+### `cairn search`
+
+`cairn search QUERY` ranks code, documents and memories in one list. The
+MCP equivalent is `search` with the same options spelled as parameters
+([mcp-tools.md](mcp-tools.md#search)).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--mode hybrid\|semantic\|keyword` | `hybrid` | `hybrid` fuses each layer's keyword (BM25 / FTS5) and vector rankings by reciprocal rank fusion (k = 60); `semantic` uses vectors only; `keyword` uses keyword ranking only, with `*` wildcards on code names |
+| `--scope code\|docs\|memory\|all` | `all` | the layers searched: `code` the store's symbols; `docs` imported document passages, knowledge documents, and wiki and compass pages; `memory` memories; `all` every layer |
+| `--all-stores` | off | search the code of every registered workspace store as one list, each hit naming its workspace; only with `--scope code` |
+| `--limit N` | 20 | most hits in the whole list, an integer from 1 to 1000 |
+| `--threshold F` | 0.3 | similarity a code or docs vector hit must reach, a finite number from 0.0 to 1.0; no effect in `keyword` mode, and memories keep their own cutoff |
+| `--no-cache` | off | search afresh even when an accepted path matches the query |
+| `--include-callers` | off | attach each code hit's own callers and callees (precise edges, at most 5 each); only with `--scope code` |
+| `--kind KIND` | none | keep only code hits of this symbol kind (`function`, `class`, `method`, …); only with `--scope code` |
+| `--tier TIER` | none | keep only memories of this tier: `raw`, `drafts`, `tribal`, `archived` or `pending` (drafts awaiting `cairn memory review` appear only for `--tier pending`); only with `--scope memory` |
+| `--as-of DATE` | none | memories as they stood at an ISO-8601 date or date-time; only with `--scope memory` |
+| `--include-superseded` | off | include superseded memory revisions; only with `--scope memory` |
+| `--json` | off | print one JSON document on stdout (notes go into its `notes` list) |
+| `--db PATH` | the resolved store | the store to search |
+| `--knowledge PATH` | the store's `.knowledge` | the knowledge bundle searched for documents and memories |
+
+- **Output.** A header `=== search: "QUERY" (scope SCOPE, mode MODE, N
+  hit(s)) ===`, then one block per hit in rank order: `RANK. [LAYER] TITLE
+  LOCATION` (LAYER is `code`, `docs` or `memory`) and `id ID · score SCORE ·
+  via LISTS`, LISTS naming the ranked lists that found the hit (`keyword`,
+  `vector`, `memory`, `cache`). Optional lines follow: `boosted by` for each
+  memory that lifted the hit, an excerpt (`> …`, at most 200 characters)
+  for docs and memory hits, `workspace` with `--all-stores`, and `callers:`
+  / `callees:` with `--include-callers`. Notes come last, each line
+  starting `Note: `.
+- **Ids.** Every hit carries an id with a layer prefix, identical across
+  runs for an unchanged item: `sym:` plus the symbol id, `doc:` plus the
+  document page id, `#` and the passage index, `wiki:` for a wiki or
+  compass page, `know:` for a knowledge document, `mem:` for a memory. A
+  passage hit names its page id, which `cairn wiki show` opens, and its
+  heading path, which MCP `wiki_read` takes with the page id.
+- **JSON.** Keys in order: `query`, `scope`, `mode`, `backend` (`null` in
+  keyword mode), `cached` (`null` or the accepted path's `tool`, `intent`,
+  `match`, `confirmed`, `reused`, `since`), `hits` (each with `rank`,
+  `layer`, `id`, `title`, `location`, `score`, `via`, `boosted_by`,
+  `excerpt`, plus the layer's own fields), `notes`, and with
+  `--all-stores` an `errors` object keyed by workspace.
+- **Route cache.** In `hybrid` or `semantic` mode over `--scope code` or
+  `all`, an accepted path (`cairn story --confirm`, MCP `record_memory`
+  `type=flow` or `type=path`) whose concepts match the query answers
+  first, behind a `Cached:` line: with `--scope code` its symbols are the
+  answer; with `--scope all` they are pinned at the top and the other
+  layers are still searched. `keyword` mode, `--scope docs`/`memory` and
+  `--all-stores` never consult it.
+- **Memory re-ranking.** With code in scope and no `--all-stores`, the
+  latest revision of each `tribal` memory that matches the query and whose
+  every file and symbol reference still resolves votes for the code hits it
+  references, as one more fused list at half weight; a `tentative` memory's
+  vote counts half, and `contested`, superseded and non-tribal memories
+  never vote. Votes only re-order hits the keyword and vector lists already
+  found, and each lifted hit names the memories behind it.
+- **Fallbacks.** A query that cannot be embedded makes `hybrid` answer from
+  the keyword rankings with a note naming the backend and the reason, and
+  makes `semantic` fail (exit 1). Under the hash embedder a note says its
+  vectors reflect token overlap only. Wiki and compass pages have no
+  vectors, so `semantic` mode skips them and says so. A layer or store
+  that cannot be searched is named in a note while the rest still answer.
+- **Exit codes.** 0 with at least one hit. 1 with none — stderr `No results
+  for 'QUERY'.` and, with `--json`, the document with an empty `hits` list
+  — and 1 on a missing store, a failed `semantic` embedding, or, with
+  `--all-stores`, `No stores are registered.` / `No store could be
+  searched.` / `REGISTRY_PATH is not a parseable workspace registry
+  (DETAIL)`. 2 on a usage error: an empty query, an unknown mode or scope,
+  a limit or threshold out of range, a memory-only or code-only option with
+  another scope, an unknown tier or an unparsable date (no JSON is printed).
 
 ### `cairn story`
 
@@ -266,7 +336,7 @@ then the resolved store's bundle.
 | `chain <doc_id>` | the supersede chain containing a doc, printed oldest → newest (any chain member may be the argument; every member appears exactly once); `--json` emits ordered members. Unknown ids exit non-zero with a named error |
 | `add` / `import` | manual document management |
 | `remove <doc_id>` | delete a document with its index rows and the link tasks that named it (irreversible; CLI-only, the MCP surface has no delete tool) |
-| `search` / `list` / `embed` / `export` | query and maintain the bundle (`search --threshold` is a 0–1 cosine cutoff; `export --out` refuses a destination inside or containing the bundle and recreates symlinks it copies) |
+| `list` / `embed` / `export` | list and maintain the bundle (search its documents with `cairn search --scope docs`; `export --out` refuses a destination inside or containing the bundle and recreates symlinks it copies) |
 | `impact <query>` | knowledge-to-graph bridge: matching docs with affected repos and their cross-repo dependencies |
 | `status <doc_id> <new_status>` | lifecycle transitions |
 | `workflow add|trace|sync` | workflow definitions and traces; `sync` takes a workflow ref or `--all` (not both — usage error) and `--dry-run` prints a `Sync preview …` with per-workflow `would sync` / `cannot sync` lines; `--all` exits 1 when nothing was synced |
@@ -279,10 +349,10 @@ Group: `cairn memory …`
 |---|---|
 | `record <type> "<title>"` | capture a memory (decision/pattern/mistake/workaround); `--stance` declares a prior stance (see [Memory stance](#memory-stance)) |
 | `reflect` | recompute stances across the store from supersession and citation evidence (see [Memory stance](#memory-stance)) |
-| `search` / `list` / `digest` / `stats` | recall and inspect (`search --as-of <date>` for point-in-time recall, `--limit` caps results; `list` prefixes a memory's title with `(superseded)` once a newer revision replaced it) |
+| `list` / `digest` / `stats` | inspect (recall with `cairn search --scope memory`, `--as-of <date>` for point-in-time recall; `list` prefixes a memory's title with `(superseded)` once a newer revision replaced it) |
 | `timeline <symbol>` | a symbol's memory history with validity intervals and successor links |
 | `evolve` / `promote` / `demote` / `forget` | lifecycle |
-| `review [--keep <ids>] [--drop <ids>]` | list the auto-captured drafts awaiting review, or keep (promote to tribal) and drop them by id (comma-separated); drafts older than 14 days expire when listed; drafts are never recalled, digested or used as cached paths until kept (`recall_memory` with `tier=pending` lists them) |
+| `review [--keep <ids>] [--drop <ids>]` | list the auto-captured drafts awaiting review, or keep (promote to tribal) and drop them by id (comma-separated); drafts older than 14 days expire when listed; drafts are never recalled, digested or used as cached paths until kept (`cairn search --scope memory --tier pending`, MCP `search` with `scope=memory` and `tier=pending`, lists them) |
 | `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` caps the transcript it sends, spawns its backend with `CAIRN_HOOK_CHILD=1` and saves what it extracts as drafts for `review`; the `session_start` hook lists pending drafts and asks the agent to review them with the user) |
 
 ### Memory stance
@@ -303,8 +373,8 @@ contested).
   the prior survives when evidence yields no verdict. Reflect touches
   stance metadata only — never bodies, titles, tiers, or scores — and is
   idempotent and deterministic on an unchanged store.
-- Stance renders inline wherever memories are listed — `cairn memory search`
-  / `list` output and MCP `recall_memory` / `explore` output — with the
+- Stance renders inline wherever memories are listed — `cairn search --scope memory`
+  / `cairn memory list` output and MCP `search` / `explore` output — with the
   contradicting peer named on contested entries.
 
 ## Serving & surfaces
@@ -326,7 +396,6 @@ contested).
 | `cairn wiki import <path> [--dry-run] [--no-redact]` | import documents (markdown, PDF, DOCX, ≤ 10 MiB each, subfolders included, symlinks and hidden entries skipped) as document pages under `wiki/documents/`; private blocks and credential-shaped strings are redacted before anything is stored (`--no-redact` stores the text as written and marks the page); `--dry-run` previews every outcome line and writes nothing; the report gives one outcome line per file, the five counts (created / updated / unchanged / skipped / failed), the redaction line when anything was redacted, and the embedding line — passages await embedding when no backend is available, and a re-import embeds them |
 | `cairn wiki status` | per-page generation state, derived at read time (planned / queued / in-progress / promoted / failed / dropped), with aggregate counts, joined from the manifest and live task state; each page also carries a staleness verdict — `fresh` when its recorded commit sha equals the repo's current HEAD, `stale` when both are present and differ, `unknown` when either is unavailable — with `fresh=… stale=… unknown=…` in the totals line; a `Document pages:` line with passages, awaiting-embedding and imported-as-written counts follows when documents are imported |
 | `cairn wiki retry` | re-queue exactly the failed pages — derived from the live task chain and promoted content, never a stored verdict (a done task with no passing critic verdict counts, so stuck chains are reachable) — as fresh task chains (cumulative queue-attempt count preserved); promoted pages untouched, and dropped tasks stay dropped — drop is terminal |
-| `cairn wiki search <query> [--limit N] [--threshold F]` | generated pages first, unchanged: every whitespace-separated token must match the page's title/description/body, ranked by hit count; then passages of imported documents ranked by fused meaning and keyword score, each printed as a three-line block (provenance label with title and heading path, page id, excerpt of at most 200 characters) after a heading line with the count — `--limit` caps the passages (default 20), `--threshold` is the similarity a passage found by meaning must reach, from 0.0 to 1.0 (default 0.3); a missing or unreadable store, passages without vectors or an unavailable backend never fail the command: the page matches still print and a note says why the passages are keyword only or document search is unavailable |
 | `cairn wiki show <page-id>` | print one imported document page: title, source line, the as-written line for a page imported with `--no-redact`, the contents as a nested list, then the document markdown as stored |
 | `cairn wiki remove <page-id>` | remove one imported document page and its passage vectors at once, confirmed on one line; the generated wiki pipeline never touches document pages, and removal is the only way to take one out |
 | `cairn wiki export --dir DIR [--force]` | write every promoted page as `DIR/{repo}/{page_id}.md` (OKF frontmatter preserved) and report the exported count; a non-empty target directory is refused unless `--force` is passed |
@@ -385,7 +454,7 @@ contested).
   `PascalCase`, optionally qualified or a glob file stem) and the store holds
   that name, or reads like a feature description of two or more plain words, it
   prints `additionalContext` naming the cairn call (`cairn def X` /
-  `callers` / `impact`, or `cairn story "…"`). It never blocks the tool,
+  `callers` / `impact`, or `cairn story "…"` and `cairn search "…"`). It never blocks the tool,
   opens the store read-only, gives up silently after 120 ms, and prints nothing
   for plain words, `TODO`-style markers, regexes, unknown names or an
   uninitialized store. Cursor and the other clients get no such hook.

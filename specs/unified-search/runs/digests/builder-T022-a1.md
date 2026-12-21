@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T022 · status implemented · files 0 · commit-line docs(unified-search): T022 rewrite agent templates, skill references and skill evals to use search (FR-015) · deviation none · note fix round 1 with no red row tracing to rust/crates/cairn-cli/templates/; cargo xtask skill-evals (TC-060) green with 8/8 specs valid, cargo test -p cairn-cli --lib agent_install green at 46 passed, cargo test -p cairn-cli --test review_agents_hooks green at 21 passed; no edits made

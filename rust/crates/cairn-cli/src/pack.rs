@@ -132,7 +132,7 @@ fn seed_symbols(conn: &Connection, task: &str, model: &str, limit: usize) -> Vec
     if embeddings_present(conn, model) {
         let head_limit = SEMANTIC_SEED_LIMIT.min(limit);
         let env = cairn_query::tools_search::offline_semantic_env(Some(false));
-        for m in cairn_query::tools_search::semantic_search(conn, task, head_limit, 0.3, &env) {
+        for m in cairn_query::tools_search::hybrid_symbols(conn, task, head_limit, 0.3, &env) {
             let mut row = Map::new();
             row.insert("id".into(), Value::from(m.id));
             row.insert("name".into(), Value::from(m.name));

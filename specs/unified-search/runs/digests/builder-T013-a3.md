@@ -1,0 +1,2 @@
+tools: Read, Bash, Write, Edit, SubagentHandback
+digest: task T013 · status implemented · files 0 · commit-line refactor(unified-search): T013 remove knowledge search and memory search, porting probes to cairn search (FR-014) · deviation none · note fix round 3 changed nothing, this round's findings belong to other tasks; cargo test -p cairn-cli --test review_knowledge_cli --test review_knowledge_memory green (34 passed 0 failed, 33 passed 0 failed)
