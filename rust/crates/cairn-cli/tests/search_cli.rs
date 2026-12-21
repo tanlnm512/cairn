@@ -669,6 +669,15 @@ fn kind_keeps_only_code_hits_of_that_kind() {
     let with_cache = searched(&["--kind", "class"]);
     assert_eq!(kinds(&with_cache), class_only, "{with_cache}");
     assert_eq!(with_cache, afresh);
+
+    let path_again = searched(&[]);
+    assert_eq!(
+        path_again["cached"]["reused"].as_u64(),
+        path_answer["cached"]["reused"]
+            .as_u64()
+            .map(|reused| reused + 1),
+        "a kind miss must not count a reuse: {path_answer}\n{path_again}"
+    );
 }
 
 #[test]

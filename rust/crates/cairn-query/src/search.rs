@@ -323,6 +323,7 @@ pub fn run_with(
             .collect();
         let no_cached_symbol_of_kind = kind.is_some() && hits.is_empty();
         if !no_cached_symbol_of_kind {
+            cache::count_reuse(conn, route, &answer);
             return Ok(SearchResponse {
                 query: request.query.clone(),
                 scope: request.scope,
@@ -365,6 +366,9 @@ pub fn run_with(
     } else {
         None
     };
+    if let Some(answer) = &pinned_answer {
+        cache::count_reuse(conn, route, answer);
+    }
     let pinned = pinned_answer
         .as_ref()
         .map(|answer| cache::hits(conn, answer, kind, request.limit))

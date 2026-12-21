@@ -486,6 +486,7 @@ pub fn story_flow(
         let how = Lookup {
             tools: &["story"],
             writable: opts.writable,
+            count_reuse: opts.writable,
         };
         if let Some(hit) =
             path_cache::lookup(conn, bundle, &mut sources, &story.weights, &vocab, &how)

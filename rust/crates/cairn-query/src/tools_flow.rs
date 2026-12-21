@@ -17,7 +17,8 @@ pub use confirmed::{
     recheck,
 };
 pub use path_cache::{
-    CachedAnswer, MATCH_THRESHOLD, Provenance, Recorded, lookup_cached_answer, record_answer_text,
+    CachedAnswer, MATCH_THRESHOLD, Provenance, Recorded, count_cached_reuse, lookup_cached_answer,
+    record_answer_text,
 };
 pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow, story_flow_text};
 

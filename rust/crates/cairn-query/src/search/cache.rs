@@ -7,11 +7,11 @@ use rusqlite::Connection;
 
 use super::code::{self, Symbol};
 use super::{HitDetail, Layer, ListName, Scope, SearchHit, SearchRequest};
-use crate::tools_flow::{CachedAnswer, lookup_cached_answer};
+use crate::tools_flow::{CachedAnswer, count_cached_reuse, lookup_cached_answer};
 use crate::tools_km::Bundle;
 
-/// Where an accepted path's sources resolve, and whether a cache hit may
-/// count its reuse and expire a path whose symbols no longer resolve.
+/// Where an accepted path's sources resolve, and whether an answering path may
+/// count its reuse and a path whose symbols no longer resolve may expire.
 #[derive(Debug, Clone, Copy)]
 pub struct RouteCache<'a> {
     pub workspace: &'a Path,
@@ -42,6 +42,13 @@ pub(super) fn consult(
         &request.query,
         route.writable,
     )
+}
+
+/// Counts the reuse of a cached answer the search actually answers with.
+pub(super) fn count_reuse(conn: &Connection, route: Option<RouteCache<'_>>, answer: &CachedAnswer) {
+    if route.is_some_and(|route| route.writable) {
+        count_cached_reuse(conn, answer);
+    }
 }
 
 /// The cached symbols, only those of `kind` when one is asked for, as code

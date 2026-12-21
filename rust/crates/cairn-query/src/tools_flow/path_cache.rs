@@ -135,11 +135,12 @@ impl Recorded {
     }
 }
 
-/// Lookup behavior: the tools whose paths may answer, and whether a hit or a stale path may
-/// write (reuse refs, expiry).
+/// Lookup behavior: the tools whose paths may answer, whether a stale path may expire, and
+/// whether a hit counts its reuse.
 pub(crate) struct Lookup<'a> {
     pub tools: &'a [&'a str],
     pub writable: bool,
+    pub count_reuse: bool,
 }
 
 fn now_key() -> String {
@@ -482,8 +483,8 @@ fn best(
             }
             continue;
         };
-        if how.writable {
-            tools_km::record_internal_reference(conn, &found.memory, "path cache hit", REF_SESSION);
+        if how.count_reuse {
+            count_reuse(conn, &found.memory);
         }
         let since = found
             .concept
@@ -512,7 +513,11 @@ fn best(
     None
 }
 
-/// Free-text lookup for explore and search: any tool's accepted path may answer.
+fn count_reuse(conn: &Connection, memory: &str) {
+    tools_km::record_internal_reference(conn, memory, "path cache hit", REF_SESSION);
+}
+
+/// Free-text lookup for explore: any tool's accepted path may answer.
 pub(crate) fn lookup_query(
     conn: &Connection,
     bundle: &Bundle,
@@ -520,16 +525,27 @@ pub(crate) fn lookup_query(
     query: &str,
     writable: bool,
 ) -> Option<Hit> {
+    let how = Lookup {
+        tools: &ALL_TOOLS,
+        writable,
+        count_reuse: writable,
+    };
+    lookup_text(conn, bundle, workspace, query, &how)
+}
+
+fn lookup_text(
+    conn: &Connection,
+    bundle: &Bundle,
+    workspace: &Path,
+    query: &str,
+    how: &Lookup<'_>,
+) -> Option<Hit> {
     let paths = current_paths(bundle);
     if paths.is_empty() {
         return None;
     }
     let vocab = Vocabulary::load(conn).ok()?;
     let mut sources = Sources::new(conn, workspace).ok()?;
-    let how = Lookup {
-        tools: &ALL_TOOLS,
-        writable,
-    };
     best(
         conn,
         bundle,
@@ -537,7 +553,7 @@ pub(crate) fn lookup_query(
         paths,
         &query_terms(query),
         &vocab,
-        &how,
+        how,
     )
 }
 
@@ -752,7 +768,8 @@ pub struct CachedAnswer {
 }
 
 /// The best accepted path of any tool for `query` whose every symbol still resolves;
-/// `writable` lets a hit count its reuse and a stale path expire.
+/// `writable` lets a stale path expire. The caller counts a reuse with
+/// [`count_cached_reuse`] once it actually answers with the path.
 pub fn lookup_cached_answer(
     conn: &Connection,
     bundle: &Bundle,
@@ -760,7 +777,12 @@ pub fn lookup_cached_answer(
     query: &str,
     writable: bool,
 ) -> Option<CachedAnswer> {
-    let hit = lookup_query(conn, bundle, workspace, query, writable)?;
+    let how = Lookup {
+        tools: &ALL_TOOLS,
+        writable,
+        count_reuse: false,
+    };
+    let hit = lookup_text(conn, bundle, workspace, query, &how)?;
     let mut seen = HashSet::new();
     let symbols = hit
         .located
@@ -772,6 +794,11 @@ pub fn lookup_cached_answer(
         provenance: hit.provenance,
         symbols,
     })
+}
+
+/// Counts one reuse of the accepted path behind `answer`.
+pub fn count_cached_reuse(conn: &Connection, answer: &CachedAnswer) {
+    count_reuse(conn, &answer.provenance.memory);
 }
 
 #[cfg(test)]
