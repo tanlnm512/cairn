@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T020 · status implemented · files 0 · commit-line refactor(unified-search): T020 drop ask and ask-flow approaches and baseline entries from flow-bench (FR-015) · deviation none · note fix round 1, no red row traced to T020 Touches; TC-061 cargo xtask flow-bench --debug --compare exit 0 (approaches story, pack; no regression against baseline); cargo test -p xtask --bin xtask flow_bench 5 passed; no edits made

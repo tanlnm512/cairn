@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T004 · status implemented · files 0 · commit-line feat(unified-search): T004 expose passage keyword and vector rankings over a shared env and query vector (FR-002, FR-003) · deviation none · note fix round 1, no red row traced to Touches; cargo test -p cairn-query --test wiki_documents_ranking green (1 passed), cargo test -p cairn-cli --test wiki_documents_search green (12 passed); no change made

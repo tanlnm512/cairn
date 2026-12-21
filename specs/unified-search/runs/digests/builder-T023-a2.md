@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T023 · status implemented · files 0 · commit-line docs(unified-search): T023 document cairn search and MCP search with every option and 19 tools (FR-015) · deviation none · note no change needed; cargo xtask check-doc-links green (TOTAL broken 0, advisory only for docs/team-server-architecture.md outside Touches), TC-056 and TC-057 search_removal tests green, wiki_documents_compat 6/6 green; remaining red (comment-style stale baseline for km_golden.rs, TC-077) is outside T023 Touches and owned by T015

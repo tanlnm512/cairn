@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T014 · status implemented · files 0 · commit-line refactor(unified-search): T014 remove cairn wiki search and port document-import tests to cairn search --scope docs (FR-014) · deviation none · note fix round 1 found nothing in Touches to change; wiki_documents_search/import/pages/reimport/compat all pass (12/24/12/17/6) now that via can carry memory and cache; cairn wiki search exits 2 (unrecognized subcommand)

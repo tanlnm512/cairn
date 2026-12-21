@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T006 · status implemented · files 0 · commit-line feat(unified-search): T006 add the memory vote list to the fusion with bounded weight and boosted_by attribution (FR-008) · deviation none · note cargo test -p cairn-cli --test search_memory green (10 passed); no change needed in Touches; remaining workspace and TC-077 red is the stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs in scripts/hooks/comment-style-baseline.json, owned by T015

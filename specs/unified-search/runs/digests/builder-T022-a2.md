@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T022 · status implemented · files 0 · commit-line docs(unified-search): T022 rewrite agent templates, skill references and skill evals to use search (FR-015) · deviation none · note TC-060 cargo xtask skill-evals green (8/8 specs valid, exit 0); no edits this round; remaining red rows (workspace test, TC-077) trace to the stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs, outside Touches and owned by T015

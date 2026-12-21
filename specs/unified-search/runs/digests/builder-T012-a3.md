@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T012 · status implemented · files 0 · commit-line feat(unified-search): T012 add the MCP search tool, remove the eight replaced tools, and emit search telemetry (FR-012, FR-013, FR-014) · deviation none · note fix round 3 changed nothing; on the current tree search_mcp is 8 passed 0 failed, search_surfaces is 7 passed 0 failed, and cargo xtask parity --store self exits 0 with self 17/17 tools golden-equal and a 19-tool catalog with none missing

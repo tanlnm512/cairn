@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T003 · status implemented · files 0 · commit-line feat(unified-search): T003 expose scored memory and split knowledge-document rankings (FR-003, FR-008, FR-009) · deviation none · note cargo test -p cairn-query --lib tools_km green (69 passed); remaining red row is the stale comment-style baseline entry for rust/crates/cairn-query/tests/km_golden.rs in scripts/hooks/comment-style-baseline.json, outside T003 Touches and owned by T015; no edits made

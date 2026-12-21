@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T023 · status implemented · files 0 · commit-line docs(unified-search): T023 document cairn search and MCP search, state 19 tools (FR-015) · deviation none · note fix round 1 needed no edits: no red row traces to T023 Touches; docs already list via values keyword, vector, memory, cache; no doc states the old 2x latency rule or that a store without vectors answers by keyword in every mode; cargo test -p cairn-cli --test wiki_documents_compat green (6 passed); cargo xtask check-doc-links green (0 broken)

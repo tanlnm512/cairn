@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T001 · status implemented · files 0 · commit-line test(unified-search): T001 freeze symbol pipeline spike queries as ranking oracle for golden_search (FR-015) · deviation none · note cargo test -p cairn-query --test golden_search green (test result: ok. 2 passed; 0 failed; 0 ignored); no edits this round, the round's fixes belong to T005, T007, T008, T010 and T023 and nothing in T001 Touches needed a change

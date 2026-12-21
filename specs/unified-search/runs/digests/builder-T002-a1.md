@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T002 · status implemented · files 0 · commit-line refactor(unified-search): T002 rename the retained symbol pipeline and expose its dense and rerank stages (FR-002, FR-015) · deviation none · note fix round 1, no red row traced to T002 Touches; re-ran cargo test -p cairn-query --lib tools_search (16 passed), cargo test -p cairn-query --test golden_search (2 passed), cargo check -p cairn-cli (ok); no changes made

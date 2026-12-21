@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T017 · status implemented · files 0 · commit-line feat(unified-search): T017 point the Grep/Glob hook hint and the doctor memory hint at cairn search and MCP search (FR-015) · deviation none · note fix round 3 re-verification only; cargo test -p cairn-cli --test review_agents_hooks green with result line "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"; no edits made to search_hint.rs or store_checks.rs, this round's fixes belong to other tasks

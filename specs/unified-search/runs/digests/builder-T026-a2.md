@@ -1,2 +1,0 @@
-tools: Read, Bash, Write, Edit, SubagentHandback
-digest: task T026 · status implemented · files 0 · commit-line test(unified-search): T026 add the workspace test running the FR-015 whole-word scan for removed entry-point names (FR-015) · deviation none · note fix round 2 needed no edit; cargo test -p cairn-cli --test search_removal reports "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.33s" covering TC-054, TC-056, TC-057, TC-058, TC-059; TC-076 fmt and clippy not run this round
