@@ -1,6 +1,7 @@
 # Tasks: unified-search
 
 **Spec**: [spec.md](spec.md)
+**Delivered**: commit @ 89eb8b01
 <!-- Full-tier status holder (burndown-free per contracts/run.md).
      - IDs are assigned once and never renumbered; dropped tasks are struck
        with the D-### decision that removed them.
