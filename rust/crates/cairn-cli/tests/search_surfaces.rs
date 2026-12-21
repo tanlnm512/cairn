@@ -1,6 +1,7 @@
 //! `cairn search` against MCP `search`: the same answer on both surfaces,
 //! hostile queries, network isolation, unavailable layers, the CLI metrics
 //! row and the reported empty-result rate (FR-012, NFR-001, NFR-002, NFR-004).
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 mod common;
 
