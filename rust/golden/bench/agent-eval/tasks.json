@@ -119,6 +119,40 @@
           }
         ]
       }
+    },
+    {
+      "id": "rule-business-words",
+      "kind": "rule",
+      "prompt": "Where is the business rule that only a bulletin's columnist may delete it?",
+      "terms": [
+        {
+          "term": "Bulletin",
+          "code": "article"
+        },
+        {
+          "term": "Columnist",
+          "code": "author"
+        }
+      ],
+      "expect": [
+        {
+          "file": "src/services/article.service.ts",
+          "symbol": "removeArticle"
+        }
+      ],
+      "evidence": "if (article.authorId !== userId) {"
+    },
+    {
+      "id": "rule-business-words-unknown",
+      "kind": "rule",
+      "prompt": "Where is the business rule that only a bulletin's columnist may delete it?",
+      "expect": [
+        {
+          "file": "src/services/article.service.ts",
+          "symbol": "removeArticle"
+        }
+      ],
+      "evidence": "if (article.authorId !== userId) {"
     }
   ]
 }

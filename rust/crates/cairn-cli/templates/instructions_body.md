@@ -7,7 +7,7 @@ cited line. The `cairn` skill has the full workflow.
 | Question | Call |
 |----------|------|
 | How does X work, what breaks if I change X, before an edit | `explore("X")`: source of X and its callers, call paths, callers to depth 2 |
-| Where is the business rule for X | `explore("<one code word from the rule>")`, e.g. `explore("refund")`; it matches symbol names, not sentences |
+| Where is the business rule for X | `explore("<one code word from the rule>")`, e.g. `explore("refund")`; it matches symbol names, not sentences. The user's own word works too: known business terms are read as code words (`Terms used`) |
 | A story, requirement or acceptance criteria to check against the code | `trace_flow(story="<the text as given>")` |
 
 - `explore`'s blast radius names the top callers only; when it counts more,

@@ -92,6 +92,7 @@ pub(super) fn search(
                 .filter(|_| store.has_vectors)
                 .map(|(blob, dim)| (blob.as_slice(), *dim)),
             pool,
+            translation: None,
         };
         let mut found = Gathered::default();
         code::gather(&ctx, &mut found);
@@ -172,6 +173,7 @@ pub(super) fn search(
         cached: None,
         hits,
         notes,
+        term_hint: None,
         stores: Some(StoresReport { workspaces, errors }),
     })
 }

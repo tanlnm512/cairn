@@ -279,7 +279,8 @@ fundamentally cannot see.
   a pasted user story, picks the route or function that implements it, and
   returns numbered steps with `file:line` links, a Mermaid diagram and a
   found / not-found / unclear verdict per acceptance criterion; deterministic,
-  no LLM. `--confirm` (MCP: `record_memory` type=flow) keeps the flow with its
+  no LLM. `cairn term add Bulletin --code article` teaches it the words your
+  team uses where the code uses others. `--confirm` (MCP: `record_memory` type=flow) keeps the flow with its
   story, and a matching story, `explore` or `search` query answers from
   it until a symbol it names changes. `cairn story --recheck` re-runs every
   confirmed story against the current code (unchanged, changed, drifted or
@@ -403,6 +404,7 @@ channel runs the same binary. The essentials:
 | `cairn context <file>` | Compass + memory + wiki context for a file |
 | `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`); `--recheck [FLOW]` re-verifies confirmed flows and exits 1 on drift |
 | `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `review` for captured drafts; recall is `cairn search --scope memory`) |
+| `cairn term add\|list\|remove` | Business terms: read a word people say as the word the code uses when checking stories |
 | `cairn install-agents` / `cairn uninstall` | Wire / remove agent integration (`--refresh` updates installed files after an upgrade) |
 | `cairn doctor` | Health checks (PASS/WARN/FAIL; exit code gates CI) |
 | `cairn report` | Redacted diagnostic bundle for bug reports (never uploads) |

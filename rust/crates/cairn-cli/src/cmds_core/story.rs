@@ -59,7 +59,13 @@ fn recheck(args: &StoryArgs, selector: &str) -> ExitCode {
     }
     let mut checks = Vec::new();
     for flow in &flows {
-        match cairn_query::tools_flow::recheck(&conn, Path::new(&workspace), flow, args.max_depth) {
+        match cairn_query::tools_flow::recheck(
+            &conn,
+            Path::new(&workspace),
+            &bundle,
+            flow,
+            args.max_depth,
+        ) {
             Ok(check) => checks.push(check),
             Err(err) => return command_error(&err.to_string()),
         }
@@ -113,6 +119,7 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
         max_depth: args.max_depth,
         bundle: Some(&bundle),
         cache: !args.no_cache,
+        terms: !args.no_terms,
         writable: !read_only,
     };
     let flow = match cairn_query::tools_flow::story_flow(&conn, Path::new(&workspace), &text, &opts)

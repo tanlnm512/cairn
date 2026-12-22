@@ -43,6 +43,7 @@ the report in `rust/target/agent-eval/report.json`.
     as noise).
   - `rule` — `prompt` ("where is the business rule for X"), one `expect`
     location and the `evidence` line that holds the rule.
+  - `terms`, on any kind, are business terms added before the session.
   - `story` — `story` names a story under `../stories/` and optional `gap`
     an entry of `../gaps.json`; the prompt is the story text, the answer key
     its `.expected.json`. `alternatives` maps an `AC<n>` to other
@@ -65,6 +66,8 @@ The harness appends a fixed answer format to each prompt: one fenced
   else listed as noise. Without the JSON block, recall falls back to the
   expected names the prose mentions and `structured` is false.
 - rule: 1 when the answer locates the expected symbol in its file, else 0.
+- any kind: 0 when the agent ran `cairn term add` (`terms_added`), because no
+  user can approve a term in a headless run.
 - story: the mean of step recall, the share of real criteria located, and
   (with a planted gap) whether the gap's criterion was reported missing.
   `false_alarms` counts real criteria reported missing.

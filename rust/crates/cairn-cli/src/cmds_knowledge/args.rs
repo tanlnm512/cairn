@@ -44,6 +44,11 @@ pub enum KnowledgeCommand {
         #[command(subcommand)]
         command: TaskGroup,
     },
+    /// Business terms: words people say, read as the words the code uses in stories.
+    Term {
+        #[command(subcommand)]
+        command: TermGroup,
+    },
     /// Check OKF conformance of the .knowledge/ bundle.
     Validate {
         /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
@@ -287,6 +292,53 @@ pub enum WorkflowGroup {
         #[arg(long)]
         db: Option<String>,
         /// Knowledge bundle override.
+        #[arg(long)]
+        knowledge: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum TermGroup {
+    /// Add a confirmed term. Agents: only after the user agreed to it.
+    Add {
+        /// The business word or phrase.
+        name: String,
+        /// The word or identifier the code uses for it.
+        #[arg(long)]
+        code: String,
+        /// Another word people use for it (repeatable).
+        #[arg(long = "alias")]
+        aliases: Vec<String>,
+        /// What it means, in a sentence.
+        #[arg(long)]
+        meaning: Option<String>,
+        /// SQLite DB path (default: the resolved store).
+        #[arg(long)]
+        db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
+    },
+    /// List the workspace's terms.
+    List {
+        /// Emit JSON.
+        #[arg(long = "json")]
+        as_json: bool,
+        /// SQLite DB path (default: the resolved store).
+        #[arg(long)]
+        db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
+    },
+    /// Remove a term.
+    Remove {
+        /// The term's name.
+        name: String,
+        /// SQLite DB path (default: the resolved store).
+        #[arg(long)]
+        db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
         #[arg(long)]
         knowledge: Option<String>,
     },

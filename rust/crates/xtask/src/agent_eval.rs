@@ -119,7 +119,8 @@ fn row(run: usize, case: &Case, outcome: &Outcome) -> Value {
         "run": run,
         "model": got.model,
         "completed": got.completed && outcome.failure.is_none(),
-        "score": verdict.score,
+        "score": if got.terms_added > 0 { 0.0 } else { verdict.score },
+        "terms_added": got.terms_added,
         "structured": verdict.structured,
         "recall": verdict.recall,
         "precision": verdict.precision,
@@ -278,6 +279,7 @@ fn measure(
                 cairn,
                 &scratch.join(format!("{id}-{run}")),
                 case.gap.as_ref(),
+                &case.task.terms,
             )?;
             let transcript = transcripts.join(format!("{id}-{run}.jsonl"));
             let outcome = sandbox.run_agent(agent, &prompt, &transcript)?;

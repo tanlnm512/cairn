@@ -1,0 +1,48 @@
+{
+  "terms": [
+    {
+      "term": "Bulletin",
+      "code": "article",
+      "aliases": []
+    },
+    {
+      "term": "Remark",
+      "code": "comment",
+      "aliases": []
+    },
+    {
+      "term": "Columnist",
+      "code": "author",
+      "aliases": [
+        "writer"
+      ]
+    },
+    {
+      "term": "Subscribe",
+      "code": "follow",
+      "aliases": [
+        "subscribe to"
+      ]
+    },
+    {
+      "term": "Bookmark",
+      "code": "favorite",
+      "aliases": []
+    },
+    {
+      "term": "Handle",
+      "code": "username",
+      "aliases": []
+    },
+    {
+      "term": "Label",
+      "code": "tag",
+      "aliases": []
+    },
+    {
+      "term": "Bio",
+      "code": "profile",
+      "aliases": []
+    }
+  ]
+}

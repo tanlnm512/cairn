@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use cairn_query::tools_flow::translate;
+use cairn_query::tools_km::Bundle;
 use serde_json::{Map, Value, json};
 
 /// Wall-clock cap on classifying and checking the store; past it the hook stays silent.
@@ -56,16 +58,24 @@ pub(super) enum Search {
 }
 
 /// The `additionalContext` text for a Grep/Glob payload; None when no cairn call would beat the search.
-pub(super) fn hint_for(data: &Map<String, Value>, db: PathBuf) -> Option<String> {
+pub(super) fn hint_for(
+    data: &Map<String, Value>,
+    db: PathBuf,
+    knowledge: PathBuf,
+) -> Option<String> {
     let tool = data.get("tool_name").and_then(Value::as_str)?;
     let pattern = data
         .get("tool_input")
         .and_then(|input| input.get("pattern"))
         .and_then(Value::as_str)?;
-    let search = classify(tool, pattern)?;
+    let search = classify(tool, pattern);
+    let words = (tool == "Grep").then(|| strip_regex_edges(pattern).to_string());
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(confirmed_hint(&search, &db));
+        let hint = words
+            .and_then(|words| term_hint(&words, &db, &knowledge))
+            .or_else(|| confirmed_hint(&search?, &db));
+        let _ = sender.send(hint);
     });
     receiver.recv_timeout(BUDGET).ok().flatten()
 }
@@ -84,6 +94,19 @@ fn confirmed_hint(search: &Search, db: &Path) -> Option<String> {
         Search::Symbol(name) => symbol_indexed(db, name).then(|| symbol_hint(name)),
         Search::Phrase(text) => Some(phrase_hint(text)),
     }
+}
+
+/// The code's word for a business word being searched for.
+fn term_hint(words: &str, db: &Path, knowledge: &Path) -> Option<String> {
+    let bundle = Bundle::new(knowledge);
+    let conn = cairn_store::conn::open_read_only(db).ok()?;
+    let _ = conn.busy_timeout(STORE_BUSY);
+    let translation = translate(&conn, &bundle, words)?;
+    Some(format!(
+        "cairn: {} in this code. `cairn search \"{words}\"` (MCP: search, explore) already \
+         reads it that way; a literal grep needs the code word.",
+        translation.line()
+    ))
 }
 
 fn symbol_hint(name: &str) -> String {

@@ -69,6 +69,7 @@ fn hub_skill(workspace: &Path, name: &str) -> PathBuf {
 fn rerender(
     conn: &Connection,
     workspace: &Path,
+    bundle: &Bundle,
     flow: &ConfirmedFlow,
     on_disk: Option<&str>,
 ) -> Option<tools_flow::FlowSkill> {
@@ -86,7 +87,7 @@ fn rerender(
             return None;
         }
     }
-    tools_flow::flow_skill(conn, workspace, flow).ok()
+    tools_flow::flow_skill(conn, workspace, bundle, flow).ok()
 }
 
 /// Render each confirmed flow whose code changed to `.agents/skills/cairn-flow-<slug>/SKILL.md`
@@ -130,7 +131,7 @@ pub fn sync_flow_skills(
         let on_disk = std::fs::read_to_string(&hub).ok();
         let in_scope = on_disk.is_none() || changed.is_none_or(|files| flow.touches(files));
         let rendered = if in_scope {
-            rerender(conn, workspace, flow, on_disk.as_deref())
+            rerender(conn, workspace, bundle, flow, on_disk.as_deref())
         } else {
             None
         };

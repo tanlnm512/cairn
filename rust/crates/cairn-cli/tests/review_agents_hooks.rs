@@ -204,6 +204,20 @@ fn pre_search_hook_hints_indexed_symbols_and_phrases_without_blocking() {
     );
     assert!(context(&out).contains("cairn story"), "{out}");
 
+    let grep = payload("Grep", "purchases");
+    let (_, out) = run_hook(&fx, "pre_search", &grep, &[]);
+    assert!(out.is_empty(), "an unknown word must stay silent: {out}");
+    let (code, out) = run(
+        &fx.home,
+        &fx.repo,
+        &["term", "add", "Purchase", "--code", "order"],
+        None,
+        &HookEnv::new(&fx).refs(&fx.db, &[]),
+    );
+    assert_eq!(code, Some(0), "{out}");
+    let (_, out) = run_hook(&fx, "pre_search", &grep, &[]);
+    assert!(context(&out).contains("purchases = order"), "{out}");
+
     for (tool, pattern) in [
         ("Grep", "unknown_symbol_name"),
         ("Grep", "TODO"),

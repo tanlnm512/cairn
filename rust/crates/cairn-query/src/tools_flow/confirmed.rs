@@ -16,6 +16,7 @@ use super::story::{
 use super::story_entry::Candidate;
 use super::story_gaps::{Status, judge};
 use super::story_text::{Vocabulary, parse_story};
+use super::terms::Lexicon;
 use crate::skillgen::{self, FlowDoc, FlowDocRule, FlowDocStep};
 use crate::tools_km::{self, Bundle, Concept, ys};
 
@@ -305,6 +306,7 @@ fn stored_entry(hit_steps: &[PathStep], located: &[Option<Located>]) -> Option<C
 fn fresh_trace(
     conn: &Connection,
     workspace: &Path,
+    bundle: &Bundle,
     flow: &ConfirmedFlow,
     text: &str,
     located: &[Option<Located>],
@@ -314,6 +316,7 @@ fn fresh_trace(
         entry: Some(entry_name(&flow.entry)),
         candidates: 0,
         max_depth,
+        bundle: Some(bundle),
         cache: false,
         ..Default::default()
     };
@@ -322,7 +325,11 @@ fn fresh_trace(
         return Ok(Some(fresh));
     }
     match stored_entry(&flow.steps, located) {
-        Some(entry) => Ok(Some(trace_entry(conn, workspace, text, entry, max_depth)?)),
+        Some(entry) => {
+            let lexicon = Lexicon::load(bundle);
+            let flow = trace_entry(conn, workspace, text, &lexicon, entry, max_depth)?;
+            Ok(Some(flow))
+        }
         None => Ok(None),
     }
 }
@@ -337,6 +344,7 @@ fn step_key(symbol: &str, file: &str) -> String {
 pub fn recheck(
     conn: &Connection,
     workspace: &Path,
+    bundle: &Bundle,
     flow: &ConfirmedFlow,
     max_depth: i64,
 ) -> Result<Recheck, rusqlite::Error> {
@@ -366,7 +374,7 @@ pub fn recheck(
         }
     }
     if let Some(text) = &flow.story {
-        match fresh_trace(conn, workspace, flow, text, &located, max_depth)? {
+        match fresh_trace(conn, workspace, bundle, flow, text, &located, max_depth)? {
             Some(fresh) => {
                 let stored: BTreeSet<String> = flow
                     .steps
@@ -421,12 +429,16 @@ pub struct FlowSkill {
 pub fn flow_skill(
     conn: &Connection,
     workspace: &Path,
+    bundle: &Bundle,
     flow: &ConfirmedFlow,
 ) -> Result<FlowSkill, rusqlite::Error> {
     let mut sources = Sources::new(conn, workspace)?;
     let located = anchor(conn, &mut sources, flow);
     let gone = missing(flow, &located);
-    let story = parse_story(flow.story.as_deref().unwrap_or(&flow.title));
+    let story = parse_story(
+        flow.story.as_deref().unwrap_or(&flow.title),
+        &Lexicon::load(bundle),
+    );
     let mut doc = FlowDoc {
         name: flow.skill_name(),
         slug: flow.slug.clone(),

@@ -11,7 +11,8 @@ use yaml_rust2::yaml::Hash;
 
 use super::story::Sources;
 use super::story_entry::parse_registration;
-use super::story_text::{Vocabulary, concepts};
+use super::story_text::{Vocabulary, parse_story, spoken_concepts};
+use super::terms::Lexicon;
 use crate::graph::{SymbolRow, find_definition, find_definition_by_id};
 use crate::tools_km::{self, Bundle, Concept, ToolError, ys};
 
@@ -141,6 +142,7 @@ pub(crate) struct Lookup<'a> {
     pub tools: &'a [&'a str],
     pub writable: bool,
     pub count_reuse: bool,
+    pub lexicon: &'a Lexicon,
 }
 
 fn now_key() -> String {
@@ -216,7 +218,19 @@ pub(crate) fn is_current(concept: &Concept) -> bool {
     tools_km::memory_is_current(concept, &now_key())
 }
 
-fn terms_of(concept: &Concept) -> BTreeMap<String, f64> {
+/// The path's weighted concepts. With business terms they are read again from the text it was
+/// accepted for, so a term added later applies to it too.
+fn terms_of(concept: &Concept, lexicon: &Lexicon) -> BTreeMap<String, f64> {
+    if !lexicon.is_empty() {
+        if let Some(story) = concept.ext_str("path_story") {
+            return parse_story(story, lexicon).weights;
+        }
+        if concept.ext_str("path_tool") != Some("story")
+            && let Some(query) = concept.ext_str("path_intent")
+        {
+            return query_terms(query, lexicon);
+        }
+    }
     match concept.ext("path_terms") {
         Some(Yaml::Hash(hash)) => hash
             .iter()
@@ -281,8 +295,11 @@ fn step_yaml(step: &PathStep) -> Yaml {
 }
 
 /// Concepts of a free-text query, equally weighted.
-pub(crate) fn query_terms(query: &str) -> BTreeMap<String, f64> {
-    concepts(query).into_iter().map(|c| (c, 1.0)).collect()
+fn query_terms(query: &str, lexicon: &Lexicon) -> BTreeMap<String, f64> {
+    spoken_concepts(query, lexicon)
+        .into_iter()
+        .map(|c| (c, 1.0))
+        .collect()
 }
 
 /// Cosine of the idf-weighted concept vectors.
@@ -451,7 +468,7 @@ fn best(
         .into_iter()
         .filter(|c| how.tools.contains(&c.ext_str("path_tool").unwrap_or("")))
         .filter_map(|concept| {
-            let similarity = similarity(terms, &terms_of(&concept), vocab);
+            let similarity = similarity(terms, &terms_of(&concept, how.lexicon), vocab);
             if similarity < MATCH_THRESHOLD {
                 return None;
             }
@@ -529,6 +546,7 @@ pub(crate) fn lookup_query(
         tools: &ALL_TOOLS,
         writable,
         count_reuse: writable,
+        lexicon: &Lexicon::load(bundle),
     };
     lookup_text(conn, bundle, workspace, query, &how)
 }
@@ -551,7 +569,7 @@ fn lookup_text(
         bundle,
         &mut sources,
         paths,
-        &query_terms(query),
+        &query_terms(query, how.lexicon),
         &vocab,
         how,
     )
@@ -591,13 +609,14 @@ pub(crate) fn record(
         return Err(ToolError("an accepted path needs at least one step".into()));
     }
     let _lock = bundle.lock()?;
+    let lexicon = Lexicon::load(bundle);
     let previous = current_paths(bundle)
         .into_iter()
         .filter(|c| {
             c.ext_str("path_tool").map(shown_tool) == Some(path.tool)
                 && c.ext_str("path_entry") == Some(path.entry)
         })
-        .map(|c| (similarity(path.terms, &terms_of(&c), vocab), c))
+        .map(|c| (similarity(path.terms, &terms_of(&c, &lexicon), vocab), c))
         .filter(|(sim, _)| *sim >= MATCH_THRESHOLD)
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, c)| c);
@@ -750,7 +769,7 @@ pub fn record_answer_text(
         NewPath {
             tool,
             intent: query.trim(),
-            terms: &query_terms(query),
+            terms: &query_terms(query, &Lexicon::load(bundle)),
             entry: &entry,
             steps,
             story: None,
@@ -781,6 +800,7 @@ pub fn lookup_cached_answer(
         tools: &ALL_TOOLS,
         writable,
         count_reuse: false,
+        lexicon: &Lexicon::load(bundle),
     };
     let hit = lookup_text(conn, bundle, workspace, query, &how)?;
     let mut seen = HashSet::new();

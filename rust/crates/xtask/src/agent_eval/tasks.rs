@@ -9,7 +9,7 @@ use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::flow_bench::corpus::{self, Criterion, FIXTURE, Gap, Step, Story};
+use crate::flow_bench::corpus::{self, BenchTerm, Criterion, FIXTURE, Gap, Step, Story};
 use crate::flow_bench::score::{self, Found, ratio, round4};
 
 const TASKS_FILE: &str = "tasks.json";
@@ -73,6 +73,9 @@ pub(crate) struct Task {
     /// Other locations that also implement a story criterion, keyed by `AC<n>`.
     #[serde(default)]
     alternatives: BTreeMap<String, Vec<Step>>,
+    /// Business terms the workspace knows before the session starts.
+    #[serde(default)]
+    pub(crate) terms: Vec<BenchTerm>,
 }
 
 #[derive(Deserialize)]

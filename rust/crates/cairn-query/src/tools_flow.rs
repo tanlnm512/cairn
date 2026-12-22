@@ -11,6 +11,7 @@ mod story;
 mod story_entry;
 mod story_gaps;
 mod story_text;
+mod terms;
 
 pub use confirmed::{
     ConfirmedFlow, FlowSkill, Health, Recheck, confirmed_flows, flow_fingerprint, flow_skill,
@@ -21,6 +22,8 @@ pub use path_cache::{
     record_answer_text,
 };
 pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow, story_flow_text};
+pub(crate) use terms::unknown_word_hint;
+pub use terms::{Term, Translation, add_term, remove_term, terms, translate};
 
 use crate::graph::{
     cross_repo_deps, find_symbol_paths, get_callees, get_callers, get_deps_graph, get_impact_graph,
@@ -215,13 +218,24 @@ struct Seed {
 }
 
 /// Lexical seeds, widened with semantic hits when fusion is on or the lexical set is thin.
-fn search_seeds(conn: &Connection, query: &str) -> Vec<Seed> {
-    let seed_rows = lexical_search_symbols(conn, query, None, EXPLORE_MAX_NODES as i64);
-    let mut seeds: Vec<Seed> = seed_rows
-        .iter()
+fn search_seeds(conn: &Connection, query: &str, translation: Option<&Translation>) -> Vec<Seed> {
+    let mut patterns = translation.map(Translation::patterns).unwrap_or_default();
+    patterns.push(query.to_string());
+    let mut found: HashSet<String> = HashSet::new();
+    let mut rows: Vec<_> = patterns
+        .into_iter()
+        .flat_map(|p| lexical_search_symbols(conn, &p, None, EXPLORE_MAX_NODES as i64))
+        .filter(|r| found.insert(r.id.clone()))
+        .collect();
+    if let Some(translation) = translation {
+        rows.sort_by_key(|row| std::cmp::Reverse(translation.coverage(&row.name)));
+    }
+    let mut seeds: Vec<Seed> = rows
+        .into_iter()
+        .take(EXPLORE_MAX_NODES)
         .map(|r| Seed {
-            id: Some(r.id.clone()),
-            name: Some(r.name.clone()),
+            id: Some(r.id),
+            name: Some(r.name),
         })
         .collect();
 
@@ -282,15 +296,26 @@ pub fn explore_text_with_options(
     } else {
         None
     };
+    let translation = match &cached {
+        Some(_) => None,
+        None => bundle.and_then(|b| translate(conn, b, query)),
+    };
     let seeds: Vec<Seed> = match &cached {
         Some(hit) => cached_seeds(hit),
-        None => search_seeds(conn, query),
+        None => search_seeds(conn, query, translation.as_ref()),
     };
 
     if seeds.is_empty() {
-        return Ok(format!(
+        let mut reply = format!(
             "No symbols matching '{query}'. Try a broader query or use search with mode=keyword."
-        ));
+        );
+        if translation.is_none()
+            && let Some(hint) = unknown_word_hint(conn, query)
+        {
+            reply.push('\n');
+            reply.push_str(&hint);
+        }
+        return Ok(reply);
     }
 
     // --- 1-hop neighborhood per seed, deduped on (from, to, file, line) ------
@@ -404,6 +429,9 @@ pub fn explore_text_with_options(
     let mut out: Vec<String> = Vec::new();
     out.push(format!("=== explore: \"{query}\" ==="));
     out.push(format!("{} symbol(s) matched.", seeds.len()));
+    if let Some(translation) = &translation {
+        out.push(translation.line());
+    }
     out.push(String::new());
 
     if !opts.include_source {
@@ -876,10 +904,10 @@ pub fn cross_repo_deps_text(
 mod tests {
     use super::*;
 
-    #[test]
-    fn explore_records_relative_memory_ref_paths() {
+    /// A store holding the one symbol `needle_sym`, and its directory.
+    fn needle_store(tag: &str) -> (std::path::PathBuf, Connection) {
         let dir = std::env::temp_dir().join(format!(
-            "cairn-explore-relcid-{}-{}",
+            "cairn-explore-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -904,6 +932,39 @@ mod tests {
             [],
         )
         .expect("sym");
+        (dir, conn)
+    }
+
+    #[test]
+    fn explore_reads_business_terms_and_says_how_to_add_a_missing_one() {
+        let (dir, conn) = needle_store("terms");
+        let bundle = crate::tools_km::Bundle::new(dir.join("knowledge"));
+        let explore = |query: &str| {
+            let opts = ExploreOptions::default();
+            explore_text_with_options(&conn, Some(&bundle), &dir, query, true, None, opts)
+                .expect("explore")
+        };
+        let missing = explore("gizmos");
+        let term = Term {
+            title: "Gizmo".to_string(),
+            meaning: None,
+            aliases: Vec::new(),
+            code: "needle".to_string(),
+        };
+        add_term(&conn, &bundle, &term).expect("term");
+        let found = explore("gizmos rules");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            missing.contains("cairn term add \"gizmos\" --code"),
+            "{missing}"
+        );
+        assert!(found.contains("Terms used: gizmos = needle"), "{found}");
+        assert!(found.contains("1 symbol(s) matched."), "{found}");
+    }
+
+    #[test]
+    fn explore_records_relative_memory_ref_paths() {
+        let (dir, conn) = needle_store("relcid");
         std::fs::write(
             dir.join("knowledge/memory/tribal/note.md"),
             "---\ntitle: needle_sym quirk\ndescription: remember needle_sym\nmemory_tier: tribal\n---\n\nHow to apply: check needle_sym\n",

@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashMap};
 use rusqlite::Connection;
 
 use crate::tools_federation::try_registered_stores;
-use crate::tools_flow::Provenance;
+use crate::tools_flow::{Provenance, Translation, translate, unknown_word_hint};
 use crate::tools_km::Bundle;
 use crate::tools_search::{
     EffectiveBackend, SemanticEnv, backend_name, embed_query, offline_semantic_env, semantic_env,
@@ -181,6 +181,8 @@ pub struct SearchResponse {
     pub cached: Option<Provenance>,
     pub hits: Vec<SearchHit>,
     pub notes: Vec<String>,
+    /// Set when nothing matched by word: how to teach cairn the word.
+    pub term_hint: Option<String>,
     /// Set with `--all-stores` only.
     pub stores: Option<StoresReport>,
 }
@@ -248,6 +250,7 @@ struct LayerCtx<'a> {
     env: &'a SemanticEnv,
     query_vec: Option<(&'a [u8], usize)>,
     pool: usize,
+    translation: Option<&'a Translation>,
 }
 
 /// Run a search with the configured embedding backend; keyword mode resolves
@@ -332,6 +335,7 @@ pub fn run_with(
                 cached: Some(answer.provenance),
                 hits,
                 notes: hash_note.into_iter().collect(),
+                term_hint: None,
                 stores: None,
             });
         }
@@ -374,6 +378,10 @@ pub fn run_with(
         .map(|answer| cache::hits(conn, answer, kind, request.limit))
         .unwrap_or_default();
 
+    let names_searched = request.mode.uses_keyword() && request.scope.includes(Layer::Code);
+    let translation = names_searched
+        .then(|| translate(conn, bundle, &request.query))
+        .flatten();
     let pool = request.limit.max(MIN_POOL);
     let ctx = LayerCtx {
         conn,
@@ -384,6 +392,7 @@ pub fn run_with(
             .as_ref()
             .map(|(blob, dim)| (blob.as_slice(), *dim)),
         pool,
+        translation: translation.as_ref(),
     };
     let mut gathered = Gathered::default();
     for layer in layers {
@@ -410,6 +419,20 @@ pub fn run_with(
     }
     notes.append(&mut gathered.notes);
     notes.extend(hash_note);
+    let no_word_matched = gathered
+        .lists
+        .iter()
+        .all(|list| list.name != ListName::Keyword || list.keys.is_empty());
+    let term_hint = match &translation {
+        Some(translation) => {
+            notes.push(format!("{}.", translation.line()));
+            None
+        }
+        None if names_searched && no_word_matched && pinned.is_empty() => {
+            unknown_word_hint(conn, &request.query)
+        }
+        None => None,
+    };
 
     let memories_vote =
         tuning.memory_vote_weight > 0.0 && request.scope.includes(Layer::Code) && bundle_ok;
@@ -451,6 +474,7 @@ pub fn run_with(
         cached: pinned_answer.map(|answer| answer.provenance),
         hits,
         notes,
+        term_hint,
         stores: None,
     })
 }

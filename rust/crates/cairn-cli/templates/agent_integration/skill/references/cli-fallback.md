@@ -15,6 +15,8 @@ files before answering (`--no-refresh` skips that):
 - `cairn story --file story.md [--entry-id <id>] [--json]` -- map a story to its flow and
   report each acceptance criterion as found / NOT FOUND / unclear; `--confirm` stores the
   flow so matching stories answer from it, `--no-cache` searches afresh
+- `cairn term add <word> --code <code word> [--alias <word>]` -- once the user agrees, read a
+  business word as the code's word in stories; `cairn term list` / `remove`
 - `cairn memory record <type> "<title>"` -- capture a learning
 - `cairn memory forget <path>` -- permanently delete a memory
 - `cairn memory demote <path> --tier raw` -- demote to lower tier

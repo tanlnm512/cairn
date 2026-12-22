@@ -20,6 +20,8 @@ cite. Open a file only to confirm a cited line.
 | Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: `fuzzy=true` |
 | Why was it built this way | `search("<symbol>", scope="memory")` | thin: `scope="docs"` for wiki, compass and imported documents |
 
+Known business terms are read as code words (`Terms used`); add a new one with
+`cairn term add` only after the user confirms it.
 `explore` matches symbol names, not sentences: pass a symbol or one code
 word. Before an edit, one `explore` is enough unless the edit changes a
 public signature or contract; then widen with `get_callers(names=[...])`.

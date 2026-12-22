@@ -32,6 +32,8 @@ pub(crate) struct Transcript {
     pub(crate) tool_calls: usize,
     pub(crate) tool_errors: usize,
     pub(crate) denials: usize,
+    /// `cairn term add` calls: no user can approve one in a headless run.
+    pub(crate) terms_added: usize,
     /// Every model's input including cache reads and writes, subagents included.
     pub(crate) input_tokens: u64,
     pub(crate) output_tokens: u64,
@@ -152,6 +154,11 @@ pub(crate) fn parse(stream: &str) -> Transcript {
                         .entry(category(name, &block["input"]))
                         .or_default() += 1;
                     out.tool_calls += 1;
+                    out.terms_added += usize::from(
+                        block["input"]["command"]
+                            .as_str()
+                            .is_some_and(|command| command.contains("cairn term add")),
+                    );
                 }
             }
             Some("user") => {

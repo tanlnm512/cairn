@@ -27,9 +27,10 @@ pub fn render_text(response: &SearchResponse, surface: Surface) -> String {
     for (index, hit) in response.hits.iter().enumerate() {
         push_hit_block(&mut lines, index + 1, hit, workspace_of(response, index));
     }
-    if !response.notes.is_empty() {
+    let mut notes = all_notes(response).peekable();
+    if notes.peek().is_some() {
         lines.push(String::new());
-        lines.extend(response.notes.iter().map(|note| format!("Note: {note}")));
+        lines.extend(notes.map(|note| format!("Note: {note}")));
     }
     lines.join("\n")
 }
@@ -37,7 +38,7 @@ pub fn render_text(response: &SearchResponse, surface: Surface) -> String {
 /// The no-hit reply: the CLI's stderr line, or the MCP result suggesting a
 /// wider search.
 pub fn empty_text(response: &SearchResponse, surface: Surface) -> String {
-    match surface {
+    let empty = match surface {
         Surface::Cli => format!("No results for '{}'.", response.query),
         Surface::Mcp => format!(
             "No results for '{}' (scope {}, mode {}). Try scope all or mode keyword.",
@@ -45,7 +46,15 @@ pub fn empty_text(response: &SearchResponse, surface: Surface) -> String {
             response.scope.as_str(),
             response.mode.as_str()
         ),
+    };
+    match &response.term_hint {
+        Some(hint) => format!("{empty}\n{hint}"),
+        None => empty,
     }
+}
+
+fn all_notes(response: &SearchResponse) -> impl Iterator<Item = &String> {
+    response.notes.iter().chain(&response.term_hint)
 }
 
 /// The `--json` document; `errors` is present only with `--all-stores`.
@@ -66,7 +75,10 @@ pub fn render_json(response: &SearchResponse) -> Value {
         response.cached.as_ref().map_or(Value::Null, cached_json),
     );
     doc.insert("hits".into(), Value::Array(hits));
-    doc.insert("notes".into(), json!(response.notes));
+    doc.insert(
+        "notes".into(),
+        json!(all_notes(response).collect::<Vec<_>>()),
+    );
     if let Some(stores) = &response.stores {
         doc.insert("errors".into(), json!(stores.errors));
     }
@@ -277,6 +289,7 @@ mod tests {
             notes: vec![
                 "generated pages have no vectors and were not searched in semantic mode.".into(),
             ],
+            term_hint: None,
             stores: None,
         }
     }

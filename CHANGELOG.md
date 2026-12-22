@@ -13,6 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-22
+
+### Added
+
+- `cairn term add|list|remove` records business terms: words a team uses that
+  the code names differently, such as "bulletin" for `article`. Story checks,
+  `explore` and `search` read a known term as its code word and print
+  `Terms used`. Only code symbol lookups are translated; documents, memories,
+  semantic mode and `--all-stores` use the words as typed.
+- `cairn story --no-terms` checks a story without the recorded terms.
+- A Grep for a known term gets a hint naming the code word, and a short query
+  that matches nothing explains how to record a term once the user agrees.
+
 ## [0.27.0] - 2026-12-22
 
 ### Added
