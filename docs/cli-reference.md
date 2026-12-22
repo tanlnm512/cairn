@@ -75,7 +75,7 @@ conflict and passing both is a usage error (exit 2).
 | `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
-| `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache]` / `cairn story --recheck [FLOW] [--all]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it and renders it as a skill; `--recheck` re-runs confirmed flows against the current code (see [below](#cairn-story)) |
+| `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache] [--no-terms]` / `cairn story --recheck [FLOW] [--all]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it and renders it as a skill; `--no-terms` ignores the workspace's business terms; `--recheck` re-runs confirmed flows against the current code (see [below](#cairn-story)) |
 
 ### `cairn search`
 
@@ -216,6 +216,34 @@ is found) and the story is searched afresh. `--no-cache` always searches;
 is not counted, nothing expires, and `--confirm` is refused. JSON output
 of `--confirm` adds `confirmed` (memory id, confirmations, superseded id,
 step count, and the flow-skill report lines as `skills`).
+
+**Business terms.** `cairn term add <name> --code <word> [--alias <phrase>]...
+[--meaning <text>]` records that people say one word where the code uses
+another, as `terms/<slug>.md` in the knowledge bundle. The story's text, and
+the `explore` and `search` queries matched against accepted paths, then read
+the name and its aliases as the code word; plurals match, the longest phrase
+wins, and code is never reworded. The report names what it applied
+(`Terms used: bulletin = article`, JSON `terms_used`), and stored flows are
+compared by their original story text, so a new term applies to them too. A
+name or alias another term already has is refused; if hand-edited files make
+two terms claim one phrase, that phrase is left as written. `--no-terms`
+runs the story without them. `cairn term list [--json]` and
+`cairn term remove <name>` manage them.
+
+`cairn search` and MCP `explore` use the terms for symbol names: besides the
+query as typed they try the reworded query, its words run together
+(`delete bulletin` finds `deleteArticle`) and each code word, names covering
+more of the query first, and add `Terms used` to the answer. Documents and
+memories are still searched for the words as typed. A wildcard pattern or a
+query that already names a symbol is left alone, and so are semantic mode and
+`--all-stores`. A query of up to three plain words that nothing matches, in
+`search` by keyword or in `explore`, gets the `cairn term add` command to
+run once the user confirms the code's word. The `pre_search` hook names the
+code word when an agent greps for a known term.
+
+`Words not in the code` (JSON `unknown_words`) lists words of the title, the
+"I want" clause and the criteria that no symbol name or traced line contains:
+a term to add, a feature that is missing, or plain prose.
 
 **Stored stories and recheck.** A confirmed flow also stores the story
 text, each criterion's verdict, a hash per step over its evidence lines and
@@ -410,6 +438,7 @@ contested).
 | `cairn status` | graph, compass/wiki and memory-tier counts, and a parse-error total with the 5 most recent rows (the full list lives in the store: query `parse_errors`, or run `cairn doctor`) |
 | `cairn doctor [--json] [--fix]` | degradation check (exit 0 = PASS/WARN, 1 = FAIL). Store-internal checks (schema integrity, embedding backend, ANN index, embedding server, freshness, parse errors, resolver edge signals — WARN when reference edges predate the `edges` signal columns, run `cairn build` to rebuild — lock contention, tool health, memory staleness, effective config) plus `daemon` (which process serves `/mcp`), `agent_files` (WARN when the install manifests are older than the binary or predate manifests, with the `install-agents --refresh` commands as the hint, or when a refresh would keep hand-edited files), `environment` (store existence, client-registration consistency — FAIL on a provable wrong-store or unreachable daemon endpoint, or a hook command pointing at a missing cairn binary; cairn-owned stdio/SSE registrations are flagged and, under `--fix`, repointed to the URL+key form alongside repairing broken user-owned hook configs — platform supportability, binary coherence). `daemon`, `environment` and `agent_files` also run on the db-unavailable degraded path. `--json` always emits `checks`, `actions`, and `summary`; `--fix` reports each action with its `from`/`url` and backs up every rewritten file as a numbered `.bak`. |
 | `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks`/`--tokens` add telemetry sections, `--unused` lists MCP catalog tools never called; `--tool` filters the tool table and the `--tokens` section, and conflicts with `--builds`/`--quality`/`--contention`/`--tasks`/`--unused` — usage error; `--json` prints `[]` when there are no rows) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads; carries `embed_debt` and redacts secret-shaped and Windows-path strings) |
+| `cairn term add|list|remove` | business terms: the words people say for a code word, applied by [`cairn story`](#cairn-story) |
 | `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance, stale file/symbol references, the deterministic critic on one document. `validate-paths` is a manual command only — it backtick-verifies every concept's file/symbol refs, skips `_tasks/` and zero-reference concepts, reports the stale ones, and with `--mark` sets `stale: true` in their frontmatter (it never touches `valid_until`) |
 | `cairn viz [--export FILE]` | render graph diagrams (`--format mermaid|dot|json`, `--scope symbol|module|impact|repo|deps`); `--scope symbol|impact` requires `--symbol` (exit 2 otherwise); the impact scope's JSON metadata carries `total` and `truncated`; `--export` writes one self-contained HTML file via temp+rename; `--output <file>` and `--embed` (wrap the Mermaid in OKF markdown) both write through temp+rename too; `--embed` needs `--format mermaid` and excludes `--export` |
 | `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`, `pre_search`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work. `session_start` reads the workspace and global install manifests and, when either is older than the binary, prints a notice asking the agent to offer `cairn install-agents --refresh` or `--refresh --all-workspaces` to the user |
@@ -454,7 +483,8 @@ contested).
   `PascalCase`, optionally qualified or a glob file stem) and the store holds
   that name, or reads like a feature description of two or more plain words, it
   prints `additionalContext` naming the cairn call (`cairn def X` /
-  `callers` / `impact`, or `cairn story "…"` and `cairn search "…"`). It never blocks the tool,
+  `callers` / `impact`, or `cairn story "…"` and `cairn search "…"`); for a
+  [business term](#cairn-story) it names the code's word. It never blocks the tool,
   opens the store read-only, gives up silently after 120 ms, and prints nothing
   for plain words, `TODO`-style markers, regexes, unknown names or an
   uninitialized store. Cursor and the other clients get no such hook.

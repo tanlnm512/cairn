@@ -6,6 +6,7 @@ mod corpus;
 mod fixture;
 mod latency;
 mod metrics;
+mod terms;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -301,6 +302,7 @@ fn fixture_run(args: &Args, scratch: &Path) -> Result<u8, Halt> {
             ));
         }
     }
+    failed.extend(terms::check(&conn, &bundle, &env, &bench_root())?);
     if failed.is_empty() {
         println!("gate: pass");
         return Ok(0);

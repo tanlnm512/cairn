@@ -19,10 +19,13 @@ available; otherwise run the loop yourself:
    `file:line` links, the Mermaid diagram, and one line per acceptance
    criterion: found (with the evidence line), NOT FOUND, or unclear. Open
    the cited steps before calling a NOT FOUND a gap.
-3. Ask whether the flow is right. Re-run on corrections: another entry point
+3. For `Words not in the code` that clearly name something the code calls
+   differently, propose the match; only after the user agrees run
+   `cairn term add <word> --code <code word>` and re-run the story.
+4. Ask whether the flow is right. Re-run on corrections: another entry point
    → `entry` or `entry_id` from the candidates; extra context → add it to
    the story text; steps to leave out → drop them from the report.
-4. Only when the user confirms, record the flow:
+5. Only when the user confirms, record the flow:
    `record_memory(type="flow", title="<story title>", body="<story text as traced>", entry_id="<id when not the top entry>")`
    (CLI: `cairn story --file <path> --confirm`). The flow becomes the
    `cairn-flow-<slug>` skill; `cairn story --recheck <slug>` later reports

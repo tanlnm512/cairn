@@ -115,6 +115,30 @@ struct GapFile {
     gaps: Vec<Gap>,
 }
 
+#[derive(Deserialize, Clone)]
+pub(crate) struct BenchTerm {
+    pub(crate) term: String,
+    pub(crate) code: String,
+    #[serde(default)]
+    pub(crate) aliases: Vec<String>,
+}
+
+impl BenchTerm {
+    /// The `cairn term add` arguments that store it.
+    pub(crate) fn add_args(&self) -> Vec<&str> {
+        let mut args = vec!["term", "add", &self.term, "--code", &self.code];
+        for alias in &self.aliases {
+            args.extend(["--alias", alias]);
+        }
+        args
+    }
+}
+
+#[derive(Deserialize)]
+struct TermFile {
+    terms: Vec<BenchTerm>,
+}
+
 pub(crate) struct GrepBaseline {
     pub(crate) tokens: usize,
     pub(crate) files_read: usize,
@@ -154,6 +178,46 @@ pub(crate) fn load_stories(root: &Path) -> Result<Vec<Story>, String> {
             })
         })
         .collect()
+}
+
+/// A story told in business words, with the title of the original it rewords.
+pub(crate) struct Retold {
+    pub(crate) original_title: String,
+    pub(crate) story: Story,
+}
+
+pub(crate) struct Reworded {
+    pub(crate) terms: Vec<BenchTerm>,
+    pub(crate) stories: Vec<Retold>,
+}
+
+/// The business terms every bench that uses business words shares.
+pub(crate) fn load_terms(root: &Path) -> Result<Vec<BenchTerm>, String> {
+    let path = root.join("reworded").join("terms.json");
+    let file: TermFile = serde_json::from_str(&read(&path)?)
+        .map_err(|err| format!("parse {}: {err}", path.display()))?;
+    Ok(file.terms)
+}
+
+pub(crate) fn load_reworded(root: &Path, stories: &[Story]) -> Result<Reworded, String> {
+    let dir = root.join("reworded");
+    let mut retold = Vec::new();
+    for original in stories {
+        let path = dir.join(format!("{}.md", original.name));
+        if path.exists() {
+            let title = original.text.lines().next().unwrap_or_default();
+            let mut story = original.clone();
+            story.text = read(&path)?;
+            retold.push(Retold {
+                original_title: title.trim_start_matches("# ").to_string(),
+                story,
+            });
+        }
+    }
+    Ok(Reworded {
+        terms: load_terms(root)?,
+        stories: retold,
+    })
 }
 
 pub(crate) fn load_gaps(root: &Path) -> Result<Vec<Gap>, String> {

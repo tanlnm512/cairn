@@ -20,6 +20,9 @@ off.
   - `knowledge/` — knowledge documents.
   - `wiki/pages/` and `compass/` — generated pages.
 - `queries.json` — the fixture queries.
+- `term-queries.json` — queries in business words, run last without and then
+  with the terms of `../reworded/terms.json`; each labelled symbol must reach
+  the top 10 once the terms are known.
 - `cairn-queries.json` — the query set run over a cairn checkout given
   by path; it only reports.
 

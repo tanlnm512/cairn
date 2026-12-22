@@ -10,7 +10,8 @@ use serde_json::{Value, json};
 use super::path_cache::{self, Hit, Lookup, NewPath, PathStep, Provenance, Recorded, StoryRecord};
 use super::story_entry::{Candidate, Entry, Route, candidates};
 use super::story_gaps::{Status, Verdict, judge};
-use super::story_text::{ParsedStory, Vocabulary, concepts, parse_story};
+use super::story_text::{ParsedStory, Vocabulary, concepts, parse_story, recognized};
+use super::terms::{Lexicon, terms_line};
 use crate::graph::{FlowNode, SymbolRow, find_definition, find_definition_by_id, trace_flow_opts};
 use crate::tools_km::{Bundle, ToolError};
 
@@ -29,10 +30,12 @@ pub struct StoryOptions<'a> {
     /// Candidates listed besides the traced entry.
     pub candidates: usize,
     pub max_depth: i64,
-    /// Knowledge bundle holding accepted paths; None skips the path cache.
+    /// Knowledge bundle holding accepted paths and business terms; None uses neither.
     pub bundle: Option<&'a Bundle>,
     /// Answer from an accepted path when one matches the story.
     pub cache: bool,
+    /// Read business terms as the code words they stand for.
+    pub terms: bool,
     /// A cache hit may count its reuse and a stale path may expire.
     pub writable: bool,
 }
@@ -46,6 +49,7 @@ impl Default for StoryOptions<'_> {
             max_depth: 8,
             bundle: None,
             cache: true,
+            terms: true,
             writable: false,
         }
     }
@@ -141,6 +145,8 @@ pub struct StoryFlow {
     verdicts: Vec<Verdict>,
     truncated: bool,
     cached: Option<Provenance>,
+    /// Asked-for words neither the symbol names nor the traced lines carry.
+    unknown_words: Vec<String>,
 }
 
 struct Helpers<'a> {
@@ -475,7 +481,11 @@ pub fn story_flow(
     text: &str,
     opts: &StoryOptions<'_>,
 ) -> Result<StoryFlow, rusqlite::Error> {
-    let story = parse_story(text);
+    let lexicon = match opts.bundle {
+        Some(bundle) if opts.terms => Lexicon::load(bundle),
+        _ => Lexicon::default(),
+    };
+    let story = parse_story(text, &lexicon);
     let vocab = Vocabulary::load(conn)?;
     let mut sources = Sources::new(conn, workspace)?;
     let chosen = opts.entry.is_some() || opts.entry_id.is_some();
@@ -487,6 +497,7 @@ pub fn story_flow(
             tools: &["story"],
             writable: opts.writable,
             count_reuse: opts.writable,
+            lexicon: &lexicon,
         };
         if let Some(hit) =
             path_cache::lookup(conn, bundle, &mut sources, &story.weights, &vocab, &how)
@@ -495,6 +506,7 @@ pub fn story_flow(
             let steps = replay(&mut sources, &hit);
             let verdicts = judge(&story, &steps, &vocab);
             return Ok(StoryFlow {
+                unknown_words: unknown_words(&story, &steps, &vocab),
                 text: text.to_string(),
                 story,
                 shown: 0,
@@ -530,6 +542,7 @@ pub(crate) fn trace_entry(
     conn: &Connection,
     workspace: &Path,
     text: &str,
+    lexicon: &Lexicon,
     entry: Candidate,
     max_depth: i64,
 ) -> Result<StoryFlow, rusqlite::Error> {
@@ -539,7 +552,7 @@ pub(crate) fn trace_entry(
         conn,
         &mut sources,
         text,
-        parse_story(text),
+        parse_story(text, lexicon),
         &vocab,
         Some((entry, "entry")),
         max_depth,
@@ -579,6 +592,7 @@ fn trace(
         judge(&story, &steps, vocab)
     };
     StoryFlow {
+        unknown_words: unknown_words(&story, &steps, vocab),
         text: text.to_string(),
         story,
         shown: 0,
@@ -591,6 +605,23 @@ fn trace(
         truncated,
         cached: None,
     }
+}
+
+/// Words the story asks about that the code never uses, in alphabetical order.
+fn unknown_words(story: &ParsedStory, steps: &[Step], vocab: &Vocabulary) -> Vec<String> {
+    let traced: HashSet<String> = steps
+        .iter()
+        .flat_map(|s| &s.evidence_lines)
+        .flat_map(|(_, text)| concepts(text))
+        .collect();
+    let mut words: Vec<String> = story
+        .asked()
+        .filter(|c| !vocab.names(c) && !traced.contains(*c) && !recognized(c))
+        .map(|c| story.word(c).to_string())
+        .collect();
+    words.sort();
+    words.dedup();
+    words
 }
 
 /// The source a step covers, hashed with where it sits.
@@ -771,6 +802,10 @@ impl StoryFlow {
         if let Some(cached) = &self.cached {
             out.push(cached.line("--no-cache (cache=false)"));
         }
+        let used = self.story.terms_used();
+        if !used.is_empty() {
+            out.push(terms_line(used));
+        }
         let others: Vec<&Candidate> = self
             .candidates
             .iter()
@@ -852,6 +887,12 @@ impl StoryFlow {
                 None => format!("no traced step mentions: {}", self.words(&verdict.missing)),
             };
             out.push(format!("  {} {status:<9} {line}", verdict.id));
+        }
+        if !self.unknown_words.is_empty() {
+            out.push(format!(
+                "Words not in the code: {}",
+                self.unknown_words.join(", ")
+            ));
         }
         out.push("Diagram:".to_string());
         out.push(self.mermaid());
@@ -937,6 +978,16 @@ impl StoryFlow {
         });
         if let Some(cached) = &self.cached {
             out["cached"] = cached.to_json();
+        }
+        let used = self.story.terms_used();
+        if !used.is_empty() {
+            out["terms_used"] = used
+                .iter()
+                .map(|u| json!({"phrase": u.phrase, "term": u.term, "code": u.code}))
+                .collect();
+        }
+        if !self.unknown_words.is_empty() {
+            out["unknown_words"] = json!(self.unknown_words);
         }
         out
     }
@@ -1086,7 +1137,8 @@ mod tests {
         let flows = confirmed_flows(&bundle);
         assert_eq!(flows.len(), 1);
         assert_eq!(flows[0].story.as_deref(), Some(story));
-        let check = || recheck(&conn, &dir, &confirmed_flows(&bundle)[0], 8).expect("recheck");
+        let check =
+            || recheck(&conn, &dir, &bundle, &confirmed_flows(&bundle)[0], 8).expect("recheck");
         assert_eq!(check().health, Health::Unchanged, "{:?}", check());
 
         std::fs::write(

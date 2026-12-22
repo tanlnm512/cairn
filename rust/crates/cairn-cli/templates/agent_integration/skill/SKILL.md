@@ -37,7 +37,11 @@ Deeper material, loaded on demand:
 | What do the workspace's imported documents say about X | `search("X", scope="docs")`, then `wiki_read(page)` on a passage hit's page | a passage hit names the page id and heading path; `section="<heading path>"` reads just that section |
 
 `explore` matches symbol names, not sentences: pass a symbol or one code
-word (`refund`, `cancelOrder`), never the question. Stop when the answer
+word (`refund`, `cancelOrder`), never the question. Use the user's own word
+for a thing as is: `explore`, `search` and story checks read known business
+terms as code words and say so (`Terms used`). When a reply says no symbol name
+contains the word, find what the code calls it, ask the user to confirm, and
+only then run the `cairn term add` it names. Stop when the answer
 is in hand. Cite `file:line` from the tool output and open a file only to
 confirm a line or read code the tool did not show.
 
@@ -69,6 +73,11 @@ Cairn never fetches tickets: the user pastes the story or names a file.
    `record_memory(type="flow", title="<story title>", body="<the story text as traced>", entry_id="<id when not the top entry>")`.
    Matching stories then answer from it (a `Cached:` line) until a symbol
    it names is renamed or removed.
+5. `Words not in the code` may be business words for something the code names
+   differently. When the code makes the match clear, propose it ("is a
+   bulletin an `Article` here?") and only after the user says yes run
+   `cairn term add Bulletin --code article`, then re-run the story. Report
+   the `Terms used` line: a wrong term can make a missing rule look present.
 
 The `flow-analyst` agent runs this loop read-only and hands back the
 `record_memory` call; make that call once the user approves.

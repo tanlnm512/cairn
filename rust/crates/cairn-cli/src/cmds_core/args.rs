@@ -557,6 +557,9 @@ pub struct StoryArgs {
     /// Search afresh even when a confirmed flow matches the story.
     #[arg(long = "no-cache")]
     pub no_cache: bool,
+    /// Ignore the workspace's business terms, to compare the report without them.
+    #[arg(long = "no-terms", conflicts_with_all = ["confirm", "recheck"])]
+    pub no_terms: bool,
     /// Re-run confirmed flows against the current code and report drift and new gaps: the
     /// flow named by memory id, slug or title, or every confirmed flow.
     #[arg(long = "recheck", value_name = "FLOW", num_args = 0..=1, default_missing_value = "",
@@ -565,7 +568,7 @@ pub struct StoryArgs {
     /// With --recheck: every confirmed flow.
     #[arg(long = "all", requires = "recheck")]
     pub all: bool,
-    /// Knowledge bundle holding confirmed flows (default: the store's `.knowledge`).
+    /// Knowledge bundle holding confirmed flows and terms (default: the store's `.knowledge`).
     #[arg(long = "knowledge")]
     pub knowledge: Option<String>,
     /// SQLite DB path.

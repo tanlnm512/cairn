@@ -1,13 +1,14 @@
 //! Code layer: the symbol keyword and vector rankings, hit details and the rerank stage.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 
 use super::fuse::Fused;
 use super::{CodeHit, Gathered, Item, LayerCtx, ListName};
+use crate::tools_flow::Translation;
 use crate::tools_search::{
-    SemanticEnv, SemanticMatch, dense_symbols, keyword_symbols, rerank_symbols,
+    SemanticEnv, SemanticMatch, SymbolRow, dense_symbols, keyword_symbols, rerank_symbols,
 };
 
 /// One symbol found by a code ranking.
@@ -36,11 +37,31 @@ pub(super) fn vectors_exist(conn: &Connection, env: &SemanticEnv) -> bool {
     .is_ok()
 }
 
+/// Symbols whose names match the query; those its business terms stand for come first.
+fn keyword_rows(ctx: &LayerCtx<'_>, kind: Option<&str>) -> Result<Vec<SymbolRow>, rusqlite::Error> {
+    let mut patterns = ctx
+        .translation
+        .map(Translation::patterns)
+        .unwrap_or_default();
+    patterns.push(ctx.request.query.clone());
+    let mut seen = HashSet::new();
+    let mut rows = Vec::new();
+    for pattern in patterns {
+        let matched = keyword_symbols(ctx.conn, &pattern, kind, ctx.pool as i64)?;
+        rows.extend(matched.into_iter().filter(|r| seen.insert(r.id.clone())));
+    }
+    if let Some(translation) = ctx.translation {
+        rows.sort_by_key(|row| std::cmp::Reverse(translation.coverage(&row.name)));
+    }
+    rows.truncate(ctx.pool);
+    Ok(rows)
+}
+
 /// Add the code keyword and vector lists the mode asks for.
 pub(super) fn gather(ctx: &LayerCtx<'_>, out: &mut Gathered) {
     let kind = ctx.request.kind.as_deref();
     if ctx.request.mode.uses_keyword() {
-        match keyword_symbols(ctx.conn, &ctx.request.query, kind, ctx.pool as i64) {
+        match keyword_rows(ctx, kind) {
             Ok(rows) => out.add(
                 ListName::Keyword,
                 rows.into_iter()

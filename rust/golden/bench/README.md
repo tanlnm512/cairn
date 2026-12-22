@@ -14,6 +14,10 @@ Inputs and the recorded baseline of `cargo xtask flow-bench`.
 - `gaps.json` — planted gaps: each replaces one exact `find` string in
   `file` with `replace` in a temp copy, which breaks exactly one
   `criterion` of `story`.
+- `reworded/` — the stories told in business words (`<name>.md`, same answers)
+  and `terms.json`, the business terms that map those words to the code's. The
+  `reworded` pass runs them without and then with the terms, against the flows
+  the `repeat` pass confirmed.
 - `baseline.json` — the recorded report `--compare` gates against.
 - `agent-eval/` — tasks and baseline of `cargo xtask agent-eval`, which runs
   a real agent on this fixture (local only; see its README).

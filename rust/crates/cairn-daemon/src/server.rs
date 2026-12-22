@@ -69,6 +69,7 @@ Tool routing:
 - exact name: find_definition; partial or wildcard name (mode keyword): search
 - meaning across code, docs and memories: search
 - how X works: explore
+- a business word the code names differently (known terms are read as code words): search, explore
 - before an edit: search, file_api
 - callers, callees, blast radius: get_callers, get_callees, impact_analysis, cross_repo_deps
 - past decisions (scope memory): search

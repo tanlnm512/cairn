@@ -147,8 +147,8 @@ fn edited_file_path(data: &Map<String, Value>) -> Option<String> {
 /// Hint the cairn call for a symbol or business-phrase Grep/Glob. Silent when
 /// nothing useful applies; the tool call itself is never blocked.
 fn pre_search(data: &Map<String, Value>) {
-    let db = crate::store_paths::resolve_store(None).db;
-    if let Some(context) = search_hint::hint_for(data, db) {
+    let store = crate::store_paths::resolve_store(None);
+    if let Some(context) = search_hint::hint_for(data, store.db, store.knowledge) {
         println!("{}", search_hint::hook_output(&context));
     }
 }

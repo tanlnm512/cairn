@@ -359,15 +359,13 @@ fn no_hit_search_says_so_and_exits_one_in_text_and_json() {
     let ws = Ws::new("search-nohit");
     ws.write("repo/mod.py", "def post_ledger():\n    return 1\n");
     ws.build();
+    let empty = "No results for 'zzqvoid'.\nNo symbol name contains 'zzqvoid'. If the code calls it \
+                 something else, ask the user to confirm, then run `cairn term add \"zzqvoid\" \
+                 --code <code word>`.\n";
     let text = ws.search(&["zzqvoid"]);
     assert_eq!(text.code, Some(1), "{}", text.report());
     assert!(text.stdout.is_empty(), "{}", text.report());
-    assert_eq!(
-        text.stderr,
-        "No results for 'zzqvoid'.\n",
-        "{}",
-        text.report()
-    );
+    assert_eq!(text.stderr, empty, "{}", text.report());
 
     let doc = ws.search(&["zzqvoid", "--json"]);
     assert_eq!(doc.code, Some(1), "{}", doc.report());
@@ -377,12 +375,7 @@ fn no_hit_search_says_so_and_exits_one_in_text_and_json() {
         "{}",
         doc.report()
     );
-    assert_eq!(
-        doc.stderr,
-        "No results for 'zzqvoid'.\n",
-        "{}",
-        doc.report()
-    );
+    assert_eq!(doc.stderr, empty, "{}", doc.report());
 }
 
 #[test]

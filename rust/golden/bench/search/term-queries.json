@@ -1,0 +1,40 @@
+{
+  "fixture": "conduit-mini",
+  "queries": [
+    {
+      "id": "B01",
+      "query": "delete bulletin",
+      "relevant": [
+        "code:src/controllers/articles.controller.ts#deleteArticle"
+      ]
+    },
+    {
+      "id": "B02",
+      "query": "post remark",
+      "relevant": [
+        "code:src/services/comment.service.ts#postComment"
+      ]
+    },
+    {
+      "id": "B03",
+      "query": "subscribe bio",
+      "relevant": [
+        "code:src/services/profile.service.ts#followProfile"
+      ]
+    },
+    {
+      "id": "B04",
+      "query": "bookmark bulletins",
+      "relevant": [
+        "code:src/controllers/articles.controller.ts#favoriteArticle"
+      ]
+    },
+    {
+      "id": "B05",
+      "query": "handle",
+      "relevant": [
+        "code:src/repositories/user.repository.ts#findUserByUsername"
+      ]
+    }
+  ]
+}

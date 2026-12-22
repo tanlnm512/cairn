@@ -21,6 +21,7 @@ use super::memory::{
 };
 use super::skill::skill_generate;
 use super::task_queue::{task_claim, task_complete, task_drop, task_list, task_show};
+use super::term::run_term;
 use super::wiki::{wiki_enrich, wiki_export, wiki_generate, wiki_retry, wiki_status};
 use super::wiki_documents::{wiki_import, wiki_remove, wiki_show};
 use super::workflow::{workflow_add, workflow_sync, workflow_trace};
@@ -55,6 +56,7 @@ pub fn run(command: KnowledgeCommand) -> ExitCode {
             ),
         },
         KnowledgeCommand::Task { command } => run_task(command),
+        KnowledgeCommand::Term { command } => run_term(command),
         KnowledgeCommand::Validate { knowledge } => validate_cmd(knowledge.as_deref()),
         KnowledgeCommand::ValidatePaths {
             db,

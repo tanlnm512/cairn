@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use crate::flow_bench::corpus::{self, FIXTURE, Gap};
+use crate::flow_bench::corpus::{self, BenchTerm, FIXTURE, Gap};
 use crate::flow_bench::git_init;
 
 /// Built-in tools the session has; the rest of Claude Code's tools stay off.
@@ -129,9 +129,14 @@ fn write_mcp_config(sandbox: &Sandbox, port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Copy the fixture into `dir` (planting `gap`), index it, install the agent integration
-/// for Claude Code, and serve its store from a private daemon.
-pub(crate) fn prepare(cairn: &Path, dir: &Path, gap: Option<&Gap>) -> Result<Sandbox, String> {
+/// Copy the fixture into `dir` (planting `gap`), index it, add `terms`, install the agent
+/// integration for Claude Code, and serve its store from a private daemon.
+pub(crate) fn prepare(
+    cairn: &Path,
+    dir: &Path,
+    gap: Option<&Gap>,
+    terms: &[BenchTerm],
+) -> Result<Sandbox, String> {
     let workspace = dir.join(FIXTURE);
     corpus::copy_tree(&corpus::bench_root().join(FIXTURE), &workspace)?;
     if let Some(gap) = gap {
@@ -152,6 +157,11 @@ pub(crate) fn prepare(cairn: &Path, dir: &Path, gap: Option<&Gap>) -> Result<San
         .arg("--workspace")
         .arg(&workspace);
     run_checked(init, "cairn init")?;
+    for term in terms {
+        let mut add = scrubbed(cairn, &home, &bin);
+        add.current_dir(&workspace).args(term.add_args());
+        run_checked(add, "cairn term add")?;
+    }
     let mut install = scrubbed(cairn, &home, &bin);
     // A private HOME keeps the installer's global-hook repair away from the real ~/.claude.
     install

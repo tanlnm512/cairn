@@ -1883,3 +1883,68 @@ fn wiki_export_refuses_a_page_key_that_escapes_the_directory() {
         "the escaping page is not exported"
     );
 }
+
+#[test]
+fn a_term_maps_a_business_word_until_it_is_removed() {
+    let fx = Fixture::new("term-cli");
+    build_chain(&fx);
+    let (_, bundle) = bundle(&fx);
+    let run = |args: &[&str], env: &[(&str, &str)]| {
+        let store = ["--db", fx.db.as_str(), "--knowledge", bundle.as_str()];
+        cli(&fx, &[args, &store[..]].concat(), env)
+    };
+    let story = ["story", "Start the kickoff"];
+    let unmapped = |run: Run| {
+        assert_eq!(run.code, Some(1), "{}", run.stderr);
+        assert!(run.stdout.contains("No entry point"), "{}", run.stdout);
+    };
+    unmapped(run(&story, &[]));
+    let search = ["search", "kickoff", "--scope", "code", "--mode", "keyword"];
+    let nothing = run(&search, &[]);
+    assert_eq!(nothing.code, Some(1), "{}", nothing.stdout);
+    assert!(
+        nothing
+            .stderr
+            .contains("cairn term add \"kickoff\" --code <code word>"),
+        "{}",
+        nothing.stderr
+    );
+
+    let add = ["term", "add", "Kickoff", "--code", "entry"];
+    let refused = run(&add, &[("CAIRN_READ_ONLY", "1")]);
+    assert_eq!(refused.code, Some(1), "{}", refused.stdout);
+    let added = run(&add, &[]);
+    assert_eq!(added.code, Some(0), "{}", added.stderr);
+    let taken = run(
+        &[
+            "term", "add", "Launch", "--code", "one", "--alias", "kickoffs",
+        ],
+        &[],
+    );
+    assert_eq!(taken.code, Some(1), "{}", taken.stdout);
+    assert!(taken.stderr.contains("already belongs"), "{}", taken.stderr);
+
+    let mapped = run(&story, &[]);
+    assert_eq!(mapped.code, Some(0), "{}", mapped.stderr);
+    assert!(
+        mapped.stdout.contains("Terms used: kickoff = entry"),
+        "{}",
+        mapped.stdout
+    );
+    unmapped(run(&["story", "Start the kickoff", "--no-terms"], &[]));
+    let found = run(&search, &[]);
+    assert_eq!(found.code, Some(0), "{}", found.stderr);
+    assert!(
+        found.stdout.contains("1. [code] function entry"),
+        "{}",
+        found.stdout
+    );
+    assert!(
+        found.stdout.contains("Note: Terms used: kickoff = entry."),
+        "{}",
+        found.stdout
+    );
+
+    assert_eq!(run(&["term", "remove", "kickoff"], &[]).code, Some(0));
+    unmapped(run(&story, &[]));
+}

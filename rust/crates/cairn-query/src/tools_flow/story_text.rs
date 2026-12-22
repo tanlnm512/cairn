@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rusqlite::Connection;
 
+use super::terms::Lexicon;
+
 /// Region weights for story concepts: the title names the feature, the "I want" clause its action.
 const TITLE_WEIGHT: f64 = 3.0;
 const WANT_WEIGHT: f64 = 2.0;
@@ -304,9 +306,31 @@ pub(crate) struct ParsedStory {
     pub criteria: Vec<Criterion>,
     pub weights: BTreeMap<String, f64>,
     words: BTreeMap<String, String>,
+    terms_used: Vec<TermUse>,
+}
+
+/// A business term the story used: the phrase as written and what it was read as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermUse {
+    pub phrase: String,
+    pub term: String,
+    pub code: String,
 }
 
 impl ParsedStory {
+    /// Each term once, in story order.
+    pub fn terms_used(&self) -> &[TermUse] {
+        &self.terms_used
+    }
+
+    /// Words of the title, the "I want" clause and the criteria.
+    pub fn asked(&self) -> impl Iterator<Item = &String> {
+        self.weights.iter().filter_map(|(concept, weight)| {
+            let in_criteria = || self.criteria.iter().any(|c| c.concepts.contains(concept));
+            (*weight >= WANT_WEIGHT || in_criteria()).then_some(concept)
+        })
+    }
+
     /// The story's own word for a concept, for display.
     pub fn word<'a>(&'a self, concept: &'a str) -> &'a str {
         self.words.get(concept).map_or(concept, String::as_str)
@@ -375,12 +399,37 @@ fn fold(stemmed: String) -> String {
         .map_or(stemmed, |(concept, _)| (*concept).to_string())
 }
 
-/// (concept, the words it came from) of prose or code, in text order with repeats.
-fn concept_words(text: &str) -> Vec<(String, String)> {
+/// How many words a plain-language query has; None when it holds an identifier or symbols.
+pub(crate) fn query_words(query: &str) -> Option<usize> {
+    let tokens: Vec<&str> = query.split_whitespace().collect();
+    let plain = tokens
+        .iter()
+        .all(|t| t.chars().all(char::is_alphabetic) && split_words(t).len() == 1);
+    (plain && !tokens.is_empty()).then_some(tokens.len())
+}
+
+/// The stems a phrase is compared by.
+pub(crate) fn phrase_stems(phrase: &str) -> Vec<String> {
+    split_words(phrase).iter().map(|w| stem(w)).collect()
+}
+
+/// (concept, the words it came from) of prose or code, in text order with repeats; phrases
+/// the lexicon knows become the code's concepts and are added to `used`.
+fn concept_words(text: &str, lexicon: &Lexicon, used: &mut Vec<TermUse>) -> Vec<(String, String)> {
     let words = split_words(text);
+    let stems: Vec<String> = words.iter().map(|w| stem(w)).collect();
     let mut out = Vec::new();
     let mut i = 0;
     'words: while i < words.len() {
+        if let Some((rule, len)) = lexicon.match_at(&stems[i..]) {
+            let phrase = words[i..i + len].join(" ");
+            out.extend(rule.concepts.iter().map(|c| (c.clone(), phrase.clone())));
+            if !used.iter().any(|u| u.term == rule.term) {
+                used.push(rule.used_as(phrase));
+            }
+            i += len;
+            continue;
+        }
         for (run, concept) in PHRASES {
             if words.len() - i >= run.len() && run.iter().zip(&words[i..]).all(|(a, b)| a == b) {
                 out.push(((*concept).to_string(), run.join(" ")));
@@ -403,7 +452,18 @@ fn concept_words(text: &str) -> Vec<(String, String)> {
 
 /// Concepts of prose or code, in text order with repeats.
 pub(crate) fn concepts(text: &str) -> Vec<String> {
-    concept_words(text).into_iter().map(|(c, _)| c).collect()
+    concept_words(text, &Lexicon::default(), &mut Vec::new())
+        .into_iter()
+        .map(|(c, _)| c)
+        .collect()
+}
+
+/// Concepts of story or query text, with business terms read as code words.
+pub(crate) fn spoken_concepts(text: &str, lexicon: &Lexicon) -> Vec<String> {
+    concept_words(text, lexicon, &mut Vec::new())
+        .into_iter()
+        .map(|(c, _)| c)
+        .collect()
 }
 
 fn heading(line: &str) -> Option<String> {
@@ -490,7 +550,7 @@ fn want_clause(narrative: &str) -> (String, String) {
 
 /// Parse a story: a `#` heading or first line is the title; criteria come from an
 /// "Acceptance criteria" section's list items or `AC<n>` lines anywhere.
-pub(crate) fn parse_story(text: &str) -> ParsedStory {
+pub(crate) fn parse_story(text: &str, lexicon: &Lexicon) -> ParsedStory {
     let mut title = String::new();
     let mut narrative: Vec<&str> = Vec::new();
     let mut items: Vec<(Option<String>, String)> = Vec::new();
@@ -538,15 +598,16 @@ pub(crate) fn parse_story(text: &str) -> ParsedStory {
         .enumerate()
         .map(|(i, (id, text))| Criterion {
             id: id.unwrap_or_else(|| format!("AC{}", i + 1)),
-            concepts: concepts(&text),
+            concepts: spoken_concepts(&text, lexicon),
             text,
         })
         .collect();
     let (want, rest) = want_clause(&narrative.join(" "));
     let mut weights: BTreeMap<String, f64> = BTreeMap::new();
     let mut words: BTreeMap<String, String> = BTreeMap::new();
+    let mut terms_used = Vec::new();
     let mut weigh = |text: &str, weight: f64| {
-        for (concept, word) in concept_words(text) {
+        for (concept, word) in concept_words(text, lexicon, &mut terms_used) {
             words.entry(concept.clone()).or_insert(word);
             let slot = weights.entry(concept).or_insert(0.0);
             *slot = slot.max(weight);
@@ -563,6 +624,7 @@ pub(crate) fn parse_story(text: &str) -> ParsedStory {
         criteria,
         weights,
         words,
+        terms_used,
     }
 }
 
@@ -636,6 +698,7 @@ mod tests {
         let story = parse_story(
             "# Delete an article\n\nAs an author, I want to delete my articles so that they vanish.\n\n\
              ## Acceptance criteria\n\n1. Missing articles return not found.\n2. Only the author\n   can delete it.\n",
+            &Lexicon::default(),
         );
         assert_eq!(story.title, "Delete an article");
         let ids: Vec<&str> = story.criteria.iter().map(|c| c.id.as_str()).collect();
@@ -645,7 +708,10 @@ mod tests {
         assert!(!story.is_topic("author"));
         assert_eq!(story.weights.get("vanish"), Some(&OTHER_WEIGHT));
         assert_eq!(story.weights.get("articl"), Some(&TITLE_WEIGHT));
-        let inline = parse_story("Users can follow writers\nAC1: following yourself is rejected");
+        let inline = parse_story(
+            "Users can follow writers\nAC1: following yourself is rejected",
+            &Lexicon::default(),
+        );
         assert_eq!(inline.title, "Users can follow writers");
         assert_eq!(inline.criteria[0].id, "AC1");
         assert!(inline.criteria[0].concepts.contains(&"self".to_string()));

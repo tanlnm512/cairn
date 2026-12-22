@@ -3,6 +3,7 @@
 
 pub(crate) mod corpus;
 mod repeat;
+mod reworded;
 pub(crate) mod score;
 
 use std::fs;
@@ -358,12 +359,18 @@ fn measure(cairn: &Cairn, scratch: &Path) -> Result<Value, String> {
     } else {
         Value::Null
     };
+    let reworded = if available.contains(&"story") {
+        bench.reworded_block(&clean, &corpus::load_reworded(&root, &stories)?)?
+    } else {
+        Value::Null
+    };
     Ok(json!({
         "fixture": FIXTURE,
         "stories": stories.len(),
         "primary": available.first().copied().unwrap_or_default(),
         "approaches": approaches,
         "repeat": repeat,
+        "reworded": reworded,
         "grep_baseline": grep,
     }))
 }
@@ -406,6 +413,7 @@ fn regressions(baseline: &Value, now: &Value, tolerance: f64) -> Vec<String> {
         }
     }
     found.extend(repeat::regressions(baseline, now, tolerance));
+    found.extend(reworded::regressions(baseline, now));
     found
 }
 
@@ -437,6 +445,17 @@ fn print_summary(report: &Value) {
             repeat["run2_tokens"],
             repeat["latency_ms"]["run1"],
             repeat["latency_ms"]["run2"]
+        );
+    }
+    let reworded = &report["reworded"]["totals"];
+    if reworded.is_object() {
+        println!(
+            "reworded    criteria={} (without terms {}) flows_reused={}/{} (without terms {})",
+            reworded["criteria_located"],
+            reworded["criteria_located_without_terms"],
+            reworded["flows_reused"],
+            reworded["stories"],
+            reworded["flows_reused_without_terms"]
         );
     }
     let grep = &report["grep_baseline"]["totals"];

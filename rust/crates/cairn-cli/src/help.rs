@@ -73,6 +73,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "compass",
             "skill",
             "task",
+            "term",
             "validate",
             "validate-paths",
             "verify",
