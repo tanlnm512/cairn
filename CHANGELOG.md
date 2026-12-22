@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-22
+
 ### Added
 
 - `cairn term add|list|remove` records business terms: words a team uses that
