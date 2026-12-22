@@ -209,11 +209,14 @@ fn embed_query_hash_is_deterministic() {
 
 #[test]
 fn cleartext_http_off_loopback_requires_opt_in() {
+    let _guard = crate::EMBED_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
     let err = super::parse_http_url("http://gpu.internal:8000/v1").expect_err("remote cleartext");
     assert!(err.contains("gpu.internal"), "{err}");
     assert!(err.contains("CAIRN_EMBED_ALLOW_REMOTE_HTTP=1"), "{err}");
     let saved = std::env::var("CAIRN_EMBED_ALLOW_REMOTE_HTTP").ok();
-    // SAFETY: no other test reads this var; restored before returning.
+    // SAFETY: serialized by EMBED_ENV_LOCK; restored before returning.
     unsafe { std::env::set_var("CAIRN_EMBED_ALLOW_REMOTE_HTTP", "1") };
     assert_eq!(
         super::parse_http_url("http://gpu.internal:8000/v1"),
@@ -238,9 +241,12 @@ fn cleartext_http_off_loopback_requires_opt_in() {
 
 #[test]
 fn server_base_url_validates_the_configured_transport() {
+    let _guard = crate::EMBED_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
     let saved_base = std::env::var("CAIRN_EMBED_BASE_URL").ok();
     let saved_opt = std::env::var("CAIRN_EMBED_ALLOW_REMOTE_HTTP").ok();
-    // SAFETY: these vars are private to this test; restored before returning.
+    // SAFETY: serialized by EMBED_ENV_LOCK; restored before returning.
     unsafe { std::env::set_var("CAIRN_EMBED_BASE_URL", "http://gpu.internal:8000/v1") };
     let err = super::server_base_url("server").expect_err("remote cleartext base");
     assert!(err.contains("CAIRN_EMBED_ALLOW_REMOTE_HTTP=1"), "{err}");
