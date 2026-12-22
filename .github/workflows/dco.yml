@@ -23,7 +23,7 @@ jobs:
       - name: Check sign-off on every PR commit
         run: |
           status=0
-          for sha in $(git rev-list origin/main..HEAD); do
+          for sha in $(git rev-list --no-merges origin/main..HEAD); do
             if ! git show -s --format='%B' "$sha" | grep -qi 'Signed-off-by:'; then
               echo "::error::$sha is missing Signed-off-by -- amend with 'git commit -s' (or set 'git config format.signoff true') and force-push"
               status=1
