@@ -13,25 +13,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-22
+
 ### Added
 
-- `cairn search QUERY` ranks code, documents and memories in one list. `--scope code|docs|memory|all` (default `all`) picks the layers — `docs` covers imported document passages, knowledge documents, and wiki and compass pages — and `--mode hybrid|semantic|keyword` (default `hybrid`) picks the ranking: keyword (BM25 / FTS5) and vector rankings fused by reciprocal rank fusion, vectors only, or keyword only. Every hit names its layer and carries an id with a layer prefix (`sym:`, `doc:`, `wiki:`, `know:`, `mem:`). `--all-stores`, `--include-callers` and `--kind` apply with `--scope code`; `--tier`, `--as-of` and `--include-superseded` with `--scope memory`; `--no-cache` searches afresh when an accepted path matches. `--limit` takes 1 to 1000 (default 20) and `--threshold` 0.0 to 1.0 (default 0.3); a value outside the range exits 2. With code in scope, matching `tribal` memories re-rank the code hits they reference. A query that cannot be embedded makes `hybrid` answer from the keyword rankings with a note and makes `semantic` exit 1. (unified-search)
-
-- MCP `search` tool: `cairn search` with the options spelled as parameters (`mode`, `scope`, `all_stores`, `limit`, `threshold`, `cache`, `include_callers`, `kind`, `tier`, `as_of`, `include_superseded`) and the same hits, ids, order and notes. A bad value or combination returns an error result naming the parameter; nothing is clamped or ignored. `record_memory` with `type=path` takes `tool=search` or `tool=explore`. (unified-search)
-
-- `cargo xtask search-bench` reports recall@10 and top-3 hit rate with memory re-ranking on and off over a frozen fixture, plus the p95 latency of a search, and exits 1 naming each failed condition; `--repo PATH` reports over a registered workspace's store and never gates. (unified-search)
+- `cairn search QUERY` ranks code, documents and memories in one list. Every
+  hit names its layer and carries an id with a layer prefix (`sym:`, `doc:`,
+  `wiki:`, `know:`, `mem:`). (89eb8b01)
+- `cairn search --scope code|docs|memory|all` (default `all`) picks the layers
+  to search. `docs` covers imported document passages, knowledge documents,
+  and wiki and compass pages. (89eb8b01)
+- `cairn search --mode hybrid|semantic|keyword` (default `hybrid`) picks the
+  ranking: keyword (BM25 / FTS5) and vector rankings fused by reciprocal rank
+  fusion, vectors only, or keyword only. A query that cannot be embedded makes
+  `hybrid` answer from the keyword rankings with a note and makes `semantic`
+  exit 1. (89eb8b01)
+- `cairn search` options: `--all-stores`, `--include-callers` and `--kind`
+  apply with `--scope code`; `--tier`, `--as-of` and `--include-superseded`
+  apply with `--scope memory`. `--no-cache` searches afresh when an accepted
+  path matches. (89eb8b01)
+- `cairn search --limit` takes 1 to 1000 (default 20) and `--threshold` takes
+  0.0 to 1.0 (default 0.3). A value outside the range exits 2. (89eb8b01)
+- `cairn search`: with code in scope, matching `tribal` memories re-rank the
+  code hits they reference. (89eb8b01)
+- MCP `search` tool: `cairn search` with the options spelled as parameters
+  (`mode`, `scope`, `all_stores`, `limit`, `threshold`, `cache`,
+  `include_callers`, `kind`, `tier`, `as_of`, `include_superseded`). It
+  returns the same hits, ids, order and notes. A bad value or combination
+  returns an error result naming the parameter; nothing is clamped or ignored.
+  (89eb8b01)
+- MCP `record_memory` with `type=path` takes `tool=search` or `tool=explore`.
+  (89eb8b01)
+- Contributors: `cargo xtask search-bench` reports recall@10 and top-3 hit
+  rate over a frozen fixture, with memory re-ranking on and off, plus the p95
+  latency of a search. It exits 1 naming each failed condition. `--repo PATH`
+  reports over a registered workspace's store and never gates. (89eb8b01)
 
 ### Changed
 
-- **Breaking**: `cairn search` takes a query instead of a symbol pattern, and its `--refresh` and `--no-refresh` flags are gone. A symbol-name pattern with `*` wildcards is now `cairn search PATTERN --mode keyword --scope code`. (unified-search)
-
-- `cairn search --all-stores` (the former `cairn federated-search`) exits 1 with `No stores are registered.`, with `No store could be searched.`, or, when the workspace registry cannot be parsed, with `REGISTRY_PATH is not a parseable workspace registry (DETAIL)`. A store that cannot be searched is named in a note (the `errors` map in `--json`) and does not fail the search. (unified-search)
+- **Breaking**: `cairn search` takes a query instead of a symbol pattern, and
+  its `--refresh` and `--no-refresh` flags are gone. A symbol-name pattern
+  with `*` wildcards is now
+  `cairn search PATTERN --mode keyword --scope code`. (89eb8b01)
+- `cairn search --all-stores` (the former `cairn federated-search`) exits 1
+  with `No stores are registered.`, with `No store could be searched.`, or,
+  when the workspace registry cannot be parsed, with
+  `REGISTRY_PATH is not a parseable workspace registry (DETAIL)`. A store that
+  cannot be searched is named in a note (the `errors` map in `--json`) and
+  does not fail the search. (89eb8b01)
 
 ### Removed
 
-- **Breaking**: `cairn semantic`, `cairn federated-search`, `cairn ask`, `cairn knowledge search`, `cairn wiki search` and `cairn memory search`. Each exits 2 as an unrecognized subcommand; there is no alias. Use `cairn search` instead: `--mode semantic --scope code` for `semantic`, `--scope code --all-stores` for `federated-search`, the defaults for `ask`, `--scope docs` for `knowledge search` and `wiki search`, and `--scope memory` for `memory search`. (unified-search)
+- **Breaking**: `cairn semantic`, `cairn federated-search`, `cairn ask`,
+  `cairn knowledge search`, `cairn wiki search` and `cairn memory search` are
+  removed. Each exits 2 as an unrecognized subcommand; there is no alias. Use
+  `cairn search` instead: `--mode semantic --scope code` for `semantic`,
+  `--scope code --all-stores` for `federated-search`, the defaults for `ask`,
+  `--scope docs` for `knowledge search` and `wiki search`, and
+  `--scope memory` for `memory search`. (89eb8b01)
+- **Breaking**: the MCP tools `search_symbols`, `semantic_search`,
+  `federated_search`, `ask_compass`, `search_knowledge`, `wiki_search`,
+  `knowledge_search` and `recall_memory` are removed (26 → 19 tools). A call
+  to one returns `Unknown tool: NAME`; call `search` instead. `record_memory`
+  with `type=path` no longer accepts `tool=semantic_search`. Paths recorded
+  under that name keep answering matching searches. (89eb8b01)
 
-- **Breaking**: the MCP tools `search_symbols`, `semantic_search`, `federated_search`, `ask_compass`, `search_knowledge`, `wiki_search`, `knowledge_search` and `recall_memory` (26 → 19 tools). A call to one returns `Unknown tool: NAME`; call `search` instead. `record_memory` with `type=path` no longer accepts `tool=semantic_search`, and paths recorded under that name keep answering matching searches. (unified-search)
+### Upgrade notes
+
+- Move scripts, hooks and agent prompts that call a removed CLI command or MCP
+  tool to `cairn search` or the MCP `search` tool. The Removed entries above
+  give each replacement. A call that passes `cairn search` a symbol pattern
+  now needs `--mode keyword --scope code` and can no longer pass `--refresh`
+  or `--no-refresh`. (89eb8b01)
+- After `cairn upgrade`, run `cairn install-agents --refresh` (add
+  `--all-workspaces` for every indexed workspace) so the installed agent
+  skill, commands and agents use the new search. Files you edited are kept
+  unless you pass `--force`. (89eb8b01)
+- The store schema does not change, so no rebuild is needed for it. Saving a
+  cached search path again replaces any legacy `semantic_search` entry. If you
+  then roll back to an older version, record that one cached answer again.
+  (89eb8b01)
+
+### Known issues
+
+- `cairn search --all-stores`: if `workspaces.json` exists but cannot be read,
+  the command exits 1 with the system I/O error rather than one of its named
+  messages. (89eb8b01)
 
 ## [0.26.1] - 2026-12-15
 
