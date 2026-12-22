@@ -1,4 +1,4 @@
-.PHONY: evals gates ci-local ci-local-rust ci-local-parity ci-local-clean comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help
+.PHONY: evals gates ci-local ci-local-rust ci-local-parity ci-local-clean clean-stale comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help
 
 evals:
 	cargo xtask skill-evals
@@ -41,6 +41,15 @@ ci-local-parity:
 
 ci-local-clean:
 	scripts/ci-local.sh clean
+
+# cargo-sweep never touches incremental/, so stale sessions are pruned separately.
+STALE_DAYS ?= 3
+clean-stale:
+	@command -v cargo-sweep >/dev/null || { echo "missing cargo-sweep: cargo install --locked cargo-sweep"; exit 1; }
+	@mkdir -p rust/target
+	cargo sweep --time $(STALE_DAYS)
+	find rust/target -type d -path '*/incremental/*' -prune -mtime +$(STALE_DAYS) -exec rm -rf {} +
+	@du -sh rust/target
 
 # Quality ratchets; module flags travel through ARGS because make consumes a
 # literal --json itself, so the JSON spelling is ARGS=--json.
@@ -108,7 +117,7 @@ release:
 	@cargo xtask bump --dry-run
 
 help:
-	@echo "Targets: evals gates ci-local ci-local-rust ci-local-parity ci-local-clean comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help"
+	@echo "Targets: evals gates ci-local ci-local-rust ci-local-parity ci-local-clean clean-stale comment-style comment-style-shrink module-map module-map-init module-map-shrink deps-baseline verify-protection release help"
 	@echo ""
 	@echo "  evals                  validate skill eval specs"
 	@echo "  gates                  run the CI quality-ratchet gates locally"
@@ -116,6 +125,8 @@ help:
 	@echo "                         (apple container, not docker)"
 	@echo "  ci-local-rust          clean-room rust gates (fmt/clippy/test/deny)"
 	@echo "  ci-local-parity        clean-room parity gates"
+	@echo "  clean-stale            drop rust/target artifacts unused for STALE_DAYS (default 3);"
+	@echo "                         run while no build is active"
 	@echo "  comment-style          gate long Rust comment/doc blocks against the baseline"
 	@echo "                         (ARGS=--json for machine-readable output)"
 	@echo "  comment-style-shrink   rewrite the baseline after cleanup; refuses growth"
