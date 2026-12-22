@@ -174,7 +174,7 @@ pub fn render_find_definition(
             &format!(
                 "No definition found for '{name}'. The name may be misspelled, \
                  ambiguous, or the symbol lives outside the indexed workspace. \
-                 Try search_symbols(\"{name}\") to find near matches."
+                 Try search(\"{name}\", mode=keyword) to find near matches."
             ),
             freshness_banner,
         );

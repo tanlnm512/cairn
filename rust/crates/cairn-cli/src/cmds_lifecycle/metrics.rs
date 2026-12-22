@@ -209,7 +209,7 @@ fn metrics_default(args: &MetricsArgs) -> ExitCode {
         println!("{table}");
     }
     let quality = gather_quality(&conn);
-    let has_quality = ["semantic_total", "empty_results", "truncations"]
+    let has_quality = QUALITY_COUNTS
         .iter()
         .any(|k| quality.get(*k).and_then(Value::as_i64).unwrap_or(0) > 0);
     if has_quality && args.tool.is_none() {
@@ -321,19 +321,49 @@ fn attr_value(raw: &str, key: &str) -> Option<String> {
     }
 }
 
+const QUALITY_COUNTS: [&str; 4] = ["searches", "semantic_total", "empty_results", "truncations"];
+
+/// Answered MCP searches and the empty ones among them.
+fn search_outcomes(conn: &Connection) -> (i64, i64) {
+    let Ok((searches, oldest)) = conn.query_row(
+        "SELECT COUNT(*), MIN(invoked_at) FROM tool_metrics \
+         WHERE tool_name = 'search' AND source = 'mcp' AND status = 'ok'",
+        [],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<f64>>(1)?)),
+    ) else {
+        return (0, 0);
+    };
+    let Some(oldest) = oldest else {
+        return (0, 0);
+    };
+    // Empties older than the oldest retained row belong to pruned searches.
+    let Ok(mut stmt) = conn.prepare("SELECT attrs FROM events WHERE name = ? AND ts >= ?") else {
+        return (searches, 0);
+    };
+    let empty = stmt
+        .query_map(rusqlite::params!["empty_result", oldest], |row| {
+            row.get::<_, Option<String>>(0)
+        })
+        .map(|rows| {
+            rows.flatten()
+                .flatten()
+                .filter(|attrs| attr_value(attrs, "query_kind").as_deref() == Some("search"))
+                .count() as i64
+        })
+        .unwrap_or(0);
+    (searches, empty)
+}
+
 pub(crate) fn gather_quality(conn: &Connection) -> Value {
-    let empty_by_kind = attr_counts(conn, "empty_result", "query_kind");
-    let empty_semantic = empty_by_kind
-        .get("semantic_search")
-        .and_then(Value::as_i64)
-        .unwrap_or(0) as f64;
-    let semantic_total = count_events(conn, "semantic_backend") as f64;
+    let (searches, empty_searches) = search_outcomes(conn);
     json!({
         "empty_results": count_events(conn, "empty_result"),
-        "empty_by_kind": Value::Object(empty_by_kind),
-        "semantic_total": semantic_total as i64,
-        "empty_result_rate": if semantic_total > 0.0 {
-            json!(empty_semantic / semantic_total)
+        "empty_by_kind": Value::Object(attr_counts(conn, "empty_result", "query_kind")),
+        "searches": searches,
+        "empty_searches": empty_searches,
+        "semantic_total": count_events(conn, "semantic_backend"),
+        "empty_result_rate": if searches > 0 {
+            json!(empty_searches as f64 / searches as f64)
         } else {
             Value::Null
         },
@@ -531,7 +561,7 @@ fn sorted_counts(counts: &Map<String, Value>) -> String {
 
 fn render_quality(data: &Value) {
     let zero = |key: &str| data.get(key).and_then(Value::as_i64).unwrap_or(0);
-    if zero("semantic_total") == 0 && zero("empty_results") == 0 && zero("truncations") == 0 {
+    if QUALITY_COUNTS.iter().all(|key| zero(key) == 0) {
         display::info("No quality events recorded yet.");
         return;
     }
@@ -541,15 +571,15 @@ fn render_quality(data: &Value) {
         None => "n/a".into(),
     };
     println!("Quality signals");
-    let by_kind = data.get("empty_by_kind").and_then(Value::as_object);
-    let empty_semantic = by_kind
-        .and_then(|m| m.get("semantic_search"))
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
     display::kv(
-        "empty results (semantic)",
-        &format!("{empty_semantic} / {} ({rate_str})", zero("semantic_total")),
+        "empty results (search)",
+        &format!(
+            "{} / {} ({rate_str})",
+            zero("empty_searches"),
+            zero("searches")
+        ),
     );
+    let by_kind = data.get("empty_by_kind").and_then(Value::as_object);
     if let Some(by_kind) = by_kind
         && !by_kind.is_empty()
     {

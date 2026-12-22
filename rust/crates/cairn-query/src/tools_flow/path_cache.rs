@@ -1,7 +1,7 @@
-//! Path cache: accepted answers (confirmed story flows, recorded explore and semantic_search
-//! paths) kept as `path` memories and matched against a new query before any search runs.
+//! Path cache: accepted answers (confirmed story flows, recorded explore and search paths)
+//! kept as `path` memories and matched against a new query before any search runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -26,7 +26,10 @@ const PATH_SCORE: f64 = 0.9;
 const TITLE_PREFIX: &str = "Path: ";
 const SLUG_MARK: &str = "path-";
 const REF_SESSION: &str = "path-cache";
-const ALL_TOOLS: [&str; 3] = ["story", "explore", "semantic_search"];
+const SEARCH_TOOL: &str = "search";
+/// Legacy tool name of stored search paths: they still answer and show as `search`.
+const LEGACY_SEARCH_TOOL: &str = "semantic_search";
+const ALL_TOOLS: [&str; 4] = ["story", "explore", SEARCH_TOOL, LEGACY_SEARCH_TOOL];
 
 /// One stored step: enough to find the symbol again after a rebuild renumbers ids.
 #[derive(Debug, Clone)]
@@ -132,11 +135,12 @@ impl Recorded {
     }
 }
 
-/// Lookup behavior: the tools whose paths may answer, and whether a hit or a stale path may
-/// write (reuse refs, expiry).
+/// Lookup behavior: the tools whose paths may answer, whether a stale path may expire, and
+/// whether a hit counts its reuse.
 pub(crate) struct Lookup<'a> {
     pub tools: &'a [&'a str],
     pub writable: bool,
+    pub count_reuse: bool,
 }
 
 fn now_key() -> String {
@@ -157,6 +161,14 @@ fn yaml_f64(value: &Yaml) -> Option<f64> {
 
 pub(crate) fn ext_i64(concept: &Concept, key: &str) -> i64 {
     concept.ext(key).and_then(Yaml::as_i64).unwrap_or(0)
+}
+
+fn shown_tool(stored: &str) -> &str {
+    if stored == LEGACY_SEARCH_TOOL {
+        SEARCH_TOOL
+    } else {
+        stored
+    }
 }
 
 fn is_path_id(cid: &str) -> bool {
@@ -471,8 +483,8 @@ fn best(
             }
             continue;
         };
-        if how.writable {
-            tools_km::record_internal_reference(conn, &found.memory, "path cache hit", REF_SESSION);
+        if how.count_reuse {
+            count_reuse(conn, &found.memory);
         }
         let since = found
             .concept
@@ -482,7 +494,7 @@ fn best(
             .unwrap_or_default();
         return Some(Hit {
             provenance: Provenance {
-                tool: found.concept.ext_str("path_tool").unwrap_or("").to_string(),
+                tool: shown_tool(found.concept.ext_str("path_tool").unwrap_or("")).to_string(),
                 intent: found
                     .concept
                     .ext_str("path_intent")
@@ -501,7 +513,11 @@ fn best(
     None
 }
 
-/// Free-text lookup for explore and semantic_search: any tool's accepted path may answer.
+fn count_reuse(conn: &Connection, memory: &str) {
+    tools_km::record_internal_reference(conn, memory, "path cache hit", REF_SESSION);
+}
+
+/// Free-text lookup for explore: any tool's accepted path may answer.
 pub(crate) fn lookup_query(
     conn: &Connection,
     bundle: &Bundle,
@@ -509,16 +525,27 @@ pub(crate) fn lookup_query(
     query: &str,
     writable: bool,
 ) -> Option<Hit> {
+    let how = Lookup {
+        tools: &ALL_TOOLS,
+        writable,
+        count_reuse: writable,
+    };
+    lookup_text(conn, bundle, workspace, query, &how)
+}
+
+fn lookup_text(
+    conn: &Connection,
+    bundle: &Bundle,
+    workspace: &Path,
+    query: &str,
+    how: &Lookup<'_>,
+) -> Option<Hit> {
     let paths = current_paths(bundle);
     if paths.is_empty() {
         return None;
     }
     let vocab = Vocabulary::load(conn).ok()?;
     let mut sources = Sources::new(conn, workspace).ok()?;
-    let how = Lookup {
-        tools: &ALL_TOOLS,
-        writable,
-    };
     best(
         conn,
         bundle,
@@ -526,7 +553,7 @@ pub(crate) fn lookup_query(
         paths,
         &query_terms(query),
         &vocab,
-        &how,
+        how,
     )
 }
 
@@ -567,7 +594,8 @@ pub(crate) fn record(
     let previous = current_paths(bundle)
         .into_iter()
         .filter(|c| {
-            c.ext_str("path_tool") == Some(path.tool) && c.ext_str("path_entry") == Some(path.entry)
+            c.ext_str("path_tool").map(shown_tool) == Some(path.tool)
+                && c.ext_str("path_entry") == Some(path.entry)
         })
         .map(|c| (similarity(path.terms, &terms_of(&c), vocab), c))
         .filter(|(sim, _)| *sim >= MATCH_THRESHOLD)
@@ -671,7 +699,7 @@ fn answer_names(answer: &str) -> Vec<String> {
     unique
 }
 
-/// Record an accepted explore / semantic_search answer: `query` -> the symbols that answered it.
+/// Record an accepted explore / search answer: `query` -> the symbols that answered it.
 pub fn record_answer_text(
     conn: &Connection,
     bundle: &Bundle,
@@ -679,9 +707,9 @@ pub fn record_answer_text(
     query: &str,
     answer: &str,
 ) -> Result<String, ToolError> {
-    if !matches!(tool, "explore" | "semantic_search") {
+    if !matches!(tool, "explore" | SEARCH_TOOL) {
         return Err(ToolError(format!(
-            "tool must be explore or semantic_search, got {tool:?}"
+            "tool must be explore or search, got {tool:?}"
         )));
     }
     let mut steps = Vec::new();
@@ -731,36 +759,46 @@ pub fn record_answer_text(
     Ok(recorded.line(&format!("{tool} path for '{}'", query.trim())))
 }
 
-/// A cached semantic_search answer: the accepted path's symbols at their current location.
-pub fn cached_search_text(
+/// An accepted path answering a free-text query, with its symbols where they are now.
+#[derive(Debug, Clone)]
+pub struct CachedAnswer {
+    pub provenance: Provenance,
+    /// Each symbol once, in path order.
+    pub symbols: Vec<SymbolRow>,
+}
+
+/// The best accepted path of any tool for `query` whose every symbol still resolves;
+/// `writable` lets a stale path expire. The caller counts a reuse with
+/// [`count_cached_reuse`] once it actually answers with the path.
+pub fn lookup_cached_answer(
     conn: &Connection,
     bundle: &Bundle,
     workspace: &Path,
     query: &str,
-    limit: usize,
     writable: bool,
-) -> Option<String> {
-    let hit = lookup_query(conn, bundle, workspace, query, writable)?;
-    let shown: Vec<&Located> = hit.located.iter().take(limit.max(1)).collect();
-    let mut out = vec![
-        format!(
-            "=== semantic_search: \"{query}\" (cached path, {} match(es)) ===",
-            shown.len()
-        ),
-        hit.provenance.line("cache=false"),
-    ];
-    for located in shown {
-        let row = &located.row;
-        out.push(format!(
-            "  [cached] {} {}  ({}:{})  [{}]",
-            row.kind,
-            row.qualified_name.as_deref().unwrap_or(&row.name),
-            row.file_path,
-            located.line,
-            row.repo
-        ));
-    }
-    Some(out.join("\n"))
+) -> Option<CachedAnswer> {
+    let how = Lookup {
+        tools: &ALL_TOOLS,
+        writable,
+        count_reuse: false,
+    };
+    let hit = lookup_text(conn, bundle, workspace, query, &how)?;
+    let mut seen = HashSet::new();
+    let symbols = hit
+        .located
+        .into_iter()
+        .map(|located| located.row)
+        .filter(|row| seen.insert(row.id.clone()))
+        .collect();
+    Some(CachedAnswer {
+        provenance: hit.provenance,
+        symbols,
+    })
+}
+
+/// Counts one reuse of the accepted path behind `answer`.
+pub fn count_cached_reuse(conn: &Connection, answer: &CachedAnswer) {
+    count_reuse(conn, &answer.provenance.memory);
 }
 
 #[cfg(test)]

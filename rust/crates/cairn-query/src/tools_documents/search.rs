@@ -9,7 +9,8 @@ use crate::tools_documents::keywords::{occurrences, query_words};
 use crate::tools_documents::split::{Passage, split_passages};
 use crate::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX, ToolError};
 use crate::tools_search::{
-    EffectiveBackend, cosine_scan, embed_query, rrf_fuse, semantic_env, semantic_provenance,
+    EffectiveBackend, SemanticEnv, cosine_scan, embed_query, rrf_fuse, semantic_env,
+    semantic_provenance,
 };
 
 /// One matching passage with its page and provenance label.
@@ -30,6 +31,29 @@ pub struct SearchOutcome {
     pub backend_available: bool,
 }
 
+/// A live passage of an imported document page.
+pub struct DocumentPassage {
+    pub doc_id: String,
+    pub passage: Passage,
+}
+
+/// One ranking entry: an index into [`PassageRankings::passages`] and its
+/// score — the occurrence count for keyword, the cosine for vector.
+pub struct RankedPassage {
+    pub passage: usize,
+    pub score: f64,
+}
+
+/// The separate keyword and vector rankings over every live passage, best
+/// first, ties by page id then passage order.
+pub struct PassageRankings {
+    pub passages: Vec<DocumentPassage>,
+    pub keyword: Vec<RankedPassage>,
+    pub vector: Vec<RankedPassage>,
+    /// Live passages holding a vector for the env's model.
+    pub embedded: usize,
+}
+
 const FUSE_K: i64 = 60;
 const VECTOR_BATCH: usize = 256;
 
@@ -43,53 +67,9 @@ pub fn search_passages(
     limit: usize,
     threshold: f64,
 ) -> Result<SearchOutcome, ToolError> {
-    let page_ids = bundle.list_concepts(Some(DOCUMENT_PAGES_PREFIX));
-    let mut pages: Vec<(String, Vec<Passage>)> = Vec::new();
-    let mut passages_total = 0usize;
-    for cid in &page_ids {
-        let Ok(concept) = bundle.read_concept(cid) else {
-            continue;
-        };
-        let split = split_passages(&concept.body);
-        passages_total += split.passages.len();
-        pages.push((cid.clone(), split.passages));
-    }
-
-    let mut by_key: HashMap<String, (usize, usize)> = HashMap::with_capacity(passages_total);
-    for (page_position, (doc_id, passages)) in pages.iter().enumerate() {
-        for passage in passages {
-            by_key.insert(
-                fusion_key(doc_id, passage.index),
-                (page_position, passage.index),
-            );
-        }
-    }
-
-    let words = query_words(query);
-    let mut keyword_ranking: Vec<(usize, String)> = Vec::new();
-    if !words.is_empty() {
-        for (doc_id, passages) in &pages {
-            for passage in passages {
-                let count = occurrences(&passage.heading_path, &passage.text, &words);
-                if count > 0 {
-                    keyword_ranking.push((count, fusion_key(doc_id, passage.index)));
-                }
-            }
-        }
-        keyword_ranking.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    }
-    let keyword_keys: Vec<String> = keyword_ranking.into_iter().map(|(_, key)| key).collect();
-
     let env = semantic_env(None);
     let mut backend_available = env.backend != EffectiveBackend::Unavailable;
-    let has_rows = conn
-        .query_row(
-            "SELECT 1 FROM document_embeddings WHERE model = ?1 AND split_ver = ?2 LIMIT 1",
-            rusqlite::params![&env.model, SPLIT_VER],
-            |_| Ok(()),
-        )
-        .is_ok();
-    let query_vec = if backend_available && has_rows {
+    let query_vec = if backend_available && passage_vectors_exist(conn, &env) {
         match embed_query(&env, query) {
             Ok(pair) => Some(pair),
             Err(_) => {
@@ -100,8 +80,137 @@ pub fn search_passages(
     } else {
         None
     };
+    let rankings = passage_rankings(
+        conn,
+        bundle,
+        query,
+        &env,
+        query_vec
+            .as_ref()
+            .map(|(blob, dim)| (blob.as_slice(), *dim)),
+        threshold,
+    );
 
-    let mut meaning: Vec<(f64, String)> = Vec::new();
+    let keys: Vec<String> = rankings
+        .passages
+        .iter()
+        .map(|entry| fusion_key(&entry.doc_id, entry.passage.index))
+        .collect();
+    let by_key: HashMap<&str, usize> = keys
+        .iter()
+        .enumerate()
+        .map(|(position, key)| (key.as_str(), position))
+        .collect();
+    let ranked_keys = |ranking: &[RankedPassage]| -> Vec<String> {
+        ranking
+            .iter()
+            .map(|entry| keys[entry.passage].clone())
+            .collect()
+    };
+    let meaning_set: HashSet<usize> = rankings.vector.iter().map(|entry| entry.passage).collect();
+    let provenance = semantic_provenance(&env);
+
+    let fused = rrf_fuse(
+        &[
+            ranked_keys(&rankings.keyword),
+            ranked_keys(&rankings.vector),
+        ],
+        FUSE_K,
+    );
+    let mut hits = Vec::new();
+    for (key, _) in fused.iter().take(limit) {
+        let Some(&position) = by_key.get(key.as_str()) else {
+            continue;
+        };
+        let DocumentPassage { doc_id, passage } = &rankings.passages[position];
+        hits.push(PassageHit {
+            doc_id: doc_id.clone(),
+            passage_index: passage.index,
+            heading_path: passage.heading_path.clone(),
+            text: passage.text.clone(),
+            provenance: if meaning_set.contains(&position) {
+                provenance.clone()
+            } else {
+                "lexical".to_string()
+            },
+        });
+    }
+
+    let passages_total = rankings.passages.len();
+    Ok(SearchOutcome {
+        hits,
+        passages_total,
+        awaiting: passages_total.saturating_sub(rankings.embedded),
+        backend_available,
+    })
+}
+
+/// Whether the store holds any passage vector for `env`'s model at the
+/// current split version.
+pub fn passage_vectors_exist(conn: &Connection, env: &SemanticEnv) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM document_embeddings WHERE model = ?1 AND split_ver = ?2 LIMIT 1",
+        rusqlite::params![&env.model, SPLIT_VER],
+        |_| Ok(()),
+    )
+    .is_ok()
+}
+
+/// Rank every live passage for `query` by keyword occurrences and, given the
+/// pre-embedded `query_vec`, by cosine to vectors of `env`'s model at or above
+/// `threshold`; without a vector the vector ranking is empty. Embeds nothing.
+pub fn passage_rankings(
+    conn: &Connection,
+    bundle: &Bundle,
+    query: &str,
+    env: &SemanticEnv,
+    query_vec: Option<(&[u8], usize)>,
+    threshold: f64,
+) -> PassageRankings {
+    let mut passages: Vec<DocumentPassage> = Vec::new();
+    for doc_id in bundle.list_concepts(Some(DOCUMENT_PAGES_PREFIX)) {
+        let Ok(concept) = bundle.read_concept(&doc_id) else {
+            continue;
+        };
+        for passage in split_passages(&concept.body).passages {
+            passages.push(DocumentPassage {
+                doc_id: doc_id.clone(),
+                passage,
+            });
+        }
+    }
+    let keys: Vec<String> = passages
+        .iter()
+        .map(|entry| fusion_key(&entry.doc_id, entry.passage.index))
+        .collect();
+    let by_key: HashMap<&str, usize> = keys
+        .iter()
+        .enumerate()
+        .map(|(position, key)| (key.as_str(), position))
+        .collect();
+    let best_first = |a: &RankedPassage, b: &RankedPassage| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| keys[a.passage].cmp(&keys[b.passage]))
+    };
+
+    let words = query_words(query);
+    let mut keyword: Vec<RankedPassage> = Vec::new();
+    if !words.is_empty() {
+        for (position, entry) in passages.iter().enumerate() {
+            let count = occurrences(&entry.passage.heading_path, &entry.passage.text, &words);
+            if count > 0 {
+                keyword.push(RankedPassage {
+                    passage: position,
+                    score: count as f64,
+                });
+            }
+        }
+        keyword.sort_by(best_first);
+    }
+
+    let mut vector: Vec<RankedPassage> = Vec::new();
     let mut embedded = 0usize;
     if let Ok(mut stmt) = conn.prepare(
         "SELECT doc_id, passage_index, vec, dim FROM document_embeddings \
@@ -116,13 +225,16 @@ pub fn search_passages(
             ))
         };
         if let Ok(rows) = stmt.query_map(rusqlite::params![&env.model, SPLIT_VER], map) {
-            let mut ids: Vec<String> = Vec::with_capacity(VECTOR_BATCH);
+            let mut ids: Vec<usize> = Vec::with_capacity(VECTOR_BATCH);
             let mut vecs: Vec<(Vec<u8>, i64)> = Vec::with_capacity(VECTOR_BATCH);
             {
-                let mut scan = |ids: &mut Vec<String>, vecs: &mut Vec<(Vec<u8>, i64)>| {
-                    if let Some((blob, dim)) = &query_vec {
-                        for (score, index) in cosine_scan(blob, *dim, vecs, threshold) {
-                            meaning.push((score, ids[index].clone()));
+                let mut scan = |ids: &mut Vec<usize>, vecs: &mut Vec<(Vec<u8>, i64)>| {
+                    if let Some((blob, dim)) = query_vec {
+                        for (score, index) in cosine_scan(blob, dim, vecs, threshold) {
+                            vector.push(RankedPassage {
+                                passage: ids[index],
+                                score,
+                            });
                         }
                     }
                     ids.clear();
@@ -132,12 +244,12 @@ pub fn search_passages(
                     if index < 0 {
                         continue;
                     }
-                    let key = fusion_key(&doc_id, index as usize);
-                    if !by_key.contains_key(&key) {
+                    let Some(&position) = by_key.get(fusion_key(&doc_id, index as usize).as_str())
+                    else {
                         continue;
-                    }
+                    };
                     embedded += 1;
-                    ids.push(key);
+                    ids.push(position);
                     vecs.push((vec, dim));
                     if vecs.len() >= VECTOR_BATCH {
                         scan(&mut ids, &mut vecs);
@@ -147,43 +259,14 @@ pub fn search_passages(
             }
         }
     }
+    vector.sort_by(best_first);
 
-    meaning.sort_by(|a, b| {
-        b.0.partial_cmp(&a.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.1.cmp(&b.1))
-    });
-    let meaning_keys: Vec<String> = meaning.into_iter().map(|(_, key)| key).collect();
-    let meaning_set: HashSet<String> = meaning_keys.iter().cloned().collect();
-    let provenance = semantic_provenance(&env);
-
-    let fused = rrf_fuse(&[keyword_keys, meaning_keys], FUSE_K);
-    let mut hits = Vec::new();
-    for (key, _) in fused.iter().take(limit) {
-        let Some((page_position, passage_index)) = by_key.get(key) else {
-            continue;
-        };
-        let (doc_id, passages) = &pages[*page_position];
-        let passage = &passages[*passage_index];
-        hits.push(PassageHit {
-            doc_id: doc_id.clone(),
-            passage_index: passage.index,
-            heading_path: passage.heading_path.clone(),
-            text: passage.text.clone(),
-            provenance: if meaning_set.contains(key.as_str()) {
-                provenance.clone()
-            } else {
-                "lexical".to_string()
-            },
-        });
+    PassageRankings {
+        passages,
+        keyword,
+        vector,
+        embedded,
     }
-
-    Ok(SearchOutcome {
-        hits,
-        passages_total,
-        awaiting: passages_total.saturating_sub(embedded),
-        backend_available,
-    })
 }
 
 /// The fusion key: page id, `#`, passage index padded to six digits; `#` sorts

@@ -7,9 +7,8 @@ use std::time::Instant;
 
 use super::{
     EffectiveBackend, HASH_MODEL, NATIVE_MODEL, SemanticEnv, SemanticMatch, cosine_scan,
-    exact_name_hit, floats_to_blob, fused_margin, hash_vec, is_fts_prefix_pattern, pattern_to_fts,
-    render_search_symbols, render_semantic_search, round4, rrf_fuse, semantic_search,
-    take_dense_error,
+    exact_name_hit, floats_to_blob, fused_margin, hash_vec, hybrid_symbols, is_fts_prefix_pattern,
+    pattern_to_fts, round4, rrf_fuse, take_dense_error,
 };
 
 fn env_hash() -> SemanticEnv {
@@ -156,66 +155,6 @@ fn exact_name_hit_matches_name_and_qualified_tail() {
     assert!(exact_name_hit("target_is_last", &qualified));
 }
 
-// --- rendering ---------------------------------------------------------------
-
-#[test]
-fn search_render_truncates_past_fifty() {
-    use super::SymbolRow;
-    let rows: Vec<SymbolRow> = (0..60)
-        .map(|i| SymbolRow {
-            id: format!("s{i}"),
-            kind: "function".into(),
-            name: format!("sym{i}"),
-            qualified_name: None,
-            file_path: "src/a.py".into(),
-            line_start: Some(i),
-            repo: "cairn".into(),
-        })
-        .collect();
-    let text = render_search_symbols("sym*", &rows);
-    assert!(text.starts_with("60 symbols matching 'sym*':"));
-    assert!(text.contains("  ... and 10 more"));
-    assert_eq!(text.matches("\n  function").count(), 50);
-}
-
-#[test]
-fn search_render_shows_none_for_missing_line() {
-    use super::SymbolRow;
-    let rows = vec![SymbolRow {
-        id: "s".into(),
-        kind: "module".into(),
-        name: "m".into(),
-        qualified_name: None,
-        file_path: "a.py".into(),
-        line_start: None,
-        repo: "r".into(),
-    }];
-    assert!(render_search_symbols("m", &rows).contains("a.py:None  (r)"));
-}
-
-#[test]
-fn semantic_render_labels_provenance_and_chunk() {
-    let mut row = match_at("x", "fused(bm25+semantic)", 0.03252247488101534);
-    row.chunk = "File: a/b.py\nBody: x".into();
-    let text = render_semantic_search("q", &[row], true);
-    assert!(text.starts_with("=== semantic_search: \"q\" (1 match(es)) ==="));
-    assert!(text.contains("  [fused(bm25+semantic) 0.03] function x  (b.py)  [cairn]"));
-    assert!(text.contains("\n    File: a/b.py"));
-    assert!(text.ends_with(
-        "Note: these are similarity-scored fuzzy matches, not structural edges. \
-         Use get_callers/impact_analysis to verify precise relationships."
-    ));
-}
-
-#[test]
-fn semantic_render_empty_message_tracks_fusion() {
-    let off = render_semantic_search("q", &[], false);
-    assert!(off.contains("found anything above the cosine threshold."));
-    let on = render_semantic_search("q", &[], true);
-    assert!(on.contains("found anything. The corpus"));
-    assert!(!on.contains("above the cosine threshold"));
-}
-
 fn match_at(id: &str, provenance: &str, score: f64) -> SemanticMatch {
     SemanticMatch {
         id: id.into(),
@@ -291,7 +230,7 @@ fn drain_request(stream: &mut std::net::TcpStream) {
 }
 
 #[test]
-fn failed_dense_query_is_reported_in_the_rendered_search() {
+fn failed_dense_query_keeps_its_reason_until_read() {
     let body = "{\"error\":{\"message\":\"model not found\"}}";
     let base = serve_once(format!(
         "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\n\r\n{body}",
@@ -313,17 +252,14 @@ fn failed_dense_query_is_reported_in_the_rendered_search() {
     std::fs::create_dir_all(&dir).expect("dir");
     let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("store");
 
-    let rows = semantic_search(&conn, "anything", 5, 0.3, &env);
+    let rows = hybrid_symbols(&conn, "anything", 5, 0.3, &env);
 
     drop(conn);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(rows.is_empty());
-    let text = render_semantic_search("anything", &rows, false);
-    assert!(text.contains("Vector scan skipped: "), "{text}");
-    assert!(text.contains("model not found"), "{text}");
+    let reason = take_dense_error().expect("embed failure recorded");
+    assert!(reason.contains("model not found"), "{reason}");
     assert_eq!(take_dense_error(), None);
-    let clean = render_semantic_search("anything", &[], false);
-    assert!(!clean.contains("Vector scan skipped"), "{clean}");
 }
 
 // --- rerank stage ---------------------------------------------------------
@@ -408,7 +344,7 @@ fn punctuated_prefix_and_leading_wildcard_search_consistently() {
         [],
     )
     .expect("symbol");
-    let rows = super::search_symbols(&conn, "*Handler", None, 20).expect("search");
+    let rows = super::keyword_symbols(&conn, "*Handler", None, 20).expect("search");
     drop(conn);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(rows.len(), 1);
@@ -466,7 +402,7 @@ fn ann_query_filters_by_model_and_falls_back_to_brute_when_empty() {
         ann_enabled: true,
         ..env_hash()
     };
-    let hits_a = semantic_search(&conn, "alpha_fn", 5, 0.0, &env_a);
+    let hits_a = hybrid_symbols(&conn, "alpha_fn", 5, 0.0, &env_a);
     assert_eq!(hits_a.len(), 1);
     assert_eq!(hits_a[0].id, "sa");
     assert_eq!(hits_a[0].chunk, "chunk-a");
@@ -481,7 +417,7 @@ fn ann_query_filters_by_model_and_falls_back_to_brute_when_empty() {
         ann_enabled: true,
         ..env_hash()
     };
-    let hits_h = semantic_search(&conn, "alpha_fn", 5, 0.0, &env_h);
+    let hits_h = hybrid_symbols(&conn, "alpha_fn", 5, 0.0, &env_h);
     assert_eq!(hits_h.len(), 1);
     assert_eq!(hits_h[0].id, "sa");
     assert_eq!(hits_h[0].chunk, "chunk-hash");
@@ -489,7 +425,7 @@ fn ann_query_filters_by_model_and_falls_back_to_brute_when_empty() {
     // Populated vec0 table must still pick hash-256-v1's chunk, not other-model's chunk.
     cairn_store::vec0::rebuild_index(&conn, HASH_MODEL, cairn_store::vec0::VecSource::Embeddings)
         .expect("rebuild hash");
-    let hits_ann = semantic_search(&conn, "alpha_fn", 5, 0.0, &env_h);
+    let hits_ann = hybrid_symbols(&conn, "alpha_fn", 5, 0.0, &env_h);
     assert_eq!(hits_ann.len(), 1);
     assert_eq!(hits_ann[0].chunk, "chunk-hash");
 

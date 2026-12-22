@@ -1,6 +1,6 @@
 cairn stats
 cairn def URL --no-refresh --json
-cairn search URL* --kind class --no-refresh --json
+cairn search URL* --mode keyword --scope code --kind class --json
 cairn callers split_url --no-refresh --json
 cairn impact URL --depth 2 --no-refresh --json
 cairn grep --fixed encode_url --no-refresh --json

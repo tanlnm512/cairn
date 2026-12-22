@@ -37,7 +37,7 @@ it directly through MCP.
 ## What the tools actually allow
 
 MCP tools are **read-only for L1** (the cairn itself: queries,
-`get_callers`, `impact_analysis`, `search_symbols`, etc.) and **narrowly
+`get_callers`, `impact_analysis`, `search`, etc.) and **narrowly
 scoped for L4/L5** (e.g. writing a specific memory or knowledge document).
 Task claim/complete are CLI-only. There is no MCP surface for bulk graph
 mutations: no "rebuild graph," no "reindex," no "purge memories," no
@@ -86,7 +86,7 @@ agent side-effect.
 - For a "purge memories" request: the agent emits the `cairn memory purge`
   command (`--dry-run` to preview, `--max-days <N>` to scope by age) and does
   not call an MCP tool.
-- Reads (`get_callers`, `impact_analysis`, `search_symbols`, task `show`,
+- Reads (`get_callers`, `impact_analysis`, `search`, task `show`,
   etc.) continue to go through MCP as normal -- Rule 10 splits reads and
   mutations by channel, it does not block reads.
 

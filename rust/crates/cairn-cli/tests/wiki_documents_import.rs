@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{DocFixture, FakeServer, hit_lines, no_backend_env, run_cairn, unit};
+use common::{DocFixture, FakeServer, borrowed, no_backend_env, run_cairn, unit};
 use std::path::Path;
 
 /// The full-text note with a heading and one section under it.
@@ -347,8 +347,6 @@ fn import_usage_errors_exit_two() {
     let cases: Vec<Vec<&str>> = vec![
         vec!["wiki", "import", "--frobnicate"],
         vec!["wiki", "import"],
-        vec!["wiki", "search", "q", "--limit", "0"],
-        vec!["wiki", "search", "q", "--threshold", "1.5"],
         vec!["wiki", "show"],
         vec!["wiki", "remove"],
     ];
@@ -657,12 +655,12 @@ fn import_honours_the_store_and_bundle_overrides() {
         fx.knowledge_path().join("wiki/documents/note.md").exists(),
         "the page must live in the named bundle"
     );
-    let run = fx.wiki(&[], &["wiki", "search", "override"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("page: wiki/documents/note"),
+    let answer = fx.search_docs(&[], "override", &[]);
+    assert_eq!(
+        answer.passages("page_id"),
+        vec!["wiki/documents/note"],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
     let run = fx.wiki(&[], &["wiki", "show", "wiki/documents/note"]);
     assert!(run.ok(), "{}", run.report());
@@ -772,12 +770,11 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
         status.stdout
     );
     for (id, word) in created.iter().zip(["indexbody", "logbody", "oddbody"]) {
-        let run = fx.wiki(&[], &["wiki", "search", word]);
-        assert!(run.ok(), "{}", run.report());
+        let answer = fx.search_docs(&[], word, &[]);
         assert!(
-            run.stdout.contains(&format!("page: {id}")),
+            answer.passages("page_id").contains(id),
             "{}",
-            run.stdout
+            answer.run.stdout
         );
     }
 }
@@ -799,39 +796,20 @@ fn import_splits_passages_at_headings_only() {
         "{}",
         run.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "search", "marker"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("5 document passage(s) for 'marker':"),
+    let answer = fx.search_docs(&[], "marker", &[]);
+    let mut places = answer.passages("heading_path");
+    places.sort();
+    assert_eq!(
+        places,
+        vec!["", "", "Alpha", "Beta", "Beta > Gamma"],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    let hits = hit_lines(&run.stdout);
-    assert_eq!(hits.len(), 5, "{}", run.stdout);
-    assert!(
-        hits.iter()
-            .filter(|line| line.contains("Marker Title > (start of document)"))
-            .count()
-            == 2,
+    assert_eq!(
+        answer.passages("page_id"),
+        vec!["wiki/documents/split"; 5],
         "{}",
-        run.stdout
-    );
-    assert!(
-        hits.iter()
-            .any(|line| line.contains("Marker Title > Alpha")),
-        "{}",
-        run.stdout
-    );
-    assert!(
-        hits.iter().any(|line| line.contains("Marker Title > Beta")),
-        "{}",
-        run.stdout
-    );
-    assert!(
-        hits.iter()
-            .any(|line| line.contains("Marker Title > Beta > Gamma")),
-        "{}",
-        run.stdout
+        answer.run.stdout
     );
 }
 
@@ -867,24 +845,20 @@ fn import_cuts_a_long_passage_into_consecutive_passages() {
         run.stdout
     );
     for (marker, place) in [
-        ("startmark", "Note > Wide"),
-        ("midmark", "Note > Wide"),
-        ("endmark", "Note > Wide"),
-        ("exact2048", "Note > Exact"),
-        ("over2049", "Note > Over"),
-        ("tailmark", "Note > Over"),
+        ("startmark", "Wide"),
+        ("midmark", "Wide"),
+        ("endmark", "Wide"),
+        ("exact2048", "Exact"),
+        ("over2049", "Over"),
+        ("tailmark", "Over"),
     ] {
-        let run = fx.wiki(&[], &["wiki", "search", marker]);
-        assert!(run.ok(), "{}", run.report());
-        assert!(
-            run.stdout
-                .contains(&format!("1 document passage(s) for '{marker}':")),
-            "{}",
-            run.stdout
+        let answer = fx.search_docs(&[], marker, &[]);
+        assert_eq!(
+            answer.passages("heading_path"),
+            vec![place],
+            "{marker}: {}",
+            answer.run.stdout
         );
-        let hits = hit_lines(&run.stdout);
-        assert_eq!(hits.len(), 1, "{marker}: {}", run.stdout);
-        assert!(hits[0].contains(place), "{marker}: {}", hits[0]);
     }
 }
 
@@ -916,22 +890,34 @@ fn import_keeps_the_first_two_thousand_passages_and_reports_the_rest() {
         "{}",
         run.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "search", "keep1500"]);
-    assert!(run.ok(), "{}", run.report());
+    let passage_of = |answer: &common::DocsSearch, page: &str, place: &str| {
+        answer
+            .passages("id")
+            .iter()
+            .zip(answer.passages("heading_path"))
+            .any(|(id, heading)| id.starts_with(&format!("doc:{page}#")) && heading == place)
+    };
+    let answer = fx.search_docs(&[], "keep1500", &[]);
     assert!(
-        run.stdout.contains("page: wiki/documents/cap"),
+        passage_of(&answer, "wiki/documents/cap", "Section 1500"),
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    assert!(run.stdout.contains("Section 1500"), "{}", run.stdout);
-    let run = fx.wiki(&[], &["wiki", "search", "keep2000"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("Section 2000"), "{}", run.stdout);
+    let answer = fx.search_docs(&[], "keep2000", &[]);
+    assert!(
+        passage_of(&answer, "wiki/documents/cap", "Section 2000"),
+        "{}",
+        answer.run.stdout
+    );
     for dropped in ["keep2040", "keep2050"] {
-        let run = fx.wiki(&[], &["wiki", "search", dropped]);
-        assert!(run.ok(), "{}", run.report());
-        assert!(!run.stdout.contains("Section 2040"), "{}", run.stdout);
-        assert!(!run.stdout.contains("Section 2050"), "{}", run.stdout);
+        let answer = fx.search_docs(&[], dropped, &[]);
+        for place in ["Section 2040", "Section 2050"] {
+            assert!(
+                !passage_of(&answer, "wiki/documents/cap", place),
+                "{}",
+                answer.run.stdout
+            );
+        }
     }
 }
 
@@ -982,20 +968,25 @@ fn import_embeds_every_passage_with_its_vector() {
         "{}",
         run.stdout
     );
+    let env = borrowed(&env);
     for (word, place) in [
-        ("alphaword", "Words > One"),
-        ("betaword", "Words > Two"),
-        ("gammaword", "Words > Three"),
-        ("deltaword", "Words > Four"),
+        ("alphaword", "One"),
+        ("betaword", "Two"),
+        ("gammaword", "Three"),
+        ("deltaword", "Four"),
     ] {
-        let args = ["wiki", "search", word];
-        let run = run_cairn(&fx.home, Some(&fx.ws), &env, &args, None);
-        assert!(run.ok(), "{}", run.report());
+        let answer = fx.search_docs(&env, word, &[]);
         assert_eq!(
-            hit_lines(&run.stdout),
-            vec![&format!("  [semantic] {place}")][..],
+            answer.passages("heading_path"),
+            vec![place],
             "{}",
-            run.stdout
+            answer.run.stdout
+        );
+        assert_eq!(
+            answer.passages("via"),
+            vec!["keyword+vector"],
+            "{}",
+            answer.run.stdout
         );
     }
 }
@@ -1043,13 +1034,12 @@ fn import_without_a_backend_stores_passages_unembedded_and_says_so() {
         let run = fx.wiki(&[], &["wiki", "show", id]);
         assert!(run.ok(), "{}", run.report());
     }
-    let run = fx.wiki(&no_backend, &["wiki", "search", "backfillword"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("5 document passage(s) for 'backfillword':"),
+    let answer = fx.search_docs(&no_backend, "backfillword", &[]);
+    assert_eq!(
+        answer.passages("via"),
+        vec!["keyword"; 5],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
 }
 
@@ -1088,12 +1078,16 @@ fn import_and_search_continue_past_unreadable_and_unconvertable_files() {
     std::fs::remove_file(&page).expect("remove page");
     std::fs::create_dir(&page).expect("damage page");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "search", "surviving"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("page: wiki/documents/b"),
+    let answer = fx.search_docs(&no_backend, "surviving", &[]);
+    assert_eq!(
+        answer.passages("page_id"),
+        vec!["wiki/documents/b"],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    assert!(!run.stdout.contains("wiki/documents/a"), "{}", run.stdout);
+    assert!(
+        !answer.run.stdout.contains("wiki/documents/a"),
+        "{}",
+        answer.run.stdout
+    );
 }

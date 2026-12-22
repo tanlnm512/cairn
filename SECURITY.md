@@ -59,7 +59,7 @@ code** via tree-sitter. The following are in scope:
 - Injection via `.knowledge/` markdown or graph data being rendered/executed
   unsafely. Task-queue results (wiki/compass/catalog/memory) and their facts
   are scrubbed of secret-shaped substrings before storage, so injected
-  credentials never reach `ask_compass` or the knowledge bundle. The
+  credentials never reach `search`, `get_compass` or the knowledge bundle. The
   dashboard renders bundle markdown through an allowlist: link targets must
   be `http(s)://`, site-relative, or `#` fragments (protocol-relative and
   `javascript:` targets stay literal text), a CSV export prefixes a guard

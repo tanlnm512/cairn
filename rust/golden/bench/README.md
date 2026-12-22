@@ -17,6 +17,9 @@ Inputs and the recorded baseline of `cargo xtask flow-bench`.
 - `baseline.json` — the recorded report `--compare` gates against.
 - `agent-eval/` — tasks and baseline of `cargo xtask agent-eval`, which runs
   a real agent on this fixture (local only; see its README).
+- `search/` — the corpus of `cargo xtask search-bench`: documents, memories,
+  knowledge and generated pages seeded over this fixture, and the labelled
+  search queries (see its README).
 
 `cargo test -p xtask flow_bench` checks the corpus contract: every expected
 symbol is defined in its file, every evidence line is present, the answer

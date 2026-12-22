@@ -122,12 +122,24 @@ fn temp_leftovers(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Memory search result lines (the unembedded hint is not one).
-fn result_lines(stdout: &str) -> usize {
-    stdout
-        .lines()
-        .filter(|line| line.starts_with("  ["))
-        .count()
+/// The titles `cairn search --scope memory --json` ranks for `query`; no hit exits 1.
+fn memory_hits(fx: &Fixture, query: &str, extra: &[&str], env: &[(String, String)]) -> Vec<String> {
+    let mut args = vec![
+        "search", query, "--scope", "memory", "--json", "--db", &fx.db,
+    ];
+    args.extend(extra);
+    let out = run(fx, &args, env);
+    let doc: serde_json::Value = serde_json::from_str(&out.stdout)
+        .unwrap_or_else(|e| panic!("search JSON ({e}): {}", out.report()));
+    let titles: Vec<String> = doc["hits"]
+        .as_array()
+        .expect("hits array")
+        .iter()
+        .map(|hit| hit["title"].as_str().expect("hit title").to_string())
+        .collect();
+    let expected_code = if titles.is_empty() { 1 } else { 0 };
+    assert_eq!(out.code, Some(expected_code), "{}", out.report());
+    titles
 }
 
 /// A fake agent CLI named `name` on a PATH dir: logs `$CAIRN_HOOK_CHILD` and
@@ -197,12 +209,11 @@ fn validate_paths_mark_flags_stale_without_hiding_the_memory() {
         "marking must not expire the memory:\n{flagged}"
     );
 
-    let found = run(&fx, &["memory", "search", "rollback", "--db", db], &env);
-    assert!(found.ok(), "{}", found.report());
-    assert!(
-        found.stdout.contains("deploy rollback order"),
-        "a marked memory stays searchable:\n{}",
-        found.stdout
+    let found = memory_hits(&fx, "rollback", &[], &env);
+    assert_eq!(
+        found,
+        [r#"Memory "deploy rollback order""#],
+        "a marked memory stays searchable"
     );
 }
 
@@ -599,12 +610,12 @@ fn read_commands_fail_on_a_missing_store_instead_of_creating_one() {
     let missing = fx.ws.join("absent.kg");
     let db = text(&missing);
     let reads: [&[&str]; 8] = [
-        &["knowledge", "search", "rule"],
+        &["search", "rule", "--scope", "docs"],
         &["knowledge", "impact", "rule"],
         &["knowledge", "islands"],
         &["knowledge", "related", "knowledge/spec/rule"],
         &["knowledge", "chain", "knowledge/spec/rule"],
-        &["memory", "search", "rule"],
+        &["search", "rule", "--scope", "memory"],
         &["validate-paths"],
         &["verify", "knowledge/spec/rule"],
     ];
@@ -658,13 +669,6 @@ fn knowledge_json_queries_emit_an_empty_array_without_a_bundle() {
     let fx = Fixture::new("json-empty");
     init_store(Path::new(&fx.db));
     let db = fx.db.as_str();
-    let search = run(
-        &fx,
-        &["knowledge", "search", "auth", "--json", "--db", db],
-        &[],
-    );
-    assert!(search.ok(), "{}", search.report());
-    assert_eq!(search.stdout.trim(), "[]");
     let islands = run(&fx, &["knowledge", "islands", "--json", "--db", db], &[]);
     assert!(islands.ok(), "{}", islands.report());
     assert_eq!(islands.stdout.trim(), "[]");
@@ -678,16 +682,13 @@ fn knowledge_json_queries_emit_an_empty_array_without_a_bundle() {
 #[test]
 fn knowledge_limits_must_be_positive() {
     let fx = Fixture::new("limit");
-    let db = fx.db.as_str();
-    for args in [
-        ["knowledge", "search", "q", "--limit=0", "--db", db],
-        ["knowledge", "search", "q", "--limit=-3", "--db", db],
-        ["knowledge", "impact", "q", "--limit=0", "--db", db],
-    ] {
-        let out = run(&fx, &args, &[]);
-        assert_eq!(out.code, Some(2), "{}: {}", args.join(" "), out.report());
-        assert!(out.stdout.is_empty(), "{}", out.stdout);
-    }
+    let out = run(
+        &fx,
+        &["knowledge", "impact", "q", "--limit=0", "--db", &fx.db],
+        &[],
+    );
+    assert_eq!(out.code, Some(2), "{}", out.report());
+    assert!(out.stdout.is_empty(), "{}", out.stdout);
 }
 
 #[test]
@@ -1107,7 +1108,9 @@ fn memory_usage_errors_exit_two() {
     let env = [pin("CAIRN_KNOWLEDGE", text(&fx.ws.join(".bundle")))];
     let db = fx.db.as_str();
     let usage_errors: [&[&str]; 3] = [
-        &["memory", "search", "q", "--tier", "bogus", "--db", db],
+        &[
+            "search", "q", "--scope", "memory", "--tier", "bogus", "--db", db,
+        ],
         &[
             "memory",
             "demote",
@@ -1146,9 +1149,8 @@ fn memory_usage_errors_exit_two() {
 }
 
 #[test]
-fn memory_search_limit_bounds_the_output() {
+fn memory_scope_search_limit_bounds_the_output() {
     let fx = Fixture::new("search-limit");
-    let db = fx.db.as_str();
     for slug in ["alpha", "beta", "gamma"] {
         let title = format!("Zebra {slug} rule");
         let out = run(
@@ -1167,16 +1169,8 @@ fn memory_search_limit_bounds_the_output() {
         );
         assert!(out.ok(), "{}", out.report());
     }
-    let all = run(&fx, &["memory", "search", "zebra", "--db", db], &[]);
-    assert!(all.ok(), "{}", all.report());
-    assert_eq!(result_lines(&all.stdout), 3, "{}", all.stdout);
-    let one = run(
-        &fx,
-        &["memory", "search", "zebra", "--limit", "1", "--db", db],
-        &[],
-    );
-    assert!(one.ok(), "{}", one.report());
-    assert_eq!(result_lines(&one.stdout), 1, "{}", one.stdout);
+    assert_eq!(memory_hits(&fx, "zebra", &[], &[]).len(), 3);
+    assert_eq!(memory_hits(&fx, "zebra", &["--limit", "1"], &[]).len(), 1);
 }
 
 /// The fake backend's stdout: one bookkeeping object, one valid candidate.
@@ -1258,11 +1252,7 @@ fn captured_drafts_stay_out_of_recall_until_a_review_keeps_them() {
         "Call three.",
         &format!("{pending}timestamp: '2020-01-01T00:00:00Z'\n"),
     );
-    let search = |query: &str| {
-        let found = run(&fx, &["memory", "search", query, "--db", &fx.db], &[]);
-        assert!(found.ok(), "{}", found.report());
-        result_lines(&found.stdout)
-    };
+    let search = |query: &str| memory_hits(&fx, query, &[], &[]).len();
     assert_eq!(search("one"), 0, "a draft is never recalled");
 
     let hook_env = [

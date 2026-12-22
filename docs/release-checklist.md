@@ -34,7 +34,7 @@ don't skip on "I'm sure it's fine."
 - [ ] Spot-check the DB: `sqlite3 <db> "SELECT path FROM files LIMIT 5"` —
       paths are repo-relative (portable), not absolute.
 - [ ] If embeddings changed: `cairn embed` runs clean and a
-      `semantic_search` returns sane hits.
+      `cairn search --mode semantic` returns sane hits.
 
 ## "No behavior changed" claims
 If a change is supposed to be refactor/doc-only/comments-only:

@@ -1,4 +1,4 @@
-//! `cairn knowledge` document commands: add, import, search, graph reads, export, validate, ingest.
+//! `cairn knowledge` document commands: add, import, graph reads, export, validate, ingest.
 
 use super::helpers::{
     add_replaces, cli_err, db_dir, knowledge_bundle, knowledge_path_arg, open_db_existing,
@@ -14,7 +14,7 @@ use crate::targz::io_at;
 use cairn_query::ingest;
 use cairn_query::tasks::{self, DanglingPointer};
 use cairn_query::textfmt::{os_error_text, title_bool};
-use cairn_query::tools_km::{self, Bundle, Concept, KnowledgeHit, RelatedDoc};
+use cairn_query::tools_km::{self, Bundle, Concept, RelatedDoc};
 use cairn_query::tools_search::{self, EffectiveBackend};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -258,84 +258,6 @@ pub(super) fn knowledge_list(
         println!("  [{st}] {title}  ({concept_id})");
     }
     ExitCode::SUCCESS
-}
-
-fn hit_json(r: &KnowledgeHit) -> Value {
-    let score = if r.provenance == "lexical_knowledge" {
-        json!(r.score as i64)
-    } else {
-        json!(r.score)
-    };
-    let mut row = serde_json::Map::new();
-    row.insert("concept_id".into(), json!(r.concept_id));
-    row.insert("title".into(), json!(r.title));
-    row.insert("doc_type".into(), json!(r.doc_type));
-    row.insert("score".into(), score);
-    row.insert("provenance".into(), json!(r.provenance));
-    row.insert("affects_modules".into(), json!(r.affects_modules));
-    row.insert("affects_repos".into(), json!(r.affects_repos));
-    row.insert("chunk".into(), json!(r.chunk));
-    if !r.affects_repos.is_empty() {
-        let deps: serde_json::Map<String, Value> = r
-            .graph_deps
-            .iter()
-            .map(|(repo, y)| (repo.clone(), json_compat::yaml_to_value(y)))
-            .collect();
-        row.insert("graph_deps".into(), Value::Object(deps));
-    }
-    Value::Object(row)
-}
-
-/// Search knowledge docs; semantic hits must reach the `threshold` cosine score.
-pub(super) fn knowledge_search(
-    query: &str,
-    limit: i64,
-    threshold: f64,
-    as_json: bool,
-    db: Option<&str>,
-) -> ExitCode {
-    let bundle = knowledge_bundle();
-    if !bundle.root.exists() {
-        report_no_hits(as_json, query);
-        return ExitCode::SUCCESS;
-    }
-    let conn = match open_db_reader(db) {
-        Ok(conn) => conn,
-        Err(code) => return code,
-    };
-    let results = match tools_km::search_knowledge_docs_with_threshold(
-        &conn,
-        &bundle,
-        query,
-        limit as usize,
-        threshold,
-    ) {
-        Ok(rows) => rows,
-        Err(e) => return cli_err(&e.0),
-    };
-    if as_json {
-        let rows: Vec<Value> = results.iter().map(hit_json).collect();
-        println!("{}", json_compat::dumps(&Value::Array(rows)));
-        return ExitCode::SUCCESS;
-    }
-    if results.is_empty() {
-        println!("No knowledge documents matching '{query}'.");
-        return ExitCode::SUCCESS;
-    }
-    println!("{} knowledge doc(s) for '{query}':", results.len());
-    for r in &results {
-        println!("  [{}] {} ({})", r.provenance, r.title, r.doc_type);
-    }
-    ExitCode::SUCCESS
-}
-
-/// No bundle to search: an empty JSON array or the text sentence.
-fn report_no_hits(as_json: bool, query: &str) {
-    if as_json {
-        println!("[]");
-    } else {
-        println!("No knowledge documents matching '{query}'.");
-    }
 }
 
 pub(super) fn knowledge_impact(query: &str, db: Option<&str>, limit: i64) -> ExitCode {

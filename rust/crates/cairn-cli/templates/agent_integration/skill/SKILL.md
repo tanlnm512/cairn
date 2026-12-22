@@ -26,15 +26,15 @@ Deeper material, loaded on demand:
 
 | Question | Call | Escalate only when |
 |----------|------|--------------------|
-| How does X work, surveying an area | `explore("X")` | it is thin: `semantic_search` for meaning, `search_symbols` for names |
+| How does X work, surveying an area | `explore("X")` | it is thin: `search("X")` ranks code, documents and memories in one list; `scope="code"` for symbols only |
 | What breaks if I change X | `explore("X")`: callers with source, depth-2 blast radius | the blast radius counts more callers than it names, or you need deeper hops: `get_callers(names=[...])` on the callers it named; several repos indexed (Rule 9) |
-| Where is the business rule for X | `explore("<one code word from the rule>")`, e.g. `explore("refund")` | no hit holds the check: `search_symbols("*word*")` or `semantic_search`; then read the cited line |
+| Where is the business rule for X | `explore("<one code word from the rule>")`, e.g. `explore("refund")` | no hit holds the check: `search("<the rule in words>", scope="code")`; then read the cited line |
 | A story, requirement, ticket text or acceptance criteria | `trace_flow(story="<text>")` | the entry is wrong: re-run with `entry_id` (see Story checks) |
 | What runs, in order, from an entry point | `trace_flow(entry="X")` | |
 | Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: retry `fuzzy=true` |
-| Where is X defined | `find_definition("X")` | nothing: `search_symbols("*X*")` |
-| Why was it built this way | `recall_memory("<symbol or title words>")`, `ask_compass(query)` | |
-| What do the workspace's imported documents say about X | `wiki_search("X")`, then `wiki_read(page)` on the passage's page | a passage answer names the page id and heading path; `section="<heading path>"` reads just that section |
+| Where is X defined | `find_definition("X")` | nothing: `search("*X*", scope="code", mode="keyword")` |
+| Why was it built this way | `search("<symbol or title words>", scope="memory")` | the memories are thin: `scope="docs"` for wiki, compass and imported documents |
+| What do the workspace's imported documents say about X | `search("X", scope="docs")`, then `wiki_read(page)` on a passage hit's page | a passage hit names the page id and heading path; `section="<heading path>"` reads just that section |
 
 `explore` matches symbol names, not sentences: pass a symbol or one code
 word (`refund`, `cancelOrder`), never the question. Stop when the answer
@@ -86,13 +86,13 @@ refactors; fuzzy is a candidate list for audits and dead-code hunts.
 
 Full rationale: `references/golden-rules.md`.
 
-1. **Resolve ambiguous names first.** On an ambiguous name `impact_analysis` returns `[]` silently; `find_definition` or `search_symbols(kind=...)` gives the qualified name.
+1. **Resolve ambiguous names first.** On an ambiguous name `impact_analysis` returns `[]` silently; `find_definition` or `search("X", scope="code", mode="keyword", kind=...)` gives the qualified name.
 2. **One question, one call.** `explore` is the aggregator; no parallel fan-out and no fixed multi-tool chain. Chain a second call only on what the first returned.
-3. **Discovery by name or meaning.** `search_symbols` for names and wildcards, `semantic_search` for concepts; `explore` runs both.
+3. **Discovery goes through `search`.** One ranked list over code, documents and memories: `mode="keyword"` for names and `*` wildcards, the default `hybrid` for concepts; `scope` narrows the layers. `explore` seeds from names and meaning itself.
 4. **MCP answers do not check freshness.** The daemon serves the graph as last indexed: no drift probe and no staleness banner. CLI reads (`cairn def`, `cairn impact`, ...) probe for drifted files and reindex them first (`--no-refresh` skips it). Hooks re-index edited files; after a pull, branch switch or codegen, run `cairn update`.
 5. **Inheritance edges are reliable for Kotlin/Java only.** Don't retry for TypeScript, Python or Swift.
 6. **Common names blow up impact.** `get`, `create`, `onCreate` fan out through name collisions; use qualified names, cap `depth<=2`, or run `cairn impact <X> --guard`. Never quote a 100+ count for a narrow feature as real.
-7. **`explore` before `ask_compass`** for structural questions; `ask_compass` depends on compass/wiki coverage.
+7. **`explore` before `search`** for structural questions; `search` with `scope="memory"` or `scope="docs"` for decisions and written context, which depend on memory and document coverage.
 8. **Precise first, fuzzy retry.** Never start fuzzy; never conclude "unused" from precise alone.
 9. **`cross_repo_deps` only across repos.** `impact_analysis` stays within one repo and its `Cross-repo:` line names dependent repos; call `cross_repo_deps(repo)` when the workspace indexes several repos and you need that repo-level map.
 10. **Mutations via CLI, reads via MCP.** `cairn update`, `cairn build`, `cairn task claim/complete`, `cairn memory purge`, `cairn knowledge remove`, `cairn wiki generate` have no MCP tool.
@@ -100,8 +100,8 @@ Full rationale: `references/golden-rules.md`.
 
 ## Tools by layer
 
-- **Graph:** explore, semantic_search, federated_search, find_definition, get_callers, get_callees, impact_analysis, search_symbols, repo_map, file_api, cross_repo_deps, path, visualize_graph
-- **Flows and compass:** trace_flow, generate_flow, get_compass, search_knowledge, wiki_search, wiki_read
-- **Memory:** recall_memory, record_memory
-- **Knowledge documents:** knowledge_add, knowledge_search, knowledge_status, trace_workflow
-- **Router:** ask_compass
+- **Search:** search (code, documents and memories in one list)
+- **Graph:** explore, find_definition, get_callers, get_callees, impact_analysis, repo_map, file_api, cross_repo_deps, path, visualize_graph
+- **Flows and compass:** trace_flow, generate_flow, get_compass, wiki_read
+- **Memory:** record_memory
+- **Knowledge documents:** knowledge_add, knowledge_status, trace_workflow

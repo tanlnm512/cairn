@@ -25,7 +25,7 @@ const HEALTHZ_TIMEOUT: Duration = Duration::from_secs(180);
 const DIFF_PRINT_CHARS: usize = 300;
 const STORES: [&str; 3] = ["self", "yarl", "attrs"];
 /// Cross-build tie order is volatile for these tools; rank parity is owned by the search/nav/flow goldens.
-const SORT_LINES_TOOLS: [&str; 3] = ["search_symbols", "find_definition", "path"];
+const SORT_LINES_TOOLS: [&str; 2] = ["find_definition", "path"];
 
 /// Repository root (the directory holding `rust/`).
 pub(crate) fn repo_root() -> PathBuf {

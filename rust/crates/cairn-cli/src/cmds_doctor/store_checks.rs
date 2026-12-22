@@ -638,7 +638,7 @@ pub(super) fn check_memory_staleness(conn: &Connection, db: &str) -> CheckResult
                  0 references recorded in that window — memory is write-only"
             ),
             Some(
-                "read memories through explore / recall_memory so lookups record \
+                "read memories through MCP explore / search (scope memory) so lookups record \
                  memory_refs; check wiring with the environment check"
                     .to_string(),
             ),

@@ -71,44 +71,6 @@ pub fn find_definition_by_id_row(conn: &Connection, sym_id: &str) -> Option<PyRo
     query_rows(conn, &sql, &[&sym_id]).ok()?.into_iter().next()
 }
 
-/// `bm25`-ranked FTS rows; LIKE rows carry no `rank` key. SQL and IO errors
-/// propagate; only a failed FTS `MATCH` degrades to the LIKE scan.
-pub fn try_search_symbol_rows(
-    conn: &Connection,
-    pattern: &str,
-    kind: Option<&str>,
-    limit: i64,
-) -> rusqlite::Result<Vec<PyRow>> {
-    let Some(fts_query) = cairn_query::graph::pattern_to_fts(pattern) else {
-        return like_symbol_rows(conn, pattern, kind, limit);
-    };
-    let mut rows = match fts_symbol_rows(conn, &fts_query, kind, limit) {
-        Ok(rows) => rows,
-        Err(_) => return like_symbol_rows(conn, pattern, kind, limit),
-    };
-    if !cairn_query::graph::is_fts_prefix_pattern(pattern) && (rows.len() as i64) < limit {
-        let mut seen: std::collections::HashSet<String> = rows
-            .iter()
-            .filter_map(|r| r.get("id").and_then(Value::as_str).map(String::from))
-            .collect();
-        let extra = like_symbol_rows(conn, pattern, kind, limit)?;
-        for row in extra {
-            let id = row
-                .get("id")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-            if seen.insert(id) {
-                rows.push(row);
-                if rows.len() as i64 >= limit {
-                    break;
-                }
-            }
-        }
-    }
-    Ok(rows)
-}
-
 fn fts_symbol_rows(
     conn: &Connection,
     fts_query: &str,
@@ -444,13 +406,6 @@ pub fn get_stats(conn: &Connection) -> GraphStats {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_failed_scan_returns_the_error_instead_of_an_empty_page() {
-        let conn = Connection::open_in_memory().expect("memory db");
-        let err = try_search_symbol_rows(&conn, "one", None, 10).expect_err("no schema");
-        assert!(err.to_string().contains("no such table"), "{err}");
-    }
 
     #[test]
     fn a_leading_or_interior_wildcard_matches_anywhere_in_the_name() {

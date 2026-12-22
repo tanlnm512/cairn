@@ -11,9 +11,10 @@ tool aggregates this; the CLI is the right surface). Show:
 - Memory distribution (by tier)
 - Any warnings or issues
 
-For a quick MCP-side read of the knowledge layers (no CLI): `recall_memory()`
-for top tribal memories, and `search_knowledge(query, type_filter="Compass")`
-to spot-check compass coverage of a specific module.
+For a quick read of the knowledge layers: `cairn memory digest` for the top
+tribal memories; over MCP, `search("<area>", scope="memory", tier="tribal")`
+for one area's tribal memories and `get_compass(module)` to spot-check
+compass coverage of a specific module.
 
 If any layer looks stale, suggest remediation commands (all CLI — bulk mutations):
 - `cairn build` if graph is empty/corrupt

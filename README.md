@@ -19,7 +19,7 @@ The precise call graph, without the guesswork · every answer re-derivable from 
 
 cairn parses your repos with tree-sitter into a **resolution-labeled structural
 graph** (15 languages), fuses it with **code-grounded tribal memory**, compass,
-and wiki, and serves all of it through one MCP server (26 tools) + a `cairn`
+and wiki, and serves all of it through one MCP server (19 tools) + a `cairn`
 CLI — a single static Rust binary. The product is a **verification contract**:
 every `exact` edge is actually resolved, every symbol in a synthesized doc is
 graph-verified by a deterministic critic, and the LLM never sits in the query
@@ -236,16 +236,21 @@ fundamentally cannot see.
   https://github.com/tanlnm512/cairn --features local-embed cairn-cli`) and
   run `CAIRN_EMBED_BACKEND=native cairn embed --download-model` once for
   in-process bge-m3 with zero infrastructure. The same feature build also
-  enables the optional cross-encoder rerank stage of `semantic_search`
-  (`CAIRN_RERANK=1` or the tool's `rerank` argument; the bge-reranker-v2-m3
-  model downloads into the fastembed cache on first use); default builds
-  keep the fused order.
+  enables the optional cross-encoder rerank stage of `search` over code
+  (`CAIRN_RERANK=1`; the bge-reranker-v2-m3 model downloads into the
+  fastembed cache on first use); default builds keep the fused order.
 - **Synthesized docs need an LLM pass.** Compass/wiki generation runs through
   the task queue (`cairn task`) with the critic gate — deterministic, but it
   won't happen purely locally without any model access.
 
 ## Key Features
 
+- **One search** — `cairn search "QUERY"` (MCP: `search`) ranks code,
+  documents and memories in one list: `--mode hybrid|semantic|keyword`
+  picks the ranking, `--scope code|docs|memory|all` the layers, and every
+  hit names its layer and a stable id. Accepted answers come first, and
+  recorded tribal memories lift the code hits they reference, naming the
+  memory behind each lift.
 - **Surgical context** — `explore(query)` returns matching symbols' verbatim
   source, the call paths between them, and a blast-radius summary in one round
   trip. The recommended first call for agents.
@@ -275,15 +280,15 @@ fundamentally cannot see.
   returns numbered steps with `file:line` links, a Mermaid diagram and a
   found / not-found / unclear verdict per acceptance criterion; deterministic,
   no LLM. `--confirm` (MCP: `record_memory` type=flow) keeps the flow with its
-  story, and a matching story, `explore` or `semantic_search` query answers from
+  story, and a matching story, `explore` or `search` query answers from
   it until a symbol it names changes. `cairn story --recheck` re-runs every
   confirmed story against the current code (unchanged, changed, drifted or
   broken), and each confirmed flow is rendered as a `cairn-flow-<slug>` skill
   that follows the code. `cargo xtask flow-bench` measures both.
-- **Cross-repo federation** — `federated_search` and `cairn federated-search`
-  merge results across every registered workspace store with per-repo
-  attribution; `cairn ask --all-repos` routes questions across the
-  federation; unavailable stores are named, never skipped.
+- **Cross-repo federation** — `cairn search --scope code --all-stores`
+  (MCP: `search` with `all_stores=true`) merges code results across every
+  registered workspace store with per-repo attribution; unavailable stores
+  are named, never skipped.
 - **Docs as first-class knowledge** — `cairn knowledge ingest` stages
   markdown / PDF / DOCX (repo doc-trees or fed files) through a reviewable
   dry-run manifest before anything lands in the store; classification,
@@ -294,7 +299,7 @@ fundamentally cannot see.
 - **100% local** — one SQLite store under `~/.cairn`; no network calls by
   default (an optional embeddings server is the only outbound path), no
   telemetry egress.
-- **Agent-first surfaces** — the same store backs 26 MCP tools and the CLI;
+- **Agent-first surfaces** — the same store backs 19 MCP tools and the CLI;
   `cairn install-agents` wires every detected client in one command. A VS
   Code extension (hover blast radius, code-lens counts, compass/memory
   panel, zero-config local server) installs from the `cairn-ext.vsix` on
@@ -329,7 +334,7 @@ One static binary, one local SQLite store per workspace — the machinery in
 four parts.
 
 - **One binary, three surfaces, one store.** MCP daemon (Streamable HTTP
-  `:9876`, 26 tools), CLI, and dashboard (`:8765`) all read the same
+  `:9876`, 19 tools), CLI, and dashboard (`:8765`) all read the same
   per-workspace SQLite store. Underneath: graph engine = `cairn-store` +
   `cairn-build` + `cairn-parse`; retrieval, knowledge & memory, compass &
   wiki = `cairn-query` (crate map in
@@ -392,29 +397,72 @@ channel runs the same binary. The essentials:
 | `cairn blast` | Diff-based reverse-dependency radius (`--base <ref>`, text/markdown/mermaid/json, precise default with `--fuzzy` opt-in; empty radius exits 0, unknown base reports fetch-depth guidance) |
 | `cairn map` | Deterministic repository orientation: directory clusters, counts, hubs, hotspots, and dropped counts (`--json`; capped with `--max-clusters` / `--max-hubs` / `--max-hotspots`) |
 | `cairn grep <pattern>` | Regex or literal search across indexed files, grouped by enclosing symbol (`-i`, `--fixed`, `--in <prefix>`, `--max-hits`; reports dropped hits/groups) |
-| `cairn ask "<question>"` | Natural-language query routed across all layers (`--all-repos` routes across every registered store with per-repo attribution) |
-| `cairn federated-search "QUERY"` | Search across every registered workspace store (per-repo attribution, named dropped stores, `--limit`/`--json`); embedding-less stores answer from BM25, and per-store failures surface in the `--json` `errors` map |
+| `cairn search "QUERY"` | Code, documents and memories in one ranked list (see [below](#cairn-search)) |
 | `cairn pack --task "<text>" --budget <N>` | One-shot token-budgeted context block: ranked sources, blast lines, compass excerpt, memories |
 | `cairn review` | Diff-scoped review pack (`--base`), pre-submit memory guard (`--pre-submit [--gate]`), comment capture (`--capture-event`) |
 | `cairn context <file>` | Compass + memory + wiki context for a file |
 | `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`); `--recheck [FLOW]` re-verifies confirmed flows and exits 1 on drift |
-| `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `search --as-of <date>`, `review` for captured drafts) |
+| `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `review` for captured drafts; recall is `cairn search --scope memory`) |
 | `cairn install-agents` / `cairn uninstall` | Wire / remove agent integration (`--refresh` updates installed files after an upgrade) |
 | `cairn doctor` | Health checks (PASS/WARN/FAIL; exit code gates CI) |
 | `cairn report` | Redacted diagnostic bundle for bug reports (never uploads) |
+
+### `cairn search`
+
+`cairn search "QUERY"` ranks code, documents and memories in one list; every
+hit names its layer (`code`, `docs`, `memory`) and an id with a layer prefix
+(`sym:`, `doc:`, `wiki:`, `know:`, `mem:`). No hit exits 1, a bad option
+exits 2.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `--mode hybrid\|semantic\|keyword` | `hybrid` | keyword and vector rankings fused by RRF, vectors only, or keyword (BM25, `*` wildcards on code names) only |
+| `--scope code\|docs\|memory\|all` | `all` | symbols; document passages, knowledge documents, wiki and compass pages; memories; or every layer |
+| `--all-stores` | off | code of every registered workspace store, each hit naming its workspace (`--scope code` only) |
+| `--limit N` | 20 | most hits, 1–1000 |
+| `--threshold F` | 0.3 | similarity a code or docs vector hit must reach, 0.0–1.0 |
+| `--no-cache` | off | search afresh even when an accepted path matches |
+| `--include-callers` | off | each code hit's own callers and callees, at most 5 each (`--scope code` only) |
+| `--kind KIND` | none | only code hits of this symbol kind (`--scope code` only) |
+| `--tier TIER` | none | only memories of this tier: raw, drafts, tribal, archived, pending (`--scope memory` only) |
+| `--as-of DATE` | none | memories as they stood at an ISO-8601 date (`--scope memory` only) |
+| `--include-superseded` | off | include superseded memory revisions (`--scope memory` only) |
+| `--json` | off | one JSON document on stdout |
+| `--db PATH` | resolved store | the store to search |
+| `--knowledge PATH` | the store's `.knowledge` | the knowledge bundle for documents and memories |
 
 Deep reference: [docs/cli-reference.md](docs/cli-reference.md).
 
 ## MCP Tools
 
-26 tools across four layers — same store as the CLI:
+19 tools across five layers — same store as the CLI:
 
 | Layer | Tools |
 |-------|-------|
-| **graph + federation** (13) | `find_definition`, `get_callers` / `get_callees`, `impact_analysis`, `cross_repo_deps`, `semantic_search`, `search_symbols`, `repo_map`, `file_api`, `explore` (the aggregator — recommended first call), `path` (shortest structural path between two symbols), `federated_search` (cross-store), `visualize_graph` |
-| **knowledge base + compass** (7) | `get_compass`, `search_knowledge`, `ask_compass` (cross-layer router), `wiki_search` / `wiki_read` (imported-document passages and pages), `trace_flow`, `generate_flow` |
-| **memory** (2) | tribal memory: `recall_memory`, `record_memory` (lifecycle and maintenance verbs such as `promote`, `demote`, `forget`, `decay` and `purge` are CLI-only; the full list is in [docs/cli-reference.md](docs/cli-reference.md)) |
-| **knowledge docs** (4) | OKF business docs / workflows: add / search / status / `trace_workflow` (delete and wiki generation are CLI-only: `cairn knowledge remove`, `cairn wiki generate`) |
+| **search** (1) | `search` — code, documents and memories in one ranked list (parameters below) |
+| **graph** (10) | `find_definition`, `get_callers` / `get_callees`, `impact_analysis`, `cross_repo_deps`, `repo_map`, `file_api`, `explore` (the aggregator — recommended first call), `path` (shortest structural path between two symbols), `visualize_graph` |
+| **knowledge base + compass** (4) | `get_compass`, `wiki_read` (one imported document page or section, as a `search` docs hit names it), `trace_flow`, `generate_flow` |
+| **memory** (1) | tribal memory: `record_memory`; recall is `search` with `scope=memory` (lifecycle and maintenance verbs such as `promote`, `demote`, `forget`, `decay` and `purge` are CLI-only; the full list is in [docs/cli-reference.md](docs/cli-reference.md)) |
+| **knowledge docs** (3) | OKF business docs / workflows: `knowledge_add`, `knowledge_status`, `trace_workflow`; document search is `search` with `scope=docs` (delete and wiki generation are CLI-only: `cairn knowledge remove`, `cairn wiki generate`) |
+
+`search` takes the `cairn search` options as parameters, with the same
+defaults and limits; a bad value returns an error result naming the
+parameter, never a clamped answer:
+
+| Parameter | Default | Meaning |
+|-----------|---------|---------|
+| `query` | required | symbol name, keywords or a question |
+| `mode` | `hybrid` | `hybrid`, `semantic` or `keyword` |
+| `scope` | `all` | `code`, `docs`, `memory` or `all` |
+| `all_stores` | `false` | code of every registered store (`scope=code` only) |
+| `limit` | 20 | most hits, 1–1000 |
+| `threshold` | 0.3 | similarity a code or docs vector hit must reach, 0.0–1.0 |
+| `cache` | `true` | `false` is `--no-cache`: search afresh |
+| `include_callers` | `false` | each code hit's callers and callees (`scope=code` only) |
+| `kind` | none | only code hits of this symbol kind (`scope=code` only) |
+| `tier` | none | only memories of this tier (`scope=memory` only) |
+| `as_of` | none | memories as of an ISO-8601 date (`scope=memory` only) |
+| `include_superseded` | `false` | include superseded memory revisions (`scope=memory` only) |
 
 Per-tool shapes and examples: [docs/mcp-tools.md](docs/mcp-tools.md).
 Resolver edge cases (empty precise results, Kotlin `operator fun invoke`
@@ -459,10 +507,10 @@ lists the same knobs with their defaults.
 | `CAIRN_EMBED_TIMEOUT` | embeddings server request timeout in seconds (default 30) |
 | `CAIRN_EMBED_SERVER_BATCH` | texts per embeddings server request (default 32) |
 | `CAIRN_EMBED_ALLOW_REMOTE_HTTP=1` | allow a cleartext `http` server URL on a non-loopback host (refused otherwise); the dashboard Settings base-URL save applies the same rule |
-| `CAIRN_RERANK=1` | enable the optional rerank stage of `semantic_search` (`local-embed` feature builds only; the tool's `rerank` argument enables it per call) |
+| `CAIRN_RERANK=1` | enable the optional rerank stage of `search` over code (`local-embed` feature builds only) |
 | `CAIRN_RERANK_MIN_MARGIN` | top-result margin at or above which reranking is waived (default 0.45, clamped to 0–1) |
 | `CAIRN_ANN_BACKEND` | `sqlite-vec` (default, statically linked) or `off` for the brute-force scan |
-| `CAIRN_FUSION` | RRF fusion of BM25 + vectors (default on; `0` disables) |
+| `CAIRN_FUSION` | RRF fusion of BM25 + vectors in `explore` seeding and `cairn pack` (default on; `0` disables); `search` ignores it — its `--mode` decides |
 | `CAIRN_MAX_RESULT_CHARS` | cap for MCP tool text results (default 60000; read in `cairn-daemon/src/server.rs`) |
 | `CAIRN_MCP_API_KEY` | bearer key for the MCP daemon: resolved from `--api-key`, then this variable, then `CAIRN_HOME/mcp-api-key`; required on non-loopback binds |
 | `CAIRN_WORKERS` | parse-pool size (default: CPU count) |
@@ -517,7 +565,7 @@ lists the same knobs with their defaults.
   mode: retry `--fuzzy` / `fuzzy=true`; the name-matches list is labelled.
 - `cairn update` did nothing on a fresh clone → that's correct (clean tree,
   no diff); run `cairn build` first.
-- `semantic_search` hits look like token matches → the hash backend is
+- `search` hits look like token matches → the hash backend is
   active; point `CAIRN_EMBED_BACKEND` at an embeddings server (see
   [Configuration](#configuration)) and re-run `cairn embed`.
 

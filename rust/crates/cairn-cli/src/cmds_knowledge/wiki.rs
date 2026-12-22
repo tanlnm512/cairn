@@ -1,94 +1,16 @@
 //! `cairn wiki` commands.
 
-use super::helpers::{
-    cli_err, knowledge_path_arg, open_db_read_only, open_db_reader, resolve_bundle, resolve_lenient,
-};
-use super::wiki_documents::{document_search_part, document_status_line, has_document_pages};
+use super::helpers::{cli_err, open_db_read_only, open_db_reader, resolve_bundle, resolve_lenient};
+use super::wiki_documents::document_status_line;
 use crate::store_paths::resolve_store;
 use cairn_query::tasks;
 use cairn_query::textfmt::title_bool;
-use cairn_query::tools_km::{Bundle, Concept};
 use cairn_query::tools_wiki::{self, PipelineError};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const WRITE_FAILED_MSG: &str = "failed to write the wiki manifest; queued tasks are not recorded";
-
-/// The lowercased title, description, tags, and body a wiki search matches against.
-fn wiki_haystack(concept: &Concept) -> String {
-    format!(
-        "{} {} {} {}",
-        concept.title.as_deref().unwrap_or_default(),
-        concept.description.as_deref().unwrap_or_default(),
-        concept.tags.join(" "),
-        concept.body
-    )
-    .to_lowercase()
-}
-
-/// The promoted wiki pages containing every token, most token occurrences first.
-fn wiki_page_hits(bundle: &Bundle, tokens: &[String]) -> Vec<Concept> {
-    let mut hits: Vec<(usize, Concept)> = bundle
-        .list_concepts(Some("wiki/pages/"))
-        .into_iter()
-        .filter_map(|cid| bundle.read_concept(&cid).ok())
-        .filter_map(|concept| {
-            let hay = wiki_haystack(&concept);
-            let matched = tokens.iter().all(|token| hay.contains(token.as_str()));
-            matched.then(|| {
-                let count: usize = tokens
-                    .iter()
-                    .map(|token| hay.matches(token.as_str()).count())
-                    .sum();
-                (count, concept)
-            })
-        })
-        .collect();
-    hits.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| x.concept_id.cmp(&y.concept_id)));
-    hits.into_iter().map(|(_, concept)| concept).collect()
-}
-
-/// Search the promoted wiki pages: every whitespace token of the query must
-/// occur; with document pages present, their passages follow the page lines.
-pub(super) fn wiki_search(
-    query: &str,
-    limit: i64,
-    threshold: f64,
-    db: Option<&str>,
-    knowledge: Option<&str>,
-) -> ExitCode {
-    let bundle = resolve_bundle(&knowledge_path_arg(knowledge));
-    let tokens: Vec<String> = query
-        .split_whitespace()
-        .map(|token| token.to_lowercase())
-        .collect();
-    let results = wiki_page_hits(&bundle, &tokens);
-    let documents = has_document_pages(&bundle);
-    if results.is_empty() {
-        if documents {
-            println!("No wiki page matching '{query}'.");
-        } else {
-            println!("No wiki matching '{query}'.");
-            return ExitCode::SUCCESS;
-        }
-    } else {
-        for c in results.iter().take(20) {
-            println!(
-                "  {}  ({})",
-                c.title.as_deref().unwrap_or("None"),
-                bundle.relativize_id(&c.concept_id)
-            );
-            if let Some(desc) = c.description.as_deref().filter(|d| !d.is_empty()) {
-                println!("      {desc}");
-            }
-        }
-    }
-    if documents {
-        document_search_part(&bundle, query, limit, threshold, db);
-    }
-    ExitCode::SUCCESS
-}
 
 fn manifest_error_exit(msg: &str) -> ExitCode {
     eprintln!("Wiki manifest error: {msg}");

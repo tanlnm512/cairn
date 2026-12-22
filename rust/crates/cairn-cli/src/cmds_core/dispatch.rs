@@ -1,15 +1,14 @@
 //! Core command dispatch and CLI telemetry.
 
 use super::args::{CoreCommand, DataflowCommand};
-use super::ask_context_review::{ask, context, review};
+use super::ask_context_review::{context, review};
 use super::build_update::{build, checkpoint, import_scip, stats, update};
 use super::dataflow_viz::{dataflow_build, dataflow_lookup, viz};
-use super::graph_read::{
-    callees, callers, deps, federated_search, find_def, impact, path, search, tree,
-};
+use super::graph_read::{callees, callers, deps, find_def, impact, path, tree};
 use super::grep_map_rationale_blast::{blast, grep, map, rationale};
 use super::init_config::{config, init};
-use super::semantic_embed::{embed, semantic};
+use super::search::search;
+use super::semantic_embed::embed;
 use super::shared::{CLI_NEGATIVE_ANSWER, CLI_RESP_CHARS, default_db, take_error};
 use super::story::story;
 use crate::cli_paths::db_arg;
@@ -65,11 +64,9 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
         CoreCommand::Callees(args) => callees(args),
         CoreCommand::Impact(args) => impact(args),
         CoreCommand::Deps(args) => deps(args),
-        CoreCommand::FederatedSearch(args) => federated_search(args),
         CoreCommand::Tree(args) => tree(args),
         CoreCommand::Pack(args) => pack::run(args),
         CoreCommand::Path(args) => path(args),
-        CoreCommand::Semantic(args) => semantic(args),
         CoreCommand::Embed(args) => embed(args),
         CoreCommand::Grep(args) => grep(args),
         CoreCommand::Map(args) => map(args),
@@ -80,7 +77,6 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
         },
         CoreCommand::Rationale(args) => rationale(args),
         CoreCommand::Viz(args) => viz(args),
-        CoreCommand::Ask(args) => ask(args),
         CoreCommand::Context(args) => context(args),
         CoreCommand::Story(args) => story(args),
         CoreCommand::Review(args) => review(args),
@@ -92,12 +88,10 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
     let (db, tool, raw_args) = match command {
         CoreCommand::Def(a) => (db_arg(&a.db), "def", a.symbol.clone()),
         CoreCommand::Callers(a) => (db_arg(&a.db), "callers", a.symbol.clone()),
-        CoreCommand::Search(a) => (db_arg(&a.db), "search", a.pattern.clone()),
+        CoreCommand::Search(a) => (db_arg(&a.db), "search", a.query.clone()),
         CoreCommand::Callees(a) => (db_arg(&a.db), "callees", a.symbol.clone()),
         CoreCommand::Impact(a) => (db_arg(&a.db), "impact", a.symbol.clone()),
         CoreCommand::Deps(a) => (db_arg(&a.db), "deps", a.repo.clone()),
-        CoreCommand::FederatedSearch(a) => (default_db(), "federated-search", a.query.clone()),
-        CoreCommand::Semantic(a) => (db_arg(&a.db), "semantic", a.query.clone()),
         CoreCommand::Grep(a) => (db_arg(&a.db), "grep", a.pattern.clone()),
         CoreCommand::Map(a) => (db_arg(&a.db), "map", String::new()),
         CoreCommand::Tree(a) => (db_arg(&a.db), "tree", a.repo.clone()),
@@ -108,7 +102,6 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
             format!("{} -> {}", a.from_pattern, a.to_pattern),
         ),
         CoreCommand::Blast(a) => (db_arg(&a.db), "blast", a.base.clone().unwrap_or_default()),
-        CoreCommand::Ask(a) => (db_arg(&a.db), "ask", a.question.clone()),
         CoreCommand::Context(a) => (default_db(), "context", a.file_path.clone()),
         CoreCommand::Story(a) => (
             db_arg(&a.db),

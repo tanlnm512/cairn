@@ -1,18 +1,14 @@
-//! Graph read commands: def, callers, callees, search, impact, deps, tree, path.
+//! Graph read commands: def, callers, callees, impact, deps, tree, path.
 
-use super::args::{
-    CalleesArgs, CallersArgs, DefArgs, DepsArgs, FederatedSearchArgs, ImpactArgs, PathArgs,
-    SearchArgs, TreeArgs,
-};
+use super::args::{CalleesArgs, CallersArgs, DefArgs, DepsArgs, ImpactArgs, PathArgs, TreeArgs};
 use super::dataflow_viz::{dataflow_json, missing_dataflow_message, print_dataflow};
 use super::shared::{
     TRAVERSAL_MAX_DEPTH, command_error, conn_store_workspace, fmt_int, fresh_or_exit,
-    namespace_table, negative_answer, refresh_flag, shorten, str_of, usage_error,
+    namespace_table, negative_answer, refresh_flag, shorten, usage_error,
 };
 use crate::cli_paths::db_arg;
 use crate::cli_rows;
 use crate::json_compat;
-use crate::store_paths;
 use cairn_query::graph::Precision;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
@@ -23,9 +19,6 @@ const CLOSURE_MAX_DEPTH: i64 = cairn_query::graph::CLOSURE_MAX_DEPTH;
 
 /// Rows `def` prints before its cap note.
 const DEF_ROW_CAP: usize = 50;
-
-/// Rows `search` prints before its cap note.
-const SEARCH_ROW_CAP: usize = 100;
 
 /// Impacted-symbol budget of one `impact` traversal.
 const IMPACT_SYMBOL_CAP: i64 = 500;
@@ -255,59 +248,6 @@ fn neighbor_notes<T>(data: &cairn_query::tools_nav::NeighborData<T>, noun: &str)
     if data.hit_limit {
         eprintln!("Results capped at the limit; narrow the query for more.");
     }
-}
-
-/// search handler.
-pub(super) fn search(args: SearchArgs) -> ExitCode {
-    if args.pattern.trim().is_empty() {
-        return usage_error("pattern must be non-empty");
-    }
-    let db = db_arg(&args.db);
-    let refresh = refresh_flag(args.refresh, args.no_refresh);
-    let conn = match fresh_or_exit(&db, refresh) {
-        Ok(conn) => conn,
-        Err(code) => return code,
-    };
-    // Fetches one row past the cap.
-    let found = match cli_rows::try_search_symbol_rows(
-        &conn,
-        &args.pattern,
-        args.kind.as_deref(),
-        SEARCH_ROW_CAP as i64 + 1,
-    ) {
-        Ok(rows) => rows,
-        Err(e) => return command_error(&e.to_string()),
-    };
-    let capped = found.len() > SEARCH_ROW_CAP;
-    let rows = &found[..found.len().min(SEARCH_ROW_CAP)];
-    if rows.is_empty() {
-        return no_match(
-            args.as_json,
-            format!("No symbols matching '{}'.", args.pattern),
-        );
-    }
-    if args.as_json {
-        println!(
-            "{}",
-            json_compat::dumps(&Value::Array(
-                rows.iter().cloned().map(Value::Object).collect()
-            ))
-        );
-        cap_note(capped, SEARCH_ROW_CAP);
-        return ExitCode::SUCCESS;
-    }
-    for row in rows {
-        println!(
-            "{:<10} {:<35} {}:{}  ({})",
-            str_of(row.get("kind")),
-            str_of(row.get("name")),
-            str_of(row.get("file_path")),
-            str_of(row.get("line_start")),
-            str_of(row.get("repo")),
-        );
-    }
-    cap_note(capped, SEARCH_ROW_CAP);
-    ExitCode::SUCCESS
 }
 
 /// callees handler.
@@ -751,154 +691,6 @@ fn unknown_repo_notes(repo: &str, unknown: &[String]) {
     for owner in unknown.iter().filter(|id| id.as_str() != repo) {
         eprintln!("namespace owner not in the store: {owner}");
     }
-}
-
-/// federated-search handler.
-pub(super) fn federated_search(args: FederatedSearchArgs) -> ExitCode {
-    if args.limit < 1 {
-        return usage_error("--limit must be at least 1");
-    }
-    if args.query.trim().is_empty() {
-        return usage_error("query must not be empty");
-    }
-    let limit = args.limit.clamp(1, 1000) as usize;
-    if let Some(message) = unreadable_registry() {
-        return command_error(&message);
-    }
-    let result = match cairn_query::tools_federation::federated_search_data(&args.query, limit) {
-        Ok(result) => result,
-        Err(message) => return command_error(&message),
-    };
-    let searched = result
-        .states
-        .iter()
-        .filter(|(_, state)| state == "ok")
-        .count();
-    let hit_value = |hit: &cairn_query::tools_search::SemanticMatch, workspace: &str| -> Value {
-        serde_json::json!({
-            "id": hit.id,
-            "name": hit.name,
-            "kind": hit.kind,
-            "qualified_name": hit.qualified_name,
-            "file_path": hit.file_path,
-            "repo": hit.repo,
-            "score": hit.score,
-            "chunk": hit.chunk,
-            "provenance": hit.provenance,
-            "reranked": hit.reranked,
-            "workspace": workspace,
-        })
-    };
-    if args.as_json {
-        let mut object = Map::new();
-        object.insert("query".into(), Value::from(args.query.clone()));
-        object.insert(
-            "hits".into(),
-            Value::Array(
-                result
-                    .hits
-                    .iter()
-                    .map(|(hit, ws)| hit_value(hit, ws))
-                    .collect(),
-            ),
-        );
-        object.insert(
-            "dropped".into(),
-            Value::Array(
-                result
-                    .dropped
-                    .iter()
-                    .map(|d| Value::from(d.clone()))
-                    .collect(),
-            ),
-        );
-        let mut states_map = Map::new();
-        for (ws, state) in &result.states {
-            states_map.insert(ws.clone(), Value::from(state.clone()));
-        }
-        object.insert("states".into(), Value::Object(states_map));
-        let mut errors_map = Map::new();
-        for (ws, message) in &result.errors {
-            errors_map.insert(ws.clone(), Value::from(message.clone()));
-        }
-        object.insert("errors".into(), Value::Object(errors_map));
-        println!("{}", json_compat::dumps(&Value::Object(object)));
-        if searched == 0 {
-            return command_error("No store could be searched.");
-        }
-        if result.hits.is_empty() {
-            return negative_answer();
-        }
-        return ExitCode::SUCCESS;
-    }
-    if result.states.is_empty() {
-        return command_error("No stores are registered.");
-    }
-    for (hit, workspace) in &result.hits {
-        println!(
-            "{:<10} {:<35} {}  ({})  [{}]  {}  {}",
-            hit.kind,
-            hit.name,
-            hit.file_path,
-            hit.repo,
-            workspace,
-            format_g(hit.score),
-            hit.provenance,
-        );
-    }
-    if !result.dropped.is_empty() {
-        println!();
-        println!("Dropped stores ({}):", result.dropped.len());
-        for ws in &result.dropped {
-            let state = result
-                .states
-                .iter()
-                .find(|(w, _)| w == ws)
-                .map(|(_, s)| s.as_str())
-                .unwrap_or("unknown");
-            let detail = result
-                .errors
-                .iter()
-                .find(|(w, _)| w == ws)
-                .map(|(_, message)| format!(": {message}"))
-                .unwrap_or_default();
-            println!("  {state:<10} {ws}{detail}");
-        }
-    }
-    if searched == 0 {
-        return command_error("No store could be searched.");
-    }
-    if result.hits.is_empty() {
-        eprintln!("No hits for '{}'.", args.query);
-        return negative_answer();
-    }
-    ExitCode::SUCCESS
-}
-
-/// The registry error when `workspaces.json` exists but is not a parseable registry.
-fn unreadable_registry() -> Option<String> {
-    store_paths::try_load_registry().err()
-}
-
-/// `format(value, "g")` for the score column (6 significant digits).
-pub(super) fn format_g(value: f64) -> String {
-    if value == 0.0 {
-        return "0".to_string();
-    }
-    let exp = value.abs().log10().floor() as i32;
-    if !(-4..6).contains(&exp) {
-        return format!("{value:e}");
-    }
-    let decimals = (5 - exp).max(0) as usize;
-    let fixed = format!("{value:.decimals$}");
-    // Only a fractional part may be trimmed: integral zeros are significant.
-    if decimals == 0 {
-        return fixed;
-    }
-    fixed
-        .trim_end_matches('0')
-        .trim_end_matches('.')
-        .to_string()
 }
 
 /// tree handler.

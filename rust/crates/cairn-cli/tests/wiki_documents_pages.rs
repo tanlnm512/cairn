@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{DocFixture, FakeServer, no_backend_env, run_cairn};
+use common::{DocFixture, FakeServer, borrowed, no_backend_env, run_cairn};
 
 /// A note holding every redaction shape TC-030 names; the never-closed private
 /// block comes last so the other shapes survive to be redacted individually.
@@ -64,19 +64,8 @@ fn import_redacts_before_storing_title_text_contents_and_passages() {
             show.stdout
         );
     }
-    let run = fx.wiki(&[], &["wiki", "search", "pgpass123456"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("No document passages matching 'pgpass123456'."),
-        "{}",
-        run.stdout
-    );
-    assert!(
-        !run.stdout.contains("document passage(s) for"),
-        "{}",
-        run.stdout
-    );
+    let answer = fx.search_docs(&[], "pgpass123456", &[]);
+    assert!(answer.passages("id").is_empty(), "{}", answer.run.stdout);
 }
 
 #[test]
@@ -93,18 +82,8 @@ fn import_redacts_a_title_read_from_the_format_properties() {
         "{}",
         show.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "search", "ghp_Abcdefghij0123456789"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("No document passages matching"),
-        "{}",
-        run.stdout
-    );
-    assert!(
-        !run.stdout.contains("document passage(s) for"),
-        "{}",
-        run.stdout
-    );
+    let answer = fx.search_docs(&[], "ghp_Abcdefghij0123456789", &[]);
+    assert!(answer.passages("id").is_empty(), "{}", answer.run.stdout);
 }
 
 #[test]
@@ -387,14 +366,8 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
     assert_eq!(vector_count("wiki/documents/first"), 3);
     assert_eq!(vector_count("wiki/documents/last"), 2);
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "search", "midone"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("No document passages matching 'midone'."),
-        "{}",
-        run.stdout
-    );
+    let answer = fx.search_docs(&no_backend, "midone", &[]);
+    assert!(answer.passages("id").is_empty(), "{}", answer.run.stdout);
     let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/mid"]);
     assert_eq!(show.code, Some(1), "{}", show.report());
     for (id, marker) in [
@@ -403,12 +376,12 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
     ] {
         let show = fx.wiki(&[], &["wiki", "show", id]);
         assert!(show.ok(), "{}", show.report());
-        let run = fx.wiki(&no_backend, &["wiki", "search", marker]);
-        assert!(run.ok(), "{}", run.report());
-        assert!(
-            run.stdout.contains(&format!("page: {id}")),
+        let answer = fx.search_docs(&no_backend, marker, &[]);
+        assert_eq!(
+            answer.passages("page_id"),
+            vec![id],
             "{}",
-            run.stdout
+            answer.run.stdout
         );
     }
 }
@@ -449,22 +422,8 @@ fn import_sends_only_redacted_text_to_the_embedding_backend() {
     for secret in ["private plan text", "supersecretvalue12345"] {
         assert!(!import_texts.contains(secret), "{secret}: {import_texts}");
     }
-    let run = run_cairn(
-        &fx.home,
-        Some(&fx.ws),
-        &server.env(),
-        &[
-            "wiki",
-            "search",
-            "plain step text",
-            "--db",
-            &fx.db,
-            "--knowledge",
-            &fx.knowledge,
-        ],
-        None,
-    );
-    assert!(run.ok(), "{}", run.report());
+    let env = server.env();
+    fx.search_docs(&borrowed(&env), "plain step text", &[]);
     let search_texts: Vec<String> = server
         .recorded()
         .into_iter()
@@ -520,21 +479,12 @@ fn import_and_search_call_no_language_model() {
     ];
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
-    let search_args = [
-        "wiki",
-        "search",
-        "model free",
-        "--db",
-        &fx.db,
-        "--knowledge",
-        &fx.knowledge,
-    ];
-    let run = run_cairn(&fx.home, Some(&fx.ws), &env, &search_args, None);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("page: wiki/documents/note"),
+    let answer = fx.search_docs(&borrowed(&env), "model free", &[]);
+    assert_eq!(
+        answer.passages("page_id"),
+        vec!["wiki/documents/note"],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
     let logged = std::fs::read_to_string(&probe).unwrap_or_default();
     assert!(logged.is_empty(), "the language model was called: {logged}");
@@ -574,48 +524,14 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
         "{}",
         run.stderr
     );
-    let run = fx.wiki(&no_backend, &["wiki", "search", "streamed"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("page: wiki/documents/good"),
+    let answer = fx.search_docs(&no_backend, "streamed", &[]);
+    assert_eq!(
+        answer.passages("page_id"),
+        vec!["wiki/documents/good"],
         "{}",
-        run.stdout
+        answer.run.stdout
     );
-    assert!(run.stderr.is_empty(), "{}", run.stderr);
-    let run = fx.wiki(&no_backend, &["wiki", "search", "absentword"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("No document passages matching 'absentword'."),
-        "{}",
-        run.stdout
-    );
-    assert!(run.stderr.is_empty(), "{}", run.stderr);
-    let missing = fx.ws.join("missing-store.kg");
-    let missing_args = [
-        "wiki",
-        "search",
-        "streamed",
-        "--knowledge",
-        &fx.knowledge,
-        "--db",
-        missing.to_str().expect("missing"),
-    ];
-    let run = run_cairn(
-        &fx.home,
-        Some(&fx.ws),
-        &[] as &[(&str, &str)],
-        &missing_args,
-        None,
-    );
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("Document search is unavailable: this workspace has no store database yet."),
-        "{}",
-        run.stdout
-    );
-    assert!(run.stderr.is_empty(), "{}", run.stderr);
+    assert!(answer.run.stderr.is_empty(), "{}", answer.run.stderr);
     for command in ["show", "remove"] {
         let run = fx.wiki(&[], &["wiki", command, "wiki/documents/ghost"]);
         assert_eq!(run.code, Some(1), "{}", run.report());
@@ -631,8 +547,4 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
     assert!(run.ok(), "{}", run.report());
     assert!(run.stdout.contains("Document pages:"), "{}", run.stdout);
     assert!(run.stderr.is_empty(), "{}", run.stderr);
-    let run = fx.wiki(&[], &["wiki", "search", "streamed", "--limit", "0"]);
-    assert_eq!(run.code, Some(2), "{}", run.report());
-    assert!(run.stderr.contains("--limit"), "{}", run.stderr);
-    assert!(run.stdout.is_empty(), "{}", run.stdout);
 }

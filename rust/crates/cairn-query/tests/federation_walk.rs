@@ -1,5 +1,5 @@
 // F7
-//! Federated search store-walk contract over a synthetic registry.
+//! `--all-stores` registry-walk contract over a synthetic registry.
 
 mod common;
 
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 
-use cairn_query::tools_federation::{federated_search_data, federated_search_text};
+use cairn_query::search::{self, RawRequest, SearchError, SearchResponse};
 use common::repo_root;
 use serde_json::{Map, Value};
 
@@ -53,12 +53,6 @@ impl FedHome {
     fn seed_dir_only(&self, key: &str) {
         fs::create_dir_all(self.dir.join(key)).expect("store dir without .kg");
     }
-
-    fn seed_corrupt(&self, key: &str) {
-        let store = self.dir.join(key);
-        fs::create_dir_all(&store).expect("corrupt store dir");
-        fs::write(store.join(".kg"), b"not a sqlite database").expect("seed corrupt .kg");
-    }
 }
 
 impl Drop for FedHome {
@@ -67,14 +61,35 @@ impl Drop for FedHome {
     }
 }
 
-/// Hit lines carry ` @ <workspace>` attribution.
-fn hit_lines(out: &str) -> Vec<&str> {
-    out.lines().filter(|l| l.contains("  @ ")).collect()
+fn search_all_stores(
+    query: &str,
+    mode: &str,
+    limit: Option<i64>,
+) -> Result<SearchResponse, SearchError> {
+    let request = RawRequest {
+        query: query.to_string(),
+        mode: Some(mode.to_string()),
+        scope: Some("code".to_string()),
+        all_stores: true,
+        limit,
+        ..RawRequest::default()
+    }
+    .validate()
+    .expect("valid all-stores search");
+    search::run_all_stores(&request)
+}
+
+fn hit_workspaces(response: &SearchResponse) -> &[String] {
+    &response.stores.as_ref().expect("stores report").workspaces
+}
+
+fn unsearched(response: &SearchResponse) -> Vec<&str> {
+    let report = response.stores.as_ref().expect("stores report");
+    report.errors.keys().map(String::as_str).collect()
 }
 
 #[test]
-fn federated_search_walks_and_classifies_every_registered_store() {
-    // --- registry: two ok stores, one missing, one unindexed, one bad key ----
+fn all_stores_walks_every_canonical_registry_entry() {
     let home = FedHome::new("registry");
     home.register("/wsgen/alpha", "aaaaaaaaaaaaaaaa");
     home.seed_store(
@@ -90,88 +105,42 @@ fn federated_search_walks_and_classifies_every_registered_store() {
     home.register("/wsgen/empty", "dddddddddddddddd");
     home.seed_dir_only("dddddddddddddddd");
     home.register("/wsgen/bad", "zz-not-a-store-key");
+    // An empty sqlite file opens but has no cairn tables.
+    home.register("/wsgen/legacy", "eeeeeeeeeeeeeeee");
+    fs::create_dir_all(home.dir.join("eeeeeeeeeeeeeeee")).expect("legacy dir");
+    drop(rusqlite::Connection::open(home.dir.join("eeeeeeeeeeeeeeee/.kg")).expect("empty sqlite"));
 
-    // Only alpha's corpus defines `recurse`: attribution stays single-store.
-    let out = federated_search_text("recurse", 50).expect("federated output");
+    // Only alpha's corpus defines `recurse`; the non-canonical key never walks.
+    let recurse = search_all_stores("recurse", "keyword", None).expect("answer");
+    assert!(!recurse.hits.is_empty(), "{recurse:?}");
     assert!(
-        out.contains("from 2/4 store(s)"),
-        "two ok stores of four canonical entries: {out}"
+        hit_workspaces(&recurse)
+            .iter()
+            .all(|ws| ws == "/wsgen/alpha"),
+        "{recurse:?}"
     );
-    assert!(
-        out.contains("[bm25 ") && out.contains("@ /wsgen/alpha"),
-        "lexical hits attributed to alpha: {out}"
-    );
-    assert!(
-        !out.contains("@ /wsgen/beta"),
-        "beta searched but attribute-free: {out}"
-    );
-    assert!(
-        out.contains("/wsgen/gone (missing)") && out.contains("/wsgen/empty (unindexed)"),
-        "dropped stores named with their state: {out}"
-    );
-    assert!(
-        !out.contains("/wsgen/bad"),
-        "non-canonical key never walks: {out}"
+    assert_eq!(
+        unsearched(&recurse),
+        ["/wsgen/empty", "/wsgen/gone", "/wsgen/legacy"]
     );
 
-    // --- a query both corpora match: hits from both workspaces ---------------
-    let out = federated_search_text("service", 50).expect("federated output");
-    assert!(
-        out.contains("@ /wsgen/alpha") && out.contains("@ /wsgen/beta"),
-        "cross-store hits attributed per workspace: {out}"
-    );
-
-    // --- limit truncates the fused ranking -----------------------------------
-    let out = federated_search_text("service", 1).expect("federated output");
-    assert_eq!(hit_lines(&out).len(), 1, "limit=1 keeps one hit: {out}");
-    let out = federated_search_text("service", 0).expect("federated output");
-    assert_eq!(hit_lines(&out).len(), 1, "limit=0 clamps to one hit: {out}");
-
-    // --- no-match and corrupt-store degradation -------------------------------
-    let out = federated_search_text("zzqqxxnothing", 50).expect("federated output");
-    assert!(
-        out.contains("No matches across the searched stores"),
-        "no-hit guidance: {out}"
-    );
-    home.register("/wsgen/corrupt", "eeeeeeeeeeeeeeee");
-    home.seed_corrupt("eeeeeeeeeeeeeeee");
-    let out = federated_search_text("service", 50).expect("federated output");
-    assert!(
-        out.contains("from 2/5 store(s)") && out.contains("/wsgen/corrupt (error)"),
-        "corrupt store named, never fatal: {out}"
-    );
+    let service = search_all_stores("service", "keyword", None).expect("answer");
+    for workspace in ["/wsgen/alpha", "/wsgen/beta"] {
+        assert!(
+            hit_workspaces(&service).iter().any(|ws| ws == workspace),
+            "cross-store hits name {workspace}: {service:?}"
+        );
+    }
+    let one = search_all_stores("service", "keyword", Some(1)).expect("answer");
+    assert_eq!(one.hits.len(), 1, "{one:?}");
     drop(home);
 
-    // --- empty registry, empty query ------------------------------------------
     let empty = FedHome::new("no-registry");
-    let out = federated_search_text("service", 50).expect("federated output");
-    assert!(
-        out.contains("No workspace stores are registered"),
-        "empty-registry guidance: {out}"
+    assert_eq!(
+        search_all_stores("service", "keyword", None).map(|r| r.hits.len()),
+        Err(SearchError::Failed("No stores are registered.".to_string()))
     );
     drop(empty);
-    let out = federated_search_text("   ", 50).expect("federated output");
-    assert!(
-        out.contains("Query must not be empty"),
-        "blank-query guidance: {out}"
-    );
-}
-
-#[test]
-fn a_schema_mismatched_store_is_named_as_such() {
-    let home = FedHome::new("schema-mismatch");
-    home.register("/wsgen/legacy", "dddddddddddddddd");
-    // An empty sqlite file opens but has no cairn tables: schema_mismatch.
-    let store = home.dir.join("dddddddddddddddd");
-    fs::create_dir_all(&store).expect("legacy dir");
-    let legacy = rusqlite::Connection::open(store.join(".kg")).expect("empty sqlite");
-    drop(legacy);
-    let out = federated_search_text("resolve_store", 50).expect("federated output");
-    assert!(
-        out.contains("schema_mismatch"),
-        "a table-less store reports schema_mismatch: {out}"
-    );
-    drop(home);
 }
 
 #[test]
@@ -242,7 +211,7 @@ fn unavailable_server_still_searches_embeddingless_stores_and_probes_once() {
             ("CAIRN_EMBED_BACKEND", Some("server")),
             ("CAIRN_EMBED_BASE_URL", Some(base.as_str())),
         ]);
-        federated_search_data("needle", 10)
+        search_all_stores("needle", "hybrid", Some(10))
     };
 
     stop.store(true, Ordering::SeqCst);
@@ -251,8 +220,8 @@ fn unavailable_server_still_searches_embeddingless_stores_and_probes_once() {
     let probe_count = probes.load(Ordering::SeqCst);
     let _ = fs::remove_dir_all(&dir);
 
-    let res = res.expect("federated result");
-    assert_eq!(res.hits.len(), 2, "states={:?}", res.states);
-    assert!(res.dropped.is_empty(), "dropped={:?}", res.dropped);
+    let res = res.expect("all-stores answer");
+    assert_eq!(res.hits.len(), 2, "{res:?}");
+    assert!(unsearched(&res).is_empty(), "{res:?}");
     assert_eq!(probe_count, 1, "backend must be probed once per run");
 }

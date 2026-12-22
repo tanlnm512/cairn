@@ -146,23 +146,14 @@ fn queued_task(bundle: &Path, kind: &str, resource: &str) -> cairn_query::tasks:
     .expect("task")
 }
 
-// --- knowledge search --------------------------------------------------------
+// --- knowledge documents through search --------------------------------------
 
 #[test]
-fn knowledge_search_threshold_is_a_unit_interval_and_filters_semantic_hits() {
+fn docs_search_threshold_filters_knowledge_vector_hits_inclusively() {
     let fx = Fixture::new("k-threshold");
     fx.build();
     let (_, knowledge) = bundle(&fx);
     let env = [("CAIRN_KNOWLEDGE", knowledge.as_str())];
-    for bad in ["1.5", "-0.1", "nan", "inf", "abc"] {
-        let flag = format!("--threshold={bad}");
-        let out = cli(
-            &fx,
-            &["knowledge", "search", "q", &flag, "--db", &fx.db],
-            &env,
-        );
-        assert_eq!(out.code, Some(2), "{bad}: {}", out.report());
-    }
     let added = cli(
         &fx,
         &[
@@ -190,12 +181,15 @@ fn knowledge_search_threshold_is_a_unit_interval_and_filters_semantic_hits() {
         })
         .expect("a query token orthogonal to the document");
     let search = |threshold: &str| {
-        cli(
+        let out = cli(
             &fx,
             &[
-                "knowledge",
                 "search",
                 query,
+                "--scope",
+                "docs",
+                "--mode",
+                "semantic",
                 "--json",
                 "--threshold",
                 threshold,
@@ -203,23 +197,22 @@ fn knowledge_search_threshold_is_a_unit_interval_and_filters_semantic_hits() {
                 &fx.db,
             ],
             &env,
-        )
-    };
-    let kept = search("0");
-    assert!(kept.ok(), "{}", kept.report());
-    assert!(
-        kept.stdout.contains("\"provenance\": \"semantic\""),
-        "a 0.0 hit survives threshold 0: {}",
-        kept.stdout
-    );
-    for threshold in ["1.0", "0.3"] {
-        let dropped = search(threshold);
-        assert!(dropped.ok(), "{}", dropped.report());
-        assert!(
-            !dropped.stdout.contains("semantic"),
-            "{threshold}: {}",
-            dropped.stdout
         );
+        let doc: serde_json::Value = serde_json::from_str(&out.stdout)
+            .unwrap_or_else(|e| panic!("{threshold}: search JSON ({e}): {}", out.report()));
+        (out, doc["hits"].as_array().expect("hits array").clone())
+    };
+    let (kept, hits) = search("0");
+    assert!(kept.ok(), "{}", kept.report());
+    let titles: Vec<&str> = hits
+        .iter()
+        .filter_map(|hit| hit["title"].as_str())
+        .collect();
+    assert_eq!(titles, ["Alpha beta"], "a 0.0 hit survives threshold 0");
+    for threshold in ["1.0", "0.3"] {
+        let (dropped, hits) = search(threshold);
+        assert_eq!(dropped.code, Some(1), "{threshold}: {}", dropped.report());
+        assert!(hits.is_empty(), "{threshold}: {hits:?}");
     }
 }
 
@@ -1613,8 +1606,9 @@ fn seed_page(bundle: &Path, repo: &str, id: &str, body: &str) -> PathBuf {
 }
 
 #[test]
-fn wiki_search_matches_query_tokens_over_promoted_pages() {
-    let fx = Fixture::new("wiki-search");
+fn docs_scope_matches_every_query_token_over_promoted_pages() {
+    let fx = Fixture::new("docs-pages");
+    fx.build();
     let (bundle, knowledge) = bundle(&fx);
     seed_page(
         &bundle,
@@ -1629,17 +1623,34 @@ fn wiki_search_matches_query_tokens_over_promoted_pages() {
         "Notes on the webhook reversal.\n",
     );
     let env = [("CAIRN_KNOWLEDGE", knowledge.as_str())];
+    let search = |query: &str| {
+        let out = cli(
+            &fx,
+            &["search", query, "--scope", "docs", "--json", "--db", &fx.db],
+            &env,
+        );
+        let doc: serde_json::Value = serde_json::from_str(&out.stdout)
+            .unwrap_or_else(|e| panic!("{query}: search JSON ({e}): {}", out.report()));
+        let ids: Vec<String> = doc["hits"]
+            .as_array()
+            .expect("hits array")
+            .iter()
+            .map(|hit| hit["id"].as_str().expect("hit id").to_string())
+            .collect();
+        (out, ids)
+    };
 
-    let found = cli(&fx, &["wiki", "search", "webhook REVERSAL"], &env);
+    let (found, ids) = search("webhook REVERSAL");
     assert!(found.ok(), "{}", found.report());
-    assert!(
-        found.stdout.contains("Wiki: pay") && !found.stdout.contains("Wiki: other"),
+    assert_eq!(
+        ids,
+        ["wiki:wiki/pages/cairn/pay"],
         "every token must occur, in any order and case: {}",
         found.stdout
     );
-    let none = cli(&fx, &["wiki", "search", "webhook absent"], &env);
-    assert!(none.ok(), "{}", none.report());
-    assert_eq!(none.stdout.trim(), "No wiki matching 'webhook absent'.");
+    let (none, ids) = search("webhook absent");
+    assert_eq!(none.code, Some(1), "{}", none.report());
+    assert!(ids.is_empty(), "{ids:?}");
 }
 
 #[test]

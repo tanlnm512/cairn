@@ -2,7 +2,7 @@
 
 use clap::Subcommand;
 
-/// A unit-interval flag (`--confidence`, `--threshold`): a finite value in 0..=1.
+/// A unit-interval flag (`--confidence`): a finite value in 0..=1.
 fn parse_unit_interval(text: &str) -> Result<f64, String> {
     let value: f64 = text
         .parse()
@@ -177,23 +177,6 @@ pub enum KnowledgeGroup {
         #[arg(long = "db")]
         db: Option<String>,
     },
-    /// Search knowledge docs (lexical + semantic + graph bridge).
-    Search {
-        /// Query text.
-        query: String,
-        /// Max results.
-        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(i64).range(1..))]
-        limit: i64,
-        /// Semantic score threshold: a finite 0.0-1.0 cosine cutoff.
-        #[arg(long, default_value_t = 0.3, value_parser = parse_unit_interval)]
-        threshold: f64,
-        /// Emit JSON.
-        #[arg(long = "json")]
-        as_json: bool,
-        /// Graph DB path (default: the resolved store).
-        #[arg(long = "db")]
-        db: Option<String>,
-    },
     /// List knowledge documents.
     List {
         /// Filter by doc type.
@@ -352,24 +335,6 @@ pub enum MemoryGroup {
         title: Option<String>,
         #[arg(long)]
         body: Option<String>,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
-    /// Search past decisions, patterns, mistakes.
-    Search {
-        /// Query text.
-        query: String,
-        /// Limit to one tier: raw|drafts|tribal|archived|pending.
-        #[arg(long)]
-        tier: Option<String>,
-        /// Only memories valid at this ISO-8601 date/time.
-        #[arg(long = "as-of")]
-        as_of: Option<String>,
-        /// Max memories to print.
-        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(i64).range(1..))]
-        limit: i64,
         #[arg(long, default_value = None)]
         db: Option<String>,
         #[arg(long, default_value = None)]
@@ -548,22 +513,6 @@ pub enum WikiGroup {
         /// With --llm, re-queue every planned page even when unchanged and promoted.
         #[arg(long)]
         force: bool,
-    },
-    /// Search the wiki: generated pages and imported document passages.
-    Search {
-        /// Query text.
-        query: String,
-        /// Most document passages to print.
-        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(i64).range(1..))]
-        limit: i64,
-        /// Similarity a passage found by meaning must reach, from 0.0 to 1.0.
-        #[arg(long, default_value_t = 0.3, value_parser = parse_unit_interval)]
-        threshold: f64,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        /// Knowledge bundle override.
-        #[arg(long)]
-        knowledge: Option<String>,
     },
     /// Import documents as wiki pages: markdown, PDF and DOCX.
     Import {

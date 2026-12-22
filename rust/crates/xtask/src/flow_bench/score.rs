@@ -1,9 +1,7 @@
 //! Answer extraction and scoring against a story's expected flow and acceptance criteria.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
 
-use regex::Regex;
 use serde_json::{Map, Value};
 
 use super::corpus::{Criterion, Step};
@@ -13,11 +11,6 @@ const FILE_KEYS: [&str; 3] = ["file", "file_path", "path"];
 const CRITERION_KEYS: [&str; 3] = ["criterion", "criterion_id", "ac"];
 const MISSING: [&str; 5] = ["missing", "gap", "unsatisfied", "not_found", "absent"];
 const SATISFIED: [&str; 4] = ["satisfied", "found", "met", "covered"];
-
-static LOCATED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"([A-Za-z_$][\w$]*)\s+\(?([^\s()]+\.[A-Za-z]+):\d+").unwrap());
-static WORKFLOW_STEP: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*\d+\.\s+([A-Za-z_$][\w$.:]*)\s*$").unwrap());
 
 /// One symbol an answer returned; `file` is `None` when the output names the symbol only.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,62 +188,6 @@ pub(crate) fn reported_from_json(value: &Value) -> Reported {
     reported
 }
 
-fn string_leaves<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
-    match value {
-        Value::String(s) => out.push(s),
-        Value::Array(items) => items.iter().for_each(|item| string_leaves(item, out)),
-        Value::Object(map) => map.values().for_each(|child| string_leaves(child, out)),
-        _ => {}
-    }
-}
-
-/// Steps from `cairn ask --json`: graph seeds, callers and callees rendered as `name path:line`.
-pub(crate) fn steps_from_ask(value: &Value) -> Vec<Found> {
-    let mut leaves = Vec::new();
-    string_leaves(&value["results"]["graph"], &mut leaves);
-    let found = leaves
-        .into_iter()
-        .filter_map(|leaf| LOCATED.captures(leaf))
-        .map(|caps| Found {
-            symbol: caps[1].to_string(),
-            file: Some(caps[2].to_string()),
-        })
-        .collect();
-    dedup(found)
-}
-
-/// The first function or method seed of `cairn ask --json`, the entry a flow trace starts from.
-pub(crate) fn ask_entry(value: &Value) -> Option<String> {
-    value["results"]["graph"]["seeds"]
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_str)
-        .find_map(|seed| {
-            let mut words = seed.split_whitespace();
-            match (words.next(), words.next()) {
-                (Some("function" | "method"), Some(name)) => Some(name.to_string()),
-                _ => None,
-            }
-        })
-}
-
-/// Numbered steps of `compass flow --as-workflow`, with files borrowed from symbols already located.
-pub(crate) fn steps_from_workflow(text: &str, known: &[Found]) -> Vec<Found> {
-    let found = text
-        .lines()
-        .filter_map(|line| WORKFLOW_STEP.captures(line))
-        .map(|caps| {
-            let symbol = short_name(&caps[1]);
-            let file = known
-                .iter()
-                .find(|item| item.symbol == symbol)
-                .and_then(|item| item.file.clone());
-            Found { symbol, file }
-        })
-        .collect();
-    dedup(found)
-}
-
 fn locates(found: &Found, file: &str, symbol: &str) -> bool {
     found.symbol == symbol
         && found.file.as_deref().is_none_or(|got| {
@@ -373,31 +310,6 @@ mod tests {
                 false_alarms: 1,
                 detected: true
             }
-        );
-    }
-
-    #[test]
-    fn ask_and_workflow_outputs_yield_located_steps() {
-        let ask = json!({"results": {"graph": {
-            "seeds": ["interface Row  src/db.ts:1  [repo]", "function remove  src/s.ts:9  [repo]"],
-            "callers": ["handle (src/c.ts:3)"],
-        }}});
-        let known = steps_from_ask(&ask);
-        assert_eq!(ask_entry(&ask).as_deref(), Some("remove"));
-        assert_eq!(known.len(), 3);
-        let flow = steps_from_workflow("  1. remove\n     function\n  2. unknown\n", &known);
-        assert_eq!(
-            flow,
-            [
-                Found {
-                    symbol: "remove".into(),
-                    file: Some("src/s.ts".into())
-                },
-                Found {
-                    symbol: "unknown".into(),
-                    file: None
-                },
-            ]
         );
     }
 }

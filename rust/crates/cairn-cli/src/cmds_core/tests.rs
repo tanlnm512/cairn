@@ -1,7 +1,6 @@
 use super::args::BuildArgs;
 use super::build_update::build;
 use super::dispatch::record_cli_metric;
-use super::graph_read::format_g;
 use super::shared::{command_error, home_default_store, refresh_conn, take_error};
 use rusqlite::Connection;
 use std::path::Path;
@@ -137,20 +136,6 @@ mod cli_metrics_tests {
             "the report's tool-error row must name the cause"
         );
         let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
-#[test]
-fn format_g_keeps_integral_zeros_and_trims_only_fractions() {
-    for (value, expected) in [
-        (120000.0, "120000"),
-        (-120000.0, "-120000"),
-        (1500.0, "1500"),
-        (12.5, "12.5"),
-        (0.016389, "0.016389"),
-        (0.0, "0"),
-    ] {
-        assert_eq!(format_g(value), expected, "{value}");
     }
 }
 

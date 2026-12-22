@@ -18,5 +18,5 @@ cited line. The `cairn` skill has the full workflow.
   The `flow-analyst` agent runs the whole check-and-correct loop.
 - MCP answers come from the graph as last indexed. Hooks re-index the files
   you edit; after a pull, branch switch or codegen, run `cairn update`.
-- No MCP? The CLI answers the same: `cairn ask "<question>"`,
+- No MCP? The CLI answers the same: `cairn search "<question>"`,
   `cairn impact <X>`, `cairn story --file <story.md>`.

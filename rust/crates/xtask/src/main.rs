@@ -24,6 +24,7 @@ mod parity;
 mod release_contract;
 mod rust_extract;
 mod scip_fixture;
+mod search_bench;
 mod skill_evals;
 mod verify_protection;
 
@@ -48,6 +49,7 @@ const COMMANDS: &[&str] = &[
     "agent-eval",
     "cli-smoke",
     "scip-fixture",
+    "search-bench",
     "bump",
 ];
 
@@ -81,6 +83,7 @@ fn main() -> ExitCode {
         "agent-eval" => agent_eval::run(rest),
         "cli-smoke" => cli_smoke::run(rest),
         "scip-fixture" => scip_fixture::run(rest),
+        "search-bench" => search_bench::run(rest),
         "bump" => bump::run(rest),
         other => {
             eprintln!(

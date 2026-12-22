@@ -1,6 +1,6 @@
 //! Core commands: init/build/update/import-scip/stats/checkpoint/config plus
-//! the graph-read surface (def/callers/callees/search/impact/deps/tree/path/
-//! federated-search/pack).
+//! the graph-read surface (def/callers/callees/impact/deps/tree/path/pack)
+//! and the unified `search`.
 
 #[macro_use]
 mod shared;
@@ -12,17 +12,18 @@ mod dispatch;
 mod graph_read;
 mod grep_map_rationale_blast;
 mod init_config;
+mod search;
 mod semantic_embed;
 mod story;
 #[cfg(test)]
 mod tests;
 
 pub use args::{
-    AskArgs, BlastArgs, BlastFormat, BuildArgs, CalleesArgs, CallersArgs, CheckpointArgs,
-    ConfigArgs, ContextArgs, CoreCommand, DataflowBuildArgs, DataflowCommand, DataflowLookupArgs,
-    DefArgs, DepsArgs, EmbedArgs, FederatedSearchArgs, GrepArgs, ImpactArgs, ImportScipArgs,
-    InitArgs, MapArgs, PathArgs, RationaleArgs, ReviewArgs, ReviewFormat, SearchArgs, SemanticArgs,
-    StatsArgs, StoryArgs, TreeArgs, UpdateArgs, VizArgs, VizFormat, VizScope,
+    BlastArgs, BlastFormat, BuildArgs, CalleesArgs, CallersArgs, CheckpointArgs, ConfigArgs,
+    ContextArgs, CoreCommand, DataflowBuildArgs, DataflowCommand, DataflowLookupArgs, DefArgs,
+    DepsArgs, EmbedArgs, GrepArgs, ImpactArgs, ImportScipArgs, InitArgs, MapArgs, PathArgs,
+    RationaleArgs, ReviewArgs, ReviewFormat, SearchArgs, StatsArgs, StoryArgs, TreeArgs,
+    UpdateArgs, VizArgs, VizFormat, VizScope,
 };
 pub(crate) use build_update::human_bytes;
 pub use dispatch::run;

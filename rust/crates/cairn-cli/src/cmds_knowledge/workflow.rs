@@ -191,7 +191,7 @@ pub(super) fn workflow_trace(reference: &str, as_json: bool) -> ExitCode {
         Ok(Some(concept)) => concept,
         Ok(None) => {
             eprintln!(
-                "No workflow found matching '{reference}'. Try `cairn knowledge search {reference}` \
+                "No workflow found matching '{reference}'. Try `cairn search --scope docs {reference}` \
                  or `cairn knowledge list --type workflow`."
             );
             return ExitCode::FAILURE;

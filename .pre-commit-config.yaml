@@ -26,7 +26,7 @@ repos:
         args: [--maxkb=500]
         # Docs diagram artifacts, pinned parity-store bytes, and the frozen
         # canonical-dump reference are large by design.
-        exclude: ^docs/diagrams/|^rust/golden/(stores|nav|search|spike)/.*\.kg$|^rust/golden/dump/self-corpus\.norm\.txt$
+        exclude: ^docs/diagrams/|^rust/golden/(stores|nav|search|spike|bench/search)/.*\.kg$|^rust/golden/dump/self-corpus\.norm\.txt$
 
   # --- Comment-style ratchet: local mirror of the quality-ratchet CI job.
   # The checker owns its scope (rust/crates), so it never receives

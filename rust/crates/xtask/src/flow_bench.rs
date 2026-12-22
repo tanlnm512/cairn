@@ -19,7 +19,7 @@ use corpus::{FIXTURE, Gap, Story};
 use score::{Found, Reported, round4, tokens};
 
 /// Probed in order; the first one the binary offers is the primary approach.
-const APPROACHES: [&str; 4] = ["story", "ask", "ask-flow", "pack"];
+const APPROACHES: [&str; 2] = ["story", "pack"];
 const PACK_BUDGET: &str = "2000";
 const LOWER_IS_WORSE: [&str; 5] = [
     "mean_recall",
@@ -180,70 +180,24 @@ fn parse(output: &str, what: &str) -> Result<Value, String> {
 fn answer(cairn: &Cairn, store: &Store, approach: &str, story: &str) -> Result<Answer, String> {
     let db = store.db.as_str();
     let knowledge = store.knowledge.as_str();
-    let ask = || {
-        cairn.run(
-            &store.repo,
-            &["ask", "--json", "--db", db, "--knowledge", knowledge, story],
-        )
+    let output = match approach {
+        "pack" => {
+            let args = ["pack", "--json", "--budget", PACK_BUDGET, "--db", db];
+            let tail = ["--knowledge", knowledge, "--task", story];
+            cairn.run(&store.repo, &[&args[..], &tail[..]].concat())?
+        }
+        "story" => {
+            let args = ["story", "--json", "--db", db, "--knowledge", knowledge];
+            cairn.run(&store.repo, &[&args[..], &[story]].concat())?
+        }
+        other => return Err(format!("unknown approach {other}")),
     };
-    match approach {
-        "story" | "pack" => {
-            let output = if approach == "pack" {
-                let args = ["pack", "--json", "--budget", PACK_BUDGET, "--db", db];
-                let tail = ["--knowledge", knowledge, "--task", story];
-                cairn.run(&store.repo, &[&args[..], &tail[..]].concat())?
-            } else {
-                let args = ["story", "--json", "--db", db, "--knowledge", knowledge];
-                cairn.run(&store.repo, &[&args[..], &[story]].concat())?
-            };
-            let value = parse(&output, approach)?;
-            Ok(Answer {
-                found: score::steps_from_answer(&value),
-                reported: score::reported_from_json(&value),
-                output,
-            })
-        }
-        "ask" => {
-            let output = ask()?;
-            let value = parse(&output, approach)?;
-            Ok(Answer {
-                found: score::steps_from_ask(&value),
-                reported: Reported::default(),
-                output,
-            })
-        }
-        "ask-flow" => {
-            let asked = ask()?;
-            let value = parse(&asked, approach)?;
-            let Some(entry) = score::ask_entry(&value) else {
-                return Ok(Answer {
-                    output: asked,
-                    found: Vec::new(),
-                    reported: Reported::default(),
-                });
-            };
-            let known = score::steps_from_ask(&value);
-            let args = ["compass", "flow", "--dry-run", "--as-workflow", "--db", db];
-            let tail = ["--knowledge", knowledge, entry.as_str()];
-            // A leaf entry has no call sequence to trace; the agent is left with the entry alone.
-            let (flow, found) = match cairn.run(&store.repo, &[&args[..], &tail[..]].concat()) {
-                Ok(flow) => {
-                    let found = score::steps_from_workflow(&flow, &known);
-                    (flow, found)
-                }
-                Err(err) => {
-                    let entry_only = known.iter().filter(|f| f.symbol == entry).take(1);
-                    (err, entry_only.cloned().collect())
-                }
-            };
-            Ok(Answer {
-                found,
-                reported: Reported::default(),
-                output: asked + &flow,
-            })
-        }
-        other => Err(format!("unknown approach {other}")),
-    }
+    let value = parse(&output, approach)?;
+    Ok(Answer {
+        found: score::steps_from_answer(&value),
+        reported: score::reported_from_json(&value),
+        output,
+    })
 }
 
 /// Output as the agent would read it, with scratch paths cut so token counts are stable.
@@ -398,7 +352,7 @@ fn measure(cairn: &Cairn, scratch: &Path) -> Result<Value, String> {
         });
         approaches.insert((*approach).to_string(), block);
     }
-    // Last: confirmed flows land in the clean store's bundle, which ask and pack also read.
+    // Last: confirmed flows land in the clean store's bundle, which pack also reads.
     let repeat = if available.contains(&"story") {
         bench.repeat_block(&clean)?
     } else {
@@ -566,7 +520,7 @@ mod tests {
     use super::*;
 
     fn report(recall: f64, tokens: u64, alarms: u64) -> Value {
-        json!({"approaches": {"ask-flow": {
+        json!({"approaches": {"pack": {
             "totals": {"mean_recall": recall, "tokens": tokens, "false_alarms": alarms},
             "stories": {"login": {"recall": recall}},
         }}})
@@ -579,7 +533,7 @@ mod tests {
         assert_eq!(regressions(&base, &report(0.4, 111, 1), 1.1).len(), 4);
         assert_eq!(
             regressions(&base, &json!({"approaches": {}}), 1.1),
-            ["ask-flow: approach no longer runs"]
+            ["pack: approach no longer runs"]
         );
     }
 }

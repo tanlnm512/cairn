@@ -25,8 +25,9 @@ use super::knowledge_docs::{
     resolve_doc_concept_id,
 };
 use super::knowledge_index::doc_islands;
-use super::knowledge_search::{
-    lexical_search, search_knowledge_docs, search_knowledge_docs_with_threshold,
+use super::knowledge_rank::{
+    keyword_knowledge_docs, knowledge_vectors_exist, search_knowledge_docs,
+    search_knowledge_docs_with_threshold, vector_knowledge_docs,
 };
 use super::memory::{
     create_memory, decay, delete_memory, demote_memory, get_memory, memory_refs_match,
@@ -36,13 +37,15 @@ use super::memory_capture::{capture_memory, is_session_bookkeeping};
 use super::memory_lifecycle::{
     batch_critic, consolidate_memories, evolve_memory, purge_archived, reflect_store,
 };
-use super::memory_search::{record_references_batch, search_memory, unembedded_memory_hint};
+use super::memory_search::{
+    MemoryFilter, rank_memories, record_references_batch, search_memory, unembedded_memory_hint,
+};
 use super::refs::{
     SYMBOL_IN_FILE_EXACT, SYMBOL_IN_FILE_SELECT, extract_file_refs, extract_symbol_refs,
     symbol_exists_in_file,
 };
 use super::scoring::score_memory;
-use super::tools::{get_compass, route_query};
+use super::tools::get_compass;
 use super::util::{
     RedactionCounts, failure_signature, format_iso_utc, parse_iso_ts, slugify, strip_private_data,
     strip_private_data_counted, unique_ref_id, ys,
@@ -320,7 +323,7 @@ fn search_knowledge_reads_back_embedded_docs() {
     // Multi-token query: stop words ("how does the work") collapse to one
     // token and take the substring fallback, not the ranked path.
     let lexical_query = "refund policy processing";
-    let lex = lexical_search(&conn, &bundle, lexical_query, 10, false).expect("lexical arm");
+    let lex = keyword_knowledge_docs(&conn, &bundle, lexical_query, 10).expect("lexical arm");
     assert_eq!(lex.len(), 1, "{lex:?}");
     let hits = search_knowledge_docs(&conn, &bundle, lexical_query, 10).expect("merged");
     assert_eq!(hits.len(), 1, "{hits:?}");
@@ -1950,6 +1953,141 @@ fn semantic_memory_search_skips_non_memory_concepts() {
 }
 
 #[test]
+fn rank_memories_keeps_both_lists_and_their_fused_scores() {
+    use crate::tools_search::{embed_query, floats_to_blob, hash_vec};
+
+    let (_bundle_dir, bundle) = scratch_bundle("rankmem");
+    let _pin = EmbedEnvPin::new(Some("hash"), &bundle.root);
+    let tribal = [("memory_tier", ys("tribal"))];
+    write_memory(
+        &bundle,
+        "memory/tribal/both",
+        "ledger rollback",
+        "body\n",
+        &tribal,
+    );
+    write_memory(
+        &bundle,
+        "memory/tribal/vector-only",
+        "unrelated title",
+        "body\n",
+        &tribal,
+    );
+    let conn = memory_conn();
+    let env = semantic_env(None);
+    for (cid, chunk) in [
+        ("memory/tribal/vector-only", "ledger"),
+        ("memory/tribal/both", "ledger rollback"),
+    ] {
+        let floats: Vec<f32> = hash_vec(chunk).iter().map(|v| *v as f32).collect();
+        conn.execute(
+            "INSERT INTO memory_embeddings VALUES (?1, 0, ?2, ?3, ?4, ?5, NULL)",
+            rusqlite::params![
+                cid,
+                env.model,
+                floats.len() as i64,
+                floats_to_blob(&floats),
+                chunk
+            ],
+        )
+        .expect("embedding row");
+    }
+    let (q_blob, q_dim) = embed_query(&env, "ledger").expect("hash embed");
+
+    let ranked = rank_memories(
+        &conn,
+        &bundle,
+        "ledger",
+        &env,
+        Some((&q_blob, q_dim)),
+        MemoryFilter::default(),
+        50,
+    )
+    .expect("rank");
+    let rel = |ids: &[String]| -> Vec<String> { ids.iter().map(|c| rel_cid(&bundle, c)).collect() };
+    assert_eq!(rel(&ranked.keyword), ["memory/tribal/both"]);
+    assert_eq!(
+        rel(&ranked.vector),
+        ["memory/tribal/vector-only", "memory/tribal/both"]
+    );
+    let scored: Vec<(String, f64)> = ranked
+        .scored
+        .iter()
+        .map(|(c, s)| (rel_cid(&bundle, &c.concept_id), *s))
+        .collect();
+    assert_eq!(scored.len(), 2, "{scored:?}");
+    assert_eq!(scored[0].0, "memory/tribal/both");
+    assert!(
+        (scored[0].1 - (1.0 / 61.0 + 1.0 / 62.0)).abs() < 1e-12,
+        "{scored:?}"
+    );
+    assert_eq!(scored[1].0, "memory/tribal/vector-only");
+    assert!((scored[1].1 - 1.0 / 61.0).abs() < 1e-12, "{scored:?}");
+    assert_eq!(ranked.scored[0].0.ext_str("provenance"), Some("fused"));
+
+    let keyword_only = rank_memories(
+        &conn,
+        &bundle,
+        "ledger",
+        &env,
+        None,
+        MemoryFilter::default(),
+        50,
+    )
+    .expect("keyword rank");
+    assert!(keyword_only.vector.is_empty());
+    let recorded: i64 = scalar(
+        &conn,
+        "SELECT COUNT(*) FROM memory_refs",
+        rusqlite::params![],
+    );
+    assert_eq!(recorded, 0, "ranking never records a recall reference");
+}
+
+#[test]
+fn vector_knowledge_docs_ranks_past_the_legacy_pool_under_the_given_env() {
+    use crate::tools_search::{embed_query, floats_to_blob, hash_vec};
+
+    let (_bundle_dir, bundle) = scratch_bundle("kn-vec");
+    let _pin = EmbedEnvPin::new(Some("hash"), &bundle.root);
+    let conn = Connection::open_in_memory().expect("mem db");
+    conn.execute_batch(
+        "CREATE TABLE knowledge_embeddings (doc_id TEXT NOT NULL, chunk_index INTEGER NOT NULL,
+                 model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, chunk TEXT NOT NULL,
+                 embedded_at TEXT, PRIMARY KEY (doc_id, chunk_index, model));",
+    )
+    .expect("schema");
+    let env = semantic_env(None);
+    assert!(!knowledge_vectors_exist(&conn, &env));
+    for n in 0..10 {
+        let cid = add_test_doc(&bundle, &format!("Settlement {n}"), "ledger", "spec");
+        let chunk = format!("ledger settlement {n}");
+        let floats: Vec<f32> = hash_vec(&chunk).iter().map(|v| *v as f32).collect();
+        conn.execute(
+            "INSERT INTO knowledge_embeddings VALUES (?1, 0, ?2, ?3, ?4, ?5, NULL)",
+            rusqlite::params![
+                cid,
+                env.model,
+                floats.len() as i64,
+                floats_to_blob(&floats),
+                chunk
+            ],
+        )
+        .expect("embedding row");
+    }
+    assert!(knowledge_vectors_exist(&conn, &env));
+    let (q_blob, q_dim) = embed_query(&env, "ledger").expect("hash embed");
+
+    let hits = vector_knowledge_docs(&conn, &bundle, &env, (&q_blob, q_dim), 0.1, 50);
+    assert_eq!(hits.len(), 10, "{hits:?}");
+    assert!(
+        hits.windows(2).all(|w| w[0].score >= w[1].score),
+        "{hits:?}"
+    );
+    assert!(hits.iter().all(|h| h.provenance == "semantic"), "{hits:?}");
+}
+
+#[test]
 fn flow_coverage_key_uses_the_resolved_symbol() {
     let conn = compass_conn();
     conn.execute_batch(
@@ -3096,110 +3234,4 @@ fn unique_ref_id_varies_and_reflect_skips_unparsable_frontmatter() {
         rusqlite::params![],
     );
     assert_eq!(ref_count, 2);
-}
-
-#[test]
-fn route_query_matches_wiki_compass_knowledge_by_tokens_and_skips_promoted() {
-    let _embed_guard = crate::EMBED_ENV_LOCK
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
-    let (_bundle_dir, bundle) = scratch_bundle("route-tok");
-    let conn = compass_conn();
-    conn.execute_batch(
-        "CREATE TABLE memory_refs (id TEXT PRIMARY KEY, memory_path TEXT, session_id TEXT, \
-                 referenced_at TEXT, context TEXT);
-             CREATE TABLE memory_embeddings (doc_id TEXT, chunk_index INTEGER, model TEXT, \
-                 dim INTEGER, vec BLOB, chunk TEXT, embedded_at TEXT);",
-    )
-    .expect("schema");
-
-    let mut wiki = Concept {
-        type_: "Wiki-Article".into(),
-        title: Some("Retry Policy Architecture".into()),
-        concept_id: "wiki/pages/retry".into(),
-        body: "Backoff and retry policy details.\n".into(),
-        ..Default::default()
-    };
-    bundle.write_concept(&mut wiki).expect("wiki");
-    let mut promoted_wiki = Concept {
-        type_: "Wiki-Feature".into(),
-        title: Some("Promoted Retry Note".into()),
-        concept_id: "wiki/features/promoted-retry-1a2b3c".into(),
-        body: "retry policy promoted memory\n".into(),
-        ..Default::default()
-    };
-    bundle
-        .write_concept(&mut promoted_wiki)
-        .expect("promoted wiki");
-
-    let mut comp = Concept {
-        type_: "Compass".into(),
-        title: Some("Build System Guide".into()),
-        resource: Some("rust/crates/build".into()),
-        tags: vec!["build".into()],
-        concept_id: "compass/rust-crates-build".into(),
-        body: "# What Does This Module Do?\nBuild pipeline.\n".into(),
-        ..Default::default()
-    };
-    bundle.write_concept(&mut comp).expect("compass");
-    let mut promoted_comp = Concept {
-        type_: "Compass".into(),
-        title: Some("Promoted Build Memory".into()),
-        resource: Some("rust/crates/build".into()),
-        concept_id: "compass/promoted-build-1a2b3c".into(),
-        body: "Promoted memory note.\n".into(),
-        ..Default::default()
-    };
-    bundle
-        .write_concept(&mut promoted_comp)
-        .expect("promoted comp");
-
-    add_test_doc(
-        &bundle,
-        "Refund Policy Rule",
-        "Customers may request a refund within 30 days.",
-        "business-rule",
-    );
-
-    let l2 = route_query(&conn, &bundle, "how does the retry backoff work");
-    assert!(
-        !l2.degraded,
-        "L2 wiki route must match by tokens: {:?}",
-        l2.results
-    );
-    assert_eq!(
-        l2.results,
-        vec![(
-            "wiki".into(),
-            Yaml::Array(vec![ys("Retry Policy Architecture")])
-        )]
-    );
-
-    let l3 = route_query(&conn, &bundle, "where do i start with the build system");
-    assert!(
-        !l3.degraded,
-        "L3 compass route must match lowercase tokens: {:?}",
-        l3.results
-    );
-    assert_eq!(
-        l3.results,
-        vec![(
-            "compass".into(),
-            Yaml::Array(vec![ys("Build System Guide")])
-        )]
-    );
-
-    let l5 = route_query(&conn, &bundle, "what is our refund policy rule");
-    assert!(
-        !l5.degraded,
-        "L5 knowledge route must match by tokens: {:?}",
-        l5.results
-    );
-    assert_eq!(
-        l5.results,
-        vec![(
-            "knowledge".into(),
-            Yaml::Array(vec![ys("Refund Policy Rule")])
-        )]
-    );
 }

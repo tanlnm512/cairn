@@ -558,7 +558,7 @@
     },
     {
       "id": "query.repo",
-      "title": "Repo tools: search_symbols and cross-repo deps",
+      "title": "Repo tools: repo map and file API",
       "paths": [
         "rust/crates/cairn-query/src/tools_repo.rs"
       ],
@@ -567,8 +567,8 @@
         "F7"
       ],
       "surfaces": [
-        "MCP search_symbols/cross_repo_deps",
-        "cairn search/deps"
+        "MCP repo_map/file_api",
+        "cairn map"
       ],
       "writes": [],
       "may_import": [
@@ -580,7 +580,7 @@
     },
     {
       "id": "query.federation",
-      "title": "Federated search across registered stores",
+      "title": "Registered-store registry walked by search --all-stores",
       "paths": [
         "rust/crates/cairn-query/src/tools_federation.rs"
       ],
@@ -588,8 +588,8 @@
         "F7"
       ],
       "surfaces": [
-        "MCP federated_search",
-        "cairn federated-search"
+        "MCP search all_stores",
+        "cairn search --all-stores"
       ],
       "writes": [],
       "may_import": [
@@ -604,7 +604,7 @@
     },
     {
       "id": "query.search",
-      "title": "Hybrid search: FTS5 + vectors + RRF, embed and rerank natives",
+      "title": "Symbol rankings: FTS5 + vectors + RRF, embed and rerank natives",
       "paths": [
         "rust/crates/cairn-query/src/tools_search.rs",
         "rust/crates/cairn-query/src/tools_search/tests.rs"
@@ -613,8 +613,8 @@
         "F3"
       ],
       "surfaces": [
-        "MCP semantic_search",
-        "cairn semantic/embed"
+        "search code-layer rankings",
+        "cairn embed"
       ],
       "writes": [],
       "may_import": [
@@ -626,6 +626,54 @@
       "tests": [
         "rust/crates/cairn-query/tests/golden_search.rs",
         "rust/crates/cairn-query/tests/native_embed.rs"
+      ]
+    },
+    {
+      "id": "query.unified_search",
+      "title": "Unified search: one ranked list over code, documents and memories",
+      "paths": [
+        "rust/crates/cairn-query/src/search.rs",
+        "rust/crates/cairn-query/src/search/cache.rs",
+        "rust/crates/cairn-query/src/search/code.rs",
+        "rust/crates/cairn-query/src/search/docs.rs",
+        "rust/crates/cairn-query/src/search/fuse.rs",
+        "rust/crates/cairn-query/src/search/memory.rs",
+        "rust/crates/cairn-query/src/search/neighbors.rs",
+        "rust/crates/cairn-query/src/search/pages.rs",
+        "rust/crates/cairn-query/src/search/render.rs",
+        "rust/crates/cairn-query/src/search/request.rs",
+        "rust/crates/cairn-query/src/search/stores.rs",
+        "rust/crates/cairn-query/src/search/votes.rs"
+      ],
+      "flows": [
+        "F3",
+        "F6",
+        "F7"
+      ],
+      "surfaces": [
+        "MCP search",
+        "cairn search"
+      ],
+      "writes": [],
+      "may_import": [
+        "query.search",
+        "query.km",
+        "query.documents",
+        "query.flow",
+        "query.federation",
+        "query.graph",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/search_cache.rs",
+        "rust/crates/cairn-cli/tests/search_cli.rs",
+        "rust/crates/cairn-cli/tests/search_memory.rs",
+        "rust/crates/cairn-cli/tests/search_ranking.rs",
+        "rust/crates/cairn-cli/tests/search_stores.rs",
+        "rust/crates/cairn-cli/tests/search_surfaces.rs",
+        "rust/crates/cairn-daemon/tests/search_mcp.rs",
+        "rust/crates/xtask/tests/search_bench.rs"
       ]
     },
     {
@@ -654,7 +702,7 @@
     },
     {
       "id": "query.km",
-      "title": "Knowledge and memory: OKF docs, compass routing, memory lifecycle",
+      "title": "Knowledge and memory: OKF docs, compass, memory lifecycle",
       "paths": [
         "rust/crates/cairn-query/src/tools_km.rs",
         "rust/crates/cairn-query/src/tools_km/bundle.rs",
@@ -664,13 +712,12 @@
         "rust/crates/cairn-query/src/tools_km/critic.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_docs.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_index.rs",
-        "rust/crates/cairn-query/src/tools_km/knowledge_search.rs",
+        "rust/crates/cairn-query/src/tools_km/knowledge_rank.rs",
         "rust/crates/cairn-query/src/tools_km/memory.rs",
         "rust/crates/cairn-query/src/tools_km/memory_capture.rs",
         "rust/crates/cairn-query/src/tools_km/memory_lifecycle.rs",
         "rust/crates/cairn-query/src/tools_km/memory_search.rs",
         "rust/crates/cairn-query/src/tools_km/refs.rs",
-        "rust/crates/cairn-query/src/tools_km/router.rs",
         "rust/crates/cairn-query/src/tools_km/scoring.rs",
         "rust/crates/cairn-query/src/tools_km/tests.rs",
         "rust/crates/cairn-query/src/tools_km/tools.rs",
@@ -684,8 +731,8 @@
         "F6"
       ],
       "surfaces": [
-        "MCP knowledge_*/record_memory/recall_memory/ask_compass",
-        "cairn knowledge/memory/ask"
+        "MCP knowledge_*/record_memory/get_compass/trace_workflow/generate_flow",
+        "cairn knowledge/memory/compass"
       ],
       "writes": [
         "knowledge_doc_refs",
@@ -798,7 +845,7 @@
     },
     {
       "id": "query.documents",
-      "title": "Imported document pages: split, import, passage search, read",
+      "title": "Imported document pages: split, import, passage rankings, read",
       "paths": [
         "rust/crates/cairn-query/src/tools_documents.rs",
         "rust/crates/cairn-query/src/tools_documents/import.rs",
@@ -812,8 +859,8 @@
         "F4"
       ],
       "surfaces": [
-        "cairn wiki import/search/show/remove/status",
-        "MCP wiki_search/wiki_read",
+        "cairn wiki import/show/remove/status",
+        "MCP wiki_read",
         "dashboard wiki catalog and reading view"
       ],
       "writes": [
@@ -937,7 +984,7 @@
     },
     {
       "id": "daemon.tools",
-      "title": "The 26 MCP tools and the connection pool",
+      "title": "The 19 MCP tools and the connection pool",
       "paths": [
         "rust/crates/cairn-daemon/src/conn_pool.rs",
         "rust/crates/cairn-daemon/src/tools.rs"
@@ -946,7 +993,7 @@
         "F8"
       ],
       "surfaces": [
-        "MCP tools/call (26 tools)"
+        "MCP tools/call (19 tools)"
       ],
       "writes": [
         "events",
@@ -1042,7 +1089,7 @@
     },
     {
       "id": "cli.core",
-      "title": "Core commands: build, status, report, metrics, viz",
+      "title": "Core commands: build, search, status, report, metrics, viz",
       "paths": [
         "rust/crates/cairn-cli/src/cmds_core.rs",
         "rust/crates/cairn-cli/src/cmds_core/args.rs",
@@ -1053,6 +1100,7 @@
         "rust/crates/cairn-cli/src/cmds_core/graph_read.rs",
         "rust/crates/cairn-cli/src/cmds_core/grep_map_rationale_blast.rs",
         "rust/crates/cairn-cli/src/cmds_core/init_config.rs",
+        "rust/crates/cairn-cli/src/cmds_core/search.rs",
         "rust/crates/cairn-cli/src/cmds_core/semantic_embed.rs",
         "rust/crates/cairn-cli/src/cmds_core/shared.rs",
         "rust/crates/cairn-cli/src/cmds_core/story.rs",
@@ -1063,7 +1111,7 @@
         "F2"
       ],
       "surfaces": [
-        "cairn build/status/report/metrics/viz"
+        "cairn build/search/status/report/metrics/viz"
       ],
       "writes": [],
       "may_import": [
@@ -1142,7 +1190,7 @@
         "F6"
       ],
       "surfaces": [
-        "cairn knowledge/memory/task/wiki/skill/ask"
+        "cairn knowledge/memory/task/wiki/skill"
       ],
       "writes": [
         "memory_failure_signatures"

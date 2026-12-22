@@ -102,13 +102,13 @@ fn find_definition_falls_back_exact_qualified_substring() {
         names(&find_definition(&conn, "orker", 50).unwrap()),
         vec!["worker"]
     );
-    // Miss renders the search_symbols hint.
+    // Miss renders the keyword-search hint.
     let miss = render_find_definition("zzz", &[], 50, "");
     assert_eq!(
         miss,
         "No definition found for 'zzz'. The name may be misspelled, ambiguous, \
          or the symbol lives outside the indexed workspace. Try \
-         search_symbols(\"zzz\") to find near matches."
+         search(\"zzz\", mode=keyword) to find near matches."
     );
 }
 

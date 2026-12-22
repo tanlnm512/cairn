@@ -78,7 +78,34 @@ const COMMANDS: &[&[&str]] = &[
     &["def", "--json", "resolve_store"],
     &["callers", "--json", "resolve_store"],
     &["callees", "--json", "search_symbols"],
-    &["search", "--json", "impact"],
+    &["search", "resolve the store path"],
+    &[
+        "search",
+        "--json",
+        "--scope",
+        "code",
+        "--include-callers",
+        "resolve the store path",
+    ],
+    &[
+        "search",
+        "--mode",
+        "keyword",
+        "--scope",
+        "code",
+        "--json",
+        "resolve_*",
+    ],
+    &[
+        "search",
+        "--mode",
+        "semantic",
+        "--scope",
+        "code",
+        "resolve the store path",
+    ],
+    &["search", "zzzqqqxyzzy"],
+    &["search", "--mode", "fuzzy", "resolve_store"],
     &["impact", "--json", "search_symbols"],
     &["deps", "--json", "cairn"],
     &["tree", "cairn"],
@@ -91,7 +118,7 @@ const COMMANDS: &[&[&str]] = &[
         "512",
     ],
     &["knowledge", "list", "--json"],
-    &["knowledge", "search", "--json", "golden capture"],
+    &["search", "--scope", "docs", "--json", "golden capture"],
     &["knowledge", "islands", "--json"],
     &[
         "knowledge",
@@ -101,8 +128,16 @@ const COMMANDS: &[&[&str]] = &[
         "golden capture workflow",
     ],
     &["memory", "list"],
+    &[
+        "search",
+        "--scope",
+        "memory",
+        "--limit",
+        "2",
+        "golden reflect",
+    ],
     &["compass", "list"],
-    &["wiki", "search", "golden capture"],
+    &["search", "--scope", "docs", "golden capture"],
     &["task", "list"],
     &["task", "list", "--status", "pending"],
     &["task", "list", "--status", "failed"],
@@ -156,14 +191,6 @@ const COMMANDS: &[&[&str]] = &[
     &["rationale", "--json"],
     &["rationale", "--symbol", "type_scoped"],
     &["rationale", "--file", "test_resolver", "--json"],
-    &["semantic", "--json", "resolve the store path"],
-    &[
-        "semantic",
-        "--json",
-        "--include-callers",
-        "resolve the store path",
-    ],
-    &["semantic", "zzzqqqxyzzy no such token"],
     &["viz"],
     &["viz", "--symbol", "resolve_store"],
     &["viz", "--embed", "--symbol", "resolve_store"],
@@ -295,12 +322,15 @@ const COMMANDS: &[&[&str]] = &[
         "--min-edges",
         "25",
     ],
-    &["ask", "--json", "how does resolve_store work"],
-    &["ask", "where is resolve_store defined"],
-    &["ask", "why did we choose resolve_store"],
-    &["ask", ""],
-    &["ask", "--all-repos", "resolve_store"],
-    &["ask", "--all-repos", "--json", "resolve_store"],
+    &["search", "--all-stores", "--scope", "code", "resolve_store"],
+    &[
+        "search",
+        "--all-stores",
+        "--scope",
+        "code",
+        "--json",
+        "resolve_store",
+    ],
     &["context", "src/cairn/paths.py"],
     &["context", "rust/crates/cairn-build/src/builder.rs"],
     &["review"],
@@ -463,11 +493,7 @@ fn seed_telemetry(scratch: &Path) -> Result<(), Halt> {
         (103.0, "semantic_backend", r#"{"backend": "hash"}"#),
         (104.0, "semantic_backend", r#"{"backend": "hash"}"#),
         (105.0, "semantic_backend", r#"{"backend": "hash"}"#),
-        (
-            106.0,
-            "empty_result",
-            r#"{"query_kind": "semantic_search"}"#,
-        ),
+        (106.0, "empty_result", r#"{"query_kind": "search"}"#),
         (107.0, "truncate_result", r#"{"tool": "pack"}"#),
         (
             108.0,
@@ -498,6 +524,23 @@ fn seed_telemetry(scratch: &Path) -> Result<(), Halt> {
                 "INSERT INTO events (ts, name, session_id, attrs) VALUES (?, ?, ?, ?)",
                 rusqlite::params![ts, name, "golden", attrs],
             )?;
+        }
+        Ok(())
+    })
+}
+
+/// Answered MCP `search` rows, invoked before the seeded empty_result event so it counts.
+fn seed_search_calls(scratch: &Path, present: bool) -> Result<(), Halt> {
+    with_db(scratch, |conn| {
+        conn.execute("DELETE FROM tool_metrics WHERE tool_name = 'search'", [])?;
+        if present {
+            for invoked_at in [3.0, 4.0, 5.0] {
+                conn.execute(
+                    "INSERT INTO tool_metrics (tool_name, invoked_at, duration_ms, status, source) \
+                     VALUES ('search', ?, 8.0, 'ok', 'mcp')",
+                    [invoked_at],
+                )?;
+            }
         }
         Ok(())
     })
@@ -838,6 +881,8 @@ enum Reseed {
     CompassReset,
     Registry,
     ReviewDrift,
+    /// The quality legs see answered searches; `metrics --json` keeps the base rows.
+    SearchCalls(bool),
 }
 
 impl Reseed {
@@ -865,8 +910,10 @@ impl Reseed {
             ]
             | ["review", "--capture-event"] => Self::MemoryReset,
             ["compass", "generate" | "flow" | "flow-gaps"] => Self::CompassReset,
-            ["ask", "--all-repos"] => Self::Registry,
+            ["search", "--all-stores"] => Self::Registry,
             ["review", "--base" | "--pre-submit"] => Self::ReviewDrift,
+            ["metrics"] | ["metrics", "--quality"] => Self::SearchCalls(true),
+            ["metrics", "--json"] => Self::SearchCalls(false),
             _ => return None,
         })
     }
@@ -898,6 +945,7 @@ impl Reseed {
             Self::CompassReset => seed_compass_reset(scratch),
             Self::Registry => seed_registry(scratch),
             Self::ReviewDrift => seed_review_drift(scratch),
+            Self::SearchCalls(present) => seed_search_calls(scratch, present),
         }
     }
 }

@@ -20,7 +20,7 @@ Before editing: $ARGUMENTS
    the workspace indexes several repos. For a common name (`get`, `create`,
    `onCreate`) run `cairn impact <symbol> --guard` instead.
 
-Without MCP: `cairn ask "$ARGUMENTS"`, `cairn impact <symbol>`.
+Without MCP: `cairn search "$ARGUMENTS"`, `cairn impact <symbol>`.
 
 Give the user a short brief: where the code lives (`file:line`), what calls
 it, and what a change would break.

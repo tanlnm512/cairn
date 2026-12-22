@@ -56,33 +56,13 @@ const SECTIONS: &[(&str, &[&str])] = &[
     (
         "Query the graph",
         &[
-            "def",
-            "callers",
-            "callees",
-            "search",
-            "grep",
-            "semantic",
-            "path",
-            "impact",
-            "blast",
-            "deps",
-            "federated-search",
-            "map",
-            "tree",
-            "stats",
+            "def", "callers", "callees", "search", "grep", "path", "impact", "blast", "deps",
+            "map", "tree", "stats",
         ],
     ),
     (
         "Understand & review",
-        &[
-            "ask",
-            "context",
-            "story",
-            "pack",
-            "rationale",
-            "review",
-            "viz",
-        ],
+        &["context", "story", "pack", "rationale", "review", "viz"],
     ),
     (
         "Knowledge & memory",
@@ -131,7 +111,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         "search",
-        "Examples:\n  cairn search \"build_graph*\"\n  cairn search --json --kind function \"*pack*\"",
+        "Examples:\n  cairn search \"how the store path is resolved\"\n  cairn search --scope code --mode keyword --kind function \"build_graph*\"\n  cairn search --scope memory --tier tribal --json \"release flow\"",
     ),
     (
         "def",
@@ -140,10 +120,6 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "callers",
         "Examples:\n  cairn callers build_graph\n  cairn callers --fuzzy invoke",
-    ),
-    (
-        "ask",
-        "Examples:\n  cairn ask \"how does pack budgeting work\"\n  cairn ask --all-repos \"where is the store resolved\"",
     ),
     (
         "story",

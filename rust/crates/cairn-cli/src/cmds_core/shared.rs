@@ -326,16 +326,6 @@ pub(super) fn refresh_flag(refresh: bool, no_refresh: bool) -> Option<bool> {
     }
 }
 
-pub(super) fn str_of(value: Option<&Value>) -> String {
-    match value {
-        Some(Value::Null) | None => "None".to_string(),
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Number(n)) => n.to_string(),
-        Some(Value::Bool(b)) => b.to_string(),
-        Some(other) => other.to_string(),
-    }
-}
-
 /// Resolved namespace table for cross-repo matching (env > cairn.json > default).
 pub(super) fn namespace_table(workspace: &Path) -> Vec<(String, String)> {
     let env_raw = cairn_query::graph::repo_namespaces_env_raw();

@@ -311,11 +311,25 @@ impl DocFixture {
         self.write(rel, &bytes)
     }
 
-    /// Run `cairn wiki …` with the fixture's `--db` and `--knowledge` appended.
+    /// Run `cairn …` with the fixture's `--db` and `--knowledge` appended.
     pub fn wiki(&self, env: &[(&str, &str)], args: &[&str]) -> Run {
         let mut all: Vec<&str> = args.to_vec();
         all.extend_from_slice(&["--db", &self.db, "--knowledge", &self.knowledge]);
         run_cairn(&self.home, Some(&self.ws), env, &all, None)
+    }
+
+    /// `cairn search QUERY --scope docs --json` over the fixture store and
+    /// bundle with `flags` added; asserts exit 0 with hits and exit 1 without.
+    pub fn search_docs(&self, env: &[(&str, &str)], query: &str, flags: &[&str]) -> DocsSearch {
+        let mut args = vec!["search", query, "--scope", "docs", "--json"];
+        args.extend_from_slice(flags);
+        let run = self.wiki(env, &args);
+        let doc: serde_json::Value = serde_json::from_str(&run.stdout)
+            .unwrap_or_else(|e| panic!("search JSON ({e}): {}", run.report()));
+        let answer = DocsSearch { run, doc };
+        let expected = if answer.hits().is_empty() { 1 } else { 0 };
+        assert_eq!(answer.run.code, Some(expected), "{}", answer.run.report());
+        answer
     }
 
     /// Run any `cairn …` command from the fixture workspace.
@@ -360,6 +374,13 @@ pub fn no_backend_env() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// `env` with borrowed values, as the fixture runners take it.
+pub fn borrowed<'a>(env: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
+    env.iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect()
+}
+
 /// `values` scaled to unit length: the embedding vectors the stand-in servers
 /// hand out, so tests reason about similarity by direction alone.
 pub fn unit(values: &[f64]) -> Vec<f64> {
@@ -367,20 +388,42 @@ pub fn unit(values: &[f64]) -> Vec<f64> {
     values.iter().map(|v| v / norm).collect()
 }
 
-/// The `  [label] Title > heading path` lines of a search report, in order.
-pub fn hit_lines(stdout: &str) -> Vec<&str> {
-    stdout
-        .lines()
-        .filter(|line| line.starts_with("  ["))
-        .collect()
+/// One `cairn search --scope docs --json` answer.
+pub struct DocsSearch {
+    pub run: Run,
+    pub doc: serde_json::Value,
 }
 
-/// The `      page: {id}` lines of a search report, in order.
-pub fn page_lines(stdout: &str) -> Vec<&str> {
-    stdout
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("page: "))
-        .collect()
+impl DocsSearch {
+    /// Every hit, best first.
+    pub fn hits(&self) -> &[serde_json::Value] {
+        self.doc["hits"].as_array().map_or(&[], Vec::as_slice)
+    }
+
+    /// The `key` of each imported-document passage hit, best first; a list
+    /// value such as `via` joins with `+`.
+    pub fn passages(&self, key: &str) -> Vec<String> {
+        self.hits()
+            .iter()
+            .filter(|hit| hit["source"] == "passage")
+            .map(|hit| match &hit[key] {
+                serde_json::Value::Array(items) => items
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join("+"),
+                value => value.as_str().unwrap_or_default().to_string(),
+            })
+            .collect()
+    }
+
+    /// The answer's notes.
+    pub fn notes(&self) -> Vec<&str> {
+        self.doc["notes"]
+            .as_array()
+            .map(|notes| notes.iter().filter_map(serde_json::Value::as_str).collect())
+            .unwrap_or_default()
+    }
 }
 
 /// A loopback OpenAI-compatible embeddings server: `GET /models` answers, and

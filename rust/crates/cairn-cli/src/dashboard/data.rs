@@ -1246,7 +1246,7 @@ mod tests {
     fn history_pages_newest_first_with_cursors() {
         let conn = memory_conn();
         for i in 0..6 {
-            insert_call(&conn, "search_symbols", "s1", 100.0 + i as f64, 400, 800);
+            insert_call(&conn, "search", "s1", 100.0 + i as f64, 400, 800);
         }
         let page = list_history(
             &conn,
@@ -1308,13 +1308,13 @@ mod tests {
     #[test]
     fn history_filters_narrow_by_prefix_and_session() {
         let conn = memory_conn();
-        insert_call(&conn, "search_symbols", "s1", 10.0, 400, 800);
-        insert_call(&conn, "search_symbols:xxx", "s2", 20.0, 400, 800);
+        insert_call(&conn, "search", "s1", 10.0, 400, 800);
+        insert_call(&conn, "search:xxx", "s2", 20.0, 400, 800);
         insert_call(&conn, "explore", "s1", 30.0, 400, 800);
         let page = list_history(
             &conn,
             HistoryQuery {
-                tool_name: Some("search_symbols"),
+                tool_name: Some("search"),
                 session_id: Some("s1"),
                 source: None,
                 since: None,

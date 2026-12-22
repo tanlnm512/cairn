@@ -17,7 +17,8 @@ pub use confirmed::{
     recheck,
 };
 pub use path_cache::{
-    MATCH_THRESHOLD, Provenance, Recorded, cached_search_text, record_answer_text,
+    CachedAnswer, MATCH_THRESHOLD, Provenance, Recorded, count_cached_reuse, lookup_cached_answer,
+    record_answer_text,
 };
 pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow, story_flow_text};
 
@@ -237,7 +238,7 @@ fn search_seeds(conn: &Connection, query: &str) -> Vec<Seed> {
             .unwrap_or(0);
         if env.backend != crate::tools_search::EffectiveBackend::Unavailable && embed_count > 0 {
             let mut seen: HashSet<String> = seeds.iter().filter_map(|s| s.id.clone()).collect();
-            for m in crate::tools_search::semantic_search(conn, query, EXPLORE_MAX_NODES, 0.3, &env)
+            for m in crate::tools_search::hybrid_symbols(conn, query, EXPLORE_MAX_NODES, 0.3, &env)
             {
                 if seen.insert(m.id.clone()) {
                     seeds.push(Seed {
@@ -288,7 +289,7 @@ pub fn explore_text_with_options(
 
     if seeds.is_empty() {
         return Ok(format!(
-            "No symbols matching '{query}'. Try a broader query or use search_symbols."
+            "No symbols matching '{query}'. Try a broader query or use search with mode=keyword."
         ));
     }
 
