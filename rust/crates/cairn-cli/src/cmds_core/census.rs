@@ -165,9 +165,17 @@ fn print_suggestions(suggestions: &[RepoExcludes]) {
                 (printable(&exclude.pattern), files, exclude.kind)
             })
             .collect();
-        let pattern_width = rows.iter().map(|row| row.0.chars().count()).max();
-        let files_width = rows.iter().map(|row| row.1.len()).max();
-        let (pattern_width, files_width) = (pattern_width.unwrap_or(0), files_width.unwrap_or(0));
+        let files_width = rows.iter().map(|row| row.1.len()).max().unwrap_or(0);
+        let kind_width = rows.iter().map(|row| row.2.len()).max().unwrap_or(0);
+        let beside_pattern = "  ".len() + "     ".len() + files_width + "  ".len() + kind_width;
+        let room = display::console_width().saturating_sub(beside_pattern);
+        // A longer pattern wraps by itself and must not push the other rows over the edge.
+        let pattern_width = rows
+            .iter()
+            .map(|row| row.0.chars().count())
+            .filter(|width| *width <= room)
+            .max()
+            .unwrap_or(0);
         for (pattern, files, kind) in &rows {
             display::console_print(&format!(
                 "  {pattern:pattern_width$}     {files:files_width$}  {kind}"

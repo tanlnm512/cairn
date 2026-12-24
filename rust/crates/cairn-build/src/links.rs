@@ -16,6 +16,9 @@ pub struct FactSource<'a> {
     pub edge: &'a Edge,
 }
 
+/// No path is longer, so no longer module name leads to a file.
+const LONGEST_PATH: usize = 4096;
+
 /// Calls times implementations has no bound of its own, so one small file could fill the disk.
 const MAX_INFERRED_LINKS: usize = 200_000;
 
@@ -66,6 +69,11 @@ pub fn insert_file(
         let Some(declared) = &edge.declared else {
             continue;
         };
+        // Every call stores its module, so one long name would come back with each of them.
+        let module = match declared.module.as_deref() {
+            Some(module) if module.len() > LONGEST_PATH => Some(""),
+            module => module,
+        };
         let (kind, member) = match edge.kind {
             EdgeKind::Calls if declared.on_this => ("this", Some(&edge.target_name)),
             EdgeKind::Calls => ("receiver", Some(&edge.target_name)),
@@ -80,7 +88,7 @@ pub fn insert_file(
             declared.column as i64,
             member,
             declared.name,
-            declared.module,
+            module,
             declared.default_import,
             declared.type_args,
         ])?;
@@ -952,6 +960,37 @@ mod tests {
             }
         }
         assert!(slow.is_empty(), "{slow:#?}");
+    }
+
+    #[test]
+    fn a_module_name_longer_than_any_path_is_not_stored_with_every_call() {
+        let module = format!("./{}", "r".repeat(5_000));
+        let service = format!(
+            "import {{ OrderRepo }} from '{module}';\nfunction go(repo: OrderRepo) {{ repo.save(); repo.save(); }}\n"
+        );
+        let store = Store::new(
+            &[
+                (
+                    "src/repo.ts",
+                    "export interface OrderRepo { save(): void; }\nexport class Sql implements OrderRepo { save() {} }\n",
+                ),
+                ("src/service.ts", &service),
+            ],
+            true,
+        );
+        assert_eq!(
+            store.rebuild(),
+            inferred(0),
+            "the type is still an imported one"
+        );
+        assert_eq!(
+            store.count("SELECT COALESCE(SUM(LENGTH(module)), 0) FROM type_facts"),
+            0
+        );
+        assert_eq!(
+            store.count("SELECT COUNT(*) FROM type_facts WHERE module IS NOT NULL"),
+            2
+        );
     }
 
     #[test]

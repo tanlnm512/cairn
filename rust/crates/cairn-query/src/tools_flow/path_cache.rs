@@ -31,6 +31,7 @@ const SEARCH_TOOL: &str = "search";
 /// Legacy tool name of stored search paths: they still answer and show as `search`.
 const LEGACY_SEARCH_TOOL: &str = "semantic_search";
 const IMPLEMENTATIONS_MISSING: &str = "path_implementations_missing";
+const MAX_DEPTH: &str = "path_max_depth";
 const ALL_TOOLS: [&str; 4] = ["story", "explore", SEARCH_TOOL, LEGACY_SEARCH_TOOL];
 
 /// One stored step: enough to find the symbol again after a rebuild renumbers ids.
@@ -79,6 +80,8 @@ pub(crate) struct StoryRecord<'a> {
     pub criteria: Vec<CriterionRecord>,
     pub fingerprint: String,
     pub implementations_missing: bool,
+    /// The deepest call hop traced; None for the default.
+    pub max_depth: Option<i64>,
 }
 
 /// One criterion's verdict as stored.
@@ -127,6 +130,7 @@ pub(crate) struct Hit {
     pub steps: Vec<PathStep>,
     pub located: Vec<Located>,
     pub implementations_missing: bool,
+    pub max_depth: Option<i64>,
 }
 
 /// Outcome of storing an accepted path.
@@ -232,6 +236,11 @@ pub(crate) fn story_paths(bundle: &Bundle) -> Vec<Concept> {
 /// True when implementations were not part of the path at the time it was accepted.
 pub(crate) fn lacks_implementations(concept: &Concept) -> bool {
     concept.ext_bool(IMPLEMENTATIONS_MISSING).unwrap_or(false)
+}
+
+/// The depth the path was traced to; None for the default.
+pub(crate) fn traced_depth(concept: &Concept) -> Option<i64> {
+    concept.ext(MAX_DEPTH).and_then(Yaml::as_i64)
 }
 
 /// True while no step of the path has failed to resolve.
@@ -583,6 +592,7 @@ fn best(
             .unwrap_or_default();
         return Some(Hit {
             implementations_missing: lacks_implementations(&found.concept),
+            max_depth: traced_depth(&found.concept),
             provenance: Provenance {
                 tool: shown_tool(found.concept.ext_str("path_tool").unwrap_or("")).to_string(),
                 intent: found
@@ -770,6 +780,10 @@ pub(crate) fn record(
         if story.implementations_missing {
             let mark = (IMPLEMENTATIONS_MISSING.to_string(), Yaml::Boolean(true));
             concept.extensions.extend([mark]);
+        }
+        if let Some(depth) = story.max_depth {
+            let depth = (MAX_DEPTH.to_string(), Yaml::Integer(depth));
+            concept.extensions.extend([depth]);
         }
     }
     let memory = tools_km::store_memory(&mut concept, bundle, "tribal", None, Some(conn))?;

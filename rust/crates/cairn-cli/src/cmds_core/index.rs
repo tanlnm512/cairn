@@ -1,5 +1,6 @@
 //! `cairn index`: step-by-step full index with final link counts.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -194,7 +195,8 @@ fn unused_scip_reasons(staged: &Path) -> Result<Vec<&'static str>, String> {
         })
         .map_err(|e| e.to_string())?;
     let mut reasons: Vec<&str> = recorded.iter().map(|reason| scip_reason(reason)).collect();
-    reasons.dedup();
+    let mut named = HashSet::new();
+    reasons.retain(|reason| named.insert(*reason));
     Ok(reasons)
 }
 

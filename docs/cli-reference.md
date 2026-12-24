@@ -432,8 +432,12 @@ flow) re-runs each stored story from its entry and prints one health line —
 `unchanged`, `changed` (code inside the steps changed), `drifted` (steps
 added or removed, or a criterion found at confirmation is no longer found)
 or `broken` (a step no longer resolves) — with the missing, changed, new
-and removed steps, new gaps and criteria now found. A flow confirmed without
-all implementations gets a line that says so, and
+and removed steps, new gaps and criteria now found. A flow confirmed with
+another `--max-depth` than the default 8 keeps that depth, and the recheck uses
+it; a `--max-depth` other than 8 on the recheck itself wins. A flow confirmed by
+an earlier version has no stored depth: give the depth on the recheck, or
+confirm the flow again with `--no-cache --confirm` and that depth. A flow
+confirmed without all implementations gets a line that says so, and
 `"implementations_missing": true` in JSON; this does not change its health.
 The command exits 1 when a flow drifted or broke; `--json` prints
 `{flows: [...]}`.
@@ -628,7 +632,7 @@ contested).
 | `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`, `pre_search`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work. `session_start` reads the workspace and global install manifests and, when either is older than the binary, prints a notice asking the agent to offer `cairn install-agents --refresh` or `--refresh --all-workspaces` to the user |
 | `cairn version` | print the installed version |
 | `cairn upgrade [--check]` | detect the install channel from the installed files (installer manifest, uv/pipx/pip venv markers, cargo crates record) and run the matching upgrade command — an unreachable GitHub Releases or an unrecognized channel prints a manual hint and exits 1; `--check` only prints the installed and latest release versions. After an upgrade it prints the `install-agents --refresh` commands when agent files here were written by an older cairn |
-| `cairn sync` | re-index size/mtime-drifted files, with the same graph as a fresh `cairn index` of those files; it finishes a sync that was stopped, uses existing SCIP index files but never starts an indexer, keeps files that a new `exclude` covers, and does not add routes or inferred links to an [older index](#inferred-links); with the hash embed backend the reindexed symbols' embed debt prints as "N symbol(s) awaiting embed — run `cairn embed`", and per-file errors exit 1 |
+| `cairn sync` | re-index size/mtime-drifted files, with the same graph as a fresh `cairn index` of those files; it finishes a sync that was stopped, uses existing SCIP index files but never starts an indexer, keeps files that a new `exclude` covers, and does not add routes or inferred links to an [older index](#inferred-links); with the hash embed backend the reindexed symbols' embed debt prints as "N symbol(s) awaiting embed — run `cairn embed`", and per-file errors exit 1; an unchanged file that only had to be parsed again and could not be read is reported once, waits without a further message, and is finished by the first `sync` that can read it |
 
 ### `cairn hooks`
 

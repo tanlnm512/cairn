@@ -118,8 +118,11 @@ struct Pass<'a> {
     has_overlay: bool,
     /// Repository roots, each resolved once per pass.
     roots: RepoRoots,
-    /// Keys of the unfinished files that this workspace does not hold.
-    waiting: HashSet<String>,
+    /// Files that fail to parse in this pass although it needs them parsed again.
+    failed: Vec<ReplacedFile>,
+    /// The unfinished files, by key, that this pass cannot finish: this workspace does not hold
+    /// them, or they still hold what failed before.
+    waiting: BTreeMap<String, ReplacedFile>,
     /// The scan's eligibility rules, each repository's filters loaded once per pass.
     classifier: FileClassifier,
     seen_excluded: HashSet<String>,
@@ -142,21 +145,24 @@ impl<'a> Pass<'a> {
             replaced_repos: Vec::new(),
             has_overlay: false,
             roots: RepoRoots::default(),
-            waiting: HashSet::new(),
+            failed: Vec::new(),
+            waiting: BTreeMap::new(),
             classifier: FileClassifier::default(),
             seen_excluded: HashSet::new(),
         }
     }
 
     /// Take over what a pass that stopped early left behind; returns the paths of its files.
-    /// Files that this workspace does not hold wait for one that does.
+    /// Files that this pass cannot finish wait for one that can.
     fn take_up_unfinished_files(&mut self) -> Vec<String> {
         let mut paths = Vec::new();
         for mut file in unfinished_files(self.conn) {
-            let Some(path) = self.roots.path_of(self.workspace, &file.repo, &file.path) else {
-                self.waiting.insert(file.key());
+            let path = self.roots.path_of(self.workspace, &file.repo, &file.path);
+            let Some(path) = path.filter(|path| !file.fails_again(path)) else {
+                self.waiting.insert(file.key(), file);
                 continue;
             };
+            file.failed_content = None;
             // A vector stored since then may have taken the row id over.
             file.vec_rows.retain(|(_, rowid)| {
                 self.conn
@@ -210,12 +216,13 @@ impl<'a> Pass<'a> {
             grafted_file_ids,
             replaced,
             replaced_repos,
+            failed,
             roots,
             classifier,
             seen_excluded,
             ..
         } = self;
-        let Some((repo, rel_to_repo)) = repo_relative_path(workspace, abs_path) else {
+        let Some((repo, rel_to_repo)) = roots.place_of(workspace, abs_path) else {
             return;
         };
         let counted = (result.reindexed, result.deleted);
@@ -507,6 +514,12 @@ impl<'a> Pass<'a> {
                     Err(e) => {
                         drop(tx);
                         record_failure(conn, ids, &stored_repo, &rel, abs_path, &e, result);
+                        if even_unchanged {
+                            failed.push(ReplacedFile {
+                                failed_content: Some(content_hash(Path::new(abs_path))),
+                                ..ReplacedFile::new(&stored_repo, &rel)
+                            });
+                        }
                     }
                 }
             }
@@ -525,7 +538,7 @@ impl<'a> Pass<'a> {
                 for (repo, path) in files {
                     match self.roots.path_of(self.workspace, &repo, &path) {
                         Some(path) => self.replace_file(&path.to_string_lossy(), true),
-                        None => self.leave_unfinished(&ReplacedFile::new(&repo, &path)),
+                        None => self.leave_unfinished(ReplacedFile::new(&repo, &path)),
                     }
                 }
             }
@@ -534,14 +547,15 @@ impl<'a> Pass<'a> {
         (self.result.reindexed, self.result.deleted) = counted;
     }
 
-    fn leave_unfinished(&mut self, file: &ReplacedFile) {
+    fn leave_unfinished(&mut self, file: ReplacedFile) {
         // The record of a stopped pass says more than this one.
-        if !self.waiting.insert(file.key()) {
+        if self.waiting.contains_key(&file.key()) {
             return;
         }
         if let Err(e) = file.record(self.conn) {
             self.result.fatal.push(format!("{}: {e}", file.key()));
         }
+        self.waiting.insert(file.key(), file);
     }
 
     /// Unreplaced files with an import that a moved file may satisfy: the parser
@@ -683,19 +697,40 @@ impl<'a> Pass<'a> {
         tx.commit().map_err(|e| e.to_string())
     }
 
-    fn finish(self) -> ReindexResult {
+    /// Keep the records of the files that failed, for a pass that finds other content in them.
+    fn keep_failed_files_open(&mut self) {
+        for file in std::mem::take(&mut self.failed) {
+            let key = file.key();
+            let earlier = self.replaced.remove(&key);
+            let mut open = earlier
+                .or_else(|| self.waiting.remove(&key))
+                .unwrap_or_else(|| ReplacedFile::new(&file.repo, &file.path));
+            open.failed_content = file.failed_content;
+            if let Err(e) = open.record(self.conn) {
+                self.result.fatal.push(format!("{key}: {e}"));
+            }
+            self.waiting.insert(key, open);
+        }
+    }
+
+    fn finish(mut self) -> ReindexResult {
+        let is_any_replaced = !self.replaced.is_empty();
+        let doomed_vec_rows: Vec<(String, i64)> = self
+            .replaced
+            .values()
+            .flat_map(|file| file.vec_rows.iter().cloned())
+            .collect();
+        self.keep_failed_files_open();
         let Pass {
             conn,
             mut result,
             replaced,
             ..
         } = self;
-        let doomed_vec_rows: Vec<&(String, i64)> =
-            replaced.values().flat_map(|file| &file.vec_rows).collect();
         // Stale vec0 rows would pair a reused embeddings rowid with an
         // unrelated vector.
         let mut by_model: HashMap<&str, Vec<i64>> = HashMap::new();
-        for (model, rowid) in doomed_vec_rows.iter().copied() {
+        for (model, rowid) in &doomed_vec_rows {
             by_model.entry(model.as_str()).or_default().push(*rowid);
         }
         for (model, rowids) in by_model {
@@ -707,7 +742,7 @@ impl<'a> Pass<'a> {
             .iter()
             .map(|(model, _)| model.clone())
             .collect();
-        if replaced.is_empty() {
+        if !is_any_replaced {
             return result;
         }
         crate::state::mark_closure_stale(conn);
@@ -740,6 +775,9 @@ struct ReplacedFile {
     vec_rows: Vec<(String, i64)>,
     /// Its symbols need new embeddings.
     content_changed: bool,
+    /// Hash of the content that could not be parsed again, empty when it could not be read. A
+    /// pass over the same content would only fail once more.
+    failed_content: Option<String>,
 }
 
 impl ReplacedFile {
@@ -749,6 +787,11 @@ impl ReplacedFile {
             path: path.to_string(),
             ..Self::default()
         }
+    }
+
+    fn fails_again(&self, path: &Path) -> bool {
+        let failed = self.failed_content.as_ref();
+        failed.is_some_and(|content| path.exists() && *content == content_hash(path))
     }
 
     fn key(&self) -> String {
@@ -773,7 +816,12 @@ impl ReplacedFile {
     }
 }
 
-/// The files a stopped pass replaced without bringing the links up to date.
+/// Empty for a file that cannot be read.
+fn content_hash(path: &Path) -> String {
+    scanner::file_sha256(path).unwrap_or_default()
+}
+
+/// The files that passes left without bringing the links up to date.
 fn unfinished_files(conn: &Connection) -> Vec<ReplacedFile> {
     let Ok(mut stmt) = conn.prepare(
         "SELECT value FROM closure_state WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
@@ -1048,20 +1096,6 @@ fn is_parsed(abs_path: &str) -> bool {
         let language = scanner::resolve_file_language(&suffix, Path::new(abs_path));
         cairn_parse::registry::is_language_available(&language)
     })
-}
-
-/// An absolute path's repository and repo-relative path (lexical, /-separated).
-pub(crate) fn repo_relative_path(workspace: &str, abs_path: &str) -> Option<(String, String)> {
-    let repo = scanner::infer_repo_for_path(workspace, Path::new(abs_path))?;
-    let repo_path = scanner::resolve_repo_path(workspace, &repo).ok()?;
-    let repo_norm = scanner::normalize_lexical(&repo_path);
-    let abs_norm = scanner::normalize_lexical(Path::new(abs_path));
-    let rel = abs_norm.strip_prefix(&repo_norm).ok()?;
-    Some((
-        repo,
-        rel.to_string_lossy()
-            .replace(std::path::MAIN_SEPARATOR, "/"),
-    ))
 }
 
 /// The tracked row for an absolute path: `(id, repo_id, path, hash)`, or None.
@@ -1417,7 +1451,7 @@ fn detect_changed_with(
             };
 
             for row in &file_rows {
-                let p = scanner::resolve_file_path(workspace, &record.repo_id, &row.path);
+                let p = record.path.join(&row.path);
                 let Ok(st) = std::fs::metadata(&p) else {
                     report_once(&mut changed, &mut seen, p.to_string_lossy().into_owned()); // deleted/moved
                     continue;
@@ -1482,7 +1516,8 @@ fn detect_changed_with(
     // The rows of an unfinished file match the disk, but links into it are missing.
     let mut roots = RepoRoots::default();
     for file in unfinished_files(conn) {
-        if let Some(path) = roots.path_of(workspace, &file.repo, &file.path) {
+        let path = roots.path_of(workspace, &file.repo, &file.path);
+        if let Some(path) = path.filter(|path| !file.fails_again(path)) {
             report_once(&mut changed, &mut seen, path.to_string_lossy().into_owned());
         }
     }

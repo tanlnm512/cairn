@@ -377,6 +377,48 @@ fn a_flow_with_closed_middleware_does_not_blame_a_limit() {
 }
 
 #[test]
+fn a_recheck_goes_as_deep_as_the_flow_was_confirmed() {
+    let project = Fixture::new("story-depth");
+    let chain: String = (0..12)
+        .map(|i| format!("export function stage{i}() {{\n  stage{}();\n}}\n", i + 1))
+        .collect();
+    std::fs::write(
+        project.repo.join("chain.ts"),
+        chain + "export function stage12() {}\n",
+    )
+    .expect("source");
+    build(&project);
+    let confirm = ["Run the stages", "--entry", "stage0", "--confirm", "--json"];
+    let steps_and_depth = |args: &[&str]| {
+        let report: Value = serde_json::from_str(&answer(&project, args)).expect("story JSON");
+        let memory = report["confirmed"]["memory"].as_str().expect("memory");
+        let folder = Path::new(&project.db).with_file_name(".knowledge");
+        let flow = std::fs::read_to_string(folder.join(format!("{memory}.md"))).expect("flow");
+        let depth = flow
+            .lines()
+            .find_map(|line| line.strip_prefix("path_max_depth: "))
+            .map(str::to_string);
+        (report["steps"].as_array().map(Vec::len), depth)
+    };
+    for (depth, steps) in [("20", 13), ("2", 3)] {
+        let deep = [&confirm[..], &["--max-depth", depth]].concat();
+        let stored = (Some(steps), Some(depth.to_string()));
+        assert_eq!(steps_and_depth(&deep), stored);
+        let from_cache = ["Run the stages", "--confirm", "--json"];
+        assert_eq!(steps_and_depth(&from_cache), stored, "confirmed again");
+        let recheck = answer(&project, &["--recheck"]);
+        assert!(recheck.starts_with("unchanged: "), "{recheck}");
+    }
+    let other_depth = story(&project, &[], &["--recheck", "--max-depth", "3"]);
+    assert_eq!(other_depth.code, Some(1), "{}", other_depth.report());
+    assert!(other_depth.stdout.contains("new steps: stage3 "));
+
+    assert_eq!(steps_and_depth(&confirm), (Some(9), None));
+    let recheck = answer(&project, &["--recheck"]);
+    assert!(recheck.starts_with("unchanged: "), "{recheck}");
+}
+
+#[test]
 fn router_call_story_matches_recorded_baseline() {
     let project = project("story-router", "nestjs-baseline/router-story/project");
     build(&project);

@@ -843,6 +843,96 @@ fn a_stopped_sync_is_finished_by_the_next_one() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_read_is_finished_by_the_first_sync_that_can() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    const IMPORTER: &str = "repo/src/items/items.service.ts";
+    const UNRELATED: Change = Edit(ORDERS_CONTROLLER, "\"bulk\"", "\"batch\"");
+    let cases = [
+        ("imported file added", CLOCK_IN_FRONT, IMPORTER, false),
+        (
+            "imported file removed",
+            Remove("repo/src/shared/index.ts"),
+            IMPORTER,
+            false,
+        ),
+        (
+            "file of a stopped sync",
+            Edit(ORDERS_SERVICE, "this.repo.save(", "this.repo.findOne("),
+            ORDERS_SERVICE,
+            true,
+        ),
+    ];
+    for (case, change, blocked, stops) in cases {
+        for is_gone_later in [false, true] {
+            let project = Project::shop_with_home_store("equal-unreadable");
+            let path = project.fixture.ws.join(blocked);
+            let set_mode = |mode: u32| {
+                let mode = std::fs::Permissions::from_mode(mode);
+                std::fs::set_permissions(&path, mode).expect("mode");
+            };
+            let run = |args: &[&str]| {
+                let (home, repo) = (&project.fixture.home, Some(&*project.fixture.repo));
+                run_cairn::<&str, &str>(home, repo, &[], args, None)
+            };
+            let on_store = |sql: &str| {
+                Connection::open(&project.db)
+                    .and_then(|conn| conn.execute_batch(sql))
+                    .expect("store");
+            };
+
+            project.apply(change);
+            if stops {
+                on_store(STOP_AFTER_THE_FILES);
+                assert_eq!(run(&["sync"]).code, Some(1), "{case}");
+                on_store(GO_ON);
+            }
+            set_mode(0o000);
+            if std::fs::File::open(&path).is_ok() {
+                return; // A privileged user can read every file.
+            }
+            let failed = run(&["sync"]);
+            assert_eq!(failed.code, Some(1), "{case}: {}", failed.report());
+            assert!(
+                failed.stdout.contains("1 error(s)"),
+                "{case}: {}",
+                failed.report()
+            );
+
+            let waiting = run(&["sync"]);
+            assert!(
+                waiting.ok() && waiting.stdout.contains("No changes detected"),
+                "{case}: {}",
+                waiting.report()
+            );
+            project.apply(UNRELATED);
+            let query = run(&["callers", "save"]);
+            assert!(
+                query.ok() && query.stderr.is_empty(),
+                "{case}: {}",
+                query.report()
+            );
+
+            if is_gone_later {
+                std::fs::remove_file(&path).expect("remove");
+            } else {
+                set_mode(0o644);
+            }
+            let finished = run(&["sync"]);
+            assert!(finished.ok(), "{case}: {}", finished.report());
+            project.assert_equals_fresh_index(case);
+            let again = run(&["sync"]);
+            assert!(
+                again.stdout.contains("No changes detected"),
+                "{case}: {}",
+                again.report()
+            );
+        }
+    }
+}
+
 #[test]
 fn a_stopped_sync_waits_for_a_workspace_that_holds_its_files() {
     let mut project = Project::shop("equal-stopped-two");

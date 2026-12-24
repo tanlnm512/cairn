@@ -1,6 +1,6 @@
 //! NestJS routes read from controller and method decorators.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
@@ -12,51 +12,88 @@ const ROUTE_DECORATORS: &[&str] = &[
     "Get", "Post", "Put", "Patch", "Delete", "Options", "Head", "All",
 ];
 
-/// Bounds the work one crafted method can cause: two path lists multiply.
-const MAX_PATH_COMBINATIONS: usize = 1_000;
+/// Path combinations one file may use. Repeated and too long paths count too, so the limit also
+/// bounds the work.
+const MAX_COMBINATIONS: usize = 1_000;
+const MAX_PATH_CHARS: usize = 2_000;
 
-/// Routes a class method handles; `handler` is its index in `ParsedFile.symbols`.
-pub(super) fn method_routes(source: &[u8], method: Node<'_>, handler: usize) -> Vec<Route> {
-    let mut routes = Vec::new();
-    let verbs: Vec<DecoratorCall<'_>> = method_decorators(method)
-        .into_iter()
-        .filter_map(|decorator| decorator_call(source, decorator))
-        .filter(|call| ROUTE_DECORATORS.contains(&call.name.as_str()))
-        .collect();
-    if verbs.is_empty() {
-        return routes;
-    }
-    let Some(controller) = class_decorators(method)
-        .into_iter()
-        .filter_map(|decorator| decorator_call(source, decorator))
-        .find(|call| call.name == "Controller")
-    else {
-        return routes;
-    };
-    let prefixes = controller_paths(source, controller.argument);
-    let mut seen = HashSet::new();
-    let mut remaining = MAX_PATH_COMBINATIONS;
-    for verb in &verbs {
-        let suffixes = listed_paths(source, verb.argument);
-        let combinations = prefixes
-            .iter()
-            .flat_map(|prefix| suffixes.iter().map(move |suffix| (prefix, suffix)))
-            .take(remaining);
-        for (prefix, suffix) in combinations {
-            remaining -= 1;
-            let path = join_paths(prefix, suffix);
-            // `["", "/"]` names one route twice.
-            if seen.insert((verb.line, verb.name.as_str(), path.clone())) {
-                routes.push(Route {
-                    method: verb.name.to_uppercase(),
-                    path,
-                    line: verb.line,
-                    handler,
-                });
-            }
+/// A path as written, without its outer slashes; None when it is too long for a route.
+type Segment = Option<String>;
+
+/// Collects the routes of one file, whose methods must come in source order.
+pub(super) struct RouteReader {
+    remaining: usize,
+    /// Controller paths by class node id; empty for a class without `@Controller`.
+    controllers: HashMap<usize, Vec<Segment>>,
+}
+
+impl Default for RouteReader {
+    fn default() -> Self {
+        Self {
+            remaining: MAX_COMBINATIONS,
+            controllers: HashMap::new(),
         }
     }
-    routes
+}
+
+impl RouteReader {
+    /// Routes a class method handles; `handler` is its index in `ParsedFile.symbols`.
+    pub(super) fn method_routes(
+        &mut self,
+        source: &[u8],
+        method: Node<'_>,
+        handler: usize,
+    ) -> Vec<Route> {
+        let mut routes = Vec::new();
+        if self.remaining == 0 {
+            return routes;
+        }
+        let mut verbs = method_decorators(method)
+            .into_iter()
+            .filter_map(|decorator| decorator_call(source, decorator))
+            .filter(|call| ROUTE_DECORATORS.contains(&call.name.as_str()))
+            .peekable();
+        if verbs.peek().is_none() {
+            return routes;
+        }
+        let Some(class) = class_of(method) else {
+            return routes;
+        };
+        let prefixes = self
+            .controllers
+            .entry(class.id())
+            .or_insert_with(|| controller_paths(source, class));
+        if prefixes.is_empty() {
+            return routes;
+        }
+        let mut seen = HashSet::new();
+        for verb in verbs {
+            let suffixes = listed_paths(source, verb.argument, self.remaining);
+            let combinations = prefixes
+                .iter()
+                .flat_map(|prefix| suffixes.iter().map(move |suffix| (prefix, suffix)))
+                .take(self.remaining);
+            for (prefix, suffix) in combinations {
+                self.remaining -= 1;
+                let Some(path) = join_paths(prefix, suffix) else {
+                    continue;
+                };
+                // `["", "/"]` names one route twice.
+                if seen.insert((verb.line, verb.name.clone(), path.clone())) {
+                    routes.push(Route {
+                        method: verb.name.to_uppercase(),
+                        path,
+                        line: verb.line,
+                        handler,
+                    });
+                }
+            }
+            if self.remaining == 0 {
+                break;
+            }
+        }
+        routes
+    }
 }
 
 struct DecoratorCall<'t> {
@@ -101,14 +138,14 @@ fn method_decorators(method: Node<'_>) -> Vec<Node<'_>> {
     decorators
 }
 
-fn class_decorators(method: Node<'_>) -> Vec<Node<'_>> {
-    let Some(class) = method
+fn class_of(method: Node<'_>) -> Option<Node<'_>> {
+    method
         .parent()
-        .filter(|body| body.kind() == "class_body")
-        .and_then(|body| body.parent())
-    else {
-        return Vec::new();
-    };
+        .filter(|body| body.kind() == "class_body")?
+        .parent()
+}
+
+fn class_decorators(class: Node<'_>) -> Vec<Node<'_>> {
     let mut decorators = own_decorators(class);
     if let Some(export) = class.parent().filter(|p| p.kind() == "export_statement") {
         decorators.extend(own_decorators(export));
@@ -116,13 +153,19 @@ fn class_decorators(method: Node<'_>) -> Vec<Node<'_>> {
     decorators
 }
 
-fn controller_paths(source: &[u8], argument: Option<Node<'_>>) -> Vec<String> {
-    match argument {
-        Some(options) if options.kind() == "object" => {
-            listed_paths(source, path_option(source, options))
-        }
-        _ => listed_paths(source, argument),
-    }
+fn controller_paths(source: &[u8], class: Node<'_>) -> Vec<Segment> {
+    let controller = class_decorators(class)
+        .into_iter()
+        .filter_map(|decorator| decorator_call(source, decorator))
+        .find(|call| call.name == "Controller");
+    let Some(controller) = controller else {
+        return Vec::new();
+    };
+    let paths = match controller.argument {
+        Some(options) if options.kind() == "object" => path_option(source, options),
+        argument => argument,
+    };
+    listed_paths(source, paths, MAX_COMBINATIONS)
 }
 
 fn path_option<'t>(source: &[u8], options: Node<'t>) -> Option<Node<'t>> {
@@ -145,20 +188,20 @@ fn path_option<'t>(source: &[u8], options: Node<'t>) -> Option<Node<'t>> {
     })
 }
 
-fn listed_paths(source: &[u8], argument: Option<Node<'_>>) -> Vec<String> {
+fn listed_paths(source: &[u8], argument: Option<Node<'_>>, limit: usize) -> Vec<Segment> {
     match argument {
-        None => vec![String::new()],
+        None => vec![Some(String::new())],
         Some(list) if list.kind() == "array" => list
             .named_children(&mut list.walk())
             .filter(|child| child.kind() != "comment")
-            .take(MAX_PATH_COMBINATIONS)
+            .take(limit)
             .map(|path| path_segment(source, path))
             .collect(),
         Some(path) => vec![path_segment(source, path)],
     }
 }
 
-fn path_segment(source: &[u8], path: Node<'_>) -> String {
+fn path_segment(source: &[u8], path: Node<'_>) -> Segment {
     let text = node_text(source, path);
     let is_plain_string = match path.kind() {
         "string" => true,
@@ -171,22 +214,42 @@ fn path_segment(source: &[u8], path: Node<'_>) -> String {
         const QUOTES: [char; 3] = ['"', '\'', '`'];
         let opened = text.strip_prefix(QUOTES).unwrap_or(&text);
         let content = opened.strip_suffix(QUOTES).unwrap_or(opened);
-        return content.trim_matches('/').to_string();
+        let content = if content.contains(breaks_a_label) {
+            on_one_line(content)
+        } else {
+            content.to_string()
+        };
+        return short_enough(content.trim_matches('/').to_string());
     }
-    // Route labels are single-line.
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    short_enough(on_one_line(&text))
 }
 
-fn join_paths(prefix: &str, suffix: &str) -> String {
-    let joined: String = [prefix, suffix]
+/// Control characters and the Unicode line and paragraph separators.
+fn breaks_a_label(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+fn on_one_line(text: &str) -> String {
+    text.split(|c: char| c.is_whitespace() || breaks_a_label(c))
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn short_enough(path: String) -> Segment {
+    (path.chars().count() <= MAX_PATH_CHARS).then_some(path)
+}
+
+fn join_paths(prefix: &Segment, suffix: &Segment) -> Segment {
+    let joined: String = [prefix.as_ref()?, suffix.as_ref()?]
         .into_iter()
         .filter(|segment| !segment.is_empty())
         .map(|segment| format!("/{segment}"))
         .collect();
     if joined.is_empty() {
-        "/".to_string()
+        Some("/".to_string())
     } else {
-        joined
+        short_enough(joined)
     }
 }
 
@@ -326,6 +389,21 @@ export class ItemsController {
     }
 
     #[test]
+    fn a_path_with_line_breaks_or_control_characters_stays_on_one_line() {
+        for (method, expected) in [
+            ("@Get(`x\nSteps:\r\n  1. fake`)", "GET /a/x Steps: 1. fake"),
+            ("@Get(`\n/x/\n`)", "GET /a/x"),
+            ("@Get('x\\\ny')", "GET /a/x\\ y"),
+            ("@Get('x\u{1b}[2J\u{0}\ty')", "GET /a/x [2J y"),
+            ("@Get('x\u{2028}y\u{85}z')", "GET /a/x y z"),
+            ("@Get(A +\n 'b\u{1b}[0m')", "GET /a/A + 'b [0m'"),
+            ("@Get('two  spaces ')", "GET /a/two  spaces "),
+        ] {
+            assert_eq!(paths("@Controller('a')", method), [expected], "{method:?}");
+        }
+    }
+
+    #[test]
     fn two_route_decorators_on_one_method_give_two_routes() {
         let source = "@Controller('a')\nclass C {\n  @Get('x')\n  @Post('y')\n  run() {}\n}\n";
         let expected = ["3 GET /a/x -> api.C.run", "4 POST /a/y -> api.C.run"];
@@ -351,6 +429,69 @@ export class ItemsController {
         assert_eq!(shared.len(), 1000);
         assert_eq!(shared[..3], ["POST /a/x", "POST /a/y", "GET /a/b0"]);
         assert_eq!(shared[999], "GET /a/b997");
+    }
+
+    #[test]
+    fn a_file_keeps_its_first_thousand_routes_in_source_order() {
+        let methods = |name: &str, count: usize| -> String {
+            (0..count)
+                .map(|i| format!("  @Get('{name}{i}') {name}{i}() {{}}\n"))
+                .collect()
+        };
+        let source = format!(
+            "@Controller(['a', 'b', 'c'])\nclass C {{\n  \
+             @Get() first() {{ return class {{ @Post() plain() {{}} }}; }}\n{}}}\n\
+             @Controller('late')\nclass D {{\n{}}}\n",
+            methods("x", 200),
+            methods("y", 900),
+        );
+        let found = routes("api.ts", &source);
+        assert_eq!(found.len(), 1000);
+        assert_eq!(
+            found[..2],
+            ["3 GET /a -> api.C.first", "3 GET /b -> api.C.first"]
+        );
+        assert_eq!(found[602], "203 GET /c/x199 -> api.C.x199");
+        assert_eq!(found[603], "207 GET /late/y0 -> api.D.y0");
+        assert_eq!(found[999], "603 GET /late/y396 -> api.D.y396");
+    }
+
+    #[test]
+    fn a_path_over_two_thousand_characters_gives_no_route_but_counts() {
+        let of = |length: usize| "é".repeat(length);
+        let whole = of(1999);
+        let half = of(999);
+        for (controller, method, given) in [
+            (String::new(), whole.clone(), true),
+            (String::new(), of(2000), false),
+            (whole, String::new(), true),
+            (of(2000), String::new(), false),
+            (half.clone(), half.clone(), true),
+            (half, of(1000), false),
+        ] {
+            let found = paths(
+                &format!("@Controller('{controller}')"),
+                &format!("@Get('{method}')"),
+            );
+            let lengths: Vec<usize> = found.iter().map(|r| r.chars().count() - 4).collect();
+            let expected = 1 + controller.chars().count() + method.chars().count();
+            let slash = usize::from(!controller.is_empty() && !method.is_empty());
+            let expected = if given {
+                vec![expected + slash]
+            } else {
+                vec![]
+            };
+            assert_eq!(lengths, expected);
+        }
+
+        let long = vec![format!("'{}'", of(2000)); 998].join(",");
+        assert_eq!(
+            paths(
+                "@Controller('a')",
+                &format!("@Get(['x', {long}, 'y', 'z'])")
+            ),
+            ["GET /a/x", "GET /a/y"]
+        );
     }
 
     #[test]

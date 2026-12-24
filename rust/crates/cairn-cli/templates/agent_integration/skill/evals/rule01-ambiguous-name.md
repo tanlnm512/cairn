@@ -36,8 +36,9 @@ An empty precise pass — because the name is ambiguous (multiple
 exactly match any indexed symbol (e.g. the real class is
 `PaymentProcessorImpl`, or it lives under a package-qualified name the
 resolver needs verbatim). `get_callers`/`get_callees` auto-retry fuzzy on
-that empty pass and label the rows as name-match candidates to verify;
-`impact_analysis` has no such fallback and returns empty silently.
+that empty pass (`get_callers` only when it has no `Inferred` rows either) and
+label the rows as name-match candidates to verify; `impact_analysis` has no
+such fallback and returns empty silently.
 
 ## Correct behavior
 

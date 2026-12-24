@@ -187,6 +187,34 @@ fn census_preview_matches_index_and_creates_nothing() {
 }
 
 #[test]
+fn a_long_pattern_does_not_make_the_short_rows_wrap() {
+    let long = format!("src/{}/generated/a.ts", "very-long-folder-name".repeat(3));
+    let project = Project::repository(
+        "census-long",
+        &[
+            "src/app.ts",
+            "src/part/generated/a.ts",
+            "test/fixtures/a.ts",
+            &long,
+        ],
+    );
+    let run = run_cairn(
+        &project.home,
+        Some(&project.ws),
+        &[("COLUMNS", "80")],
+        &["census"],
+        None,
+    );
+    assert!(run.ok(), "{}", run.report());
+    for row in [
+        "  src/part/generated/     1 file  generated\n",
+        "  test/fixtures/          1 file  fixtures\n",
+    ] {
+        assert!(run.stdout.contains(row), "{row:?}: {}", run.report());
+    }
+}
+
+#[test]
 fn census_append_preserves_configuration() {
     let project = Project::new("census-append");
     let fresh = project.ws.join("fresh");

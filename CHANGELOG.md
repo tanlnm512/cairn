@@ -27,10 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NestJS routes: `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Options`,
   `@Head` and `@All` in a `@Controller` class are indexed. `cairn story` and MCP
   `trace_flow` with `story` offer them as entries, such as
-  `POST /orders/bulk -> create`, and `--entry` accepts the label. One method
-  gives at most 1,000 routes. With more than 200 routes in the index, a story is
-  compared with the 200 that fit best by method, path and handler name;
-  `--entry` reaches every route.
+  `POST /orders/bulk -> create`, and `--entry` accepts the label. One file
+  gives at most its first 1,000 routes, and a path longer than 2,000 characters
+  gives none. With more than 200 routes in the index, a story is compared with
+  the 200 that fit best by method, path and handler name; `--entry` reaches
+  every route.
 - Inferred links for TypeScript and JavaScript: a call through an interface or
   abstract class is linked to every indexed implementation. `cairn callers`,
   `cairn impact` and MCP `get_callers`, `impact_analysis` and `explore` show
@@ -72,6 +73,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `cairn story --recheck` goes as deep as the flow was confirmed. Before, a flow
+  confirmed with another `--max-depth` than the default could be reported as
+  drifted although nothing had changed. A flow confirmed by an earlier version
+  has no stored depth yet: give `--max-depth` on the recheck, or confirm it again
+  with `--no-cache --confirm` and that depth.
 - `cairn sync` and `cairn update` give the same graph as a fresh index after an
   imported file is added, renamed or deleted, or after an `extends` or
   `implements` clause changes. A run that was stopped halfway is finished by the

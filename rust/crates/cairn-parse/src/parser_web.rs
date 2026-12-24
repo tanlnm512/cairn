@@ -14,6 +14,7 @@ mod declared;
 mod routes;
 
 use declared::DeclaredTypes;
+use routes::RouteReader;
 
 const TS_JS_MODIFIERS: &[&str] = &[
     "public",
@@ -172,6 +173,7 @@ impl WebParser {
             pending_edges: Vec::new(),
             types: ScopeTypeTracker::new(),
             declared: DeclaredTypes::new(source, path),
+            routes: RouteReader::default(),
         };
         walk.visit(tree.root_node(), &mut parsed);
         walk.declared.finish(&mut parsed.edges);
@@ -191,6 +193,7 @@ struct Walk<'a> {
     pending_edges: Vec<Edge>,
     types: ScopeTypeTracker,
     declared: DeclaredTypes<'a>,
+    routes: RouteReader,
 }
 
 impl Walk<'_> {
@@ -274,7 +277,7 @@ impl Walk<'_> {
                 let handler = parsed.symbols.len();
                 parsed.symbols.push(sym);
                 if kind == "method_definition" {
-                    let routes = routes::method_routes(self.source, node, handler);
+                    let routes = self.routes.method_routes(self.source, node, handler);
                     parsed.routes.extend(routes);
                 }
                 self.callable_scope.push(name);

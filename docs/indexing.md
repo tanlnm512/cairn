@@ -177,7 +177,9 @@ A global prefix or version is not added.
   file.
 - A type written through a namespace import (`import * as ns`, then
   `implements ns.Repo` or `extends ns.Base`) gives no inferred link.
-- One method gives at most 1,000 routes; further path combinations are left out.
+- One file gives at most 1,000 routes: the first 1,000 path combinations count,
+  in source order, and later ones are left out. A path longer than 2,000
+  characters gives no route, but it counts. So does a path that a list repeats.
 - An index holds at most 200,000 inferred links. Calls are taken in order of
   repository, file path and line, so calls after the cut have none, and
   `callers`, `impact` and `story` can miss their implementations. `index`,
@@ -250,12 +252,17 @@ error instead (exit 1).
   graph a fresh `cairn index` would give, also for a store whose workspace
   folder was moved (pass it with `--db`; the default store is chosen by path).
   When a run is stopped halfway, the next `sync`, `update` or refresh that
-  covers the same repositories finishes it. A `sync` from one repository of an
-  index that holds several keeps the links of the others.
+  covers the same repositories finishes it. A file that had to be parsed again
+  but could not be read is reported once and then waits: until a run can read
+  it, its links can be out of date although `sync` finds no changes. A `sync`
+  from one repository of an index that holds several keeps the links of the
+  others.
 - **What `sync` does not do**: drop indexed files that a new `exclude` or
   ignore rule covers, notice an added or deleted file that is not indexed
-  itself (an imported `data.json`), regenerate an index under
-  `scip.generated`, or add the three link tables to an older index. Run
+  itself (an imported `data.json`), come back to a file of a nested repository
+  (`include_nested_repos`) whose `cairn.json` was broken when the file had to be
+  parsed again, regenerate an index under `scip.generated`, or add the three
+  link tables to an older index. Run
   `cairn index` for these, with `CAIRN_SCIP_COMMANDS` set for the SCIP index.
 - **Embeddings after `update`**: the reindex deletes the changed files'
   embedding rows. When a non-hash embed backend is configured, `update`

@@ -22,6 +22,7 @@ use crate::tools_km::{Bundle, ToolError};
 const HELPER_CALL_SITES: i64 = 3;
 const SPAN_LINE_CAP: usize = 150;
 const EXITS_SHOWN: usize = 12;
+pub(crate) const DEFAULT_MAX_DEPTH: i64 = 8;
 pub(crate) const CONFIRMED_WITHOUT_IMPLEMENTATIONS: &str = "implementations of an interface or \
     abstract class may be missing: they were not part of this flow when it was confirmed";
 
@@ -51,7 +52,7 @@ impl Default for StoryOptions<'_> {
             entry: None,
             entry_id: None,
             candidates: 3,
-            max_depth: 8,
+            max_depth: DEFAULT_MAX_DEPTH,
             bundle: None,
             cache: true,
             terms: true,
@@ -186,6 +187,8 @@ pub struct StoryFlow {
     cached: Option<Provenance>,
     /// The confirmed flow behind a cached answer lacks implementations; its exits are not stored.
     confirmed_without_implementations: bool,
+    /// The depth the steps were traced to; None for the default.
+    max_depth: Option<i64>,
     /// Asked-for words neither the symbol names nor the traced lines carry.
     unknown_words: Vec<String>,
 }
@@ -777,6 +780,7 @@ pub fn story_flow(
                 truncated: false,
                 cached: Some(hit.provenance),
                 confirmed_without_implementations: hit.implementations_missing,
+                max_depth: hit.max_depth,
             });
         }
     }
@@ -869,6 +873,7 @@ fn trace(
         truncated,
         cached: None,
         confirmed_without_implementations: false,
+        max_depth: Some(max_depth).filter(|depth| *depth != DEFAULT_MAX_DEPTH),
     })
 }
 
@@ -1013,6 +1018,7 @@ impl StoryFlow {
                     criteria,
                     fingerprint: fingerprint(&self.steps),
                     implementations_missing: self.implementations_missing(),
+                    max_depth: self.max_depth,
                 }),
             },
         )

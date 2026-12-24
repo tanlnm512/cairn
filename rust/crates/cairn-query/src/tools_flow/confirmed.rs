@@ -10,8 +10,8 @@ use yaml_rust2::Yaml;
 
 use super::path_cache::{self, CriterionRecord, Hit, Located, PathStep, Provenance};
 use super::story::{
-    CONFIRMED_WITHOUT_IMPLEMENTATIONS, Inferred, Sources, Step, StoryFlow, StoryOptions,
-    cached_entry, fingerprint, mermaid, replay, step_hash, story_flow, trace_entry,
+    CONFIRMED_WITHOUT_IMPLEMENTATIONS, DEFAULT_MAX_DEPTH, Inferred, Sources, Step, StoryFlow,
+    StoryOptions, cached_entry, fingerprint, mermaid, replay, step_hash, story_flow, trace_entry,
 };
 use super::story_entry::Candidate;
 use super::story_gaps::{Status, judge};
@@ -36,6 +36,7 @@ pub struct ConfirmedFlow {
     criteria: BTreeMap<String, CriterionRecord>,
     fingerprint: Option<String>,
     implementations_missing: bool,
+    max_depth: Option<i64>,
     timestamp: String,
 }
 
@@ -78,6 +79,7 @@ impl ConfirmedFlow {
             criteria,
             fingerprint: concept.ext_str("path_fingerprint").map(str::to_string),
             implementations_missing: path_cache::lacks_implementations(concept),
+            max_depth: path_cache::traced_depth(concept),
             timestamp: concept.timestamp.clone().unwrap_or_default(),
         }
     }
@@ -160,6 +162,7 @@ fn hit(flow: &ConfirmedFlow, located: Vec<Located>) -> Hit {
         steps: flow.steps.clone(),
         located,
         implementations_missing: flow.implementations_missing,
+        max_depth: flow.max_depth,
     }
 }
 
@@ -321,6 +324,7 @@ fn stored_entry(hit_steps: &[PathStep], located: &[Option<Located>]) -> Option<C
         steps: hit_steps.to_vec(),
         located: all?,
         implementations_missing: false,
+        max_depth: None,
     })
 }
 
@@ -379,6 +383,11 @@ pub fn recheck(
     flow: &ConfirmedFlow,
     max_depth: i64,
 ) -> Result<Recheck, rusqlite::Error> {
+    // The caller's default stands for "as deep as confirmed".
+    let max_depth = match flow.max_depth {
+        Some(confirmed) if max_depth == DEFAULT_MAX_DEPTH => confirmed,
+        _ => max_depth,
+    };
     let mut sources = Sources::new(conn, workspace)?;
     let located = anchor(conn, &mut sources, flow);
     let mut out = Recheck {

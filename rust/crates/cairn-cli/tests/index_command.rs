@@ -325,6 +325,26 @@ fn missing_scip_index_is_reported_and_name_links_kept() {
 }
 
 #[test]
+fn a_reason_for_unused_scip_indexes_is_named_once() {
+    const OVER_THE_READ_LIMIT: u64 = (256 << 20) + 1;
+    let project = shop("index-scip-reasons");
+    let config = r#"{"scip": {"indexes": {"python": "large.scip", "typescript": "corrupt.scip"}}}"#;
+    std::fs::write(project.repo.join("cairn.json"), config).expect("config");
+    std::fs::write(project.repo.join("corrupt.scip"), [0xff; 16]).expect("corrupt index");
+    let large = std::fs::File::create(project.repo.join("large.scip")).expect("large index");
+    large.set_len(OVER_THE_READ_LIMIT).expect("sparse file");
+
+    let run = index(&project);
+
+    let result = "not used: index file not readable, index file too large, name matches kept";
+    assert!(
+        timed_results(&run).contains(&("SCIP links", result)),
+        "{}",
+        run.report()
+    );
+}
+
+#[test]
 #[cfg(unix)]
 fn outdated_files_of_a_scip_index_are_counted() {
     let project = shop("index-scip-outdated");

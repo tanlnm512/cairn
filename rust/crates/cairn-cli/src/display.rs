@@ -112,14 +112,22 @@ pub(crate) fn paint_with(color: bool, style: &str, text: &str) -> String {
 /// Columns console text wraps at: a positive `COLUMNS`, else a positive
 /// terminal width, else 100.
 pub(crate) fn console_width() -> usize {
+    // Without a terminal, asking for its size starts a process.
+    static TERMINAL: OnceLock<Option<usize>> = OnceLock::new();
     let positive = |width: Option<usize>| width.filter(|columns| *columns > 0);
     let columns = std::env::var("COLUMNS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok());
-    let terminal = crossterm::terminal::size()
-        .ok()
-        .map(|(columns, _)| columns as usize);
-    positive(columns).or(positive(terminal)).unwrap_or(100)
+    let terminal = || {
+        *TERMINAL.get_or_init(|| {
+            crossterm::terminal::size()
+                .ok()
+                .map(|(columns, _)| columns as usize)
+        })
+    };
+    positive(columns)
+        .or_else(|| positive(terminal()))
+        .unwrap_or(100)
 }
 
 /// Greedy word wrap at the console width, trailing whitespace kept at each break.
