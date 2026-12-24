@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="scip-overlay-title scip-overlay-desc" id="scip-overlay-root">
       <title id="scip-overlay-title">SCIP overlay — compiler-grade edges over tree-sitter</title>
-      <desc id="scip-overlay-desc">A cairn.json scip config picks one of three index origins — committed file, generated into the store, or repo-committed commands — and the importer overlays exact scip edges onto the tree-sitter graph, keeping tree-sitter edges for any file newer than the index.</desc>
+      <desc id="scip-overlay-desc">A cairn.json scip config names an index file, committed in the workspace or generated into the store. A file that exists is used. A known indexer or a repo-committed command starts only while CAIRN_SCIP_COMMANDS is set. The importer overlays exact scip edges onto the tree-sitter graph, keeping tree-sitter edges for any file newer than the index.</desc>
       <defs>
         <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
         #scip-overlay-root { font-family: 'Geist', system-ui, sans-serif; color: #2d3142; }</style>
@@ -28,6 +28,7 @@
         <path d="M 584,88 H 884 Q 892,88 892,96 V 396" marker-end="url(#scip-overlay-arrow)"/>
         <path d="M 800,208 H 844 Q 852,208 852,216 V 396" marker-end="url(#scip-overlay-arrow)"/>
         <path d="M 584,328 H 804 Q 812,328 812,336 V 396" marker-end="url(#scip-overlay-arrow)"/>
+        <path d="M 584,232 H 592 Q 600,232 600,240 V 276 Q 600,284 608,284 H 824 Q 832,284 832,292 V 396" marker-end="url(#scip-overlay-arrow)"/>
         <line x1="784" y1="436" x2="752" y2="436" marker-end="url(#scip-overlay-arrow)"/>
         <line x1="620" y1="416" x2="556" y2="416" marker-end="url(#scip-overlay-arrow)"/>
         <path d="M 620,452 H 592 Q 584,452 584,460 V 484 Q 584,492 592,492 H 556" marker-end="url(#scip-overlay-arrow)"/>
@@ -47,6 +48,9 @@
       <text x="582" y="407" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">YES</text>
       <rect x="588" y="432" width="24" height="12" rx="2" fill="#f5f5f5"/>
       <text x="600" y="441" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NO</text>
+
+      <rect x="676" y="278" width="64" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="708" y="287" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FILE EXISTS</text>
 
       <!-- cairn.json -->
       <rect x="40" y="192" width="144" height="88" rx="6" fill="#f5f5f5"/>
@@ -82,7 +86,7 @@
       <text x="450" y="187" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">INDEX</text>
       <text x="504" y="207" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Generated index</text>
       <text x="504" y="223" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">store's scip/ dir</text>
-      <text x="504" y="239" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">regen when source newer</text>
+      <text x="504" y="239" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">old: regen with opt-in</text>
 
       <!-- commands -->
       <rect x="424" y="292" width="160" height="72" rx="6" fill="#f5f5f5"/>
@@ -104,6 +108,7 @@
       <text x="708" y="223" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">scip-python</text>
       <text x="708" y="239" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">scip-typescript</text>
       <text x="708" y="255" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">scip-swift · rust-analyzer</text>
+      <text x="708" y="271" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">CAIRN_SCIP_COMMANDS set</text>
 
       <!-- importer -->
       <rect x="784" y="396" width="136" height="80" rx="6" fill="#f5f5f5"/>
@@ -157,6 +162,10 @@
 
       <!-- callout -->
       <g font-family="'Instrument Serif', serif" font-size="14" font-style="italic" fill="#2d3142">
+        <text x="48" y="96">Cairn starts an indexer only while</text>
+        <text x="48" y="114">CAIRN_SCIP_COMMANDS is set. Without it,</text>
+        <text x="48" y="132">an index file that exists is used as it is</text>
+        <text x="48" y="150">and a missing one is skipped.</text>
         <text x="48" y="312">Any failure lands in skipped_files and keeps</text>
         <text x="48" y="330">the tree-sitter edges — SCIP improves a graph,</text>
         <text x="48" y="348">never breaks one.</text>

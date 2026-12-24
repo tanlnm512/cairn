@@ -14,6 +14,10 @@ pub enum CoreCommand {
     Init(InitArgs),
     /// Show resolved store paths for this workspace (or all registered ones).
     Config(ConfigArgs),
+    /// Index the workspace step by step, ending with route and link counts.
+    Index(IndexArgs),
+    /// Preview what an index would cover and suggest excludes; creates no index.
+    Census(CensusArgs),
     /// Build (or rebuild) the code graph.
     Build(BuildArgs),
     /// Import a SCIP index into an already-built graph as an edges-only overlay.
@@ -106,6 +110,26 @@ pub struct ConfigArgs {
     /// Emit the resolved store paths as a single JSON object (machine-readable probe).
     #[arg(long = "json")]
     pub as_json: bool,
+}
+
+#[derive(clap::Args)]
+pub struct IndexArgs {
+    /// Workspace root.
+    #[arg(long = "workspace")]
+    pub workspace: Option<String>,
+    /// SQLite DB path.
+    #[arg(long = "db")]
+    pub db: Option<String>,
+}
+
+#[derive(clap::Args)]
+pub struct CensusArgs {
+    /// Workspace root.
+    #[arg(long = "workspace")]
+    pub workspace: Option<String>,
+    /// Write the suggested excludes to cairn.json without asking.
+    #[arg(long = "yes", default_value_t = false)]
+    pub yes: bool,
 }
 
 #[derive(clap::Args)]

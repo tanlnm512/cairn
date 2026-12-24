@@ -13,6 +13,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `cairn index` rebuilds the whole index step by step (census, parsing, names,
+  SCIP, routes and implementations, saving) and ends with counts of routes and
+  of exact, ambiguous, unresolved and inferred links. `cairn build`, `update`
+  and `init` keep their options and output; `build` and `index` give the same
+  graph.
+- `cairn census` previews what an index would cover: files per language,
+  skipped files, tests, fixtures, generated files and SCIP state. It suggests
+  excludes for generated and fixture paths, never for tests, and writes them to
+  `cairn.json` only after a yes, or with `--yes`.
+- NestJS routes: `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Options`,
+  `@Head` and `@All` in a `@Controller` class are indexed. `cairn story` and MCP
+  `trace_flow` with `story` offer them as entries, such as
+  `POST /orders/bulk -> create`, and `--entry` accepts the label. One method
+  gives at most 1,000 routes. With more than 200 routes in the index, a story is
+  compared with the 200 that fit best by method, path and handler name;
+  `--entry` reaches every route.
+- Inferred links for TypeScript and JavaScript: a call through an interface or
+  abstract class is linked to every indexed implementation. `cairn callers`,
+  `cairn impact` and MCP `get_callers`, `impact_analysis` and `explore` show
+  them in an `Inferred` section after the precise rows; stories mark such steps
+  as inferred. No precise result or count includes them. When a depth or size
+  limit keeps implementations out of a story, the story says so, also when a
+  flow confirmed in that state answers later or is rechecked, and so does its
+  flow skill. An index holds at most 200,000 inferred links; the commands that
+  build or sync it say on stderr when links are missing.
+- `impact --json` gains an `inferred` object, and `callers --json` appends rows
+  with `"resolution": "inferred"`, `target` and `reason`, only when there are
+  inferred links. A script that counts callers must skip these rows. `story
+  --json` marks inferred steps, exits and criteria, and gains the keys
+  `inferred_helpers` and `implementations_missing` when they apply.
+- The store gains three tables, `type_facts`, `routes` and `inferred_links`,
+  created by a full build, and an index on `imports`. An older index keeps working. If it holds TypeScript
+  or JavaScript code that could have routes or inferred links, answers about
+  that code say so once. Run `cairn index` one time to add them.
+
+### Changed
+
+- **`cairn build` and `cairn init` start a SCIP indexer only while
+  `CAIRN_SCIP_COMMANDS` is set**, because an indexer can run code of the
+  repository. Before, a known indexer such as `scip-typescript` started without
+  it when `cairn.json` asked for an index that was missing or out of date;
+  only `scip.commands` needed it. Existing index files are still used. Without
+  the variable a missing index is skipped, and a line on stderr names the
+  variable. `cairn index` follows the same rule.
+- `cairn callers` and MCP `get_callers` retry with fuzzy matches only when there
+  are neither precise rows nor inferred links.
+- A TypeScript or JavaScript call whose receiver has a known declared type is
+  resolved by that type and no longer by the method name. Some links that were
+  `exact` by name become unresolved, for example calls on library types such as
+  `Map`, so exact counts can drop. Calls through an injected class now lead to
+  that class. Known limits are in `docs/indexing.md`.
+- Saved story flows on NestJS projects may report drift, because their steps
+  can change. `cairn story --recheck` lists them; run the story again with
+  `--no-cache --confirm` to accept the new steps.
+
+### Fixed
+
+- `cairn sync` and `cairn update` give the same graph as a fresh index after an
+  imported file is added, renamed or deleted, or after an `extends` or
+  `implements` clause changes. A run that was stopped halfway is finished by the
+  next one that covers the same repositories.
+
 ## [0.27.1] - 2026-12-22
 
 ### Added

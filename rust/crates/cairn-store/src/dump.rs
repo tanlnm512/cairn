@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 
 use crate::conn::open_read_only;
+use crate::schema::TYPE_LINK_TABLES;
 
 /// Format header line of every canonical dump.
 pub const FORMAT_LINE: &str = "# cairn-canonical-dump 1";
@@ -151,6 +152,11 @@ pub fn dump_connection(
         if opts.only.as_ref().is_some_and(|only| !only.contains(table)) {
             continue;
         }
+        let rows = dump_table_rows(conn, table, &opts.map_paths)?;
+        // An index with nothing to record there dumps like one without the tables.
+        if rows.is_empty() && TYPE_LINK_TABLES.contains(&table.as_str()) {
+            continue;
+        }
         let cols = table_columns(conn, table)?;
         lines.push(format!("[table {table}]"));
         lines.push(format!(
@@ -160,7 +166,7 @@ pub fn dump_connection(
                 .collect::<Vec<_>>()
                 .join("\t")
         ));
-        lines.extend(dump_table_rows(conn, table, &opts.map_paths)?);
+        lines.extend(rows);
     }
     Ok((classes, lines))
 }
@@ -234,6 +240,30 @@ fn table_columns(conn: &Connection, table: &str) -> Result<Vec<String>, DumpErro
     Ok(cols)
 }
 
+/// SQL for one dumped cell. Row ids differ between builds, so in the type-link tables a reference
+/// becomes `repository|path|line|qualified name` of the symbol, or of the edge's source symbol.
+fn cell_expr(table: &str, column: &str) -> String {
+    if !TYPE_LINK_TABLES.contains(&table) || !column.ends_with("_id") {
+        return quote_ident(column);
+    }
+    let (line, from, id) = if column == "edge_id" {
+        (
+            "e.line",
+            "edges e JOIN symbols s ON s.id = e.source_id",
+            "e.id",
+        )
+    } else {
+        ("s.line_start", "symbols s", "s.id")
+    };
+    format!(
+        "(SELECT f.repo_id || '|' || f.path || '|' || ifnull({line}, '') || '|' || \
+         ifnull(s.qualified_name, s.name) \
+         FROM {from} JOIN files f ON f.id = s.file_id WHERE {id} = {}.{})",
+        quote_ident(table),
+        quote_ident(column)
+    )
+}
+
 fn dump_table_rows(
     conn: &Connection,
     table: &str,
@@ -242,7 +272,7 @@ fn dump_table_rows(
     let cols = table_columns(conn, table)?;
     let collist = cols
         .iter()
-        .map(|c| quote_ident(c))
+        .map(|c| cell_expr(table, c))
         .collect::<Vec<_>>()
         .join(", ");
     let mut stmt = conn.prepare(&format!("SELECT {collist} FROM {}", quote_ident(table)))?;
@@ -376,6 +406,63 @@ mod tests {
             .position(|l| l == "[table tricky]")
             .expect("tricky");
         assert_eq!(lines[tricky_pos + 2], "\\[table y]");
+    }
+
+    #[test]
+    fn type_link_tables_dump_content_keys_and_only_when_filled() {
+        let conn = Connection::open_in_memory().expect("in-memory db");
+        crate::schema::apply_schema(&conn).expect("schema");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('shop', 'shop', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES
+                 ('raw-1', 'shop', 'src/items.ts', 'typescript'),
+                 ('raw-2', 'shop', 'src/pg.ts', 'typescript');
+             INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start) VALUES
+                 ('raw-3', 'raw-1', 'create', 'Items.create', 'method', 9),
+                 ('raw-4', 'raw-1', 'Repo', NULL, 'interface', 2),
+                 ('raw-5', 'raw-2', 'PgRepo', 'PgRepo', 'class', 1),
+                 ('raw-6', 'raw-2', 'save', 'PgRepo.save', 'method', 3);
+             INSERT INTO edges (id, source_id, target_name, kind, line) VALUES
+                 ('raw-7', 'raw-3', 'save', 'calls', 10);",
+        )
+        .expect("graph rows");
+        let dump = |opts: &DumpOptions| dump_connection(&conn, opts).expect("dump").1;
+        let before = dump(&DumpOptions::default());
+
+        crate::schema::create_type_links(&conn).expect("type links");
+        assert_eq!(dump(&DumpOptions::default()), before);
+
+        conn.execute_batch(
+            "INSERT INTO type_facts VALUES
+                 ('receiver', 'raw-3', 'raw-7', 10, 14, 'save', 'Repo', '/ws/src/repo', 0, 0),
+                 ('implements', 'raw-5', NULL, 1, 0, NULL, 'Repo', NULL, 1, 0);
+             INSERT INTO routes VALUES ('raw-3', 'POST', '/items', 8);
+             INSERT INTO inferred_links VALUES
+                 ('raw-3', 10, 14, 'save', 'raw-6', 'raw-4', 'raw-5');",
+        )
+        .expect("type link rows");
+        let filled = dump(&DumpOptions {
+            map_paths: vec![("/ws".to_string(), "<WS>".to_string())],
+            only: Some(TYPE_LINK_TABLES.map(str::to_string).into()),
+        });
+        assert_eq!(
+            filled[2..],
+            [
+                "[table inferred_links]",
+                "# columns: source_id\tline\tcolumn\tmember\ttarget_id\ttype_id\timpl_id",
+                "shop|src/items.ts|9|Items.create\t10\t14\tsave\tshop|src/pg.ts|3|PgRepo.save\t\
+                 shop|src/items.ts|2|Repo\tshop|src/pg.ts|1|PgRepo",
+                "[table routes]",
+                "# columns: handler_id\tmethod\tpath\tline",
+                "shop|src/items.ts|9|Items.create\tPOST\t/items\t8",
+                "[table type_facts]",
+                "# columns: kind\tsource_id\tedge_id\tline\tcolumn\tmember\ttype_name\tmodule\t\
+                 default_import\ttype_args",
+                "implements\tshop|src/pg.ts|1|PgRepo\t\\N\t1\t0\t\\N\tRepo\t\\N\t1\t0",
+                "receiver\tshop|src/items.ts|9|Items.create\tshop|src/items.ts|10|Items.create\t\
+                 10\t14\tsave\tRepo\t<WS>/src/repo\t0\t0",
+            ]
+        );
     }
 
     #[test]

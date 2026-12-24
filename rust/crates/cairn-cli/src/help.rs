@@ -44,6 +44,8 @@ const SECTIONS: &[(&str, &[&str])] = &[
         "Graph store",
         &[
             "init",
+            "index",
+            "census",
             "build",
             "update",
             "sync",
@@ -102,6 +104,14 @@ const SECTIONS: &[(&str, &[&str])] = &[
 
 /// Per-command `Examples:` footers, applied to the parsed command tree.
 const EXAMPLES: &[(&str, &str)] = &[
+    (
+        "index",
+        "Examples:\n  cairn index\n  cairn index --workspace ../shop --db /tmp/shop.kg",
+    ),
+    (
+        "census",
+        "Examples:\n  cairn census\n  cairn census --workspace ../shop --yes",
+    ),
     (
         "build",
         "Examples:\n  cairn build\n  cairn build --repo cairn",
@@ -349,6 +359,20 @@ mod tests {
             assert_eq!(
                 sc.get_after_help().map(|h| h.to_string()),
                 Some(text.to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn index_example_for_another_workspace_names_its_own_store() {
+        let (_, text) = EXAMPLES
+            .iter()
+            .find(|(name, _)| *name == "index")
+            .expect("index examples");
+        for line in text.lines().filter(|line| line.contains("--workspace")) {
+            assert!(
+                line.contains("--db"),
+                "replaces the current workspace's index: {line}"
             );
         }
     }

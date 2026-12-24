@@ -1,8 +1,11 @@
 //! Terminal rendering: rail, summary panel, and tables.
 
-use crate::display::{DIM, INFO, LABEL, SUCCESS, WARNING, paint};
+use crate::display::{
+    DIM, ERROR, INFO, LABEL, SUCCESS, WARNING, color_enabled, paint, paint_with, visible_width,
+};
 
 pub const WIDTH: usize = 80;
+const PANEL_TEXT_WIDTH: usize = WIDTH - 3;
 
 const OPEN: &str = "┌";
 const RAIL: &str = "│";
@@ -141,14 +144,18 @@ impl Rail {
             self.write(format!(
                 "{}  {FAILED} {label} {SEPARATOR} {}",
                 paint(DIM, RAIL),
-                paint(crate::display::ERROR, "failed")
+                paint(ERROR, "failed")
             ));
         }
-        self.close("Failed");
+        self.close_in(ERROR, "Failed");
     }
 
     /// Close the rail; unsettled active steps settle as done.
     pub fn close(&mut self, label: &str) {
+        self.close_in(SUCCESS, label);
+    }
+
+    fn close_in(&mut self, style: &str, label: &str) {
         if self.closed {
             return;
         }
@@ -157,7 +164,7 @@ impl Rail {
         self.write(RAIL.to_string());
         let close = format!("{CLOSE} {label}");
         if self.emit {
-            crate::display::console_print(&paint(SUCCESS, &close));
+            crate::display::console_print(&paint(style, &close));
         } else {
             self.lines.push(close);
         }
@@ -172,7 +179,12 @@ impl Drop for Rail {
 
 /// The `label:14 value` panel line (shared by kv output and the panel body).
 pub fn kv_line(label: &str, value: &str) -> String {
-    format!("{} {}", paint(LABEL, &format!("{label:14}")), value)
+    kv_text(color_enabled(), label, value)
+}
+
+fn kv_text(color: bool, label: &str, value: &str) -> String {
+    let label = paint_with(color, LABEL, &format!("{label:14}"));
+    format!("{label} {value}")
 }
 
 fn pad_cell(text: &str, width: usize, right: bool) -> String {
@@ -246,26 +258,91 @@ pub fn print_table(title: &str, columns: [&str; 2], rows: &[[String; 2]]) {
     }
 }
 
-fn panel_lines(title: &str, kv_pairs: &[(&str, String)], subtitle: Option<&str>) -> Vec<String> {
+fn panel_row(text: &str) -> String {
+    let padding = PANEL_TEXT_WIDTH.saturating_sub(visible_width(text));
+    format!("│ {text}{}│", " ".repeat(padding))
+}
+
+/// Uncoloured `text` in rows of at most `width` columns, broken at spaces where it has any.
+fn text_rows(text: &str, width: usize) -> Vec<&str> {
+    let mut rows = Vec::new();
+    let mut rest = text;
+    while let Some((edge, next)) = rest.char_indices().nth(width.max(1)) {
+        let last_space = if next == ' ' {
+            Some(edge)
+        } else {
+            rest[..edge].rfind(' ')
+        };
+        let row = rest[..last_space.unwrap_or(edge)].trim_end();
+        let row = if row.is_empty() { &rest[..edge] } else { row };
+        rows.push(row);
+        rest = rest[row.len()..].trim_start();
+    }
+    if rows.is_empty() || !rest.is_empty() {
+        rows.push(rest);
+    }
+    rows
+}
+
+fn kv_rows(color: bool, label: &str, value: &str) -> Vec<String> {
+    let indent = visible_width(&kv_text(color, label, ""));
+    let mut values = text_rows(value, PANEL_TEXT_WIDTH.saturating_sub(indent)).into_iter();
+    let first = kv_text(color, label, values.next().unwrap_or_default());
+    let continued = values.map(|value| format!("{:indent$}{value}", ""));
+    std::iter::once(first).chain(continued).collect()
+}
+
+fn framed(title: &str, rows: &[String], subtitle: &[String]) -> Vec<String> {
     let mut out = vec![format!(
         "╭─ {} {}╮",
         title,
         "─".repeat(WIDTH.saturating_sub(title.chars().count() + 5))
     )];
-    for (label, value) in kv_pairs {
-        out.push(format!("│ {:<77}│", kv_line(label, value)));
-    }
-    if let Some(subtitle) = subtitle {
-        out.push(format!("│ {:<77}│", ""));
-        out.push(format!("│ {:<77}│", paint(DIM, subtitle)));
+    out.extend(rows.iter().map(|row| panel_row(row)));
+    if !subtitle.is_empty() {
+        out.push(panel_row(""));
+        out.extend(subtitle.iter().map(|row| panel_row(row)));
     }
     out.push(format!("╰{}╯", "─".repeat(WIDTH - 2)));
     out
 }
 
+fn panel_lines(title: &str, kv_pairs: &[(&str, String)], subtitle: Option<&str>) -> Vec<String> {
+    let rows: Vec<String> = kv_pairs
+        .iter()
+        .map(|(label, value)| kv_line(label, value))
+        .collect();
+    let subtitle: Vec<String> = subtitle.iter().map(|text| paint(DIM, text)).collect();
+    framed(title, &rows, &subtitle)
+}
+
+fn wrapped_panel_lines(
+    color: bool,
+    title: &str,
+    kv_pairs: &[(&str, String)],
+    subtitle: &str,
+) -> Vec<String> {
+    let rows: Vec<String> = kv_pairs
+        .iter()
+        .flat_map(|(label, value)| kv_rows(color, label, value))
+        .collect();
+    let subtitle: Vec<String> = text_rows(subtitle, PANEL_TEXT_WIDTH)
+        .into_iter()
+        .map(|row| paint_with(color, DIM, row))
+        .collect();
+    framed(title, &rows, &subtitle)
+}
+
 /// Print the final build summary panel (title, kv lines, optional subtitle).
 pub fn summary_panel(title: &str, kv_pairs: &[(&str, String)], subtitle: Option<&str>) {
     for line in panel_lines(title, kv_pairs, subtitle) {
+        crate::display::console_print(&line);
+    }
+}
+
+/// Like [`summary_panel`], with rows wider than the box continued on the next row.
+pub fn wrapped_summary_panel(title: &str, kv_pairs: &[(&str, String)], subtitle: &str) {
+    for line in wrapped_panel_lines(color_enabled(), title, kv_pairs, subtitle) {
         crate::display::console_print(&line);
     }
 }
@@ -336,6 +413,61 @@ mod tests {
             lines.last().expect("bottom"),
             &format!("╰{}╯", "─".repeat(78))
         );
+    }
+
+    #[test]
+    fn a_long_row_of_a_wrapped_panel_continues_inside_the_box() {
+        let path = "p".repeat(80);
+        let subtitle = format!(
+            "edges resolved: 150,000 exact (36%)  ·  12,000 ambiguous  ·  250,000 unresolved {path}"
+        );
+        let kv_pairs = [
+            ("files", "1,234".to_string()),
+            ("model", format!("{} tail", "m".repeat(60))),
+        ];
+        let [plain, coloured] = [false, true]
+            .map(|color| wrapped_panel_lines(color, "Indexed in 3.2s", &kv_pairs, &subtitle));
+
+        let rows = [
+            ("files          ", "1,234".to_string()),
+            ("model          ", "m".repeat(60)),
+            ("               ", "tail".to_string()),
+            ("", String::new()),
+            (
+                "",
+                "edges resolved: 150,000 exact (36%)  ·  12,000 ambiguous  ·  250,000".to_string(),
+            ),
+            ("", "unresolved".to_string()),
+            ("", "p".repeat(77)),
+            ("", "ppp".to_string()),
+        ]
+        .map(|(label, value)| format!("│ {:<77}│", format!("{label}{value}")));
+        assert_eq!(plain[1..plain.len() - 1], rows);
+
+        let codes = ["\x1b[1m", "\x1b[2m", "\x1b[0m"];
+        let shown: Vec<String> = coloured
+            .iter()
+            .map(|line| {
+                codes
+                    .iter()
+                    .fold(line.clone(), |line, code| line.replace(code, ""))
+            })
+            .collect();
+        assert_eq!(shown, plain);
+        assert_eq!(
+            coloured[6],
+            format!("│ \x1b[2munresolved\x1b[0m{}│", " ".repeat(67))
+        );
+    }
+
+    #[test]
+    fn a_row_as_wide_as_the_box_stays_on_one_line() {
+        let subtitle = "word ".repeat(15) + "ab";
+        let kv_pairs = [("model", "m".repeat(62))];
+        let lines = wrapped_panel_lines(false, "Done", &kv_pairs, &subtitle);
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[1], format!("│ model          {}│", "m".repeat(62)));
+        assert_eq!(lines[3], format!("│ {subtitle}│"));
     }
 
     #[test]

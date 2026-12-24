@@ -6,9 +6,14 @@ use std::path::{Path, PathBuf};
 use tree_sitter::Node;
 
 use crate::generic::children;
-use crate::model::{Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
+use crate::model::{AbstractMember, Edge, EdgeKind, Import, ParsedFile, Symbol, sha256_hex};
 use crate::rationale;
 use crate::registry;
+
+mod declared;
+mod routes;
+
+use declared::DeclaredTypes;
 
 const TS_JS_MODIFIERS: &[&str] = &[
     "public",
@@ -156,7 +161,6 @@ impl WebParser {
         let mut walk = Walk {
             language: self.language,
             source,
-            path,
             file_stem: path
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
@@ -167,8 +171,10 @@ impl WebParser {
             pending_decorators: Vec::new(),
             pending_edges: Vec::new(),
             types: ScopeTypeTracker::new(),
+            declared: DeclaredTypes::new(source, path),
         };
         walk.visit(tree.root_node(), &mut parsed);
+        walk.declared.finish(&mut parsed.edges);
         parsed.edges.append(&mut walk.pending_edges);
         parsed
     }
@@ -177,7 +183,6 @@ impl WebParser {
 struct Walk<'a> {
     language: &'static str,
     source: &'a [u8],
-    path: &'a Path,
     file_stem: String,
     scope: Vec<String>,
     callable_scope: Vec<String>,
@@ -185,10 +190,19 @@ struct Walk<'a> {
     pending_decorators: Vec<String>,
     pending_edges: Vec<Edge>,
     types: ScopeTypeTracker,
+    declared: DeclaredTypes<'a>,
 }
 
 impl Walk<'_> {
     fn visit(&mut self, node: Node<'_>, parsed: &mut ParsedFile) {
+        let opened_scope = self.declared.enter(node);
+        self.visit_node(node, parsed);
+        if opened_scope {
+            self.declared.leave();
+        }
+    }
+
+    fn visit_node(&mut self, node: Node<'_>, parsed: &mut ParsedFile) {
         let kind = node.kind();
 
         if kind == "import_statement" {
@@ -257,7 +271,12 @@ impl Walk<'_> {
             };
             if let Some(sym) = self.parse_function(node, sym_kind) {
                 let name = sym.name.clone();
+                let handler = parsed.symbols.len();
                 parsed.symbols.push(sym);
+                if kind == "method_definition" {
+                    let routes = routes::method_routes(self.source, node, handler);
+                    parsed.routes.extend(routes);
+                }
                 self.callable_scope.push(name);
                 self.func_depth += 1;
                 self.enter_function_scope(node);
@@ -267,6 +286,17 @@ impl Walk<'_> {
                 self.callable_scope.pop();
             }
             return;
+        }
+
+        if kind == "abstract_method_signature"
+            && let Some(owner) = self.scope.last()
+            && let Some(name) = self.find_name(node, &["property_identifier"])
+        {
+            parsed.abstract_members.push(AbstractMember {
+                owner: owner.clone(),
+                name,
+                line: node.start_position().row + 1,
+            });
         }
 
         if kind == "public_field_definition" {
@@ -304,6 +334,7 @@ impl Walk<'_> {
 
         if kind == "call_expression" || kind == "new_expression" {
             if let Some(edge) = self.parse_call(node) {
+                self.declared.record_call(node, parsed.edges.len());
                 parsed.edges.push(edge);
             }
             self.walk(node, parsed);
@@ -522,7 +553,9 @@ impl Walk<'_> {
                 }
                 self.func_depth += 1;
                 self.enter_function_scope(value);
+                self.declared.enter(value);
                 self.walk(value, parsed);
+                self.declared.leave();
                 self.types.pop();
                 self.func_depth -= 1;
                 if is_top && name.is_some() {
@@ -535,7 +568,7 @@ impl Walk<'_> {
                     }
                     if let Some(pattern) = pattern {
                         let mut bindings = Vec::new();
-                        self.pattern_bindings(pattern, &mut bindings);
+                        pattern_bindings(self.source, pattern, &mut bindings);
                         for (n, binding) in bindings {
                             self.push_variable_symbol(&n, binding, parsed);
                         }
@@ -563,34 +596,6 @@ impl Walk<'_> {
         });
     }
 
-    /// Bound (name, node) pairs of a destructuring pattern: shorthand,
-    /// renamed, rest, defaulted, and nested sub-patterns.
-    fn pattern_bindings<'a>(&self, node: Node<'a>, out: &mut Vec<(String, Node<'a>)>) {
-        match node.kind() {
-            "identifier" | "shorthand_property_identifier_pattern" => {
-                out.push((self.node_text(node).trim().to_string(), node));
-            }
-            "pair_pattern" => {
-                if let Some(value) = node.child_by_field_name("value") {
-                    self.pattern_bindings(value, out);
-                }
-            }
-            "assignment_pattern" | "object_assignment_pattern" => {
-                if let Some(left) = node.child_by_field_name("left") {
-                    self.pattern_bindings(left, out);
-                }
-            }
-            "object_pattern" | "array_pattern" | "rest_pattern" => {
-                for c in children(node) {
-                    if c.is_named() {
-                        self.pattern_bindings(c, out);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
     fn parse_import(&mut self, node: Node<'_>) -> Option<Import> {
         let mut spec: Option<String> = None;
         let mut alias: Option<String> = None;
@@ -608,7 +613,7 @@ impl Walk<'_> {
             }
         }
         let spec = spec?;
-        let resolved = resolve_relative_import(self.path, &spec);
+        let resolved = self.declared.relative_import(&spec);
         Some(Import {
             imported_path: resolved.unwrap_or(spec),
             line: node.start_position().row + 1,
@@ -676,6 +681,7 @@ impl Walk<'_> {
                     kind,
                     target_name: name,
                     line: decl.start_position().row + 1,
+                    declared: self.declared.heritage_type(c),
                     ..Edge::default()
                 });
             }
@@ -955,7 +961,39 @@ impl Walk<'_> {
     }
 
     fn node_text(&self, node: Node<'_>) -> String {
-        String::from_utf8_lossy(&self.source[node.start_byte()..node.end_byte()]).into_owned()
+        node_text(self.source, node)
+    }
+}
+
+fn node_text(source: &[u8], node: Node<'_>) -> String {
+    String::from_utf8_lossy(&source[node.start_byte()..node.end_byte()]).into_owned()
+}
+
+/// Bound (name, node) pairs of a destructuring pattern: shorthand,
+/// renamed, rest, defaulted, and nested sub-patterns.
+fn pattern_bindings<'t>(source: &[u8], node: Node<'t>, out: &mut Vec<(String, Node<'t>)>) {
+    match node.kind() {
+        "identifier" | "shorthand_property_identifier_pattern" => {
+            out.push((node_text(source, node).trim().to_string(), node));
+        }
+        "pair_pattern" => {
+            if let Some(value) = node.child_by_field_name("value") {
+                pattern_bindings(source, value, out);
+            }
+        }
+        "assignment_pattern" | "object_assignment_pattern" => {
+            if let Some(left) = node.child_by_field_name("left") {
+                pattern_bindings(source, left, out);
+            }
+        }
+        "object_pattern" | "array_pattern" | "rest_pattern" => {
+            for c in children(node) {
+                if c.is_named() {
+                    pattern_bindings(source, c, out);
+                }
+            }
+        }
+        _ => {}
     }
 }
 

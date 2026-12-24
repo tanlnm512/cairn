@@ -142,6 +142,7 @@ CREATE INDEX IF NOT EXISTS idx_skipped_path ON skipped_files(path);
 
 CREATE INDEX IF NOT EXISTS idx_imports_file ON imports(file_id);
 CREATE INDEX IF NOT EXISTS idx_imports_path ON imports(imported_path);
+CREATE INDEX IF NOT EXISTS idx_imports_resolved ON imports(resolved_symbol_id);
 
 CREATE TABLE IF NOT EXISTS embeddings (
     symbol_id TEXT NOT NULL REFERENCES symbols(id),
@@ -445,6 +446,64 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Tables of declared types, routes and inferred links; a store without them is an older index.
+pub(crate) const TYPE_LINK_TABLES: [&str; 3] = ["type_facts", "routes", "inferred_links"];
+
+const TYPE_LINKS_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS type_facts (
+    kind TEXT NOT NULL,
+    source_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+    edge_id TEXT REFERENCES edges(id) ON DELETE SET NULL,
+    line INTEGER NOT NULL,
+    column INTEGER NOT NULL,
+    member TEXT,
+    type_name TEXT,
+    module TEXT,
+    default_import INTEGER NOT NULL,
+    type_args INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_type_facts_source ON type_facts(source_id);
+CREATE INDEX IF NOT EXISTS idx_type_facts_edge ON type_facts(edge_id);
+
+CREATE TABLE IF NOT EXISTS routes (
+    handler_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+    method TEXT NOT NULL,
+    path TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    PRIMARY KEY (handler_id, line, method, path)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS inferred_links (
+    source_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+    line INTEGER NOT NULL,
+    column INTEGER NOT NULL,
+    member TEXT NOT NULL,
+    target_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+    type_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+    impl_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+    PRIMARY KEY (source_id, line, column, target_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_inferred_links_target ON inferred_links(target_id);
+CREATE INDEX IF NOT EXISTS idx_inferred_links_type ON inferred_links(type_id);
+CREATE INDEX IF NOT EXISTS idx_inferred_links_impl ON inferred_links(impl_id);
+"#;
+
+/// Create the type-fact, route and inferred-link tables (idempotent). Only for a store about to be
+/// filled from scratch: their presence marks an index that holds these facts for every file.
+pub fn create_type_links(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(TYPE_LINKS_SQL)
+}
+
+/// True when the store holds every table of [`create_type_links`]; false marks an older index.
+pub fn has_type_links(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN (?1, ?2, ?3)",
+        TYPE_LINK_TABLES,
+        |row| row.get::<_, i64>(0),
+    )
+    .is_ok_and(|found| found == TYPE_LINK_TABLES.len() as i64)
+}
+
 fn migration_applied(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
     conn.query_row("SELECT 1 FROM schema_meta WHERE key = ?", [key], |row| {
         row.get::<_, i64>(0)
@@ -618,6 +677,109 @@ mod tests {
             (1, 268435456, 5000)
         );
         conn.close().expect("close");
+    }
+
+    #[test]
+    fn opening_a_store_never_adds_the_type_link_tables() {
+        let (_path_dir, path) = temp_db("type-links-old");
+        Connection::open(&path)
+            .expect("create")
+            .execute_batch(SCHEMA_SQL)
+            .expect("base ddl");
+        let conn = open_existing(&path).expect("open older store");
+        let new_tables = "SELECT COUNT(*) FROM sqlite_master \
+                          WHERE name IN ('type_facts', 'routes', 'inferred_links')";
+        let found: i64 = conn
+            .query_row(new_tables, [], |r| r.get(0))
+            .expect("count tables");
+        assert_eq!(found, 0);
+        assert!(!has_type_links(&conn));
+
+        create_type_links(&conn).expect("create");
+        create_type_links(&conn).expect("create again");
+        conn.close().expect("close");
+        let reader = crate::conn::open_read_only(&path).expect("read-only reopen");
+        assert!(has_type_links(&reader));
+    }
+
+    #[test]
+    fn type_link_rows_go_with_the_rows_they_reference() {
+        let (_path_dir, path) = temp_db("type-links-cascade");
+        let conn = open_initialized(&path).expect("open");
+        create_type_links(&conn).expect("create");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES ('f', 'r', 'a.ts', 'typescript');
+             INSERT INTO symbols (id, file_id, name, kind) VALUES
+                 ('caller', 'f', 'create', 'method'), ('target', 'f', 'save', 'method'),
+                 ('type', 'f', 'Repo', 'interface'), ('impl', 'f', 'PgRepo', 'class');
+             INSERT INTO edges (id, source_id, target_name, kind) VALUES ('e', 'caller', 'save', 'calls');
+             INSERT INTO type_facts VALUES
+                 ('receiver', 'caller', 'e', 3, 4, 'save', 'Repo', NULL, 0, 0);
+             INSERT INTO routes VALUES ('caller', 'POST', '/items', 2);
+             INSERT INTO inferred_links VALUES ('caller', 3, 4, 'save', 'target', 'type', 'impl');",
+        )
+        .expect("rows");
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).expect("count") };
+
+        conn.execute("DELETE FROM edges WHERE id = 'e'", [])
+            .expect("delete edge");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM type_facts WHERE edge_id IS NULL"),
+            1,
+            "a fact outlives its edge"
+        );
+
+        for (symbol, facts_and_routes_left) in
+            [("target", 2), ("type", 2), ("impl", 2), ("caller", 0)]
+        {
+            conn.execute_batch("BEGIN").expect("begin");
+            conn.execute("DELETE FROM symbols WHERE id = ?", [symbol])
+                .expect("delete symbol");
+            assert_eq!(
+                count("SELECT COUNT(*) FROM inferred_links"),
+                0,
+                "link after deleting {symbol}"
+            );
+            assert_eq!(
+                count("SELECT (SELECT COUNT(*) FROM type_facts) + (SELECT COUNT(*) FROM routes)"),
+                facts_and_routes_left,
+                "facts and routes after deleting {symbol}"
+            );
+            conn.execute_batch("ROLLBACK").expect("rollback");
+        }
+    }
+
+    #[test]
+    fn deleting_a_symbol_finds_its_imports_by_index_also_in_an_existing_store() {
+        let (_path_dir, path) = temp_db("imports-index");
+        let conn = open_initialized(&path).expect("open");
+        conn.execute_batch("DROP INDEX IF EXISTS idx_imports_resolved")
+            .expect("store without the index");
+        conn.close().expect("close");
+        let plan = |conn: &Connection, sql: &str| -> String {
+            conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .expect("prepare")
+                .query_map([], |r| r.get::<_, String>("detail"))
+                .expect("query")
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .expect("plan")
+                .join("; ")
+        };
+        const DELETE: &str = "DELETE FROM symbols WHERE file_id = 'f'";
+        const DETACH: &str = "UPDATE imports SET resolved_symbol_id = NULL
+            WHERE resolved_symbol_id IN (SELECT id FROM symbols WHERE file_id = 'f')";
+
+        let reader = crate::conn::open_read_only(&path).expect("read-only open");
+        assert!(plan(&reader, DETACH).contains("SCAN imports"));
+        reader.close().expect("close reader");
+
+        let conn = open_existing(&path).expect("writable open");
+        for sql in [DELETE, DETACH] {
+            let plan = plan(&conn, sql);
+            assert!(!plan.contains("SCAN imports"), "{sql}: {plan}");
+            assert!(plan.contains("idx_imports_resolved"), "{sql}: {plan}");
+        }
     }
 
     #[test]

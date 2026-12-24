@@ -21,10 +21,13 @@ pub use path_cache::{
     CachedAnswer, MATCH_THRESHOLD, Provenance, Recorded, count_cached_reuse, lookup_cached_answer,
     record_answer_text,
 };
-pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow, story_flow_text};
+pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow};
 pub(crate) use terms::unknown_word_hint;
 pub use terms::{Term, Translation, add_term, remove_term, terms, translate};
 
+use crate::graph::inferred::{
+    InferredCall, concerns_web_code, inferred_callees, inferred_callers, older_index_note,
+};
 use crate::graph::{
     cross_repo_deps, find_symbol_paths, get_callees, get_callers, get_deps_graph, get_impact_graph,
     get_module_graph, get_repo_graph, get_symbol_graph, lexical_search_symbols, resolve_namespaces,
@@ -280,7 +283,48 @@ fn cached_seeds(hit: &path_cache::Hit) -> Vec<Seed> {
         .collect()
 }
 
-/// `explore`: source, call paths, blast radius, dispatch, tribal memory;
+/// Inferred links into and out of the seeds; test implementations come last.
+fn inferred_links(conn: &Connection, seeds: &[Seed]) -> rusqlite::Result<Vec<InferredCall>> {
+    let seed_ids: Vec<String> = seeds.iter().filter_map(|s| s.id.clone()).collect();
+    let mut links = inferred_callers(conn, &seed_ids)?;
+    for id in &seed_ids {
+        let outgoing = inferred_callees(conn, id)?;
+        links.extend(
+            outgoing
+                .into_iter()
+                .filter(|link| !seed_ids.contains(&link.target_id)),
+        );
+    }
+    links.sort_by_key(|link| link.test);
+    Ok(links)
+}
+
+fn inferred_block(links: &[InferredCall]) -> Vec<String> {
+    if links.is_empty() {
+        return Vec::new();
+    }
+    let total = links.len();
+    let mut out = vec![format!("=== Inferred ({total}) ===")];
+    for link in links.iter().take(CALL_PATH_SHOWN) {
+        let test_mark = if link.test { "  [test]" } else { "" };
+        out.push(format!(
+            "  {}  <- may be called by  {}  ({}:{})  {}{test_mark}",
+            link.member,
+            link.caller_name,
+            basename(&link.file_path),
+            link.line,
+            link.reason(),
+        ));
+    }
+    if total > CALL_PATH_SHOWN {
+        let hidden = total - CALL_PATH_SHOWN;
+        out.push(format!("  ... and {hidden} more ({total} in total)"));
+    }
+    out.push(String::new());
+    out
+}
+
+/// `explore`: source, call paths, inferred links, blast radius, dispatch, tribal memory;
 /// `bundle`/`read_only`/`session_id` gate the tribal section.
 pub fn explore_text_with_options(
     conn: &Connection,
@@ -432,6 +476,11 @@ pub fn explore_text_with_options(
     if let Some(translation) = &translation {
         out.push(translation.line());
     }
+    if let Some(note) = older_index_note(conn)
+        && concerns_web_code(conn, &seed_names)
+    {
+        out.push(note.to_string());
+    }
     out.push(String::new());
 
     if !opts.include_source {
@@ -509,6 +558,8 @@ pub fn explore_text_with_options(
         out.push("  (no resolved call edges among the matched symbols)".to_string());
     }
     out.push(String::new());
+
+    out.extend(inferred_block(&inferred_links(conn, &seeds)?));
 
     out.push("=== Blast radius (depth 2) ===".to_string());
     if !blast.is_empty() {
@@ -960,6 +1011,89 @@ mod tests {
         );
         assert!(found.contains("Terms used: gizmos = needle"), "{found}");
         assert!(found.contains("1 symbol(s) matched."), "{found}");
+    }
+
+    const SHOP: &str = "
+        INSERT INTO files (id, repo_id, path, language) VALUES
+            ('ts', 'r', 'src/service.ts', 'typescript'),
+            ('repo', 'r', 'src/repo.ts', 'typescript'),
+            ('spec', 'r', 'src/repo.spec.ts', 'typescript');
+        INSERT INTO symbols (id, file_id, name, kind, line_start, line_end) VALUES
+            ('create', 'ts', 'createOrder', 'method', 3, 5),
+            ('Port', 'repo', 'OrderRepo', 'interface', 1, 1),
+            ('Sql', 'repo', 'SqlOrderRepo', 'class', 2, 4),
+            ('Sql.save', 'repo', 'save', 'method', 3, 3),
+            ('Fake', 'spec', 'FakeOrderRepo', 'class', 1, 3),
+            ('Fake.save', 'spec', 'save', 'method', 2, 2);
+        INSERT INTO edges (id, source_id, target_id, target_name, kind) VALUES
+            ('c1', 'Sql', 'Sql.save', 'save', 'contains'),
+            ('c2', 'Fake', 'Fake.save', 'save', 'contains'),
+            ('i1', 'Sql', 'Port', 'OrderRepo', 'implements');";
+
+    fn explore_without_bundle(conn: &Connection, dir: &Path, query: &str) -> String {
+        let opts = ExploreOptions::default();
+        explore_text_with_options(conn, None, dir, query, true, None, opts).expect("explore")
+    }
+
+    #[test]
+    fn explore_lists_inferred_links_in_their_own_block() {
+        let (dir, conn) = needle_store("inferred");
+        conn.execute_batch(SHOP).expect("shop");
+        cairn_store::schema::create_type_links(&conn).expect("type links");
+        let explore = |query: &str| explore_without_bundle(&conn, &dir, query);
+        let without_links = explore("save");
+        conn.execute_batch(
+            "INSERT INTO inferred_links VALUES
+                 ('create', 4, 10, 'save', 'Fake.save', 'Port', 'Fake'),
+                 ('create', 4, 10, 'save', 'Sql.save', 'Port', 'Sql');",
+        )
+        .expect("links");
+        let implementation = explore("save");
+        let caller = explore("createOrder");
+        for line in 5..25 {
+            conn.execute(
+                "INSERT INTO inferred_links VALUES
+                     ('create', ?1, 10, 'save', 'Sql.save', 'Port', 'Sql')",
+                [line],
+            )
+            .expect("link");
+        }
+        let cut = explore("save");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let block = "=== Inferred (2) ===\n\
+            \x20 save  <- may be called by  createOrder  (service.ts:4)  \
+            via OrderRepo, implemented by SqlOrderRepo\n\
+            \x20 save  <- may be called by  createOrder  (service.ts:4)  \
+            via OrderRepo, implemented by FakeOrderRepo  [test]\n\n";
+        let in_place = format!("{block}=== Blast radius");
+        assert!(implementation.contains(&in_place), "{implementation}");
+        assert_eq!(implementation.replace(block, ""), without_links);
+        assert!(caller.contains(&in_place), "{caller}");
+
+        assert!(cut.contains("=== Inferred (22) ===\n"), "{cut}");
+        assert_eq!(cut.matches("<- may be called by").count(), 20, "{cut}");
+        assert!(
+            cut.contains("\n  ... and 2 more (22 in total)\n\n=== Blast radius"),
+            "{cut}"
+        );
+    }
+
+    #[test]
+    fn explore_notes_an_older_index_only_for_typescript_or_javascript() {
+        let (dir, conn) = needle_store("older");
+        conn.execute_batch(SHOP).expect("shop");
+        let note = "This index has no routes or inferred links. Run `cairn index` to add them.";
+        let notes = |query: &str| {
+            explore_without_bundle(&conn, &dir, query)
+                .matches(note)
+                .count()
+        };
+        let (typescript, python) = (notes("save"), notes("needle_sym"));
+        cairn_store::schema::create_type_links(&conn).expect("type links");
+        let reindexed = notes("save");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!((typescript, python, reindexed), (1, 0, 0));
     }
 
     #[test]

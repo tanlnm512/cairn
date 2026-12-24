@@ -1,0 +1,36 @@
+Story: As a reader I want to comment on an article.
+Entry: POST /articles/:slug/comments -> createComment  src/comments.router.ts:15  [auto; id=00000000000000000000000000000005@15]
+Other candidates (pick with --entry-id / entry_id):
+  30.50  GET /articles/:slug/comments -> readComments  src/comments.router.ts:16  id=00000000000000000000000000000005@16  [article, comment, gets]
+  4.90  addComment  src/comments.service.ts:5  id=00000000000000000000000000000014  [comment, author, text, stored]
+  4.35  listComments  src/comments.service.ts:12  id=00000000000000000000000000000015  [comment]
+Steps:
+  1. comments.router  src/comments.router.ts:15  route POST /articles/:slug/comments
+  2.   createComment  src/comments.router.ts:6  handler
+  3.     addComment  src/comments.service.ts:5
+  4.       requireText  src/validation.ts:1
+  5.       insertComment  src/comments.store.ts:3
+  6.         query  src/database.ts:3
+  7.       notifyAuthor  src/notifications.ts:3
+Leaves the repo (unresolved calls): json (createComment src/comments.router.ts:8), status (createComment src/comments.router.ts:8), Error (requireText src/validation.ts:3), execute (query src/database.ts:4), sendMail (notifyAuthor src/notifications.ts:4)
+Criteria:
+  AC1 unclear   no distinctive term to look for
+  AC2 found     step 4 requireText  src/validation.ts:3  throw new Error("comment text is empty");
+  AC3 NOT FOUND no traced step mentions: author, notification
+  AC4 unclear   no distinctive term to look for
+Words not in the code: reader, refused, translated
+Diagram:
+flowchart TD
+  s1["1. comments.router POST /articles/:slug/comments"]
+  s2["2. createComment"]
+  s3["3. addComment"]
+  s4["4. requireText"]
+  s5["5. insertComment"]
+  s6["6. query"]
+  s7["7. notifyAuthor"]
+  s1 --> s2
+  s2 --> s3
+  s3 --> s4
+  s3 --> s5
+  s5 --> s6
+  s3 --> s7

@@ -1,0 +1,256 @@
+{
+  "env": {
+    "COLUMNS": "300"
+  },
+  "cases": [
+    {
+      "label": "init without a build",
+      "args": [
+        "init",
+        "--no-build"
+      ],
+      "exit": 0,
+      "stdout": "┌ Initializing cairn\n│\n◆ Initialized in — <DIR>/repo\n│\n◆ Store — <DIR>/home/<STORE>\n│    .kg         <DIR>/home/<STORE>/.kg\n│    .knowledge  <DIR>/home/<STORE>/.knowledge\n│\n└ Done\n`cairn config` to verify; `cairn serve` for the MCP server.\n",
+      "stderr": ""
+    },
+    {
+      "label": "init",
+      "args": [
+        "init",
+        "--workspace",
+        "."
+      ],
+      "exit": 0,
+      "stdout": "┌ Initializing cairn\n│\n◆ Initialized in — <DIR>/repo\n│\n◆ Store — <DIR>/home/<STORE>\n│    .kg         <DIR>/home/<STORE>/.kg\n│    .knowledge  <DIR>/home/<STORE>/.knowledge\n│\n│  ◆ Scanning files — 3 found\n│  ◆ Parsing code — done\n│  ◆ Resolving refs — done\n│  ◆ Persisting graph — done\n│\n◆ Indexed 3 files\n│\n● 9 nodes, 14 edges in 0.1s\n│\n└ Done\n`cairn config` to verify; `cairn serve` for the MCP server.\n",
+      "stderr": ""
+    },
+    {
+      "label": "init again",
+      "args": [
+        "init"
+      ],
+      "exit": 0,
+      "stdout": "┌ Initializing cairn\n│\n◆ Initialized in — <DIR>/repo\n│\n◆ Store — <DIR>/home/<STORE>\n│    .kg         <DIR>/home/<STORE>/.kg\n│    .knowledge  <DIR>/home/<STORE>/.knowledge\n│\n! Graph already present. Use `cairn build` to rebuild.\n│\n└ Done\n`cairn config` to verify; `cairn serve` for the MCP server.\n",
+      "stderr": ""
+    },
+    {
+      "label": "init with hooks",
+      "args": [
+        "init",
+        "--with-hooks"
+      ],
+      "exit": 0,
+      "stdout": "┌ Initializing cairn\n│\n◆ Initialized in — <DIR>/repo\n│\n◆ Store — <DIR>/home/<STORE>\n│    .kg         <DIR>/home/<STORE>/.kg\n│    .knowledge  <DIR>/home/<STORE>/.knowledge\n│\n! Graph already present. Use `cairn build` to rebuild.\nInstalled git hooks in 1 repo: repo\n│\n└ Done\n`cairn config` to verify; `cairn serve` for the MCP server.\n",
+      "stderr": ""
+    },
+    {
+      "label": "init in a missing folder",
+      "args": [
+        "init",
+        "--workspace",
+        "../missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Error: workspace directory not found: <DIR>/missing\n"
+    },
+    {
+      "label": "init with a wrong option",
+      "args": [
+        "init",
+        "--unknown"
+      ],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "error: unexpected argument '--unknown' found\n\nUsage: cairn init [OPTIONS]\n\nFor more information, try '--help'.\n"
+    },
+    {
+      "label": "build",
+      "args": [
+        "build"
+      ],
+      "exit": 0,
+      "stdout": "┌ Building graph\n│\n│  ◆ Scanning files — 3 found\n│  ◆ Parsing code — 0.0s\n│  ◆ Resolving refs — 0.0s\n│  ◆ Persisting graph — 0.0s\n│\n└ Done\n╭─ Built graph in 0.1s ────────────────────────────────────────────────────────╮\n│ repos          1                                                             │\n│ files          3                                                             │\n│ symbols        9                                                             │\n│ edges          14                                                            │\n│ imports        1                                                             │\n│                                                                              │\n│ edges resolved: 3 exact (37%)  ·  0 ambiguous  ·  5 unresolved               │\n╰──────────────────────────────────────────────────────────────────────────────╯\n",
+      "stderr": ""
+    },
+    {
+      "label": "build into a named store",
+      "args": [
+        "build",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "┌ Building graph\n│\n│  ◆ Scanning files — 3 found\n│  ◆ Parsing code — 0.0s\n│  ◆ Resolving refs — 0.0s\n│  ◆ Persisting graph — 0.0s\n│\n└ Done\n╭─ Built graph in 0.1s ────────────────────────────────────────────────────────╮\n│ repos          1                                                             │\n│ files          3                                                             │\n│ symbols        9                                                             │\n│ edges          14                                                            │\n│ imports        1                                                             │\n│                                                                              │\n│ edges resolved: 3 exact (37%)  ·  0 ambiguous  ·  5 unresolved               │\n╰──────────────────────────────────────────────────────────────────────────────╯\n",
+      "stderr": ""
+    },
+    {
+      "label": "build one repository",
+      "args": [
+        "build",
+        "--repo",
+        "repo",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "┌ Building graph\n│\n│  ◆ Scanning files — 3 found\n│  ◆ Parsing code — 0.0s\n│  ◆ Resolving refs — 0.0s\n│  ◆ Persisting graph — 0.0s\n│\n└ Done\n╭─ Built graph in 0.1s ────────────────────────────────────────────────────────╮\n│ repos          1                                                             │\n│ files          3                                                             │\n│ symbols        9                                                             │\n│ edges          14                                                            │\n│ imports        1                                                             │\n│                                                                              │\n│ edges resolved: 3 exact (37%)  ·  0 ambiguous  ·  5 unresolved               │\n╰──────────────────────────────────────────────────────────────────────────────╯\n",
+      "stderr": ""
+    },
+    {
+      "label": "build staged",
+      "args": [
+        "build",
+        "--staging",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "┌ Building graph\n│\n│  ◆ Scanning files — 3 found\n│  ◆ Parsing code — 0.0s\n│  ◆ Resolving refs — 0.0s\n│  ◆ Persisting graph — 0.0s\n│\n└ Done\n╭─ Built graph in 0.1s ────────────────────────────────────────────────────────╮\n│ repos          1                                                             │\n│ files          3                                                             │\n│ symbols        9                                                             │\n│ edges          14                                                            │\n│ imports        1                                                             │\n│                                                                              │\n│ edges resolved: 3 exact (37%)  ·  0 ambiguous  ·  5 unresolved  ·  atomic swap → ../named.kg│\n╰──────────────────────────────────────────────────────────────────────────────╯\n",
+      "stderr": ""
+    },
+    {
+      "label": "build with closure",
+      "args": [
+        "build",
+        "--with-closure",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "┌ Building graph\n│\n│  ◆ Scanning files — 3 found\n│  ◆ Parsing code — 0.0s\n│  ◆ Resolving refs — 0.0s\n│  ◆ Persisting graph — 0.0s\n│  ◆ Transitive closure — 12 edges\n│\n└ Done\n╭─ Built graph in 0.1s ────────────────────────────────────────────────────────╮\n│ repos          1                                                             │\n│ files          3                                                             │\n│ symbols        9                                                             │\n│ edges          14                                                            │\n│ imports        1                                                             │\n│                                                                              │\n│ edges resolved: 3 exact (37%)  ·  0 ambiguous  ·  5 unresolved               │\n╰──────────────────────────────────────────────────────────────────────────────╯\n",
+      "stderr": ""
+    },
+    {
+      "label": "build without source files",
+      "args": [
+        "build",
+        "--workspace",
+        "../empty",
+        "--db",
+        "../empty.kg"
+      ],
+      "exit": 1,
+      "stdout": "┌ Building graph\n│\n│  ✗ Scanning files — failed\n│\n└ Failed\n",
+      "stderr": "Error: no source files found under ../empty — refusing to build an empty graph at ../empty.kg\n"
+    },
+    {
+      "label": "build one repository staged",
+      "args": [
+        "build",
+        "--staging",
+        "--repo",
+        "repo"
+      ],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "Error: --staging cannot be combined with --repo: a staged single-repo build swaps in a temp DB containing only that repo, silently deleting every other repo's graph. Use `cairn build --repo X` (updates the live DB in place) or `cairn build --staging` (full rebuild including every repo).\n"
+    },
+    {
+      "label": "build with a wrong option",
+      "args": [
+        "build",
+        "--unknown"
+      ],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "error: unexpected argument '--unknown' found\n\nUsage: cairn build [OPTIONS]\n\nFor more information, try '--help'.\n"
+    },
+    {
+      "label": "update without changes",
+      "args": [
+        "update"
+      ],
+      "exit": 0,
+      "stdout": "✓ Updated: reindexed 0 files across 1 repos\n",
+      "stderr": ""
+    },
+    {
+      "label": "update after an edit",
+      "append": {
+        "path": "tools/count.py",
+        "text": "\n\ndef count_lines(text):\n    return len(text.splitlines())\n"
+      },
+      "args": [
+        "update",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "✓ Updated: reindexed 1 files across 1 repos\n",
+      "stderr": ""
+    },
+    {
+      "label": "update one file",
+      "append": {
+        "path": "src/text.ts",
+        "text": "\nexport function shout(text: string): string {\n  return capitalize(text) + \"!\";\n}\n"
+      },
+      "args": [
+        "update",
+        "--file",
+        "src/text.ts",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "✓ Reindexed src/text.ts in repo repo\n",
+      "stderr": ""
+    },
+    {
+      "label": "update a git range",
+      "args": [
+        "update",
+        "--repo",
+        "repo",
+        "--diff-ref",
+        "HEAD~1..HEAD",
+        "--no-decay",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "✓ Updated: reindexed 0 files across 1 repos\n",
+      "stderr": ""
+    },
+    {
+      "label": "update with a knowledge folder",
+      "args": [
+        "update",
+        "--knowledge",
+        "../knowledge",
+        "--workspace",
+        ".",
+        "--db",
+        "../named.kg"
+      ],
+      "exit": 0,
+      "stdout": "✓ Updated: reindexed 0 files across 1 repos\n",
+      "stderr": ""
+    },
+    {
+      "label": "update with a wrong option",
+      "args": [
+        "update",
+        "--unknown"
+      ],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "error: unexpected argument '--unknown' found\n\nUsage: cairn update [OPTIONS]\n\nFor more information, try '--help'.\n"
+    }
+  ]
+}

@@ -107,6 +107,10 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   `resolution` = `exact` / `ambiguous` / `unresolved`, `resolution_basis`
   = the tier behind an `exact` label, plus the resolver
   signal columns `ref_name` / `receiver_type` / `call_arity`), `imports`.
+- **Type links** (TypeScript and JavaScript, created by a full build):
+  `type_facts` (declared types per file), `routes` (NestJS routes),
+  `inferred_links` (calls through an interface or abstract class; never part
+  of `edges`).
 - **Search**: `symbols_fts` (FTS5 over symbols, trigger-synced), `term_df`
   (IDF stats for query enrichment).
 - **Vectors**: `embeddings`, `embeddings_mv` (multi-vector), plus
@@ -115,8 +119,8 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   tables (`vec_*`, `vecmv_*`) via the statically linked `sqlite-vec`
   extension, same file.
 - **Derived**: `dataflow` (precomputed impact), `transitive_edges` (O(1)
-  multi-hop calls), `closure_state` (closure staleness flag), `rationale`
-  (marker-comment records).
+  multi-hop calls), `closure_state` (closure staleness flag, and the files
+  that a later sync must finish), `rationale` (marker-comment records).
 - **Knowledge relationships**: `knowledge_edges` (doc↔doc rows:
   `doc_id`, `related_id`, `relation`, `kind` = `extracted`/`inferred`/
   `derived`, `provenance`, `created_at` — supersede pairs store both

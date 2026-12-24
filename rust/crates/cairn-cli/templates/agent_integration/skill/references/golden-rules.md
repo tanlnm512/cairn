@@ -14,8 +14,9 @@ and rely on the resolver's 5-tier strategy (same-file → import-aware →
 same-repo → global → ambiguous). If the name is ambiguous or doesn't match a
 symbol exactly, `impact_analysis` gives you `[]` — a **silent empty result**
 with no explanation. `get_callers`/`get_callees` auto-retry fuzzy when the
-precise pass is empty and label the rows as name-match candidates — still
-candidates to verify, not a resolved name, so resolve first anyway.
+precise pass is empty (`get_callers` only when it has no `Inferred` rows
+either) and label the rows as name-match candidates — still candidates to
+verify, not a resolved name, so resolve first anyway.
 
 **Do this first:**
 ```

@@ -43,6 +43,18 @@ pub(crate) struct Verdict {
     pub evidence: Option<Evidence>,
     /// Distinctive concepts the evidence lacks (all of them when nothing matched).
     pub missing: Vec<String>,
+    /// The precise steps alone do not give this verdict.
+    pub inferred: bool,
+}
+
+impl Verdict {
+    fn strength(&self) -> u8 {
+        match (&self.status, &self.evidence) {
+            (Status::Found, _) => 2,
+            (_, Some(_)) => 1,
+            _ => 0,
+        }
+    }
 }
 
 /// One to three adjacent source lines of a step, with their concepts; three only around a
@@ -79,7 +91,7 @@ fn is_guard(text: &str) -> bool {
         .any(|marker| text.starts_with(marker))
 }
 
-fn windows(steps: &[Step]) -> Vec<Window> {
+fn windows(steps: &[&Step]) -> Vec<Window> {
     let mut out = Vec::new();
     for (index, step) in steps.iter().enumerate() {
         let lines: Vec<(i64, &str, HashSet<String>)> = step
@@ -125,8 +137,32 @@ struct Judged<'a> {
     anchors: usize,
 }
 
-/// Verdict per criterion; the rules are spelled out in docs/cli-reference.md#story.
+/// Verdict per criterion; the rules are spelled out in docs/cli-reference.md#story. An inferred
+/// step counts only where it gives a better verdict than the precise steps.
 pub(crate) fn judge(story: &ParsedStory, steps: &[Step], vocab: &Vocabulary) -> Vec<Verdict> {
+    let precise: Vec<&Step> = steps.iter().filter(|s| s.inferred.is_none()).collect();
+    let verdicts = judge_steps(story, &precise, vocab);
+    if precise.len() == steps.len() {
+        return verdicts;
+    }
+    let all: Vec<&Step> = steps.iter().collect();
+    verdicts
+        .into_iter()
+        .zip(judge_steps(story, &all, vocab))
+        .map(|(precise, any)| {
+            if any.strength() > precise.strength() {
+                Verdict {
+                    inferred: true,
+                    ..any
+                }
+            } else {
+                precise
+            }
+        })
+        .collect()
+}
+
+fn judge_steps(story: &ParsedStory, steps: &[&Step], vocab: &Vocabulary) -> Vec<Verdict> {
     let windows = windows(steps);
     let seen: HashSet<&String> = windows.iter().flat_map(|w| w.concepts.iter()).collect();
     let known = |c: &String| vocab.names(c) || seen.contains(c);
@@ -167,6 +203,7 @@ pub(crate) fn judge(story: &ParsedStory, steps: &[Step], vocab: &Vocabulary) -> 
                 status,
                 evidence,
                 missing,
+                inferred: false,
             };
             if keys.is_empty() {
                 let absent: Vec<String> = own
@@ -227,7 +264,7 @@ pub(crate) fn judge(story: &ParsedStory, steps: &[Step], vocab: &Vocabulary) -> 
                 .expect("judged is non-empty");
             let coverage = if total > 0.0 { best.score / total } else { 0.0 };
             let found = coverage >= FOUND_COVERAGE && (anchors.is_empty() || best.anchors > 0);
-            let step = &steps[best.window.step];
+            let step = steps[best.window.step];
             let matched: Vec<&String> = in_code
                 .iter()
                 .copied()

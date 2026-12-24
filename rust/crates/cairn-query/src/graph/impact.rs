@@ -13,6 +13,7 @@ pub const CALLERS_LIMIT: usize = 1000;
 
 #[derive(Clone, Debug)]
 pub struct ImpactEntry {
+    pub id: String,
     pub symbol: String,
     pub file: String,
     pub repo: String,
@@ -81,11 +82,6 @@ fn closure_has_seed_cycle(conn: &Connection, seed_ids: &[String]) -> bool {
         .is_ok()
 }
 
-struct ClosureHit {
-    source_id: String,
-    entry: ImpactEntry,
-}
-
 fn impact_from_closure(
     conn: &Connection,
     seed_ids: &[String],
@@ -95,7 +91,7 @@ fn impact_from_closure(
     let (hits, truncated) = closure_hits(conn, seed_ids, max_depth, limit)?;
     Some(ImpactResult {
         total: hits.len(),
-        impacted: hits.into_iter().map(|h| h.entry).collect(),
+        impacted: hits,
         cycles: vec![],
         truncated,
     })
@@ -106,7 +102,7 @@ fn closure_hits(
     seed_ids: &[String],
     max_depth: i64,
     limit: usize,
-) -> Option<(Vec<ClosureHit>, bool)> {
+) -> Option<(Vec<ImpactEntry>, bool)> {
     if seed_ids.is_empty() {
         return Some((Vec::new(), false));
     }
@@ -133,18 +129,16 @@ fn closure_hits(
     let row_limit = (limit + 1) as i64;
     refs.push(&max_distance);
     refs.push(&row_limit);
-    let rows: Vec<ClosureHit> = conn
+    let rows: Vec<ImpactEntry> = conn
         .prepare(&sql)
         .ok()?
         .query_map(refs.as_slice(), |r| {
-            Ok(ClosureHit {
-                source_id: r.get(0)?,
-                entry: ImpactEntry {
-                    symbol: r.get(1)?,
-                    file: r.get(2)?,
-                    repo: r.get(3)?,
-                    depth: r.get(4)?,
-                },
+            Ok(ImpactEntry {
+                id: r.get(0)?,
+                symbol: r.get(1)?,
+                file: r.get(2)?,
+                repo: r.get(3)?,
+                depth: r.get(4)?,
             })
         })
         .ok()?
@@ -175,33 +169,30 @@ fn root_callers(conn: &Connection, seed_id: &str) -> (Vec<CallerRow>, bool) {
 fn closure_hits_with_roots(
     conn: &Connection,
     seed_id: &str,
-    mut hits: Vec<ClosureHit>,
+    mut hits: Vec<ImpactEntry>,
     mut truncated: bool,
     limit: usize,
 ) -> ImpactResult {
-    let present: HashSet<String> = hits.iter().map(|h| h.source_id.clone()).collect();
+    let present: HashSet<String> = hits.iter().map(|h| h.id.clone()).collect();
     let (callers, capped) = root_callers(conn, seed_id);
     truncated |= capped;
     for c in callers {
         if c.caller_id == seed_id || present.contains(&c.caller_id) {
             continue;
         }
-        hits.push(ClosureHit {
-            source_id: c.caller_id.clone(),
-            entry: ImpactEntry {
-                symbol: c.caller_name,
-                file: c.file_path,
-                repo: c.repo,
-                depth: 0,
-            },
+        hits.push(ImpactEntry {
+            id: c.caller_id,
+            symbol: c.caller_name,
+            file: c.file_path,
+            repo: c.repo,
+            depth: 0,
         });
     }
     hits.sort_by(|a, b| {
-        a.entry
-            .depth
-            .cmp(&b.entry.depth)
-            .then_with(|| a.entry.symbol.cmp(&b.entry.symbol))
-            .then_with(|| a.entry.file.cmp(&b.entry.file))
+        a.depth
+            .cmp(&b.depth)
+            .then_with(|| a.symbol.cmp(&b.symbol))
+            .then_with(|| a.file.cmp(&b.file))
     });
     if hits.len() > limit {
         hits.truncate(limit);
@@ -209,7 +200,7 @@ fn closure_hits_with_roots(
     }
     ImpactResult {
         total: hits.len(),
-        impacted: hits.into_iter().map(|h| h.entry).collect(),
+        impacted: hits,
         cycles: vec![],
         truncated,
     }
@@ -355,6 +346,7 @@ impl<'a> DfsState<'a> {
                     return;
                 }
                 self.results.push(ImpactEntry {
+                    id: c.caller_id.clone(),
                     symbol: c.caller_name.clone(),
                     file: c.file_path.clone(),
                     repo: c.repo.clone(),

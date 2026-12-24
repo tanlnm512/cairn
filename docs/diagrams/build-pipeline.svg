@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="build-pipeline-title build-pipeline-desc" id="build-pipeline-root">
         <title id="build-pipeline-title">A full build, lock to swap</title>
-        <desc id="build-pipeline-desc">The nine ordered stages of a cairn build: lock, scan, stage, clear, parse, insert, resolve, derive, then an atomic swap that carries telemetry and embeddings into the live store.</desc>
+        <desc id="build-pipeline-desc">The nine ordered stages of a cairn build: lock, scan, stage, register, parse, insert, resolve, derive (import edges, SCIP links, then inferred links), then an atomic swap that carries telemetry and embeddings into the live store.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #build-pipeline-root { --color-paper:   #f5f5f5;   
@@ -110,10 +110,12 @@
           <text x="128" y="492" fill="#4f5d75">rayon pool ·</text>
           <text x="128" y="508" fill="#4f5d75">scan order restored</text>
           <text x="304" y="492" fill="#4f5d75">files, symbols, imports, edges,</text>
-          <text x="304" y="508" fill="#4f5d75">rationale in one transaction</text>
-          <text x="480" y="492" fill="#4f5d75">tiers 0 to 4,</text>
-          <text x="480" y="508" fill="#4f5d75">per repository</text>
-          <text x="656" y="492" fill="#4f5d75">import edges · SCIP overlay</text>
+          <text x="304" y="508" fill="#4f5d75">rationale, type_facts, routes,</text>
+          <text x="304" y="524" fill="#4f5d75">in one transaction</text>
+          <text x="480" y="492" fill="#4f5d75">tiers 0 to 4 per repository,</text>
+          <text x="480" y="508" fill="#4f5d75">then declared types</text>
+          <text x="656" y="492" fill="#4f5d75">import edges · SCIP overlay ·</text>
+          <text x="656" y="508" fill="#4f5d75">inferred_links</text>
           <text x="832" y="492" fill="#4f5d75">carry telemetry and</text>
           <text x="832" y="508" fill="#4f5d75">embeddings · <tspan fill="#bf4520">atomic rename</tspan></text>
         </g>

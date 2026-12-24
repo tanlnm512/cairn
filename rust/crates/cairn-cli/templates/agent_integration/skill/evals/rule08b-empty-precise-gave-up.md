@@ -51,8 +51,8 @@ edge the whole time — the agent just never asked for it.
 ## Mitigation shipped
 
 `get_callers`/`get_callees` (`rust/crates/cairn-query/src/tools_nav.rs`) now retry fuzzy
-automatically when `fuzzy=false` and precise returns zero rows, labeling the
-result as unverified fuzzy candidates rather than silently returning "no callers
+automatically when `fuzzy=false` and precise returns zero rows (`get_callers` only
+when it has no `Inferred` rows either), labeling the result as unverified fuzzy candidates rather than silently returning "no callers
 found." This removes the dependency on the agent remembering to retry, but the
 verification discipline in `rule08-precise-then-fuzzy.md` (check each fuzzy hit
 against real code before citing it) still applies to whatever the fallback

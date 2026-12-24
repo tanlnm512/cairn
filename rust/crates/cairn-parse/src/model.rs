@@ -79,6 +79,42 @@ pub struct Edge {
     pub call_arity: Option<usize>,
     /// True for generic-tier edges whose target must stay name-based.
     pub generic_tier: bool,
+    /// Type the source names for a call's receiver or a heritage clause.
+    pub declared: Option<DeclaredType>,
+}
+
+/// Type name as one file writes it, before it is matched to a symbol.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredType {
+    /// Exported name for an import, else the written name.
+    pub name: String,
+    /// Imported path; None when the file does not import the name.
+    pub module: Option<String>,
+    pub default_import: bool,
+    pub type_args: bool,
+    /// The call is on `this` and `name` is the enclosing class.
+    pub on_this: bool,
+    /// Column of the called name, or of the type name in a heritage clause.
+    pub column: usize,
+}
+
+/// Method a class declares without a body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AbstractMember {
+    /// Bare name of the declaring class.
+    pub owner: String,
+    pub name: String,
+    pub line: usize,
+}
+
+/// HTTP route a decorator declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Route {
+    pub method: String,
+    pub path: String,
+    pub line: usize,
+    /// Index of the handler in `ParsedFile.symbols`.
+    pub handler: usize,
 }
 
 /// Import statement binding.
@@ -110,6 +146,8 @@ pub struct ParsedFile {
     pub edges: Vec<Edge>,
     pub imports: Vec<Import>,
     pub rationale: Vec<RationaleRecord>,
+    pub abstract_members: Vec<AbstractMember>,
+    pub routes: Vec<Route>,
 }
 
 /// Lowercase hex SHA-256 of `data` (the ParsedFile.hash contract).

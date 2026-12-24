@@ -2,10 +2,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use cairn_store::schema::has_type_links;
 use rusqlite::Connection;
 
 use super::story::Sources;
 use super::story_text::{ParsedStory, Vocabulary, concepts};
+use crate::graph::inferred::{StoredRoute, stored_routes};
 use crate::graph::{SymbolRow, find_definition_by_id, trace_flow_opts};
 
 const ROUTE_VERBS: [&str; 9] = [
@@ -13,6 +15,8 @@ const ROUTE_VERBS: [&str; 9] = [
 ];
 /// Functions kept for flow scoring after the name-only pass.
 const NAMED_POOL: usize = 40;
+/// Stored routes kept for flow scoring, because each one costs a trace.
+const ROUTE_POOL: usize = 200;
 /// A function something in the store calls is a step of a longer flow before it is an entry.
 const CALLED_FACTOR: f64 = 0.5;
 const TEST_MARKERS: [&str; 5] = ["#[test]", "#[tokio::test", "@Test", "@pytest", "#[rstest"];
@@ -23,7 +27,8 @@ const VERB_BONUS: f64 = 1.5;
 const BM25_K1: f64 = 1.2;
 const BM25_B: f64 = 0.75;
 
-/// One `router.<verb>("/path", ...handlers)` registration.
+/// One `router.<verb>("/path", ...handlers)` registration, or one stored route, which its handler
+/// owns.
 #[derive(Debug, Clone)]
 pub(crate) struct Route {
     pub verb: String,
@@ -306,6 +311,97 @@ fn routes(conn: &Connection, sources: &mut Sources) -> Result<Vec<Route>, rusqli
     Ok(out)
 }
 
+/// The route's decorator and what stands between it and the method it decorates.
+fn decorator_lines(sources: &mut Sources, handler: &SymbolRow, line: i64) -> Vec<String> {
+    let Some(lines) = sources.lines(&handler.repo, &handler.file_path) else {
+        return Vec::new();
+    };
+    let above_handler = handler.line_start.unwrap_or(line) - line;
+    let count = usize::try_from(above_handler)
+        .unwrap_or(0)
+        .clamp(1, REGISTRATION_LINES);
+    let start = usize::try_from(line - 1).unwrap_or(0);
+    lines
+        .iter()
+        .skip(start)
+        .take(count)
+        .map(|text| text.trim().to_string())
+        .collect()
+}
+
+/// One candidate per stored route, by file and line, whether or not a story ranks it.
+pub(crate) fn stored_candidates(
+    conn: &Connection,
+    sources: &mut Sources,
+) -> Result<Vec<Candidate>, rusqlite::Error> {
+    Ok(route_candidates(conn, sources, stored_routes(conn)?))
+}
+
+/// The [`stored_candidates`] that `handler_id` handles, under the same ids.
+pub(crate) fn handler_candidates(
+    conn: &Connection,
+    sources: &mut Sources,
+    handler_id: &str,
+) -> Result<Vec<Candidate>, rusqlite::Error> {
+    if !has_type_links(conn) {
+        return Ok(Vec::new());
+    }
+    let routes = conn
+        .prepare(
+            "SELECT method, path, line FROM routes WHERE handler_id = ?1 \
+             ORDER BY line, path, method",
+        )?
+        .query_map([handler_id], |row| {
+            Ok(StoredRoute {
+                method: row.get(0)?,
+                path: row.get(1)?,
+                line: row.get(2)?,
+                handler_id: handler_id.to_string(),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(route_candidates(conn, sources, routes))
+}
+
+/// `routes` as candidates; each handler's routes must come by line, path and method, because
+/// their ids count along that order.
+fn route_candidates(
+    conn: &Connection,
+    sources: &mut Sources,
+    routes: Vec<StoredRoute>,
+) -> Vec<Candidate> {
+    let mut on_line: HashMap<(String, i64), usize> = HashMap::new();
+    let mut out = Vec::new();
+    for stored in routes {
+        let Some(handler) = find_definition_by_id(conn, &stored.handler_id) else {
+            continue;
+        };
+        let earlier = on_line
+            .entry((stored.handler_id.clone(), stored.line))
+            .or_insert(0);
+        // A path list puts several routes on one decorator line.
+        let id = match *earlier {
+            0 => format!("{}@{}", stored.handler_id, stored.line),
+            n => format!("{}@{}.{n}", stored.handler_id, stored.line),
+        };
+        *earlier += 1;
+        out.push(Candidate {
+            id,
+            entry: Entry::Route(Route {
+                verb: stored.method,
+                path: stored.path,
+                line: stored.line,
+                text: decorator_lines(sources, &handler, stored.line),
+                owner: handler.clone(),
+                handlers: vec![handler],
+            }),
+            score: 0.0,
+            matched: Vec::new(),
+        });
+    }
+    out
+}
+
 fn is_test_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     [
@@ -465,18 +561,75 @@ fn rank(
     ranked
 }
 
-/// Every route registration and the best-named uncalled functions, ranked for the story.
+/// How well the names a stored route shows fit the story, without a trace.
+fn name_fit(candidate: &Candidate, story: &ParsedStory, vocab: &Vocabulary) -> f64 {
+    let Entry::Route(route) = &candidate.entry else {
+        return 0.0;
+    };
+    let names = counts(concepts(&format!(
+        "{} {}",
+        route.verb,
+        candidate.head_text()
+    )));
+    let words: f64 = story
+        .weights
+        .iter()
+        .filter_map(|(concept, weight)| {
+            let count = names.get(concept)?;
+            Some(weight * vocab.idf(concept) * HEAD_BOOST * saturate(*count, 1.0))
+        })
+        .sum();
+    let verb_implied = story_verbs(story).contains(&route.verb.as_str());
+    words + if verb_implied { VERB_BONUS } else { 0.0 }
+}
+
+/// Takes the routes past [`ROUTE_POOL`] out of `stored`; the best-named stay, and of equal ones
+/// the first.
+fn cut_routes(
+    stored: &mut Vec<Candidate>,
+    story: &ParsedStory,
+    vocab: &Vocabulary,
+) -> Vec<Candidate> {
+    if stored.len() <= ROUTE_POOL {
+        return Vec::new();
+    }
+    let mut by_fit: Vec<(f64, Candidate)> = std::mem::take(stored)
+        .into_iter()
+        .map(|candidate| (name_fit(&candidate, story, vocab), candidate))
+        .collect();
+    by_fit.sort_by(|a, b| b.0.total_cmp(&a.0));
+    stored.extend(by_fit.into_iter().map(|(_, candidate)| candidate));
+    stored.split_off(ROUTE_POOL)
+}
+
+/// The entries of one story.
+pub(crate) struct Ranking {
+    pub ranked: Vec<Candidate>,
+    /// Stored routes over the limit, which the story was not compared with.
+    pub cut: Vec<Candidate>,
+}
+
+/// The routes and the best-named uncalled functions, ranked for the story.
 pub(crate) fn candidates(
     conn: &Connection,
     sources: &mut Sources,
     story: &ParsedStory,
     vocab: &Vocabulary,
-) -> Result<Vec<Candidate>, rusqlite::Error> {
+) -> Result<Ranking, rusqlite::Error> {
     let routes = routes(conn, sources)?;
-    let handler_ids: HashSet<String> = routes
+    let mut stored = stored_candidates(conn, sources)?;
+    let cut = cut_routes(&mut stored, story, vocab);
+    let mut handler_ids: HashSet<String> = routes
         .iter()
         .flat_map(|r| r.handlers.iter().map(|h| h.id.clone()))
         .collect();
+    let pool_size = NAMED_POOL + handler_ids.len() + stored.len();
+    handler_ids.extend(
+        stored
+            .iter()
+            .chain(&cut)
+            .filter_map(|c| c.target().map(|handler| handler.id.clone())),
+    );
     let mut pool: Vec<Candidate> = routes
         .into_iter()
         .map(|route| Candidate {
@@ -485,6 +638,7 @@ pub(crate) fn candidates(
             score: 0.0,
             matched: Vec::new(),
         })
+        .chain(stored)
         .collect();
     let name_score = |row: &SymbolRow| -> f64 {
         concepts(&row.name)
@@ -504,7 +658,7 @@ pub(crate) fn candidates(
     let mut called_ids: HashSet<String> = HashSet::new();
     let mut places: HashSet<(String, String, i64)> = HashSet::new();
     for (_, row, called) in named {
-        if pool.len() >= NAMED_POOL + handler_ids.len() {
+        if pool.len() >= pool_size {
             break;
         }
         let place = (
@@ -539,12 +693,118 @@ pub(crate) fn candidates(
         }
     }
     ranked.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
-    Ok(ranked)
+    Ok(Ranking { ranked, cut })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::story_text::parse_story;
+    use super::super::terms::Lexicon;
     use super::*;
+
+    const CONTROLLER: &str = "@Controller(\"items\")
+export class ItemsController {
+  @Post([\"bulk\", \"import\"])
+  @UseGuards(OwnerGuard)
+  create() {}
+  @Get() findAll() {}
+  @Get(\"bulk\") listBulk() {}
+}
+";
+
+    fn shop() -> (std::path::PathBuf, Connection) {
+        static SHOPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cairn-story-entry-{}-{}-{}",
+            std::process::id(),
+            SHOPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("items.controller.ts"), CONTROLLER).expect("controller");
+        let conn = cairn_store::schema::open_initialized(std::path::Path::new(":memory:"))
+            .expect("open store");
+        cairn_store::schema::create_type_links(&conn).expect("type links");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES
+                 ('f', 'r', 'items.controller.ts', 'typescript');
+             INSERT INTO symbols (id, file_id, name, kind, line_start, line_end) VALUES
+                 ('create', 'f', 'create', 'method', 5, 5),
+                 ('findAll', 'f', 'findAll', 'method', 6, 6),
+                 ('listBulk', 'f', 'listBulk', 'method', 7, 7);
+             INSERT INTO routes (handler_id, method, path, line) VALUES
+                 ('create', 'POST', '/items/import', 3), ('create', 'POST', '/items/bulk', 3),
+                 ('findAll', 'GET', '/items', 6), ('listBulk', 'GET', '/items/bulk', 7);",
+        )
+        .expect("rows");
+        (dir, conn)
+    }
+
+    #[test]
+    fn every_stored_route_is_one_candidate_with_its_own_id() {
+        let (dir, conn) = shop();
+        let mut sources = Sources::new(&conn, &dir).expect("sources");
+        let story = parse_story("# Create items in bulk", &Lexicon::default());
+        let vocab = Vocabulary::load(&conn).expect("vocabulary");
+        let ranked = candidates(&conn, &mut sources, &story, &vocab)
+            .expect("candidates")
+            .ranked;
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let mut found: Vec<(String, String, String)> = ranked
+            .iter()
+            .map(|c| (c.at(), c.label(), c.id.clone()))
+            .collect();
+        found.sort();
+        let expected = [
+            (3, "POST /items/bulk -> create", "create@3"),
+            (3, "POST /items/import -> create", "create@3.1"),
+            (6, "GET /items -> findAll", "findAll@6"),
+            (7, "GET /items/bulk -> listBulk", "listBulk@7"),
+        ]
+        .map(|(line, label, id)| {
+            let at = format!("items.controller.ts:{line}");
+            (at, label.to_string(), id.to_string())
+        });
+        assert_eq!(found, expected);
+        assert_eq!(ranked[0].label(), "POST /items/bulk -> create");
+        let Entry::Route(route) = &ranked[0].entry else {
+            panic!("not a route: {:?}", ranked[0]);
+        };
+        assert_eq!(
+            route.text,
+            ["@Post([\"bulk\", \"import\"])", "@UseGuards(OwnerGuard)"]
+        );
+    }
+
+    #[test]
+    fn a_stored_route_keeps_its_label_when_the_story_does_not_rank_it() {
+        let (dir, conn) = shop();
+        let mut sources = Sources::new(&conn, &dir).expect("sources");
+        let story = parse_story("# Reset the password", &Lexicon::default());
+        let vocab = Vocabulary::load(&conn).expect("vocabulary");
+        let ranked = candidates(&conn, &mut sources, &story, &vocab)
+            .expect("candidates")
+            .ranked;
+        let stored = stored_candidates(&conn, &mut sources).expect("stored routes");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(ranked.is_empty(), "{ranked:?}");
+        let labels: Vec<String> = stored.iter().map(Candidate::label).collect();
+        assert_eq!(
+            labels,
+            [
+                "POST /items/bulk -> create",
+                "POST /items/import -> create",
+                "GET /items -> findAll",
+                "GET /items/bulk -> listBulk",
+            ]
+        );
+    }
 
     #[test]
     fn registrations_yield_path_and_handlers() {

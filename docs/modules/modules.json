@@ -221,7 +221,9 @@
       "id": "parse.web",
       "title": "Web-language tree-sitter extraction",
       "paths": [
-        "rust/crates/cairn-parse/src/parser_web.rs"
+        "rust/crates/cairn-parse/src/parser_web.rs",
+        "rust/crates/cairn-parse/src/parser_web/declared.rs",
+        "rust/crates/cairn-parse/src/parser_web/routes.rs"
       ],
       "flows": [
         "F1"
@@ -240,6 +242,7 @@
       "id": "build.scan",
       "title": "Workspace scan: file discovery, ignore rules, build config",
       "paths": [
+        "rust/crates/cairn-build/src/census.rs",
         "rust/crates/cairn-build/src/config.rs",
         "rust/crates/cairn-build/src/gitignore.rs",
         "rust/crates/cairn-build/src/scanner.rs"
@@ -287,6 +290,7 @@
         "symbols"
       ],
       "may_import": [
+        "build.links",
         "build.resolver",
         "build.scan",
         "build.scip",
@@ -315,6 +319,7 @@
       ],
       "writes": [],
       "may_import": [
+        "build.types",
         "build.util",
         "parse.*",
         "store.*"
@@ -322,6 +327,56 @@
       "tests": [
         "rust/crates/cairn-build/tests/resolver_semantics.rs"
       ]
+    },
+    {
+      "id": "build.types",
+      "title": "Type index: declared type names, their relatives and methods",
+      "paths": [
+        "rust/crates/cairn-build/src/type_index.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update",
+        "cairn sync"
+      ],
+      "writes": [],
+      "may_import": [
+        "build.scan",
+        "build.util",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": []
+    },
+    {
+      "id": "build.links",
+      "title": "Type facts, routes and inferred implementation links",
+      "paths": [
+        "rust/crates/cairn-build/src/links.rs"
+      ],
+      "flows": [
+        "F1"
+      ],
+      "surfaces": [
+        "cairn build",
+        "cairn update",
+        "cairn sync"
+      ],
+      "writes": [
+        "inferred_links",
+        "routes",
+        "type_facts"
+      ],
+      "may_import": [
+        "build.types",
+        "build.util",
+        "parse.*",
+        "store.*"
+      ],
+      "tests": []
     },
     {
       "id": "build.incremental",
@@ -339,6 +394,7 @@
       "writes": [],
       "may_import": [
         "build.graph",
+        "build.links",
         "build.scan",
         "build.state",
         "build.util",
@@ -358,6 +414,7 @@
         "rust/crates/cairn-build/src/scip/importer.rs",
         "rust/crates/cairn-build/src/scip/indexers.rs",
         "rust/crates/cairn-build/src/scip/mod.rs",
+        "rust/crates/cairn-build/src/scip/overlay.rs",
         "rust/crates/cairn-build/src/scip/proto.rs"
       ],
       "flows": [
@@ -477,6 +534,8 @@
         "rust/crates/cairn-query/src/graph.rs",
         "rust/crates/cairn-query/src/graph/cross_repo.rs",
         "rust/crates/cairn-query/src/graph/impact.rs",
+        "rust/crates/cairn-query/src/graph/inferred.rs",
+        "rust/crates/cairn-query/src/graph/inferred_impact.rs",
         "rust/crates/cairn-query/src/graph/lexical.rs",
         "rust/crates/cairn-query/src/graph/symbol_path.rs",
         "rust/crates/cairn-query/src/graph/tests.rs",
@@ -1096,10 +1155,12 @@
         "rust/crates/cairn-cli/src/cmds_core/args.rs",
         "rust/crates/cairn-cli/src/cmds_core/ask_context_review.rs",
         "rust/crates/cairn-cli/src/cmds_core/build_update.rs",
+        "rust/crates/cairn-cli/src/cmds_core/census.rs",
         "rust/crates/cairn-cli/src/cmds_core/dataflow_viz.rs",
         "rust/crates/cairn-cli/src/cmds_core/dispatch.rs",
         "rust/crates/cairn-cli/src/cmds_core/graph_read.rs",
         "rust/crates/cairn-cli/src/cmds_core/grep_map_rationale_blast.rs",
+        "rust/crates/cairn-cli/src/cmds_core/index.rs",
         "rust/crates/cairn-cli/src/cmds_core/init_config.rs",
         "rust/crates/cairn-cli/src/cmds_core/search.rs",
         "rust/crates/cairn-cli/src/cmds_core/semantic_embed.rs",

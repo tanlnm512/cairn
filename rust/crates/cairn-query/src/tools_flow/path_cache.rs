@@ -9,8 +9,8 @@ use rusqlite::Connection;
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
-use super::story::Sources;
-use super::story_entry::parse_registration;
+use super::story::{Inferred, Sources};
+use super::story_entry::{Entry, handler_candidates, parse_registration};
 use super::story_text::{Vocabulary, parse_story, spoken_concepts};
 use super::terms::Lexicon;
 use crate::graph::{SymbolRow, find_definition, find_definition_by_id};
@@ -30,6 +30,7 @@ const REF_SESSION: &str = "path-cache";
 const SEARCH_TOOL: &str = "search";
 /// Legacy tool name of stored search paths: they still answer and show as `search`.
 const LEGACY_SEARCH_TOOL: &str = "semantic_search";
+const IMPLEMENTATIONS_MISSING: &str = "path_implementations_missing";
 const ALL_TOOLS: [&str; 4] = ["story", "explore", SEARCH_TOOL, LEGACY_SEARCH_TOOL];
 
 /// One stored step: enough to find the symbol again after a rebuild renumbers ids.
@@ -47,14 +48,19 @@ pub(crate) struct PathStep {
     pub id: Option<String>,
     /// Hash of the step's source when the path was recorded.
     pub hash: Option<String>,
+    /// None for a precise step.
+    pub inferred: Option<Inferred>,
 }
 
-/// A stored step found in the current graph; `text` holds a route's registration lines.
+/// A stored step found in the current graph; `text` holds a route's registration or decorator
+/// lines.
 #[derive(Debug, Clone)]
 pub(crate) struct Located {
     pub row: SymbolRow,
     pub line: i64,
     pub text: Vec<String>,
+    /// The id a story candidate that starts at this step has.
+    pub entry_id: String,
 }
 
 pub(crate) struct NewPath<'a> {
@@ -70,8 +76,17 @@ pub(crate) struct NewPath<'a> {
 /// verdict, and a fingerprint of the code its steps cover.
 pub(crate) struct StoryRecord<'a> {
     pub text: &'a str,
-    pub criteria: Vec<(String, String)>,
+    pub criteria: Vec<CriterionRecord>,
     pub fingerprint: String,
+    pub implementations_missing: bool,
+}
+
+/// One criterion's verdict as stored.
+#[derive(Debug, Clone)]
+pub(crate) struct CriterionRecord {
+    pub id: String,
+    pub status: String,
+    pub inferred: bool,
 }
 
 /// Where a cached answer came from.
@@ -111,6 +126,7 @@ pub(crate) struct Hit {
     pub provenance: Provenance,
     pub steps: Vec<PathStep>,
     pub located: Vec<Located>,
+    pub implementations_missing: bool,
 }
 
 /// Outcome of storing an accepted path.
@@ -213,6 +229,11 @@ pub(crate) fn story_paths(bundle: &Bundle) -> Vec<Concept> {
         .collect()
 }
 
+/// True when implementations were not part of the path at the time it was accepted.
+pub(crate) fn lacks_implementations(concept: &Concept) -> bool {
+    concept.ext_bool(IMPLEMENTATIONS_MISSING).unwrap_or(false)
+}
+
 /// True while no step of the path has failed to resolve.
 pub(crate) fn is_current(concept: &Concept) -> bool {
     tools_km::memory_is_current(concept, &now_key())
@@ -253,6 +274,7 @@ pub(crate) fn steps_of(concept: &Concept) -> Vec<PathStep> {
             let get = |key: &str| hash.get(&ys(key));
             let text = |key: &str| get(key).and_then(Yaml::as_str).map(str::to_string);
             let number = |key: &str| get(key).and_then(Yaml::as_i64);
+            let flag = |key: &str| get(key).and_then(Yaml::as_bool).unwrap_or(false);
             Some(PathStep {
                 symbol: text("symbol")?,
                 qualified: text("qualified"),
@@ -264,6 +286,10 @@ pub(crate) fn steps_of(concept: &Concept) -> Vec<PathStep> {
                 parent: number("parent").and_then(|p| usize::try_from(p).ok()),
                 id: text("id"),
                 hash: text("hash"),
+                inferred: flag("inferred").then(|| Inferred {
+                    reason: text("reason"),
+                    test: flag("test"),
+                }),
             })
         })
         .collect()
@@ -290,6 +316,15 @@ fn step_yaml(step: &PathStep) -> Yaml {
     }
     if let Some(digest) = &step.hash {
         hash.insert(ys("hash"), ys(digest));
+    }
+    if let Some(mark) = &step.inferred {
+        hash.insert(ys("inferred"), Yaml::Boolean(true));
+        if let Some(reason) = &mark.reason {
+            hash.insert(ys("reason"), ys(reason));
+        }
+        if mark.test {
+            hash.insert(ys("test"), Yaml::Boolean(true));
+        }
     }
     Yaml::Hash(hash)
 }
@@ -379,14 +414,51 @@ fn find_registration(
     })
 }
 
+/// The stored route `verb path` that `handler` handles.
+fn find_decorator(
+    conn: &Connection,
+    sources: &mut Sources,
+    handler: &SymbolRow,
+    detail: &str,
+) -> Option<Located> {
+    handler_candidates(conn, sources, &handler.id)
+        .ok()?
+        .into_iter()
+        .find_map(|candidate| {
+            let Entry::Route(route) = candidate.entry else {
+                return None;
+            };
+            let same = detail.split_once(' ') == Some((route.verb.as_str(), route.path.as_str()));
+            same.then_some(Located {
+                row: route.owner,
+                line: route.line,
+                text: route.text,
+                entry_id: candidate.id,
+            })
+        })
+}
+
 pub(crate) fn locate(conn: &Connection, sources: &mut Sources, step: &PathStep) -> Option<Located> {
     let row = find_in_file(conn, step)?;
     if step.role == "route" {
-        let (line, text) = find_registration(sources, &row, &step.detail)?;
-        return Some(Located { row, line, text });
+        return find_decorator(conn, sources, &row, &step.detail).or_else(|| {
+            let (line, text) = find_registration(sources, &row, &step.detail)?;
+            Some(Located {
+                entry_id: format!("{}@{line}", row.id),
+                row,
+                line,
+                text,
+            })
+        });
+    }
+    // The reason names one class, so a method of that name in another class is not the step.
+    let names_class = step.inferred.as_ref().is_some_and(|m| m.reason.is_some());
+    if names_class && row.qualified_name != step.qualified {
+        return None;
     }
     Some(Located {
         line: row.line_start.unwrap_or(0),
+        entry_id: row.id.clone(),
         row,
         text: Vec::new(),
     })
@@ -510,6 +582,7 @@ fn best(
             .or_else(|| found.concept.timestamp.clone())
             .unwrap_or_default();
         return Some(Hit {
+            implementations_missing: lacks_implementations(&found.concept),
             provenance: Provenance {
                 tool: shown_tool(found.concept.ext_str("path_tool").unwrap_or("")).to_string(),
                 intent: found
@@ -534,7 +607,7 @@ fn count_reuse(conn: &Connection, memory: &str) {
     tools_km::record_internal_reference(conn, memory, "path cache hit", REF_SESSION);
 }
 
-/// Free-text lookup for explore: any tool's accepted path may answer.
+/// Free-text lookup for explore: any tool's accepted path may answer with its precise steps.
 pub(crate) fn lookup_query(
     conn: &Connection,
     bundle: &Bundle,
@@ -564,7 +637,7 @@ fn lookup_text(
     }
     let vocab = Vocabulary::load(conn).ok()?;
     let mut sources = Sources::new(conn, workspace).ok()?;
-    best(
+    let mut hit = best(
         conn,
         bundle,
         &mut sources,
@@ -572,7 +645,15 @@ fn lookup_text(
         &query_terms(query, how.lexicon),
         &vocab,
         how,
-    )
+    )?;
+    // A list of symbols has no place for the inferred mark.
+    (hit.steps, hit.located) = hit
+        .steps
+        .into_iter()
+        .zip(hit.located)
+        .filter(|(step, _)| step.inferred.is_none())
+        .unzip();
+    Some(hit)
 }
 
 fn body(path: &NewPath<'_>) -> String {
@@ -587,8 +668,13 @@ fn body(path: &NewPath<'_>) -> String {
             (role, "") => format!(" ({role})"),
             (role, detail) => format!(" ({role} {detail})"),
         };
+        let mark = step
+            .inferred
+            .as_ref()
+            .map(|mark| format!(" (inferred{})", mark.details()))
+            .unwrap_or_default();
         out.push(format!(
-            "{}. `{}` in `{}`{role}",
+            "{}. `{}` in `{}`{role}{mark}",
             i + 1,
             step.symbol,
             step.file
@@ -666,10 +752,13 @@ pub(crate) fn record(
         let criteria = story
             .criteria
             .iter()
-            .map(|(id, status)| {
+            .map(|criterion| {
                 let mut hash = Hash::new();
-                hash.insert(ys("id"), ys(id));
-                hash.insert(ys("status"), ys(status));
+                hash.insert(ys("id"), ys(&criterion.id));
+                hash.insert(ys("status"), ys(&criterion.status));
+                if criterion.inferred {
+                    hash.insert(ys("inferred"), Yaml::Boolean(true));
+                }
                 Yaml::Hash(hash)
             })
             .collect();
@@ -678,6 +767,10 @@ pub(crate) fn record(
             ("path_criteria".to_string(), Yaml::Array(criteria)),
             ("path_fingerprint".to_string(), ys(&story.fingerprint)),
         ]);
+        if story.implementations_missing {
+            let mark = (IMPLEMENTATIONS_MISSING.to_string(), Yaml::Boolean(true));
+            concept.extensions.extend([mark]);
+        }
     }
     let memory = tools_km::store_memory(&mut concept, bundle, "tribal", None, Some(conn))?;
     if let Some(old) = &superseded {
@@ -750,6 +843,7 @@ pub fn record_answer_text(
                 parent: None,
                 id: Some(row.id.clone()),
                 hash: None,
+                inferred: None,
             }),
             None => unknown.push(name),
         }

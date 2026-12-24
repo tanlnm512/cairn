@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="kg-store-title kg-store-desc" id="kg-store-root">
+<svg viewBox="0 0 960 728" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="kg-store-title kg-store-desc" id="kg-store-root">
         <title id="kg-store-title">Inside the .kg store — core graph data model</title>
-        <desc id="kg-store-desc">Entity-relationship diagram of the tables inside the cairn .kg SQLite store: repos, files and symbols feed graph edges, imports, an FTS index, and vector embeddings mirrored into a rowid-aligned ANN table.</desc>
+        <desc id="kg-store-desc">Entity-relationship diagram of the tables inside the cairn .kg SQLite store: repos, files and symbols feed graph edges, imports, an FTS index, and vector embeddings mirrored into a rowid-aligned ANN table. For TypeScript and JavaScript, symbols also feed routes, type_facts and inferred_links.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #kg-store-root { --color-paper:   #f5f5f5;
@@ -40,6 +40,11 @@
         <path d="M 628,244 V 256 Q 628,264 636,264 H 816 Q 824,264 824,272 V 284" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
         <!-- embeddings 1—1 vec_<model> (rowid) -->
         <line x1="824" y1="412" x2="824" y2="448" stroke="#4f5d75" stroke-width="1.2"/>
+
+        <!-- symbols 1—N routes · type_facts · inferred_links -->
+        <path d="M 496,216 H 480 Q 472,216 472,224 V 484 Q 472,492 464,492 H 128 Q 120,492 120,500 V 520" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+        <path d="M 472,484 Q 472,492 480,492 H 588 Q 596,492 596,500 V 520" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="348" y1="492" x2="348" y2="520" stroke="#4f5d75" stroke-width="1.2"/>
 
         <!-- ===== cardinality marks (paper-masked digits on the lines) ===== -->
         <rect x="206" y="154" width="12" height="12" rx="2" fill="#f5f5f5"/>
@@ -81,6 +86,15 @@
         <text x="812" y="428" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
         <rect x="806" y="432" width="12" height="12" rx="2" fill="#f5f5f5"/>
         <text x="812" y="442" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+
+        <rect x="478" y="222" width="12" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="484" y="232" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
+        <rect x="102" y="502" width="12" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="108" y="512" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+        <rect x="330" y="502" width="12" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="336" y="512" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
+        <rect x="602" y="502" width="12" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="608" y="512" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
 
         <!-- ===== relationship word labels (masked, 6px+ off the stroke) ===== -->
         <rect x="700" y="124" width="40" height="12" rx="2" fill="#f5f5f5"/>
@@ -219,20 +233,69 @@
         <text x="756" y="508" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">vec0 ANN mirror</text>
         <text x="756" y="528" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">rowid-aligned</text>
 
+        <!-- ===== entity: routes ===== -->
+        <rect x="40" y="520" width="160" height="128" rx="6" fill="#f5f5f5"/>
+        <rect x="40" y="520" width="160" height="128" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="40" y="520" width="160" height="40" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+        <rect x="40" y="552" width="160" height="8" fill="#2d3142" fill-opacity="0.04"/>
+        <line x1="40" y1="560" x2="200" y2="560" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+        <rect x="52" y="526" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="70" y="535" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TABLE</text>
+        <text x="52" y="555" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif">routes</text>
+        <text x="52" y="580" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">#→handler_id</text>
+        <text x="52" y="600" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">#line</text>
+        <text x="52" y="620" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">#method</text>
+        <text x="52" y="640" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">#path</text>
+
+        <!-- ===== entity: type_facts ===== -->
+        <rect x="248" y="520" width="200" height="148" rx="6" fill="#f5f5f5"/>
+        <rect x="248" y="520" width="200" height="148" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="248" y="520" width="200" height="40" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+        <rect x="248" y="552" width="200" height="8" fill="#2d3142" fill-opacity="0.04"/>
+        <line x1="248" y1="560" x2="448" y2="560" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+        <rect x="260" y="526" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="278" y="535" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TABLE</text>
+        <text x="260" y="555" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif">type_facts</text>
+        <text x="260" y="580" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">kind</text>
+        <text x="260" y="600" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">→source_id</text>
+        <text x="260" y="620" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">→edge_id</text>
+        <text x="432" y="620" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">nullable</text>
+        <text x="260" y="640" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">type_name</text>
+        <text x="260" y="660" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">module</text>
+
+        <!-- ===== entity: inferred_links ===== -->
+        <rect x="496" y="520" width="200" height="148" rx="6" fill="#f5f5f5"/>
+        <rect x="496" y="520" width="200" height="148" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="496" y="520" width="200" height="40" rx="6" fill="#2d3142" fill-opacity="0.04"/>
+        <rect x="496" y="552" width="200" height="8" fill="#2d3142" fill-opacity="0.04"/>
+        <line x1="496" y1="560" x2="696" y2="560" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+        <rect x="508" y="526" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="526" y="535" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TABLE</text>
+        <text x="508" y="555" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif">inferred_links</text>
+        <text x="508" y="580" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">#→source_id</text>
+        <text x="508" y="600" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">#→target_id</text>
+        <text x="508" y="620" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">#line · #column</text>
+        <text x="508" y="640" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">→type_id</text>
+        <text x="508" y="660" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">→impl_id</text>
+
+        <!-- ===== callout 3 · near inferred_links (bottom-right margin) ===== -->
+        <text x="744" y="600" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">TypeScript and JavaScript only.</text>
+        <text x="744" y="618" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Inferred links never stand in edges.</text>
+
         <!-- ===== legend ===== -->
-        <line x1="40" y1="548" x2="920" y2="548" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
-        <text x="40" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
-        <rect x="104" y="557" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
-        <text x="126" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal</text>
-        <rect x="184" y="557" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="206" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">table</text>
-        <rect x="268" y="557" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <text x="290" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fts · vector</text>
-        <text x="392" y="566" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">#</text>
-        <text x="404" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">pk</text>
-        <text x="440" y="566" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">→</text>
-        <text x="456" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fk</text>
-        <text x="500" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">1 · N · 0..N</text>
-        <text x="580" y="566" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">cardinality</text>
-        <text x="920" y="566" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">0..N = nullable target</text>
+        <line x1="40" y1="688" x2="920" y2="688" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="104" y="697" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
+        <text x="126" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal</text>
+        <rect x="184" y="697" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="206" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">table</text>
+        <rect x="268" y="697" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+        <text x="290" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fts · vector</text>
+        <text x="392" y="706" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">#</text>
+        <text x="404" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">pk</text>
+        <text x="440" y="706" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">→</text>
+        <text x="456" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fk</text>
+        <text x="500" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">1 · N · 0..N</text>
+        <text x="580" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">cardinality</text>
+        <text x="920" y="706" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">0..N = nullable target</text>
       </svg>

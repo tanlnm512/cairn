@@ -140,7 +140,9 @@ cd /path/to/your/project
 cairn init           # register workspace + build the graph (~4s on cairn itself)
 ```
 
-Already registered? Run `cairn build` for a full rebuild or `cairn update` for
+To check first what will be indexed, run `cairn census`: it prints a preview and
+creates no index. Already registered? Run `cairn index` for a full rebuild that
+shows each step (`cairn build` gives the same graph), or `cairn update` for
 an incremental git-diff reindex. `cairn install-agents` wires a `post_edit`
 agent hook (`cairn hooks run post_edit`) and, for Claude Code, a `pre_search`
 hook that points a symbol or feature-phrase `Grep`/`Glob` at `cairn def` /
@@ -164,8 +166,8 @@ grammar carries them. `.h` headers are sniffed to Objective-C / C++ / C.
 | Kotlin | `.kt` | Full |
 | Java | `.java` | Full |
 | Swift | `.swift` | Full |
-| TypeScript | `.ts` `.tsx` `.mts` `.cts` | Full · JSX component refs tracked |
-| JavaScript | `.js` `.jsx` `.mjs` `.cjs` | Full · React `<Comp/>` JSX refs tracked as references edges |
+| TypeScript | `.ts` `.tsx` `.mts` `.cts` | Full · JSX component refs tracked · calls resolved by declared type, NestJS routes |
+| JavaScript | `.js` `.jsx` `.mjs` `.cjs` | Full · React `<Comp/>` JSX refs tracked as references edges · calls on `new` instances resolved by type |
 | Python | `.py` | Full |
 | Go | `.go` | Full |
 | Dart | `.dart` | Full |
@@ -222,6 +224,11 @@ mode excludes. An empty precise result means "no *resolvable* callers," not
 "unused" — retry with `--fuzzy` before concluding a symbol is dead. And
 `explore` surfaces `ambiguous` dispatch hops — polymorphism that grep
 fundamentally cannot see.
+
+In TypeScript and JavaScript, a call through an interface or abstract class has
+no single exact target. `callers`, `impact`, `explore` and `story` list each
+implementation that may run as **inferred**, with its reason, apart from the
+precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-and-inferred-links).
 
 ### Honest trade-offs
 
@@ -392,6 +399,8 @@ channel runs the same binary. The essentials:
 | `cairn serve` | Run the MCP daemon in the foreground (Streamable HTTP `:9876`, read-write by default; `--read-only` opts out) |
 | `cairn connect` | Ensure the MCP daemon is running (starts it on first dial) and print its URL |
 | `cairn dashboard` | Local web console, loopback :8765 (views + Settings) |
+| `cairn census` | Preview what would be indexed and suggest excludes for `cairn.json` |
+| `cairn index` | Full rebuild shown step by step, ending with route and link counts |
 | `cairn build` / `cairn update` | Full build / incremental reindex (`--staging` builds to a temp DB and atomic-swaps) |
 | `cairn def <symbol>` | Find a symbol's definition |
 | `cairn impact <symbol>` | Within-repo blast radius (precise default; `--fuzzy` to audit) |
@@ -519,7 +528,7 @@ lists the same knobs with their defaults.
 | `CAIRN_READ_ONLY` | open the store read-only, skipping the pre-query freshness refresh (what `cairn serve --read-only` sets for the daemon); affirmative values are `1`/`true`/`yes`/`on` case-insensitively |
 | `CAIRN_NO_REFRESH=1` | skip the freshness refresh before a CLI read; the read answers from the stale graph behind its banner |
 | `CAIRN_REPO_NAMESPACES` | JSON object of `namespace: repo` pairs that overrides the cross-repo namespace map (default: `cairn.json`, then a built-in table); read wherever the map is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools |
-| `CAIRN_SCIP_COMMANDS` | any non-empty value permits running the repo-committed `scip.commands` argv from `cairn.json` (refused otherwise) |
+| `CAIRN_SCIP_COMMANDS` | any non-empty value lets `index`, `build` and `init` start a SCIP indexer that `cairn.json` asks for: a known one such as `scip-typescript`, or the repo-committed `scip.commands` argv; otherwise existing index files are used and none is started, because an indexer can run code of the repository |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | cap on the precomputed per-symbol impact index written by `cairn dataflow build` (default 2000) |
 | `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: `cairn memory capture` and `cairn compass generate --use-llm` drive that agent CLI; any other value queues a task instead |
 | `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of the resolved embeddings server (default `server/<host>/<model>`); vector table names derive from it |
@@ -565,6 +574,8 @@ lists the same knobs with their defaults.
   uploads anything.
 - Empty `impact` / `get_callers` on a symbol you know is used → it's precise
   mode: retry `--fuzzy` / `fuzzy=true`; the name-matches list is labelled.
+- `This index has no routes or inferred links` → the index was written by an
+  older cairn; run `cairn index` once.
 - `cairn update` did nothing on a fresh clone → that's correct (clean tree,
   no diff); run `cairn build` first.
 - `search` hits look like token matches → the hash backend is

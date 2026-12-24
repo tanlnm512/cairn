@@ -7,7 +7,9 @@
         "builder", "incremental", "scip_import", "import_scip", "resolver_semantics",
         "closure_semantics", "update_file", "init_hooks",
         "scan_workspace", "reindex_paths", "detect_changed", "install_staged", "build_graph_with",
-        "cairn_parse", "ParsedFile"
+        "cairn_parse", "ParsedFile",
+        "index_equivalence", "index_performance", "index_safety", "nest_routes",
+        "typed_receivers", "inferred_links.rs"
       ]
     },
     {
@@ -17,7 +19,8 @@
         "nav_golden", "flow_golden", "tools_nav", "callers_text", "callees_text",
         "impact_analysis", "trace_flow", "find_definition", "explore",
         "blast_radius", "build_pack", "pre_submit", "rationale",
-        "keyword_symbols", "impact_guard"
+        "keyword_symbols", "impact_guard",
+        "inferred_output", "inferred_isolation", "older_index", "story_routes"
       ]
     },
     {
