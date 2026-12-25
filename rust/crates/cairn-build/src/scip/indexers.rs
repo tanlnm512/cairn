@@ -158,6 +158,32 @@ fn spec_for(language: &str) -> Option<&'static IndexerSpec> {
     KNOWN_INDEXERS.iter().find(|spec| spec.language == language)
 }
 
+/// The SCIP indexer that covers a language, as found on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexerLookup {
+    /// The `cairn.json` `scip` key its index is configured under.
+    pub config_language: &'static str,
+    pub tool: &'static str,
+    pub installed: bool,
+}
+
+/// Look up the known indexer for `language` on PATH without running it; None when there is none.
+pub fn lookup_indexer(language: &str) -> Option<IndexerLookup> {
+    // scip-typescript indexes both languages under one key.
+    let key = if language == "javascript" {
+        "typescript"
+    } else {
+        language
+    };
+    let spec = spec_for(key)?;
+    let path_env = std::env::var("PATH").unwrap_or_default();
+    Some(IndexerLookup {
+        config_language: spec.language,
+        tool: spec.tool,
+        installed: find_on_path(&path_env, spec.tool).is_some(),
+    })
+}
+
 /// True when `path` is a regular file with at least one byte.
 fn has_nonempty_output(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0)

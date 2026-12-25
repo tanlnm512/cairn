@@ -5,6 +5,10 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, ToSql};
 
 pub use crate::graph::Precision;
+use crate::graph::inferred::{InferredCall, callers_section, inferred_callers};
+use crate::graph::inferred_impact::{
+    InferredImpact, has_inferred_links, impact_section, inferred_impact,
+};
 use crate::graph::{CALLERS_LIMIT, STRUCTURAL_EDGE_KINDS, SymbolSet, callee_edges, caller_edges};
 
 /// Cap on traversal depth in the recursive impact walk.
@@ -42,6 +46,15 @@ fn prepend_banner(text: &str, banner: &str) -> String {
         text.to_string()
     } else {
         format!("{banner}\n{text}")
+    }
+}
+
+/// `text` with a non-empty `section` below it, one blank line apart.
+fn append_section(text: String, section: &str) -> String {
+    if section.is_empty() {
+        text
+    } else {
+        format!("{text}\n\n{section}")
     }
 }
 
@@ -351,6 +364,8 @@ pub struct NeighborData<T> {
     pub strict: bool,
     pub hit_limit: bool,
     pub stale_banner: String,
+    /// Calls that may reach the symbol through an interface or abstract class; callers only.
+    pub inferred: Vec<InferredCall>,
 }
 
 fn neighbor_rows<T, F>(
@@ -359,6 +374,7 @@ fn neighbor_rows<T, F>(
     precision: Precision,
     limit: i64,
     query: F,
+    inferred_of: fn(&Connection, &[String]) -> rusqlite::Result<Vec<InferredCall>>,
     freshness_banner: &str,
 ) -> rusqlite::Result<NeighborData<T>>
 where
@@ -375,14 +391,16 @@ where
         .map(|d| d.id)
         .collect();
     let mut rows = query(conn, &ids, precision, limit)?;
+    let inferred = inferred_of(conn, &ids)?;
+    let no_answer = rows.is_empty() && inferred.is_empty();
     let mut used_fallback = false;
-    if rows.is_empty() && precision == Precision::Precise {
+    if no_answer && precision == Precision::Precise {
         rows = query(conn, &ids, Precision::Fuzzy, limit)?;
         used_fallback = true;
     }
     let banner = if !freshness_banner.is_empty() {
         freshness_banner.to_string()
-    } else if rows.is_empty() {
+    } else if rows.is_empty() && inferred.is_empty() {
         String::new()
     } else {
         rebuild_banner(conn)
@@ -399,6 +417,7 @@ where
         strict: precision == Precision::Strict,
         hit_limit,
         stale_banner: banner,
+        inferred,
     })
 }
 
@@ -416,6 +435,7 @@ pub fn callers_data(
         precision.into(),
         limit,
         |conn, ids, precision, limit| get_callers_trusting(conn, name, precision, limit, None, ids),
+        inferred_callers,
         freshness_banner,
     )
 }
@@ -436,6 +456,7 @@ pub fn callees_data(
         |conn, ids, precision, limit| {
             get_callees(conn, name, precision == Precision::Fuzzy, limit, None, ids)
         },
+        |_, _| Ok(Vec::new()),
         freshness_banner,
     )
 }
@@ -449,7 +470,7 @@ pub fn render_callers(data: &NeighborData<CallerRow>) -> String {
     } else {
         "checked precise and fuzzy"
     };
-    if data.rows.is_empty() {
+    if data.rows.is_empty() && data.inferred.is_empty() {
         let mut out = vec![format!("No callers found for '{}' ({scope}).", data.symbol)];
         if data.hit_limit {
             out.push(LIMIT_CAP_NOTE.to_string());
@@ -470,7 +491,8 @@ pub fn render_callers(data: &NeighborData<CallerRow>) -> String {
     if data.hit_limit {
         out.push(LIMIT_CAP_NOTE.to_string());
     }
-    prepend_banner(&out.join("\n"), &data.stale_banner)
+    let text = append_section(out.join("\n"), &callers_section(&data.inferred));
+    prepend_banner(&text, &data.stale_banner)
 }
 
 /// Render the structured callees result as the prose return.
@@ -540,7 +562,9 @@ pub fn callees_text(
 
 /// Format the non-empty header line for `render_callers` and its compact variant.
 fn callers_header(data: &NeighborData<CallerRow>) -> String {
-    if data.used_fallback {
+    if data.rows.is_empty() {
+        format!("No precise callers for '{}'.", data.symbol)
+    } else if data.used_fallback {
         format!(
             "0 precise callers for '{}'; {} fuzzy candidates (name-match only \
              -- verify each against actual code before treating it as a real \
@@ -601,7 +625,7 @@ pub fn render_callers_compact(data: &NeighborData<CallerRow>) -> String {
     if data.rows.is_empty() {
         return render_callers(data);
     }
-    render_grouped_neighbors(
+    let text = render_grouped_neighbors(
         callers_header(data),
         &data.rows,
         data.hit_limit,
@@ -617,7 +641,8 @@ pub fn render_callers_compact(data: &NeighborData<CallerRow>) -> String {
                 ),
             )
         },
-    )
+    );
+    append_section(text, &callers_section(&data.inferred))
 }
 
 /// Render `get_callees` rows grouped by `(repo, file_path)` for compact token output.
@@ -895,6 +920,7 @@ pub fn cross_repo_xref(
 
 /// One impacted symbol reached by the caller walk.
 pub struct ImpactEntry {
+    pub id: String,
     pub symbol: String,
     pub file: String,
     pub repo: String,
@@ -910,6 +936,8 @@ pub struct ImpactResult {
     /// Distinct names of the definitions seeded through the substring rung;
     /// empty when the name resolved exactly or by qualified name.
     pub substring_seeds: Vec<String>,
+    /// Definitions the walk started from.
+    pub seed_ids: Vec<String>,
 }
 
 struct Dfs<'a> {
@@ -985,6 +1013,7 @@ impl Dfs<'_> {
                     return;
                 }
                 self.results.push(ImpactEntry {
+                    id: cid.clone(),
                     symbol: c.caller_name.clone(),
                     file: c.file_path.clone(),
                     repo: c.repo.clone(),
@@ -1103,6 +1132,7 @@ pub fn impact_analysis(
                     None => {
                         at.insert(key, impacted.len());
                         impacted.push(ImpactEntry {
+                            id: e.id,
                             symbol: e.symbol,
                             file: e.file,
                             repo: e.repo,
@@ -1129,6 +1159,7 @@ pub fn impact_analysis(
                 cycles,
                 truncated,
                 substring_seeds,
+                seed_ids,
             });
         }
     }
@@ -1168,7 +1199,40 @@ pub fn impact_analysis(
         impacted: dfs.results,
         cycles: dfs.cycles,
         substring_seeds,
+        seed_ids,
     })
+}
+
+/// The inferred part of the impact answer `result` for `name`. Fuzzy guesses in `result` do not
+/// change it; callers that a strict `result` dropped move here when an inferred link reaches them.
+pub fn impact_inferred(
+    conn: &Connection,
+    name: &str,
+    max_depth: i64,
+    precision: impl Into<Precision>,
+    limit: i64,
+    result: &ImpactResult,
+    include_tests: bool,
+) -> rusqlite::Result<InferredImpact> {
+    if !has_inferred_links(conn)? {
+        return Ok(InferredImpact::default());
+    }
+    let ids = |entries: &[ImpactEntry]| entries.iter().map(|e| e.id.clone()).collect();
+    let precision = precision.into();
+    let precise_ids: HashSet<String> = if precision == Precision::Fuzzy {
+        ids(&impact_analysis(conn, name, max_depth, false, limit, None)?.impacted)
+    } else {
+        ids(&result.impacted)
+    };
+    inferred_impact(
+        conn,
+        &result.seed_ids,
+        &precise_ids,
+        max_depth.min(MAX_TRAVERSAL_DEPTH),
+        clamp(limit, 1, 1000) as usize,
+        include_tests,
+        precision,
+    )
 }
 
 /// One affected test with how it was detected.
@@ -1206,6 +1270,7 @@ pub struct ImpactData {
     pub affected_tests: Vec<ImpactTest>,
     pub cross_repo_dependents: Vec<Dependent>,
     pub stale_banner: String,
+    pub inferred: InferredImpact,
 }
 
 /// Assemble the structured impact result from a traversal + cross-repo xref.
@@ -1233,6 +1298,7 @@ pub fn impact_data(
         affected_tests: filter_tests(&result.impacted),
         cross_repo_dependents,
         stale_banner: String::new(),
+        inferred: InferredImpact::default(),
     }
 }
 
@@ -1296,7 +1362,9 @@ pub fn render_impact(data: &ImpactData, limit: i64) -> String {
             out.push(format!("  ... and {} more", data.affected_tests.len() - 15));
         }
     }
-    if data.total == 0 && !data.fuzzy {
+    if data.total == 0 && !data.inferred.is_empty() {
+        out.push("(0 precise within-repo callers.)".to_string());
+    } else if data.total == 0 && !data.fuzzy {
         out.push(
             "(0 precise within-repo callers — retry fuzzy=True before concluding unused.)"
                 .to_string(),
@@ -1315,7 +1383,8 @@ pub fn render_impact(data: &ImpactData, limit: i64) -> String {
             data.cross_repo_dependents.len()
         ));
     }
-    prepend_banner(&out.join("\n"), &data.stale_banner)
+    let text = append_section(out.join("\n"), &impact_section(&data.inferred));
+    prepend_banner(&text, &data.stale_banner)
 }
 
 /// Tool-level `impact_analysis` prose return (live traversal, no cache path).
@@ -1335,6 +1404,7 @@ pub fn impact_analysis_text(
     let dependents = cross_repo_xref(conn, name, namespaces)?;
     let mut data = impact_data(&result, dependents, name, precision != Precision::Precise);
     data.stale_banner = freshness_banner.to_string();
+    data.inferred = impact_inferred(conn, name, depth, precision, limit, &result, true)?;
     Ok(render_impact(&data, limit))
 }
 

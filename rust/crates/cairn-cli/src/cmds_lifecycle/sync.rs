@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use cairn_query::graph::inferred::older_index_note;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -36,6 +37,9 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
     };
     if changed.is_empty() {
         display::success("No changes detected. Graph is up to date.");
+        if let Some(note) = older_index_note(&conn) {
+            eprintln!("{note}");
+        }
         return ExitCode::SUCCESS;
     }
     let closure_built = table_has_rows(&conn, "transitive_edges");
@@ -69,6 +73,7 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
             errors.push(format!("transitive_closure: {e}"));
         }
     }
+    let note = older_index_note(&conn);
     drop(conn);
     drop(lock);
     if errors.is_empty() {
@@ -95,6 +100,12 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
             "{} symbol(s) awaiting embed — run `cairn embed`",
             result.symbols_awaiting_embed
         ));
+    }
+    if let Some(note) = note {
+        eprintln!("{note}");
+    }
+    if let Some(note) = result.links.missing_links_note() {
+        eprintln!("{note}");
     }
     record_build_run(
         &db,

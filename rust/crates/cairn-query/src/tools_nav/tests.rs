@@ -4,9 +4,10 @@
 use rusqlite::Connection;
 
 use super::{
-    CalleeRow, CallerRow, DefRow, Precision, SEED_CAP, callees_data, callers_data,
-    cross_repo_dependents, cross_repo_xref, find_definition, impact_analysis, is_test_symbol,
-    rebuild_banner, render_callees, render_callers, render_find_definition,
+    CalleeRow, CallerRow, DefRow, Precision, SEED_CAP, callees_data, callers_data, callers_text,
+    callers_text_compact, cross_repo_dependents, cross_repo_xref, find_definition, impact_analysis,
+    impact_analysis_text, impact_inferred, impact_section, is_test_symbol, rebuild_banner,
+    render_callees, render_callers, render_find_definition,
 };
 
 const SCHEMA: &str = r#"
@@ -654,4 +655,333 @@ fn closure_path_flags_a_merged_result_the_limit_cuts() {
     let complete = impact_analysis(&conn, "split", 2, false, 4, None).unwrap();
     assert_eq!(complete.total, 4);
     assert!(!complete.truncated);
+}
+
+/// A service calls an order repository through its interface; `syncOrders` also calls the SQL
+/// implementation directly, and two pairs of functions share a name.
+fn shop_store() -> Connection {
+    let conn = cairn_store::schema::open_initialized(std::path::Path::new(":memory:"))
+        .expect("open store");
+    cairn_store::schema::create_type_links(&conn).expect("type links");
+    conn.execute_batch(
+        "INSERT INTO repos (id, name, path) VALUES ('shop', 'shop', '.');
+         INSERT INTO files (id, repo_id, path, language) VALUES
+             ('service', 'shop', 'src/service.ts', 'typescript'),
+             ('orders', 'shop', 'src/orders.controller.ts', 'typescript'),
+             ('legacy', 'shop', 'src/legacy.ts', 'typescript'),
+             ('repo', 'shop', 'src/repo.ts', 'typescript'),
+             ('spec', 'shop', 'src/service.spec.ts', 'typescript');
+         INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start) VALUES
+             ('createOrder', 'service', 'createOrder', 'service.OrderService.createOrder', 'method', 3),
+             ('syncOrders', 'service', 'syncOrders', 'service.OrderService.syncOrders', 'method', 8),
+             ('create', 'orders', 'create', 'orders.OrdersController.create', 'method', 6),
+             ('createOrder2', 'legacy', 'createOrder', 'legacy.createOrder', 'function', 1),
+             ('unrelated', 'legacy', 'unrelated', 'legacy.unrelated', 'function', 5),
+             ('syncOrders2', 'legacy', 'syncOrders', 'legacy.syncOrders', 'function', 10),
+             ('nightly', 'legacy', 'nightly', 'legacy.nightly', 'function', 15),
+             ('checksCreate', 'spec', 'checksCreate', 'spec.checksCreate', 'function', 9),
+             ('OrderRepo', 'repo', 'OrderRepo', 'repo.OrderRepo', 'interface', 1),
+             ('Sql', 'repo', 'SqlOrderRepo', 'repo.SqlOrderRepo', 'class', 2),
+             ('Sql.save', 'repo', 'save', 'repo.SqlOrderRepo.save', 'method', 3),
+             ('Memory', 'repo', 'MemoryOrderRepo', 'repo.MemoryOrderRepo', 'class', 5),
+             ('Memory.save', 'repo', 'save', 'repo.MemoryOrderRepo.save', 'method', 6),
+             ('writeRow', 'repo', 'writeRow', 'repo.writeRow', 'function', 9),
+             ('Fake', 'spec', 'FakeOrderRepo', 'spec.FakeOrderRepo', 'class', 1),
+             ('Fake.save', 'spec', 'save', 'spec.FakeOrderRepo.save', 'method', 2);
+         INSERT INTO edges (id, source_id, target_id, target_name, kind, line, resolution) VALUES
+             ('c1', 'Sql', 'Sql.save', NULL, 'contains', 3, 'exact'),
+             ('c2', 'Memory', 'Memory.save', NULL, 'contains', 6, 'exact'),
+             ('c3', 'Fake', 'Fake.save', NULL, 'contains', 2, 'exact'),
+             ('e1', 'create', 'createOrder', NULL, 'calls', 7, 'exact'),
+             ('e2', 'checksCreate', 'createOrder', NULL, 'calls', 11, 'exact'),
+             ('e3', 'unrelated', 'createOrder2', NULL, 'calls', 6, 'exact'),
+             ('e4', 'syncOrders', 'Sql.save', NULL, 'calls', 9, 'exact'),
+             ('e5', 'nightly', 'syncOrders2', NULL, 'calls', 16, 'exact'),
+             ('e6', 'nightly', 'createOrder', NULL, 'calls', 17, 'exact'),
+             ('e7', 'Sql.save', 'writeRow', NULL, 'calls', 3, 'exact'),
+             ('e8', 'createOrder', NULL, 'save', 'calls', 4, 'unresolved');
+         INSERT INTO inferred_links VALUES
+             ('createOrder', 4, 10, 'save', 'Sql.save', 'OrderRepo', 'Sql'),
+             ('createOrder', 4, 10, 'save', 'Memory.save', 'OrderRepo', 'Memory'),
+             ('syncOrders', 10, 10, 'save', 'Sql.save', 'OrderRepo', 'Sql');",
+    )
+    .expect("shop rows");
+    conn
+}
+
+fn impact_text(conn: &Connection, name: &str, depth: i64, limit: i64) -> String {
+    impact_analysis_text(conn, name, depth, false, limit, "", &[]).expect("impact text")
+}
+
+/// The section as the CLI asks for it: on top of an answer of the same precision.
+fn section(
+    conn: &Connection,
+    name: &str,
+    depth: i64,
+    precision: Precision,
+    include_tests: bool,
+) -> String {
+    let result = impact_analysis(conn, name, depth, precision, 500, None).expect("impact");
+    let inferred = impact_inferred(conn, name, depth, precision, 500, &result, include_tests)
+        .expect("inferred impact");
+    impact_section(&inferred)
+}
+
+#[test]
+fn impact_lists_what_only_an_inferred_link_reaches_by_identity() {
+    let conn = shop_store();
+    // `syncOrders` and, through its namesake, `nightly` stand in the precise part; the caller of
+    // the other `createOrder` is absent.
+    assert_eq!(
+        impact_text(&conn, "repo.SqlOrderRepo.save", 3, 500),
+        "Impact of 'repo.SqlOrderRepo.save': 2 total impacted symbols.\n\
+         \x20 Depth 0: 1 callers\n\
+         \x20 Depth 1: 1 callers\n\
+         \n\
+         Inferred (3), reached through an interface or abstract class:\n\
+         \x20 depth 0  createOrder  src/service.ts:4  (shop)\n\
+         \x20     via OrderRepo, implemented by SqlOrderRepo\n\
+         \x20 depth 1  create  src/orders.controller.ts:7  (shop)\n\
+         \x20     calls createOrder\n\
+         \x20 depth 1  checksCreate  src/service.spec.ts:11  (shop)\n\
+         \x20     calls createOrder"
+    );
+}
+
+#[test]
+fn inferred_impact_counts_precise_hops_toward_the_depth_and_hides_tests() {
+    let conn = shop_store();
+    // `SqlOrderRepo.save` calls `writeRow`, so the inferred caller is one level deeper here.
+    let service_only = "Inferred (1), reached through an interface or abstract class:\n\
+         \x20 depth 1  createOrder  src/service.ts:4  (shop)\n\
+         \x20     via OrderRepo, implemented by SqlOrderRepo";
+    assert_eq!(
+        section(&conn, "writeRow", 1, Precision::Precise, false),
+        service_only
+    );
+    let with_controller = "Inferred (2), reached through an interface or abstract class:\n\
+         \x20 Tests excluded: 1 (--include-tests lists them)\n\
+         \x20 depth 1  createOrder  src/service.ts:4  (shop)\n\
+         \x20     via OrderRepo, implemented by SqlOrderRepo\n\
+         \x20 depth 2  create  src/orders.controller.ts:7  (shop)\n\
+         \x20     calls createOrder";
+    assert_eq!(
+        section(&conn, "writeRow", 2, Precision::Precise, false),
+        with_controller
+    );
+}
+
+#[test]
+fn strict_impact_moves_name_only_callers_an_inferred_link_reaches_to_the_section() {
+    let conn = shop_store();
+    let save = "repo.SqlOrderRepo.save";
+    let precise = section(&conn, save, 3, Precision::Precise, true);
+    // Every link is trusted here, so the strict part still lists `syncOrders` and `nightly`.
+    assert_eq!(section(&conn, save, 3, Precision::Strict, true), precise);
+
+    conn.execute_batch("UPDATE edges SET resolution_basis = 'same_repo' WHERE id = 'e4'")
+        .expect("name-only edge");
+    assert_eq!(
+        impact_analysis_text(&conn, save, 3, Precision::Strict, 500, "", &[]).expect("strict"),
+        "Impact of 'repo.SqlOrderRepo.save': 0 total impacted symbols.\n\
+         (0 precise within-repo callers.)\n\
+         \n\
+         Inferred (5), reached through an interface or abstract class:\n\
+         \x20 depth 0  createOrder  src/service.ts:4  (shop)\n\
+         \x20     via OrderRepo, implemented by SqlOrderRepo\n\
+         \x20 depth 0  syncOrders  src/service.ts:10  (shop)\n\
+         \x20     via OrderRepo, implemented by SqlOrderRepo\n\
+         \x20 depth 1  nightly  src/legacy.ts:17  (shop)\n\
+         \x20     calls createOrder\n\
+         \x20 depth 1  create  src/orders.controller.ts:7  (shop)\n\
+         \x20     calls createOrder\n\
+         \x20 depth 1  checksCreate  src/service.spec.ts:11  (shop)\n\
+         \x20     calls createOrder"
+    );
+    assert_eq!(section(&conn, save, 3, Precision::Precise, true), precise);
+}
+
+#[test]
+fn fuzzy_impact_leaves_the_inferred_section_unchanged() {
+    let conn = shop_store();
+    for name in ["repo.SqlOrderRepo.save", "save"] {
+        let precise = section(&conn, name, 3, Precision::Precise, true);
+        assert!(precise.starts_with("Inferred (3), "), "{precise}");
+        assert_eq!(section(&conn, name, 3, Precision::Fuzzy, true), precise);
+    }
+}
+
+#[test]
+fn inferred_impact_puts_test_implementations_last_and_leaves_out_the_seed() {
+    let conn = shop_store();
+    conn.execute_batch(
+        "INSERT INTO symbols (id, file_id, name, kind, line_start)
+             VALUES ('seedDb', 'legacy', 'seedDb', 'function', 20);
+         INSERT INTO inferred_links VALUES
+             ('seedDb', 21, 4, 'save', 'Fake.save', 'OrderRepo', 'Fake');
+         INSERT INTO edges (id, source_id, target_id, kind, line, resolution)
+             VALUES ('e9', 'Memory.save', 'createOrder', 'calls', 6, 'exact');",
+    )
+    .expect("test implementation and recursion");
+    let all = section(&conn, "save", 3, Precision::Precise, true);
+    assert!(
+        all.ends_with(
+            "\n  depth 0  seedDb  src/legacy.ts:21  (shop)  [test]\n\
+             \x20     via OrderRepo, implemented by FakeOrderRepo"
+        ),
+        "{all}"
+    );
+    let recursive = section(
+        &conn,
+        "repo.MemoryOrderRepo.save",
+        3,
+        Precision::Precise,
+        true,
+    );
+    assert!(recursive.contains("  depth 1  create  "), "{recursive}");
+    assert!(!recursive.contains("  save  "), "{recursive}");
+}
+
+#[test]
+fn inferred_impact_past_the_cap_is_shown_as_a_minimum() {
+    let conn = shop_store();
+    conn.execute_batch(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 30)
+         INSERT INTO symbols (id, file_id, name, kind, line_start)
+             SELECT 'many' || i, 'legacy', 'many' || i, 'function', 100 + i FROM seq;
+         INSERT INTO inferred_links
+             SELECT id, line_start, 4, 'write', 'writeRow', 'OrderRepo', 'Sql'
+             FROM symbols WHERE id LIKE 'many%';",
+    )
+    .expect("many callers");
+    let capped = impact_text(&conn, "writeRow", 1, 25);
+    assert!(
+        capped.contains("\n\nInferred (at least 25), reached through"),
+        "{capped}"
+    );
+    assert_eq!(capped.matches("\n  depth ").count(), 20);
+    assert!(capped.ends_with("\n  ... and at least 5 more"), "{capped}");
+
+    // Thirty direct callers and `createOrder` fill this limit exactly.
+    let complete = impact_text(&conn, "writeRow", 1, 31);
+    assert!(complete.contains("\n\nInferred (31), "), "{complete}");
+    assert!(
+        complete.ends_with("\n  ... and 11 more (31 in total)"),
+        "{complete}"
+    );
+}
+
+#[test]
+fn a_precise_walk_past_the_cap_gives_a_minimum_without_precisely_reached_symbols() {
+    let conn = shop_store();
+    // `zlast` calls `writeRow` past the cap; `zouter` and `zwide` lead to it.
+    conn.execute_batch(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 30)
+         INSERT INTO symbols (id, file_id, name, kind, line_start)
+             SELECT 'many' || i, 'legacy', 'many' || i, 'function', 100 + i FROM seq;
+         INSERT INTO symbols (id, file_id, name, kind, line_start) VALUES
+             ('zlast', 'legacy', 'zlast', 'function', 900),
+             ('zouter', 'legacy', 'zouter', 'function', 910),
+             ('zwide', 'legacy', 'zwide', 'function', 920),
+             ('zmiddle', 'legacy', 'zmiddle', 'function', 930);
+         INSERT INTO edges (id, source_id, target_id, kind, line, resolution)
+             SELECT 'm-' || id, id, 'writeRow', 'calls', line_start, 'exact'
+             FROM symbols WHERE id LIKE 'many%' OR id = 'zlast';
+         INSERT INTO edges (id, source_id, target_id, kind, line, resolution) VALUES
+             ('z1', 'zouter', 'zlast', 'calls', 911, 'exact'),
+             ('z2', 'zwide', 'zmiddle', 'calls', 921, 'exact'),
+             ('z3', 'zmiddle', 'zlast', 'calls', 931, 'exact');
+         INSERT INTO inferred_links
+             SELECT id, line_start + 1, 4, 'write', 'writeRow', 'OrderRepo', 'Sql'
+             FROM symbols WHERE id IN ('zlast', 'zouter', 'zwide');",
+    )
+    .expect("a hub");
+    let inferred = |limit| {
+        let text = impact_text(&conn, "writeRow", 3, limit);
+        let start = text.find("Inferred (").expect("section");
+        text[start..].to_string()
+    };
+    let rows = |nightly| {
+        format!(
+            "reached through an interface or abstract class:\n\
+             \x20 depth 1  createOrder  src/service.ts:4  (shop)\n\
+             \x20     via OrderRepo, implemented by SqlOrderRepo\n\
+             {nightly}\
+             \x20 depth 2  create  src/orders.controller.ts:7  (shop)\n\
+             \x20     calls createOrder\n\
+             \x20 depth 2  checksCreate  src/service.spec.ts:11  (shop)\n\
+             \x20     calls createOrder"
+        )
+    };
+    // The precise part has room for the namesake's caller `nightly` only below the limit.
+    let nightly = "\x20 depth 2  nightly  src/legacy.ts:17  (shop)\n\x20     calls createOrder\n";
+    assert_eq!(
+        inferred(25),
+        format!("Inferred (at least 4), {}", rows(nightly))
+    );
+    assert_eq!(inferred(1000), format!("Inferred (3), {}", rows("")));
+
+    // More callees than the check follows.
+    conn.execute_batch(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 20001)
+         INSERT INTO symbols (id, file_id, name, kind)
+             SELECT 'wide' || i, 'legacy', 'wide' || i, 'function' FROM seq;
+         INSERT INTO edges (id, source_id, target_id, kind, line, resolution)
+             SELECT 'w-' || id, 'zwide', id, 'calls', 922, 'exact'
+             FROM symbols WHERE id LIKE 'wide%';",
+    )
+    .expect("wide callees");
+    let unchecked = inferred(25);
+    assert!(unchecked.contains("  createOrder  "), "{unchecked}");
+    assert!(!unchecked.contains("  zwide  "), "{unchecked}");
+}
+
+#[test]
+fn only_inferred_rows_replace_the_fuzzy_guesses() {
+    let conn = shop_store();
+    let impact = impact_text(&conn, "repo.MemoryOrderRepo.save", 1, 500);
+    assert!(
+        impact.starts_with(
+            "Impact of 'repo.MemoryOrderRepo.save': 0 total impacted symbols.\n\
+             (0 precise within-repo callers.)\n\n\
+             Inferred (4), reached through an interface or abstract class:\n\
+             \x20 depth 0  createOrder  src/service.ts:4  (shop)\n\
+             \x20     via OrderRepo, implemented by MemoryOrderRepo\n"
+        ),
+        "{impact}"
+    );
+
+    conn.execute_batch(
+        "INSERT INTO symbols (id, file_id, name, kind, line_start)
+             VALUES ('archive', 'repo', 'archive', 'property', 12);
+         INSERT INTO edges (id, source_id, target_name, kind, line, resolution)
+             VALUES ('e9', 'createOrder', 'archive', 'calls', 5, 'unresolved');
+         INSERT INTO inferred_links VALUES
+             ('createOrder', 5, 10, 'archive', 'archive', 'OrderRepo', 'Sql');",
+    )
+    .expect("a target without a container");
+    let inferred = "Inferred (1), calls through an interface or abstract class:\n\
+         \x20 src/service.ts:5  method createOrder  (shop)  -> archive\n\
+         \x20     via OrderRepo, implemented by SqlOrderRepo";
+    let only_inferred = format!("No precise callers for 'archive'.\n\n{inferred}");
+    let with_fuzzy = format!(
+        "1 callers of 'archive':\n  method createOrder  src/service.ts:5  (shop)\n\n{inferred}"
+    );
+    let callers = |precision| callers_text(&conn, "archive", precision, 200, "").expect("callers");
+    assert_eq!(callers(Precision::Precise), only_inferred);
+    assert_eq!(callers(Precision::Strict), only_inferred);
+    assert_eq!(callers(Precision::Fuzzy), with_fuzzy);
+    assert_eq!(
+        callers_text_compact(&conn, "archive", false, 200, "").expect("compact"),
+        only_inferred
+    );
+    assert_eq!(
+        callers_text_compact(&conn, "repo.MemoryOrderRepo.save", false, 200, "").expect("compact"),
+        "1 callers of 'repo.MemoryOrderRepo.save':\n\
+         [shop] src/repo.ts:\n\
+         \x20 class MemoryOrderRepo :6\n\n\
+         Inferred (1), calls through an interface or abstract class:\n\
+         \x20 src/service.ts:4  method createOrder  (shop)  -> MemoryOrderRepo.save\n\
+         \x20     via OrderRepo, implemented by MemoryOrderRepo"
+    );
 }

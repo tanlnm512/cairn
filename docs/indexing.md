@@ -9,7 +9,18 @@ per-language extraction in `cairn-parse`.
 
 ![The full build pipeline: the build lock, scan, staging store, parse, insert, resolve and derive stages, then the swap that publishes the staging store](diagrams/build-pipeline.svg)
 
-## Full build (`cairn build` / `cairn init`)
+## Preview first (`cairn census`)
+
+`cairn census` scans the workspace with the same rules as a build and prints
+what would be indexed: files per language, skipped files, tests, fixtures,
+generated files and SCIP state. It can add excludes for generated and fixture
+paths to `cairn.json`. See [cli-reference.md](cli-reference.md#cairn-census).
+
+## Full build (`cairn index` / `cairn build` / `cairn init`)
+
+`cairn index` and `cairn build` run the same pipeline and give the same graph.
+`index` prints each step and ends with route and link counts; `build` keeps its
+own options and output.
 
 Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
 `build_lock`. Ordered stages:
@@ -39,10 +50,12 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    any insert, so output is independent of parse completion order. 15
    languages: python, typescript, javascript, java, kotlin, swift, go, dart,
    csharp, c, cpp, objc, php, ruby, rust. Each parser returns a `ParsedFile`
-   (symbols, edges, imports).
+   (symbols, edges, imports). The TypeScript and JavaScript parser adds
+   declared types and NestJS routes.
 
 5. **Insert** — write `files`, `symbols` (`source='tree_sitter'`),
-   `imports`, `edges` (unresolved at this point), `rationale`.
+   `imports`, `edges` (unresolved at this point), `rationale`, and for
+   TypeScript and JavaScript `type_facts` and `routes`.
 
 6. **Resolve** — `resolver.rs`. Priority tiers per edge, first tier with
    candidates wins:
@@ -60,6 +73,10 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    - `ambiguous` — several candidates; `target_id` NULL, `target_name` kept
      for fuzzy queries.
    - `unresolved` — no candidates (stdlib/external).
+
+   A TypeScript or JavaScript call whose receiver has a known declared type
+   skips these tiers and is resolved by that type alone, see
+   [below](#declared-types-routes-and-inferred-links).
 
    Rust (the generic tier, no import or type inference) never walks these
    tiers by name. A Rust call resolves only when its syntax pins the target:
@@ -90,18 +107,100 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    `receiver_type`, `call_arity`) so incremental repair can re-resolve
    with the same inputs.
 
-7. **Derived indexes** — `cairn build --with-closure` materializes
+7. **SCIP and links** — configured SCIP indexes replace the links of the files
+   they cover. An index file that exists is used. A build starts an indexer,
+   for a missing file or an old one under `scip.generated`, only while
+   `CAIRN_SCIP_COMMANDS` is set, see
+   [cli-reference.md](cli-reference.md#cairn-index). Then `links.rs::rebuild`
+   fills `inferred_links`, at most 200,000 rows.
+
+8. **Derived indexes** — `cairn build --with-closure` materializes
    `transitive_edges` (multi-hop calls at O(1), keyed
    `(source_id, target_id, distance)`); the precomputed impact
    index is a separate step, `cairn dataflow build` (capped by
    `--max-symbols` / `CAIRN_DATAFLOW_MAX_SYMBOLS`, default 2000).
 
-8. **Persist** — a full build always writes into a fresh staged store
+9. **Persist** — a full build always writes into a fresh staged store
    (`<db>.tmp`) and atomically swaps it in under the build lock, carrying
    the telemetry tables across; `--staging` only adds the before-swap hook
    (empty-build refusal, closure with `--with-closure`, checkpoint) and
    cannot be combined with `--repo`. A `build_runs` row records timings
    and resolution stats.
+
+## Declared types, routes and inferred links
+
+This applies to TypeScript and JavaScript only.
+
+**Declared types.** The type of a receiver is known when it is written for a
+constructor-injected property, a class field, a parameter or a variable, or
+when the value comes from `new SomeClass()`. `T | null`, `T | undefined` and an
+optional `T` count as `T`. `any`, `unknown`, a type parameter, an inline object
+type and a union of several types do not count; such calls use the tiers
+above.
+
+| Declared type | Result |
+|---|---|
+| concrete class | one `exact` link to its method, or to the nearest indexed parent class that has it |
+| interface or abstract class | no exact link; one inferred link per method that an implementation would run |
+| library, built-in or array type | `unresolved`, visible only with `--fuzzy` |
+
+The call is never linked by method name alone. So `this.items.findAll()` in a
+controller leads to the injected service and not to the controller's own
+`findAll`. The type is the one the file declares or imports. If the import does
+not select one indexed type, there is no link.
+
+**Inferred links.** An implementation is a class that names the type in
+`implements` or `extends`, directly or through other indexed types. A class that
+only has matching methods is not one. One implementation is still inferred,
+never `exact`. NestJS module providers are not read, so all implementations are
+listed. Inferred links live in their own table, not in `edges`. Only `callers`,
+`impact`, `story`, `index` and their MCP versions and `explore` show them, always
+marked; the dashboard's database page shows only the row count of the table.
+
+**Routes.** `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Options`, `@Head` and
+`@All` on a method of a class with `@Controller` give a route, such as
+`POST /items/bulk`. Lists of paths give one route per combination of controller
+and method path. A path that is not a plain string is shown as its source text.
+A global prefix or version is not added.
+
+**Limits**
+
+- A type alias or an enum as declared type gives no link.
+- A field declared in a parent class is not a known type when a subclass uses
+  it through `this`. Such a call keeps its name-based link, which can be wrong.
+- A call typed as a concrete class ignores subclasses that override the
+  method.
+- A generic interface or abstract class (`Repo<User>`) gives no inferred link.
+  A generic concrete class resolves as usual.
+- `tsconfig` path aliases are not read, so a type imported through one gives no
+  link. A path such as `src/items/items.service` works when it names an indexed
+  file.
+- A type written through a namespace import (`import * as ns`, then
+  `implements ns.Repo` or `extends ns.Base`) gives no inferred link.
+- One file gives at most 1,000 routes: the first 1,000 path combinations count,
+  in source order, and later ones are left out. A path longer than 2,000
+  characters gives no route, but it counts. So does a path that a list repeats.
+- An index holds at most 200,000 inferred links. Calls are taken in order of
+  repository, file path and line, so calls after the cut have none, and
+  `callers`, `impact` and `story` can miss their implementations. `index`,
+  `build`, `init`, `sync`, `update` and `import-scip` then print a line on
+  stderr. The refresh before a query does not, and a `sync` without changes
+  does not repeat it.
+- A story traces at most 200 NestJS routes, see
+  [cli-reference.md](cli-reference.md#cairn-story).
+- Route decorators count only by their bare names. `@nest.Get()` and a renamed
+  import of `Get` give no route.
+- A call with an exact SCIP link has no inferred links. When the SCIP index
+  links the call to the interface itself, the implementations are not shown.
+
+**Tables.** A full build creates three tables. An index without them is an
+older index: it works as before, and `cairn index` adds them.
+
+| Table | Holds |
+|---|---|
+| `type_facts` | what each file says about types: receivers, `extends`, `implements`, abstract methods |
+| `routes` | HTTP method, path, decorator line and handler |
+| `inferred_links` | call site, method that may run, declared type and implementing class |
 
 ## Incremental update (`cairn update`)
 
@@ -147,7 +246,24 @@ error instead (exit 1).
 - **After**: the resolver re-runs per repo; `repair_incoming_edges`
   re-resolves edges in *other* files that pointed at deleted or renamed
   symbols — unique to the incremental path — and cross-repo `imports` edges
-  nulled by the delete leg are re-materialized.
+  nulled by the delete leg are re-materialized. Files that import an added or
+  deleted file are parsed again. Calls with a declared type and all inferred
+  links are recomputed for the whole store, so `sync` and `update` give the
+  graph a fresh `cairn index` would give, also for a store whose workspace
+  folder was moved (pass it with `--db`; the default store is chosen by path).
+  When a run is stopped halfway, the next `sync`, `update` or refresh that
+  covers the same repositories finishes it. A file that had to be parsed again
+  but could not be read is reported once and then waits: until a run can read
+  it, its links can be out of date although `sync` finds no changes. A `sync`
+  from one repository of an index that holds several keeps the links of the
+  others.
+- **What `sync` does not do**: drop indexed files that a new `exclude` or
+  ignore rule covers, notice an added or deleted file that is not indexed
+  itself (an imported `data.json`), come back to a file of a nested repository
+  (`include_nested_repos`) whose `cairn.json` was broken when the file had to be
+  parsed again, regenerate an index under `scip.generated`, or add the three
+  link tables to an older index. Run
+  `cairn index` for these, with `CAIRN_SCIP_COMMANDS` set for the SCIP index.
 - **Embeddings after `update`**: the reindex deletes the changed files'
   embedding rows. When a non-hash embed backend is configured, `update`
   (and `update --file`) re-embeds the affected symbols immediately; with the
@@ -169,6 +285,10 @@ Precise queries (`get_callers`, `impact_analysis` default) follow only
 retry `fuzzy=true` before concluding a symbol is dead; fuzzy results are a
 candidate list to verify, not truth. Kotlin `operator fun invoke` idioms are
 handled (bare and explicit-receiver call shapes retarget correctly).
+
+Rows in an `Inferred` section are neither: the call goes through an interface or
+an abstract class, and the row names a method that may run. Count them as
+possible impact, not as proof.
 
 ## Parser conformance matrix
 
@@ -203,7 +323,8 @@ drifts from the fixtures.
 ## Schema quick map
 
 See [architecture.md](architecture.md#key-data-model-facts) for the table
-inventory. Indexes of note: `idx_edges_source/target/kind`,
-`idx_symbols_name/qualified/file/kind`, `idx_transitive_*`, and trigger-synced
-`symbols_fts`. `PRAGMA user_version` records the schema migration count;
+inventory, and [above](#declared-types-routes-and-inferred-links) for
+`type_facts`, `routes` and `inferred_links`. Indexes of note: `idx_edges_source/target/kind`,
+`idx_symbols_name/qualified/file/kind`, `idx_imports_file/path/resolved`,
+`idx_transitive_*`, and trigger-synced `symbols_fts`. `PRAGMA user_version` records the schema migration count;
 individual applied migrations are tracked per key in `schema_meta`.

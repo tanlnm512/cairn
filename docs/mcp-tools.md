@@ -48,10 +48,10 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 
 | Tool | Purpose |
 |---|---|
-| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; seeds from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it) |
+| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; seeds from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it); [inferred links](#inferred-links) stand in their own block after the call paths |
 | `find_definition` | locate a symbol's definition; `find_definition`, `get_callers`, `get_callees` and `impact_analysis` take `name` (one symbol or a comma-separated list) or `names` (a JSON array) for batch lookup |
-| `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates; `get_callers` takes `strict=true` to leave out callers pinned on name uniqueness alone) |
-| `impact_analysis` | recursive blast radius (precise; `strict=true` skips edges pinned on name uniqueness alone; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
+| `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates; `get_callers` takes `strict=true` to leave out callers pinned on name uniqueness alone); `get_callers` ends with an [Inferred section](#inferred-links) when a call goes through an interface or abstract class |
+| `impact_analysis` | recursive blast radius (precise, then an [Inferred section](#inferred-links); `strict=true` skips edges pinned on name uniqueness alone; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
 | `repo_map` | deterministic repository orientation with counts, hubs, hotspots, and dropped counts |
 | `file_api` | body-free symbol records for one indexed file; `signature` is null when unavailable |
 | `cross_repo_deps` | cross-repo consumers of a repo's API (namespaces resolve from `CAIRN_REPO_NAMESPACES`, then `cairn.json`, then the default table — same ladder as the CLI `deps` path) |
@@ -64,7 +64,7 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 |---|---|
 | `get_compass` | 25–35 line navigation guide for a module |
 | `wiki_read` | one imported document page — table of contents and text, or one section named by its heading path; cut at 16,000 characters with a notice naming the sections to continue with; read-only |
-| `trace_flow` | execution-order trace through the graph; with `story` (plus optional `entry` / `entry_id`) it maps a user story to its flow: ranked entry candidates, numbered steps with `file:line`, a Mermaid diagram, and found / not_found / unclear per acceptance criterion (the same report as `cairn story`); a confirmed flow matching the story answers first ([path cache](#path-cache), `cache=false` skips it) |
+| `trace_flow` | execution-order trace through the graph; with `story` (plus optional `entry` / `entry_id`) it maps a user story to its flow: ranked entry candidates, numbered steps with `file:line`, a Mermaid diagram, and found / not_found / unclear per acceptance criterion (the same report as `cairn story`, with NestJS routes as entries and [inferred](#inferred-links) steps marked; with more than 200 NestJS routes only the 200 that fit best by method, path and handler name are scored, and `entry` / `entry_id` reach the others); a confirmed flow matching the story answers first ([path cache](#path-cache), `cache=false` skips it) |
 | `generate_flow` | write a flow compass (+ optional workflow doc). Write tool: needs an API key or `serve --allow-writes` |
 
 **L4 — Memory** (`tools_km/`, 1; recall is `search` with `scope=memory`):
@@ -72,6 +72,75 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 | Tool | Purpose |
 |---|---|
 | `record_memory` | capture decision / pattern / mistake / workaround (redacted + scored; optional `supersedes` concept id replaces a latest same-type memory — a same-title match alone only reports `possible_duplicate`). `type=flow` confirms a story flow (`body`: the story text, optional `entry_id`); `type=path` records an accepted `explore` / `search` answer (`title`: the query, `body`: the answering symbols, `tool`: `explore` (default) or `search`); both feed the [path cache](#path-cache). Write tool: needs an API key or `serve --allow-writes` |
+
+### Inferred links
+
+A TypeScript or JavaScript call through an interface or abstract class has no
+exact target. `get_callers`, `impact_analysis` and `explore` show what may run
+in an Inferred section after the precise rows. Each tool has its own format.
+
+`get_callers`, also with `compact=true`, gives one row per call and
+implementation:
+
+```text
+Inferred (2), calls through an interface or abstract class:
+  src/orders/orders.service.ts:17  method create  (shop)  -> SqlOrderRepo.save
+      via OrderRepo, implemented by SqlOrderRepo
+  src/orders/orders.service.ts:17  method create  (shop)  -> InMemoryOrderRepo.save  [test]
+      via OrderRepo, implemented by InMemoryOrderRepo
+```
+
+`impact_analysis` gives one row per symbol that reaches the target only through
+such a call, with its depth:
+
+```text
+Inferred (2), reached through an interface or abstract class:
+  depth 0  create  src/orders/orders.service.ts:17  (shop)
+      via OrderRepo, implemented by SqlOrderRepo
+  depth 1  create  src/orders/orders.controller.ts:11  (shop)
+      calls create
+```
+
+`explore` has a block after the call paths:
+
+```text
+=== Inferred (1) ===
+  save  <- may be called by  create  (orders.service.ts:17)  via OrderRepo, implemented by SqlOrderRepo
+```
+
+- The heading gives the full count; at most 20 rows are shown, test
+  implementations last. Without inferred links there is no section.
+- `impact_analysis` writes `Inferred (at least N)` when a walk stopped at
+  `limit`.
+- `get_callers` retries fuzzy by itself only when there are neither precise nor
+  inferred rows, and never with `strict=true`.
+- Inferred rows are not part of the precise counts. `fuzzy=true` does not
+  change them. With `strict=true`, `impact_analysis` moves a symbol that leaves
+  the precise part to this section when an inferred link also reaches it.
+- `impact_analysis` lists test callers here too.
+- `trace_flow` with `story` marks each step reached through such a link, and
+  every step below it, as `inferred`. When a limit keeps implementations out,
+  the report says that implementations may be missing and marks the call
+  `implementations not shown` in the list of unresolved calls. An answer from a
+  confirmed flow has no such list, but still says it when implementations were
+  missing at the time the flow was confirmed.
+- An index holds at most 200,000 inferred links, taken in order of repository,
+  file path and line. Beyond that these tools can miss implementations and do
+  not say so; `cairn index` and the other commands that write the index do.
+- `get_callees`, `path`, `search` and all other tools leave inferred links out.
+
+**Older indexes.** An index written before this feature still answers. When it
+holds TypeScript or JavaScript code with an `implements` link, an abstract class
+or a `@Controller` class, `get_callers`, `impact_analysis`, `explore` and
+`trace_flow` with `story` add this line once per answer, for answers about
+such code:
+
+```text
+This index has no routes or inferred links. Run `cairn index` to add them.
+```
+
+The rules and their limits are in
+[indexing.md](indexing.md#declared-types-routes-and-inferred-links).
 
 ### Path cache
 

@@ -7,6 +7,7 @@ use rmcp::model::{Tool, ToolAnnotations};
 use rusqlite::Connection;
 use serde_json::Value;
 
+use cairn_query::graph::inferred::{concerns_web_code, older_index_note};
 use cairn_query::search::{
     self as unified, DEFAULT_LIMIT, DEFAULT_THRESHOLD, HitDetail, MAX_LIMIT, RouteCache,
     SearchRequest, SearchResponse, Surface,
@@ -309,6 +310,34 @@ where
     Ok(sections.join("\n\n"))
 }
 
+fn with_older_index_note(
+    conn: &Connection,
+    answer: String,
+    answers_web_code: impl FnOnce() -> bool,
+) -> String {
+    match older_index_note(conn) {
+        Some(note) if answers_web_code() => format!("{note}\n{answer}"),
+        _ => answer,
+    }
+}
+
+fn story_shows_web_code(conn: &Connection, flow: &flow::StoryFlow) -> bool {
+    // Without its routes an older index can lack the very entry the story asks for.
+    if !flow.traced() {
+        return true;
+    }
+    let report = flow.to_json();
+    let steps = report["steps"].as_array().into_iter().flatten();
+    let step_files: Vec<&str> = steps.filter_map(|step| step["file"].as_str()).collect();
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM files WHERE language IN ('typescript', 'javascript') \
+         AND path IN (SELECT value FROM json_each(?1)))",
+        [serde_json::json!(step_files).to_string()],
+        |row| row.get(0),
+    )
+    .unwrap_or(false)
+}
+
 /// JSON Schema property describing an array of strings.
 fn prop_string_array(description: &str) -> Value {
     serde_json::json!({
@@ -453,7 +482,7 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "get_callers",
-            "Direct callers of a symbol (one hop). Use for 'who calls X'; use impact_analysis for the transitive blast radius. Precise by default, auto-retrying fuzzy when precise is empty.",
+            "Direct callers of a symbol (one hop). Use for 'who calls X'; use impact_analysis for the transitive blast radius. Precise by default, then an Inferred section with calls that may reach it through an interface or abstract class; fuzzy is retried only when both are empty, never with strict.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names)."),
                 "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
@@ -484,7 +513,7 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "impact_analysis",
-            "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges.",
+            "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges. An Inferred section names what reaches it only through an interface or abstract class.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to analyze blast radius for."),
                 "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
@@ -724,7 +753,7 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
             };
             let limit = arg_i64_or(args, "limit", 200);
             let compact = arg_bool_or(args, "compact", false);
-            run_symbol_batch(&symbols, |symbol| {
+            let answer = run_symbol_batch(&symbols, |symbol| {
                 let result = match (name, compact) {
                     ("get_callers", false) => {
                         nav::callers_text(&conn, symbol, precision, limit, "")
@@ -736,6 +765,11 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                     (_, true) => nav::callees_text_compact(&conn, symbol, fuzzy, limit, ""),
                 };
                 result.map_err(|e| ToolFailure(e.to_string()))
+            })?;
+            Ok(if name == "get_callers" {
+                with_older_index_note(&conn, answer, || concerns_web_code(&conn, &symbols))
+            } else {
+                answer
             })
         }
         "impact_analysis" => {
@@ -752,10 +786,13 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                 .iter()
                 .map(|(k, v)| (k.as_str(), v.as_str()))
                 .collect();
-            run_symbol_batch(&symbols, |symbol| {
+            let answer = run_symbol_batch(&symbols, |symbol| {
                 nav::impact_analysis_text(&conn, symbol, depth, precision, limit, "", &ns_refs)
                     .map_err(|e| ToolFailure(e.to_string()))
-            })
+            })?;
+            Ok(with_older_index_note(&conn, answer, || {
+                concerns_web_code(&conn, &symbols)
+            }))
         }
         "path" => {
             let conn = ctx.read_conn()?;
@@ -826,8 +863,11 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
                     writable: !ctx.read_only,
                     ..Default::default()
                 };
-                return flow::story_flow_text(&conn, &ctx.workspace, story, &opts)
-                    .map_err(|e| ToolFailure(e.to_string()));
+                let report = flow::story_flow(&conn, &ctx.workspace, story, &opts)
+                    .map_err(|e| ToolFailure(e.to_string()))?;
+                return Ok(with_older_index_note(&conn, report.to_text(), || {
+                    story_shows_web_code(&conn, &report)
+                }));
             }
             let conn = ctx.read_conn()?;
             flow::trace_flow_text(

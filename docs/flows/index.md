@@ -14,7 +14,7 @@ cairn. Stable flow IDs (F1–F9) join code, tests, PRs, and a chart to one map.
 
 | ID | Flow | Entry surface |
 | --- | --- | --- |
-| F1 | Graph indexing / build pipeline | CLI `build` `update` `import-scip` `sync` |
+| F1 | Graph indexing / build pipeline | CLI `index` `census` `build` `update` `import-scip` `sync` |
 | F2 | Graph query & navigation | MCP nav/flow tools + ~19 CLI commands |
 | F3 | Search & embedding index | MCP `search` + CLI `search` `embed` |
 | F4 | Knowledge base & compass | MCP `knowledge_*` `get_compass` + CLI `knowledge` `compass` |

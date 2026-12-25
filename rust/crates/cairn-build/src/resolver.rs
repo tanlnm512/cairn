@@ -1,9 +1,11 @@
 //! Import-aware edge resolver: exact/ambiguous/unresolved triage over the `.kg` tables.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use cairn_store::conn::SQLITE_IN_CHUNK;
 use rusqlite::Connection;
+use serde_json::json;
+
+use crate::type_index::{TypeIndex, WEB_FILE, is_windows_path};
 
 /// Languages whose `calls` edges resolve through `resolve_generic_edge`.
 const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
@@ -18,6 +20,12 @@ const REPAIR_SQL: &str = "UPDATE edges SET target_id = ?, target_name = ?, resol
 
 const RESOLVE_SQL: &str = "UPDATE edges SET target_id = ?, target_name = ?, resolution = ?, \
      resolution_basis = ?, ref_name = ?, receiver_type = ?, call_arity = ? WHERE id = ?";
+
+const REPOS_IMPORTING: &str = "SELECT DISTINCT f.repo_id FROM edges e INDEXED BY idx_edges_target
+     JOIN symbols s ON s.id = e.source_id
+     JOIN files f ON f.id = s.file_id
+     WHERE e.kind = 'imports'
+       AND e.target_id IN (SELECT id FROM symbols WHERE file_id = ?)";
 
 /// Resolution label stored in `edges.resolution`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,6 +154,24 @@ impl ResolverIndexes {
             files: build_file_index(conn)?,
         })
     }
+
+    /// Symbols, files and imports of every repository; `scope_to` adds the type indexes.
+    fn unscoped(conn: &Connection) -> rusqlite::Result<Self> {
+        let (imports_by_file, aliases_by_file) = build_import_index(conn, None)?;
+        Ok(Self {
+            symbols_by_name: build_symbol_index(conn)?,
+            imports_by_file,
+            aliases_by_file,
+            files: build_file_index(conn)?,
+            ..Self::default()
+        })
+    }
+
+    fn scope_to(&mut self, conn: &Connection, repo: &str) -> rusqlite::Result<()> {
+        self.members_by_type = build_members_index(conn, Some(repo))?;
+        self.ancestors = build_ancestor_index(conn, Some(repo))?;
+        Ok(())
+    }
 }
 
 /// Ids of the symbols declared directly inside a callable.
@@ -234,6 +260,17 @@ fn build_import_index(conn: &Connection, repo_id: Option<&str>) -> rusqlite::Res
                 .collect::<rusqlite::Result<Vec<_>>>()?
         }
     };
+    if rows.iter().any(|(_, path, _)| is_windows_path(path)) {
+        let web_files: HashSet<String> = conn
+            .prepare(&format!("SELECT f.id FROM files f WHERE {WEB_FILE}"))?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (file_id, path, _) in &mut rows {
+            if is_windows_path(path) && web_files.contains(file_id) {
+                *path = path.replace('\\', "/");
+            }
+        }
+    }
     let mut imports: HashMap<String, Vec<String>> = HashMap::new();
     let mut aliases: HashMap<String, HashMap<String, String>> = HashMap::new();
     for (file_id, path, alias) in rows.drain(..) {
@@ -323,45 +360,62 @@ fn build_members_index(
 }
 
 /// Build a {child_type_name: [parent_type_name, ...]} index from inheritance edges.
+/// Types that share a name share one parent list, so its order must not depend on
+/// when a file was stored: by edge kind, then in scan order, then as written.
 fn build_ancestor_index(
     conn: &Connection,
     repo_id: Option<&str>,
 ) -> rusqlite::Result<HashMap<String, Vec<String>>> {
-    let mut anc: HashMap<String, Vec<String>> = HashMap::new();
-    let mut rows: Vec<(Option<String>, Option<String>)> = match repo_id {
-        Some(repo) => {
-            let mut stmt = conn.prepare(
-                "SELECT src.name AS child, COALESCE(e.ref_name, e.target_name) AS parent
-                 FROM edges e JOIN symbols src ON e.source_id = src.id
-                 JOIN files f ON src.file_id = f.id
-                 WHERE f.repo_id = ?
-                   AND e.kind IN ('extends', 'implements', 'embeds')
-                   AND COALESCE(e.ref_name, e.target_name) IS NOT NULL",
-            )?;
-            stmt.query_map([repo], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()?
-        }
-        None => {
-            let mut stmt = conn.prepare(
-                "SELECT src.name AS child, COALESCE(e.ref_name, e.target_name) AS parent
-                 FROM edges e JOIN symbols src ON e.source_id = src.id
-                 WHERE e.kind IN ('extends', 'implements', 'embeds')
-                   AND COALESCE(e.ref_name, e.target_name) IS NOT NULL",
-            )?;
-            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()?
-        }
-    };
-    for (child, parent) in rows.drain(..) {
-        let (Some(child), Some(parent)) = (child, parent) else {
-            continue;
-        };
-        if child.is_empty() || parent.is_empty() {
-            continue;
-        }
-        anc.entry(child).or_default().push(parent);
+    let mut stmt = conn.prepare(
+        "SELECT src.name AS child, COALESCE(e.ref_name, e.target_name) AS parent,
+                e.kind AS kind, f.repo_id AS repo, f.path AS path
+         FROM edges e JOIN symbols src ON e.source_id = src.id
+         JOIN files f ON src.file_id = f.id
+         WHERE (?1 IS NULL OR f.repo_id = ?1)
+           AND e.kind IN ('extends', 'implements', 'embeds')
+           AND src.name != '' AND COALESCE(e.ref_name, e.target_name) != ''
+         ORDER BY e.rowid",
+    )?;
+    let mut rows = stmt
+        .query_map([repo_id], |r| {
+            Ok(HeritageRow {
+                child: r.get("child")?,
+                parent: r.get("parent")?,
+                kind: r.get("kind")?,
+                repo: r.get("repo")?,
+                path: r.get("path")?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    rows.sort_by(|a, b| {
+        (&a.kind, &a.repo)
+            .cmp(&(&b.kind, &b.repo))
+            .then_with(|| scan_order(&a.path).cmp(scan_order(&b.path)))
+    });
+
+    let mut ancestors: HashMap<String, Vec<String>> = HashMap::new();
+    for row in rows {
+        ancestors.entry(row.child).or_default().push(row.parent);
     }
-    Ok(anc)
+    Ok(ancestors)
+}
+
+struct HeritageRow {
+    child: String,
+    parent: String,
+    kind: String,
+    repo: String,
+    path: String,
+}
+
+/// Sort key of a repo-relative path in the scanner's walk: a folder's own files
+/// come before its subfolders.
+fn scan_order(path: &str) -> impl Iterator<Item = (bool, &str)> {
+    let mut parts = path.split('/').peekable();
+    std::iter::from_fn(move || {
+        let part = parts.next()?;
+        Some((parts.peek().is_some(), part))
+    })
 }
 
 /// Symbol ids for `member` on `recv_type`, walking ancestors until found.
@@ -784,24 +838,99 @@ pub fn resolve_repo_edges(
     Ok(stats)
 }
 
+/// Parents by type name, each as edge kind and name.
+pub(crate) type DeclaredTypes = BTreeMap<String, Vec<(String, String)>>;
+
+/// The types a file declares. Types of one name share a list, in the order
+/// `members_of` searches it.
+pub(crate) fn declared_types(conn: &Connection, file_id: &str) -> DeclaredTypes {
+    let read = || -> rusqlite::Result<DeclaredTypes> {
+        let mut stmt = conn.prepare(
+            "SELECT s.name, e.kind, COALESCE(e.ref_name, e.target_name)
+             FROM symbols s LEFT JOIN edges e
+               ON e.source_id = s.id AND e.kind IN ('extends', 'implements', 'embeds')
+             WHERE s.file_id = ? AND s.kind NOT IN ('module', 'method', 'function', 'property',
+               'variable', 'field', 'constant')
+             ORDER BY e.kind, e.rowid",
+        )?;
+        let mut rows = stmt.query([file_id])?;
+        let mut types = DeclaredTypes::new();
+        while let Some(row) = rows.next()? {
+            let parents = types.entry(row.get(0)?).or_default();
+            if let (Some(kind), Some(parent)) = (row.get(1)?, row.get(2)?) {
+                parents.push((kind, parent));
+            }
+        }
+        Ok(types)
+    };
+    read().unwrap_or_default()
+}
+
+/// The types that one of two states of a file lacks or gives other parents.
+pub(crate) fn changed_types(before: DeclaredTypes, after: DeclaredTypes) -> BTreeSet<String> {
+    let known: HashSet<(String, Vec<(String, String)>)> = before.into_iter().collect();
+    let new: HashSet<_> = after.into_iter().collect();
+    let changed = known.symmetric_difference(&new);
+    changed.map(|(name, _)| name.clone()).collect()
+}
+
+/// The given types and those that inherit from them, by name in any repository.
+fn with_heirs(conn: &Connection, types: &BTreeSet<String>) -> rusqlite::Result<BTreeSet<String>> {
+    let mut found = types.clone();
+    if types.is_empty() {
+        return Ok(found);
+    }
+    let mut heirs: HashMap<String, Vec<String>> = HashMap::new();
+    for (heir, parents) in build_ancestor_index(conn, None)? {
+        for parent in parents {
+            heirs.entry(parent).or_default().push(heir.clone());
+        }
+    }
+    let mut pending: Vec<String> = types.iter().cloned().collect();
+    while let Some(parent) = pending.pop() {
+        for heir in heirs.remove(&parent).unwrap_or_default() {
+            if found.insert(heir.clone()) {
+                pending.push(heir);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Repositories with an import edge into the file.
+pub(crate) fn repos_importing(conn: &Connection, file_id: &str) -> rusqlite::Result<Vec<String>> {
+    conn.prepare_cached(REPOS_IMPORTING)?
+        .query_map([file_id], |r| r.get(0))?
+        .collect()
+}
+
 /// Re-resolve edges in every repo whose target name is in `changed_target_names`.
 pub fn repair_incoming_edges(
     conn: &mut Connection,
     changed_target_names: &[&str],
 ) -> rusqlite::Result<Stats> {
+    repair_edges(conn, changed_target_names, &BTreeSet::new())
+}
+
+/// Re-resolve the edges in every repo that a change of these target names and types may affect:
+/// the edges with such a name, and the calls on such a type or an heir of one.
+pub(crate) fn repair_edges(
+    conn: &mut Connection,
+    changed_target_names: &[&str],
+    changed_types: &BTreeSet<String>,
+) -> rusqlite::Result<Stats> {
     let mut stats = Stats::default();
-    if changed_target_names.is_empty() {
+    if changed_target_names.is_empty() && changed_types.is_empty() {
         return Ok(stats);
     }
+
+    let receivers = with_heirs(conn, changed_types)?;
 
     // ref_name finds resolved edges; target_id IS NULL keeps structurally
     // pinned edges (contains) out of name re-resolution. scip overlay edges
     // keep the importer's own external/unresolved verdicts.
-    let mut rows: Vec<RepairRow> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    for chunk in changed_target_names.chunks(SQLITE_IN_CHUNK) {
-        let placeholders = chunk.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-        let sql = format!(
+    let rows: Vec<RepairRow> = conn
+        .prepare(
             "SELECT e.id AS eid, e.kind AS kind,
                     COALESCE(e.ref_name, e.target_name) AS tname,
                     e.receiver_type AS receiver_type, e.call_arity AS call_arity,
@@ -810,46 +939,37 @@ pub fn repair_incoming_edges(
              JOIN symbols s ON e.source_id = s.id
              JOIN files f ON s.file_id = f.id
              WHERE coalesce(e.source, '') != 'scip'
-               AND (e.ref_name IN ({placeholders})
-                    OR (e.target_id IS NULL AND e.target_name IN ({placeholders})))"
-        );
-        let params: Vec<&dyn rusqlite::ToSql> = chunk
-            .iter()
-            .chain(chunk.iter())
-            .map(|name| name as &dyn rusqlite::ToSql)
-            .collect();
-        let mut stmt = conn.prepare(&sql)?;
-        let mapped = stmt.query_map(params.as_slice(), |r| {
-            Ok(RepairRow {
-                edge_id: r.get("eid")?,
-                kind: r.get("kind")?,
-                target_name: r.get("tname")?,
-                receiver_type: r.get("receiver_type")?,
-                call_arity: r.get("call_arity")?,
-                file_id: r.get("file_id")?,
-                repo: r.get("repo")?,
-                language: r.get("language")?,
-            })
-        })?;
-        for row in mapped {
-            let row = row?;
-            if seen.insert(row.edge_id.clone()) {
-                rows.push(row);
-            }
-        }
-    }
+               AND (e.ref_name IN (SELECT value FROM json_each(?1))
+                    OR (e.target_id IS NULL
+                        AND e.target_name IN (SELECT value FROM json_each(?1)))
+                    OR e.receiver_type IN (SELECT value FROM json_each(?2)))",
+        )?
+        .query_map(
+            [
+                json!(changed_target_names).to_string(),
+                json!(receivers).to_string(),
+            ],
+            |r| {
+                Ok(RepairRow {
+                    edge_id: r.get("eid")?,
+                    kind: r.get("kind")?,
+                    target_name: r.get("tname")?,
+                    receiver_type: r.get("receiver_type")?,
+                    call_arity: r.get("call_arity")?,
+                    file_id: r.get("file_id")?,
+                    repo: r.get("repo")?,
+                    language: r.get("language")?,
+                })
+            },
+        )?
+        .collect::<rusqlite::Result<_>>()?;
     if rows.is_empty() {
         return Ok(stats);
     }
 
     // Symbols and imports are keyed globally; members and ancestors stay
     // scoped to the source repo, mirroring resolve_repo_edges.
-    let mut ix = ResolverIndexes {
-        symbols_by_name: build_symbol_index(conn)?,
-        files: build_file_index(conn)?,
-        ..ResolverIndexes::default()
-    };
-    (ix.imports_by_file, ix.aliases_by_file) = build_import_index(conn, None)?;
+    let mut ix = ResolverIndexes::unscoped(conn)?;
     let mut repos: Vec<&str> = Vec::new();
     for row in &rows {
         if !repos.contains(&row.repo.as_str()) {
@@ -859,10 +979,9 @@ pub fn repair_incoming_edges(
 
     // Every verdict is computed before the first write, so the type indexes
     // see the pre-repair edge state.
-    let mut updates: Vec<(Verdict, Option<&str>, &str)> = Vec::new();
+    let mut updates: Vec<VerdictUpdate> = Vec::new();
     for repo in repos {
-        ix.members_by_type = build_members_index(conn, Some(repo))?;
-        ix.ancestors = build_ancestor_index(conn, Some(repo))?;
+        ix.scope_to(conn, repo)?;
         for row in rows.iter().filter(|r| r.repo == repo) {
             let Some(target_name) = row.target_name.as_deref().filter(|t| !t.is_empty()) else {
                 continue;
@@ -886,20 +1005,23 @@ pub fn repair_incoming_edges(
                         row.call_arity,
                     )
                 };
-            let stored_name = if verdict.0.is_some() {
-                None
-            } else {
-                Some(target_name)
-            };
             stats.record(verdict.1);
-            updates.push((verdict, stored_name, &row.edge_id));
+            updates.push((verdict, target_name, &row.edge_id));
         }
     }
+    store_verdicts(conn, &updates)?;
+    Ok(stats)
+}
 
+/// A verdict, the name its edge refers to, and the edge id.
+type VerdictUpdate<'a> = (Verdict, &'a str, &'a str);
+
+fn store_verdicts(conn: &mut Connection, updates: &[VerdictUpdate]) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
     {
         let mut stmt = tx.prepare(REPAIR_SQL)?;
-        for ((target_id, label, basis), stored_name, edge_id) in &updates {
+        for ((target_id, label, basis), name, edge_id) in updates {
+            let stored_name = target_id.is_none().then_some(name);
             stmt.execute(rusqlite::params![
                 target_id,
                 stored_name,
@@ -909,8 +1031,131 @@ pub fn repair_incoming_edges(
             ])?;
         }
     }
-    tx.commit()?;
+    tx.commit()
+}
+
+/// Resolve the calls whose receiver has a declared type by that type alone, in every repository.
+/// The counts cover the calls made in `repos`; an older index stays as it is.
+pub fn resolve_declared_calls(
+    conn: &mut Connection,
+    workspace: &str,
+    repos: &[String],
+) -> Result<Stats, String> {
+    if !cairn_store::schema::has_type_links(conn) {
+        return Ok(Stats::default());
+    }
+    let calls = declared_calls(conn).map_err(|e| e.to_string())?;
+    if calls.is_empty() {
+        return Ok(Stats::default());
+    }
+    let types = TypeIndex::build(conn, workspace)?;
+    let mut verdicts: Vec<(&DeclaredCall, Verdict)> = Vec::new();
+    let mut name_tier_calls: BTreeMap<&str, Vec<&DeclaredCall>> = BTreeMap::new();
+    for call in &calls {
+        match declared_verdict(call, &types) {
+            Some(verdict) => verdicts.push((call, verdict)),
+            None => name_tier_calls.entry(&call.repo).or_default().push(call),
+        }
+    }
+    verdicts.extend(name_verdicts(conn, name_tier_calls).map_err(|e| e.to_string())?);
+
+    let repos: HashSet<&String> = repos.iter().collect();
+    let mut stats = Stats::default();
+    let mut updates: Vec<VerdictUpdate> = Vec::with_capacity(verdicts.len());
+    for (call, verdict) in verdicts {
+        if repos.contains(&call.repo) {
+            stats.record(verdict.1);
+        }
+        updates.push((verdict, &call.member, &call.edge_id));
+    }
+    store_verdicts(conn, &updates).map_err(|e| e.to_string())?;
     Ok(stats)
+}
+
+struct DeclaredCall {
+    edge_id: String,
+    member: String,
+    on_this: bool,
+    type_name: String,
+    module: Option<String>,
+    default_import: bool,
+    receiver_type: Option<String>,
+    call_arity: Option<i64>,
+    file_id: String,
+    repo: String,
+}
+
+fn declared_calls(conn: &Connection) -> rusqlite::Result<Vec<DeclaredCall>> {
+    let mut stmt = conn.prepare(
+        "SELECT e.id AS edge_id, t.member AS member, t.kind = 'this' AS on_this,
+                COALESCE(t.type_name, '') AS type_name, t.module AS module,
+                t.default_import AS default_import, e.receiver_type AS receiver_type,
+                e.call_arity AS call_arity, f.id AS file_id, f.repo_id AS repo
+         FROM type_facts t
+         JOIN edges e ON e.id = t.edge_id
+         JOIN symbols s ON s.id = e.source_id
+         JOIN files f ON f.id = s.file_id
+         WHERE t.kind IN ('receiver', 'this') AND t.member IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(DeclaredCall {
+            edge_id: r.get("edge_id")?,
+            member: r.get("member")?,
+            on_this: r.get("on_this")?,
+            type_name: r.get("type_name")?,
+            module: r.get("module")?,
+            default_import: r.get("default_import")?,
+            receiver_type: r.get("receiver_type")?,
+            call_arity: r.get("call_arity")?,
+            file_id: r.get("file_id")?,
+            repo: r.get("repo")?,
+        })
+    })?;
+    rows.collect()
+}
+
+/// The verdict the declared type gives, or None for a call on `this` that the name tiers decide.
+fn declared_verdict(call: &DeclaredCall, types: &TypeIndex) -> Option<Verdict> {
+    let declared = types.resolve(
+        &call.file_id,
+        &call.type_name,
+        call.module.as_deref(),
+        call.default_import,
+    );
+    if call.on_this {
+        let is_abstract = declared.is_some_and(|c| types.is_abstract_on(&c.id, &call.member));
+        return is_abstract.then_some(UNRESOLVED);
+    }
+    let method = declared
+        .filter(|t| !t.is_interface && !t.is_abstract)
+        .and_then(|class| types.method_run_by(&class.id, &call.member));
+    Some(method.map_or(UNRESOLVED, |id| exact(id, Basis::Receiver)))
+}
+
+fn name_verdicts<'a>(
+    conn: &Connection,
+    calls_by_repo: BTreeMap<&str, Vec<&'a DeclaredCall>>,
+) -> rusqlite::Result<Vec<(&'a DeclaredCall, Verdict)>> {
+    let mut verdicts = Vec::new();
+    if calls_by_repo.is_empty() {
+        return Ok(verdicts);
+    }
+    let mut ix = ResolverIndexes::unscoped(conn)?;
+    for (repo, calls) in calls_by_repo {
+        ix.scope_to(conn, repo)?;
+        for call in calls {
+            let verdict = resolve_edge(
+                &call.member,
+                &call.file_id,
+                repo,
+                &ix,
+                call.receiver_type.as_deref(),
+                call.call_arity,
+            );
+            verdicts.push((call, verdict));
+        }
+    }
+    Ok(verdicts)
 }
 
 struct RepairRow {
@@ -922,4 +1167,356 @@ struct RepairRow {
     file_id: String,
     repo: String,
     language: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// File and label in line order; a label is "kind Type" or "kind Type.member".
+    const SYMBOLS: &[(&str, &str)] = &[
+        ("app/src/repo.ts", "class BaseRepo"),
+        ("app/src/repo.ts", "method BaseRepo.flush"),
+        ("app/src/repo.ts", "class ItemRepo"),
+        ("app/src/repo.ts", "method ItemRepo.save"),
+        ("app/src/repo.ts", "interface Store"),
+        ("app/src/job.ts", "class Job"),
+        ("app/src/job.ts", "method Job.start"),
+        ("app/src/job.ts", "method Job.log"),
+        ("app/src/mailer.ts", "class Mailer"),
+        ("app/src/mailer.ts", "method Mailer.send"),
+        ("app/src/mailer.ts", "method Mailer.run"),
+        ("app/src/service.ts", "class Service"),
+        ("app/src/service.ts", "method Service.save"),
+        ("lib/src/client.ts", "class Client"),
+        ("lib/src/client.ts", "method Client.push"),
+    ];
+
+    type StoredTarget = (Option<String>, Option<String>, String, Option<String>);
+
+    struct Store {
+        conn: Connection,
+        dir: tempfile::TempDir,
+    }
+
+    impl Store {
+        fn new(has_type_links: bool) -> Self {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let conn = Connection::open_in_memory().expect("store");
+            cairn_store::schema::apply_schema(&conn).expect("schema");
+            if has_type_links {
+                cairn_store::schema::create_type_links(&conn).expect("type links");
+            }
+            for repo in ["app", "lib"] {
+                std::fs::create_dir(dir.path().join(repo)).expect("repo dir");
+                conn.execute(
+                    "INSERT INTO repos (id, name, path) VALUES (?1, ?1, ?1)",
+                    [repo],
+                )
+                .expect("repo");
+            }
+            let store = Self { conn, dir };
+            for (path, label) in SYMBOLS {
+                let (kind, name) = label.split_once(' ').expect("label");
+                store.symbol(name, path, kind, name);
+            }
+            store
+        }
+
+        /// Added below the symbols that are already stored; a member needs its type's name as id.
+        fn symbol(&self, id: &str, path: &str, kind: &str, name: &str) {
+            let (repo, file) = path.split_once('/').expect("repo path");
+            let modifiers = if name == "Job" {
+                "[\"abstract\"]"
+            } else {
+                "[]"
+            };
+            self.conn
+                .execute(
+                    "INSERT OR IGNORE INTO files (id, repo_id, path, language)
+                     VALUES (?1, ?2, ?3, 'typescript')",
+                    [path, repo, file],
+                )
+                .expect("file");
+            self.conn
+                .execute(
+                    "INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start,
+                       column_start, modifiers)
+                     VALUES (?1, ?2, ?3, ?4, ?5, (SELECT COUNT(*) FROM symbols), 0, ?6)",
+                    [
+                        id,
+                        path,
+                        name.rsplit('.').next().expect("name"),
+                        &format!("stem.{name}"),
+                        kind,
+                        modifiers,
+                    ],
+                )
+                .expect("symbol");
+            if let Some((owner, _)) = name.split_once('.') {
+                self.conn
+                    .execute(
+                        "INSERT INTO edges (id, source_id, target_id, kind)
+                         VALUES ('in ' || ?2, ?1, ?2, 'contains')",
+                        [owner, id],
+                    )
+                    .expect("contains edge");
+            }
+        }
+
+        fn fact(&self, kind: &str, source: &str, member: Option<&str>, ty: &str, module: &str) {
+            let root = self.dir.path().canonicalize().expect("canonical root");
+            let module = module.replace('$', &root.to_string_lossy());
+            let edge = member.filter(|_| kind != "abstract").map(|member| {
+                let edge = format!("{source} {kind} {ty} {member}");
+                self.wrong_call(&edge, source, member);
+                edge
+            });
+            self.conn
+                .execute(
+                    "INSERT INTO type_facts VALUES (?1, ?2, ?3, 1, 0, ?4, NULLIF(?5, ''),
+                       NULLIF(?6, ''), 0, 0)",
+                    rusqlite::params![kind, source, edge, member, ty, module],
+                )
+                .expect("fact");
+        }
+
+        /// A call that name matching has already bound to its own caller.
+        fn wrong_call(&self, edge: &str, source: &str, member: &str) {
+            self.conn
+                .execute(
+                    "INSERT INTO edges (id, source_id, target_id, kind, resolution,
+                       resolution_basis, ref_name)
+                     VALUES (?1, ?2, ?2, 'calls', 'exact', 'same_file', ?3)",
+                    [edge, source, member],
+                )
+                .expect("call edge");
+        }
+
+        fn resolve(&mut self, repos: &[&str]) -> Stats {
+            let workspace = self.dir.path().to_string_lossy().into_owned();
+            let repos: Vec<String> = repos.iter().map(|repo| repo.to_string()).collect();
+            resolve_declared_calls(&mut self.conn, &workspace, &repos).expect("resolve")
+        }
+
+        fn stored(&self, edge: &str) -> StoredTarget {
+            self.conn
+                .query_row(
+                    "SELECT target_id, target_name, resolution, resolution_basis
+                     FROM edges WHERE id = ?1",
+                    [edge],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .expect("edge")
+        }
+    }
+
+    fn exact_target(id: &str, basis: &str) -> StoredTarget {
+        (Some(id.into()), None, "exact".into(), Some(basis.into()))
+    }
+
+    fn unresolved_name(name: &str) -> StoredTarget {
+        (None, Some(name.into()), "unresolved".into(), None)
+    }
+
+    #[test]
+    fn only_a_web_import_resolved_on_windows_is_read_by_its_folders() {
+        let conn = Connection::open_in_memory().expect("store");
+        conn.execute_batch(
+            r"CREATE TABLE files (id TEXT, repo_id TEXT, language TEXT);
+              CREATE TABLE imports (file_id TEXT, imported_path TEXT, local_alias TEXT);
+              INSERT INTO files VALUES ('ts', 'r', 'typescript'), ('php', 'r', 'php'),
+                                       ('dart', 'r', 'dart');
+              INSERT INTO imports VALUES
+                ('ts', '\\?\C:\ws\web\widgets', 'W'), ('ts', 'odd\name', 'O'),
+                ('php', 'App\Models\User', 'U'), ('dart', '\\?\C:\ws\lib\user', 'D');",
+        )
+        .expect("imports");
+        for repo in [None, Some("r")] {
+            let (imports, aliases) = build_import_index(&conn, repo).expect("index");
+            assert_eq!(imports["ts"], ["//?/C:/ws/web/widgets", r"odd\name"]);
+            assert_eq!(aliases["ts"]["W"], "//?/C:/ws/web/widgets");
+            assert_eq!(imports["php"], [r"App\Models\User"]);
+            assert_eq!(aliases["php"]["U"], r"App\Models\User");
+            assert_eq!(imports["dart"], [r"\\?\C:\ws\lib\user"]);
+        }
+    }
+
+    #[test]
+    fn a_declared_type_alone_decides_the_target() {
+        const REPO: &str = "$/app/src/repo";
+        let mut store = Store::new(true);
+        store.fact("extends", "ItemRepo", None, "BaseRepo", "");
+        store.fact("abstract", "Job", Some("run"), "", "");
+        let calls = [
+            ("receiver", "Service.save", "ItemRepo", REPO, "save"),
+            ("receiver", "Service.save", "ItemRepo", REPO, "flush"),
+            ("receiver", "Service.save", "ItemRepo", REPO, "send"),
+            ("receiver", "Service.save", "Mailer", "mail-library", "send"),
+            ("receiver", "Service.save", "Store", REPO, "save"),
+            ("receiver", "Service.save", "Job", "$/app/src/job", "log"),
+            ("this", "Job.start", "Job", "", "run"),
+            ("this", "Job.start", "Job", "", "log"),
+            ("receiver", "Client.push", "ItemRepo", REPO, "save"),
+        ];
+        for (kind, source, ty, module, member) in calls {
+            store.fact(kind, source, Some(member), ty, module);
+        }
+
+        let stats = store.resolve(&["app"]);
+
+        let expected = [
+            ("own method", exact_target("ItemRepo.save", "receiver")),
+            ("inherited", exact_target("BaseRepo.flush", "receiver")),
+            ("name exists elsewhere", unresolved_name("send")),
+            ("library type", unresolved_name("send")),
+            ("interface", unresolved_name("save")),
+            ("body in an abstract class", unresolved_name("log")),
+            ("abstract on this", unresolved_name("run")),
+            ("ordinary on this", exact_target("Job.log", "same_file")),
+            (
+                "other repository",
+                exact_target("ItemRepo.save", "receiver"),
+            ),
+        ];
+        for ((kind, source, ty, _, member), (case, target)) in calls.iter().zip(expected) {
+            let edge = format!("{source} {kind} {ty} {member}");
+            assert_eq!(store.stored(&edge), target, "{case}");
+        }
+        assert_eq!(
+            stats,
+            Stats {
+                exact: 3,
+                ambiguous: 0,
+                unresolved: 5
+            },
+            "only calls made in the named repository are counted"
+        );
+    }
+
+    #[test]
+    fn types_that_share_a_name_have_one_parent_order_however_rows_were_added() {
+        let cases = [
+            (
+                "a folder's files come before its subfolders",
+                [
+                    ("src/z.ts", "extends", "Left"),
+                    ("src/a/x.ts", "extends", "Right"),
+                ],
+                "Left.open",
+            ),
+            (
+                "subfolders in name order",
+                [
+                    ("src/a/z.ts", "extends", "Left"),
+                    ("src/b/x.ts", "extends", "Right"),
+                ],
+                "Left.open",
+            ),
+            (
+                "a superclass comes before an interface",
+                [
+                    ("src/a.ts", "implements", "Left"),
+                    ("src/b.ts", "extends", "Right"),
+                ],
+                "Right.open",
+            ),
+        ];
+        for (case, handlers, expected) in cases {
+            for added_in_reverse in [false, true] {
+                let mut store = Store::new(false);
+                store.symbol("Left", "app/src/parents.ts", "class", "Left");
+                store.symbol("Left.open", "app/src/parents.ts", "method", "Left.open");
+                store.symbol("Right", "app/src/parents.ts", "class", "Right");
+                store.symbol("Right.open", "app/src/parents.ts", "method", "Right.open");
+                let mut order = handlers;
+                if added_in_reverse {
+                    order.reverse();
+                }
+                for (file, kind, parent) in order {
+                    let id = format!("Handler in {file}");
+                    store.symbol(&id, &format!("app/{file}"), "class", "Handler");
+                    store
+                        .conn
+                        .execute(
+                            "INSERT INTO edges (id, source_id, target_name, kind)
+                             VALUES (?1 || ' parent', ?1, ?2, ?3)",
+                            [id.as_str(), parent, kind],
+                        )
+                        .expect("heritage edge");
+                }
+                store.wrong_call("call", "Service.save", "open");
+                let call = EdgeSignal {
+                    edge_id: "call".into(),
+                    target_name: "open".into(),
+                    receiver_type: Some("Handler".into()),
+                    call_arity: None,
+                    generic_tier: false,
+                };
+
+                let calls = [("app/src/service.ts".to_string(), vec![call])];
+                resolve_repo_edges(&mut store.conn, "app", &calls).expect("resolve");
+
+                assert_eq!(
+                    store.stored("call"),
+                    exact_target(expected, "receiver"),
+                    "{case}, added in reverse: {added_in_reverse}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn repositories_that_import_a_file_are_found_by_its_symbols() {
+        let store = Store::new(true);
+        let plan = store
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {REPOS_IMPORTING}"))
+            .expect("prepare")
+            .query_map(["app/src/repo.ts"], |r| r.get::<_, String>("detail"))
+            .expect("query")
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .expect("plan");
+        assert!(plan[0].contains("idx_edges_target"), "{plan:#?}");
+    }
+
+    #[test]
+    fn a_changed_type_rechecks_only_calls_on_it_and_its_heirs() {
+        let mut store = Store::new(true);
+        store
+            .conn
+            .execute_batch(
+                "INSERT INTO edges (id, source_id, target_name, kind) VALUES
+                   ('heir', 'ItemRepo', 'BaseRepo', 'extends');
+                 INSERT INTO edges (id, source_id, target_name, kind, ref_name, receiver_type) VALUES
+                   ('on the type', 'Service.save', 'flush', 'calls', 'flush', 'BaseRepo'),
+                   ('on an heir', 'Service.save', 'flush', 'calls', 'flush', 'ItemRepo'),
+                   ('elsewhere', 'Service.save', 'flush', 'calls', 'flush', 'Mailer'),
+                   ('by name', 'Service.save', 'flush', 'calls', 'flush', NULL);",
+            )
+            .expect("edges");
+
+        let changed = BTreeSet::from(["BaseRepo".to_string()]);
+        let stats = repair_edges(&mut store.conn, &[], &changed).expect("repair");
+
+        assert_eq!((stats.exact, stats.ambiguous, stats.unresolved), (2, 0, 0));
+        for edge in ["on the type", "on an heir"] {
+            assert_eq!(
+                store.stored(edge),
+                exact_target("BaseRepo.flush", "receiver"),
+                "{edge}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_older_index_keeps_its_targets() {
+        let mut store = Store::new(false);
+        store.wrong_call("call", "Service.save", "save");
+        assert_eq!(store.resolve(&["app"]), Stats::default());
+        assert_eq!(
+            store.stored("call"),
+            exact_target("Service.save", "same_file")
+        );
+    }
 }

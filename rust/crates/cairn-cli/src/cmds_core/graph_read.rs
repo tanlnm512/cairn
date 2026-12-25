@@ -10,6 +10,10 @@ use crate::cli_paths::db_arg;
 use crate::cli_rows;
 use crate::json_compat;
 use cairn_query::graph::Precision;
+use cairn_query::graph::inferred::{
+    InferredCall, callers_section, concerns_web_code, older_index_note,
+};
+use cairn_query::graph::inferred_impact::{InferredImpact, impact_section};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -177,11 +181,15 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
         Err(e) => return command_error(&e.to_string()),
     };
     neighbor_notes(&data, "callers");
+    print_older_index_note(&conn, &args.symbol);
     if data.rows.is_empty() {
-        return no_match(
-            args.as_json,
-            format!("No callers found for '{}'.", args.symbol),
-        );
+        if data.inferred.is_empty() {
+            return no_match(
+                args.as_json,
+                format!("No callers found for '{}'.", args.symbol),
+            );
+        }
+        eprintln!("No precise callers for '{}'.", args.symbol);
     }
     if args.as_json {
         let mapped: Vec<Value> = data
@@ -200,6 +208,7 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
                 m.insert("resolution".into(), opt_str(r.resolution.as_deref()));
                 Value::Object(m)
             })
+            .chain(data.inferred.iter().map(inferred_caller_json))
             .collect();
         println!("{}", json_compat::dumps(&Value::Array(mapped)));
         return ExitCode::SUCCESS;
@@ -216,7 +225,44 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
             edge_label(&row.edge_kind, row.resolution.as_deref()),
         );
     }
+    if !data.inferred.is_empty() {
+        if !data.rows.is_empty() {
+            println!();
+        }
+        println!("{}", callers_section(&data.inferred));
+    }
     ExitCode::SUCCESS
+}
+
+/// A `callers --json` row for an inferred call: the keys of a precise row, then its own.
+fn inferred_caller_json(call: &InferredCall) -> Value {
+    let mut row = serde_json::json!({
+        "edge_line": call.line,
+        "edge_column": call.column,
+        "edge_kind": "calls",
+        "caller_name": call.caller_name,
+        "caller_kind": call.caller_kind,
+        "caller_id": call.caller_id,
+        "file_path": call.file_path,
+        "repo": call.repo,
+        "resolution": "inferred",
+        "target": call.method,
+        "reason": call.reason(),
+    });
+    if call.test {
+        row["test"] = Value::from(true);
+    }
+    row
+}
+
+/// Stderr note that an older index lacks routes and inferred links, when `symbol` is code that
+/// could have them.
+fn print_older_index_note(conn: &Connection, symbol: &str) {
+    if let Some(note) = older_index_note(conn)
+        && concerns_web_code(conn, &[symbol.to_string()])
+    {
+        eprintln!("{note}");
+    }
 }
 
 /// Stderr notices shared by the neighbor commands: staleness, the result cap, and with `fallback` the fuzzy fallback of a non-empty result.
@@ -339,6 +385,19 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         Ok(result) => result,
         Err(e) => return command_error(&e.to_string()),
     };
+    let inferred = match cairn_query::tools_nav::impact_inferred(
+        &conn,
+        &args.symbol,
+        args.depth,
+        precision,
+        IMPACT_SYMBOL_CAP,
+        &result,
+        args.include_tests,
+    ) {
+        Ok(inferred) => inferred,
+        Err(e) => return command_error(&e.to_string()),
+    };
+    print_older_index_note(&conn, &args.symbol);
     let namespaces = namespace_table(Path::new(&conn_store_workspace(&db)));
     let ns_refs: Vec<(&str, &str)> = namespaces
         .iter()
@@ -366,7 +425,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         .map(|(symbol, depth)| serde_json::json!({"symbol": symbol, "depth": depth}))
         .collect();
     let total = shown.len();
-    let empty = result.impacted.is_empty();
+    let empty = result.impacted.is_empty() && inferred.is_empty();
     let collision = args.guard && !result.cycles.is_empty() && total > args.threshold;
     let fallback = if collision {
         match cairn_build::dataflow::get_dataflow(&conn, &args.symbol) {
@@ -407,6 +466,9 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
                 .collect();
             object.insert("cross_repo".into(), Value::Array(cross));
         }
+        if !inferred.is_empty() {
+            object.insert("inferred".into(), inferred_impact_json(&inferred));
+        }
         if args.guard {
             let mut guard = Map::new();
             guard.insert("collision".into(), Value::from(collision));
@@ -431,6 +493,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
             &result.cycles,
             fallback.as_ref(),
         );
+        print_impact_section(&inferred);
         return ExitCode::SUCCESS;
     }
     if let Some(note) = substring_seed_note(&args.symbol, &result.substring_seeds) {
@@ -507,7 +570,47 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
             println!("  ... and {} more", group.len() - per_depth);
         }
     }
+    print_impact_section(&inferred);
     ExitCode::SUCCESS
+}
+
+fn print_impact_section(inferred: &InferredImpact) {
+    if !inferred.is_empty() {
+        println!("\n{}", impact_section(inferred));
+    }
+}
+
+fn inferred_impact_json(inferred: &InferredImpact) -> Value {
+    let rows: Vec<Value> = inferred
+        .rows
+        .iter()
+        .map(|entry| {
+            let mut row = serde_json::json!({
+                "symbol": entry.symbol,
+                "file": entry.file,
+                "line": entry.line,
+                "repo": entry.repo,
+                "depth": entry.depth,
+                "target": entry.target,
+                "reason": entry.reason,
+            });
+            if entry.test {
+                row["test"] = Value::from(true);
+            }
+            row
+        })
+        .collect();
+    let mut part = Map::new();
+    part.insert("total".into(), Value::from(inferred.total));
+    if inferred.tests_excluded > 0 {
+        part.insert(
+            "tests_excluded".into(),
+            Value::from(inferred.tests_excluded),
+        );
+    }
+    part.insert("truncated".into(), Value::from(inferred.truncated));
+    part.insert("rows".into(), Value::Array(rows));
+    Value::Object(part)
 }
 
 /// Impacted entries to show, and how many test symbols were left out.

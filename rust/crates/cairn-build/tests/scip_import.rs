@@ -969,9 +969,20 @@ fn committed_index_overlays_without_the_stale_guard() {
     let _ = fs::remove_dir_all(&ws);
 }
 
-#[test]
+/// What the overlay left of a store index that was older than one of the indexed files.
 #[cfg(unix)]
-fn stale_store_index_is_regenerated_by_the_overlay() {
+struct StaleStoreRun {
+    report: cairn_build::builder::ScipReport,
+    logged: String,
+    scip_edges: usize,
+    store_index: Option<Vec<u8>>,
+    stale_bytes: Vec<u8>,
+    fresh_bytes: Vec<u8>,
+}
+
+/// The one file the store index covers is older than it, so only another file makes it stale.
+#[cfg(unix)]
+fn overlay_with_stale_store_index(opt_in: &str) -> StaleStoreRun {
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = ENV_LOCK
         .lock()
@@ -999,6 +1010,14 @@ fn stale_store_index_is_regenerated_by_the_overlay() {
         single_line(4, 20, 24),
         0,
     ));
+    let stale_bytes = proto::Index {
+        documents: vec![proto::Document {
+            language: "python".to_string(),
+            ..fresh.clone()
+        }],
+        ..proto::Index::default()
+    }
+    .encode_to_vec();
     let fresh_path = ws.join("fresh.scip");
     let fresh_bytes = proto::Index {
         documents: vec![fresh],
@@ -1028,17 +1047,15 @@ fn stale_store_index_is_regenerated_by_the_overlay() {
     // SAFETY: ENV_LOCK serializes env-mutating tests; restored before returning.
     unsafe {
         std::env::set_var("CAIRN_HOME", &home);
-        std::env::set_var("CAIRN_SCIP_COMMANDS", "1");
+        std::env::set_var("CAIRN_SCIP_COMMANDS", opt_in);
     }
 
-    // A store index older than every indexed file: cairn owns it, so the
-    // overlay must rebuild it instead of guarding against it forever.
     let store_index = home
         .join("0123456789abcdef")
         .join("scip")
         .join("python.scip");
     fs::create_dir_all(store_index.parent().expect("parent")).expect("store scip dir");
-    fs::write(&store_index, b"stale bytes").expect("seed store index");
+    fs::write(&store_index, &stale_bytes).expect("seed store index");
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(200);
     std::fs::File::options()
         .write(true)
@@ -1052,24 +1069,30 @@ fn stale_store_index_is_regenerated_by_the_overlay() {
     let file_mtime = future_mtime(-100.0);
     conn.execute("UPDATE files SET mtime = ?", [file_mtime])
         .expect("set file mtimes");
+    conn.execute(
+        "UPDATE files SET mtime = ? WHERE id = 'f-app'",
+        [future_mtime(-300.0)],
+    )
+    .expect("backdate the covered file");
 
+    let mut lines: Vec<String> = Vec::new();
     let report = cairn_build::builder::apply_scip_overlay(
         &conn,
         ws.to_str().unwrap(),
         std::slice::from_ref(&repo_id),
         true,
-        &mut |_| {},
+        &mut |line| lines.push(line.to_string()),
     )
     .expect("overlay report");
 
-    assert_eq!(
-        fs::read(&store_index).expect("regenerated store index"),
+    let run = StaleStoreRun {
+        report,
+        logged: lines.join("\n"),
+        scip_edges: scip_edges(&conn).len(),
+        store_index: fs::read(&store_index).ok(),
+        stale_bytes,
         fresh_bytes,
-        "the stale store index must be rebuilt from the configured command"
-    );
-    assert_eq!(report.edges, 1);
-    assert_eq!(report.stale_files, 0);
-    assert_eq!(scip_edges(&conn).len(), 1);
+    };
 
     // SAFETY: still holding ENV_LOCK.
     unsafe {
@@ -1083,6 +1106,41 @@ fn stale_store_index_is_regenerated_by_the_overlay() {
         }
     }
     let _ = fs::remove_dir_all(&ws);
+    run
+}
+
+#[test]
+#[cfg(unix)]
+fn stale_store_index_is_regenerated_by_the_overlay() {
+    let run = overlay_with_stale_store_index("1");
+
+    assert_eq!(
+        run.store_index.expect("regenerated store index"),
+        run.fresh_bytes,
+        "the stale store index must be rebuilt from the configured command"
+    );
+    assert_eq!(run.report.edges, 1);
+    assert_eq!(run.report.stale_files, 0);
+    assert_eq!(run.scip_edges, 1);
+}
+
+#[test]
+#[cfg(unix)]
+fn stale_store_index_is_kept_and_used_without_the_opt_in() {
+    let run = overlay_with_stale_store_index("");
+
+    assert!(
+        run.store_index.as_ref() == Some(&run.stale_bytes),
+        "the store index must stay as it was: {}",
+        run.logged
+    );
+    assert_eq!(run.report.edges, 1, "{}", run.logged);
+    assert_eq!(run.scip_edges, 1);
+    assert!(
+        run.logged.contains("CAIRN_SCIP_COMMANDS=1"),
+        "{}",
+        run.logged
+    );
 }
 
 #[test]

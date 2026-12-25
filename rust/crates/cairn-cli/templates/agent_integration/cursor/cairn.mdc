@@ -25,7 +25,8 @@ Known business terms are read as code words (`Terms used`); add a new one with
 `explore` matches symbol names, not sentences: pass a symbol or one code
 word. Before an edit, one `explore` is enough unless the edit changes a
 public signature or contract; then widen with `get_callers(names=[...])`.
-`impact_analysis` reports counts per depth and affected tests, not names.
+`impact_analysis` reports counts per depth and affected tests; it names only the
+symbols in its `Inferred` section.
 
 ## Story checks
 
@@ -41,6 +42,10 @@ The `flow-analyst` subagent runs this loop read-only.
 
 - **Precise first.** Empty precise callers means "no resolvable callers", not
   "unused": retry `fuzzy=true`, then verify each fuzzy hit in the code.
+- **`Inferred` rows** (TypeScript and JavaScript) are calls through an interface
+  or abstract class: each names a method that may run. Treat them as possible
+  impact, not proof, and open the call. While there are any, `get_callers` does
+  not retry fuzzy by itself.
 - **Common names inflate impact** (`get`, `create`, `onCreate`): use a
   qualified name, cap `depth<=2`, or run `cairn impact <X> --guard`.
 - **Freshness:** MCP answers come from the graph as last indexed, with no drift

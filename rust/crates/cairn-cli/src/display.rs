@@ -1,6 +1,6 @@
 //! Shared display theme and color resolution for the CLI.
 
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write as _};
 use std::sync::OnceLock;
 
 use clap::ValueEnum;
@@ -112,58 +112,102 @@ pub(crate) fn paint_with(color: bool, style: &str, text: &str) -> String {
 /// Columns console text wraps at: a positive `COLUMNS`, else a positive
 /// terminal width, else 100.
 pub(crate) fn console_width() -> usize {
+    // Without a terminal, asking for its size starts a process.
+    static TERMINAL: OnceLock<Option<usize>> = OnceLock::new();
     let positive = |width: Option<usize>| width.filter(|columns| *columns > 0);
     let columns = std::env::var("COLUMNS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok());
-    let terminal = crossterm::terminal::size()
-        .ok()
-        .map(|(columns, _)| columns as usize);
-    positive(columns).or(positive(terminal)).unwrap_or(100)
+    let terminal = || {
+        *TERMINAL.get_or_init(|| {
+            crossterm::terminal::size()
+                .ok()
+                .map(|(columns, _)| columns as usize)
+        })
+    };
+    positive(columns)
+        .or_else(|| positive(terminal()))
+        .unwrap_or(100)
 }
 
 /// Greedy word wrap at the console width, trailing whitespace kept at each break.
 pub fn console_print(line: &str) {
-    let width = console_width();
-    if line.chars().count() <= width {
-        println!("{line}");
-        return;
+    for row in wrapped(line, console_width()) {
+        println!("{row}");
     }
+}
+
+/// Print `question` wrapped like [`console_print`]; the cursor stays behind it.
+pub fn console_ask(question: &str) {
+    print!("{}", wrapped(question, console_width()).join("\n"));
+    let _ = std::io::stdout().flush();
+}
+
+/// Columns `text` takes on screen.
+pub(crate) fn visible_width(text: &str) -> usize {
+    visible_offsets(text).count()
+}
+
+/// Byte offset of each character that takes a column; colour codes take none.
+fn visible_offsets(text: &str) -> impl Iterator<Item = usize> {
+    let mut code_end = 0;
+    text.char_indices().filter_map(move |(at, _)| {
+        if at >= code_end {
+            code_end = at + color_code_len(&text[at..]);
+        }
+        (at >= code_end).then_some(at)
+    })
+}
+
+/// Bytes of the colour code `text` starts with, else 0.
+fn color_code_len(text: &str) -> usize {
+    let Some(code) = text.strip_prefix("\x1b[") else {
+        return 0;
+    };
+    let parameters = code.trim_start_matches(|c: char| c.is_ascii_digit() || c == ';');
+    match parameters.strip_prefix('m') {
+        Some(rest) => text.len() - rest.len(),
+        None => 0,
+    }
+}
+
+fn wrapped(line: &str, width: usize) -> Vec<String> {
+    if visible_width(line) <= width {
+        return vec![line.to_string()];
+    }
+    let mut rows = Vec::new();
     let mut current = String::new();
     let mut chunk = String::new();
     for ch in line.chars() {
         chunk.push(ch);
         if ch == ' ' {
-            flush_chunk(&mut current, &chunk, width);
+            flush_chunk(&mut rows, &mut current, &chunk, width);
             chunk.clear();
         }
     }
     if !chunk.is_empty() {
-        flush_chunk(&mut current, &chunk, width);
+        flush_chunk(&mut rows, &mut current, &chunk, width);
     }
     if !current.is_empty() {
-        println!("{current}");
+        rows.push(current);
     }
+    rows
 }
 
 /// Greedy word placement; a word longer than the width hard-breaks at the boundary.
-fn flush_chunk(current: &mut String, chunk: &str, width: usize) {
-    if current.chars().count() + chunk.chars().count() > width && !current.is_empty() {
-        println!("{current}");
-        current.clear();
+fn flush_chunk(rows: &mut Vec<String>, current: &mut String, chunk: &str, width: usize) {
+    if visible_width(current) + visible_width(chunk) > width && !current.is_empty() {
+        rows.push(std::mem::take(current));
     }
-    if current.chars().count() + chunk.chars().count() <= width {
+    if visible_width(current) + visible_width(chunk) <= width {
         current.push_str(chunk);
         return;
     }
     // The chunk alone exceeds the width: split it at the boundary.
     let mut rest = chunk;
-    while rest.chars().count() > width - current.chars().count() {
-        let take = width - current.chars().count();
-        let head: String = rest.chars().take(take).collect();
-        println!("{current}{head}");
-        current.clear();
-        rest = &rest[head.len()..];
+    while let Some(boundary) = visible_offsets(rest).nth(width) {
+        rows.push(rest[..boundary].to_string());
+        rest = &rest[boundary..];
     }
     current.push_str(rest);
 }

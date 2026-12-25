@@ -29,12 +29,90 @@ JSON modes, exit codes) are pinned by the frozen CLI goldens under
 | Command | Purpose |
 |---|---|
 | `cairn init [--with-hooks] [--no-build]` | register the workspace and run a first build; `--with-hooks` also installs the cairn git hooks (see [hooks](#cairn-hooks)) |
-| `cairn build [--staging] [--with-closure] [--repo R]` | full workspace rebuild (see [indexing.md](indexing.md)); every full build stages into a temp DB and atomic-swaps it in under the build lock — `--staging` adds the before-swap hook (closure with `--with-closure`, WAL checkpoint) and refuses an empty build, and cannot be combined with `--repo`, which updates the live DB in place; a scan that finds zero indexable files never replaces a store that already holds a graph (error, exit 1); the workspace resolves through the registered-ancestor walk, so a build run from a nested repo covers the whole workspace, and it is registered when `--repo` is absent and the built store is the workspace's home-default store |
+| `cairn index [--workspace W] [--db D]` | full rebuild like `cairn build`, shown step by step and ending with route and link counts (see [below](#cairn-index)) |
+| `cairn census [--workspace W] [--yes]` | preview of what an index would cover, with suggested excludes; creates no index and registers nothing (see [below](#cairn-census)) |
+| `cairn build [--staging] [--with-closure] [--repo R]` | full workspace rebuild (see [indexing.md](indexing.md)); gives the same graph as `cairn index` and needs the same [opt-in for SCIP indexers](#cairn-index); every full build stages into a temp DB and atomic-swaps it in under the build lock — `--staging` adds the before-swap hook (closure with `--with-closure`, WAL checkpoint) and refuses an empty build, and cannot be combined with `--repo`, which updates the live DB in place; a scan that finds zero indexable files never replaces a store that already holds a graph (error, exit 1); the workspace resolves through the registered-ancestor walk, so a build run from a nested repo covers the whole workspace, and it is registered when `--repo` is absent and the built store is the workspace's home-default store |
 | `cairn update [--file <path>] [--diff-ref A..B] [--repo R] [--knowledge <path>]` | incremental reindex (git-diff driven; see [below](#cairn-update---diff-ref)); `--repo R` restricts the update to one repo and `--knowledge <path>` supplies the knowledge bundle path for the post-update memory staleness scan; `--file` (one file, quiet no-op when the path is outside the workspace, `Skipped (excluded)` when it is excluded) conflicts with `--diff-ref`, `--no-decay` and `--knowledge` (usage error); both forms take the store's build lock — a concurrent build/update makes the command refuse with "Cannot acquire build lock" instead of racing the swap — and re-embed changed symbols when a non-hash backend is configured, else print "N symbol(s) awaiting embed — run `cairn embed`"; `--no-decay` skips the post-update memory decay pass, which otherwise archives stale raw/tribal memories (tribal staleness runs from the last recall, not creation) |
 | `cairn stats` | graph statistics |
 | `cairn checkpoint` | checkpoint the WAL into the main file |
 | `cairn config` | show effective configuration (`--json` emits `cairn_home`/`workspace`/`db`/`knowledge` plus a `scip` object (`indexes`/`generated`/`commands`) as one JSON document — read-only, registers nothing; `--db` prints only the DB path; `--mcp-config` prints the agent registration snippet; `--list` lists registered workspaces) |
 | `cairn uninstall` | remove cairn: agent wiring, hooks, graph store, and the binary (`--agents-only` / `--hooks-only` / `--graph-only` / `--package-only` narrow it; `--full` removes the whole `~/.cairn` after refusing an unsafe or foreign `CAIRN_HOME` — a symlink, a filesystem root, `$HOME`, unrecognized entries — and unsafe `CAIRN_DB`/`CAIRN_KNOWLEDGE`; it stops every managed daemon before deleting and exits 1 on any failure; `--dry-run` previews) |
+
+### `cairn index`
+
+`cairn index` rebuilds the whole index and never prompts. It prints six steps,
+each with its result and time: census, parsing, resolving names, SCIP links,
+linking routes and implementations, saving.
+
+```text
+│  ◆ Census — 33 files (33 typescript), 0.0s
+│  ◆ Parsing code — 33 files, 0.0s
+│  ◆ Resolving names — 0.0s
+│  ◆ SCIP links — none configured, 0.0s
+│  ◆ Linking routes and implementations — 7 routes, 14 inferred links, 0.0s
+│  ◆ Saving index — 0.0s
+```
+
+- **SCIP step.** It shows `none configured`, the number of links, or why the
+  SCIP index was not used, such as `not used: index file missing and
+  CAIRN_SCIP_COMMANDS not set, name matches kept`.
+- **SCIP indexers need an opt-in.** `index`, `build` and `init` use an index
+  file that exists. They start an indexer only while `CAIRN_SCIP_COMMANDS` is
+  set to any non-empty value, because an indexer can run code of the
+  repository. This holds for the known indexers, such as `scip-typescript`,
+  and for `scip.commands`. Without it, a missing index is skipped, an old one
+  under `scip.generated` is used as it is, and a line on stderr says so.
+- **Counts.** The summary lists routes, inferred links, and exact, ambiguous
+  and unresolved links. Inferred links are counted apart: they are not in the
+  edge total or the exact percentage, and their calls stay in the unresolved
+  count. `index` and `cairn stats` count calls and references only. `cairn
+  build` also counts `extends` and `implements`, so it prints more exact links
+  for the same graph. A row too long for the summary box continues on the next
+  one.
+- **Store.** Without `--db` it writes to the current workspace's store, as
+  `build` does. So `cairn index --workspace OTHER` replaces the current
+  workspace's index with the one of OTHER and does not register OTHER. Run it
+  inside OTHER, or pass `--db`.
+- **Registration.** The workspace is registered when the index is its own
+  store in the cairn home.
+- **Exit codes.** 0 on success, also when some files fail to parse (they are
+  counted as `not parsed`). 1 with one `Error:` line when there are no source
+  files, when a `cairn.json` is invalid, or when another build holds the lock;
+  the existing index then stays as it was. 2 on wrong options.
+
+### `cairn census`
+
+`cairn census` shows what `cairn index` would cover:
+
+- files per language, and skipped files per reason;
+- test files, which are indexed and marked as tests;
+- fixtures: files under a directory named `fixtures`, `__fixtures__` or
+  `testdata`;
+- generated files: under a directory named `generated` or `__generated__`,
+  with `.generated.` or `.gen.` in the name, or with `@generated` or `DO NOT
+  EDIT` in a comment in the first five lines;
+- per language, whether a SCIP index is configured and present, and whether
+  its indexer is installed. Census never runs an indexer.
+
+It then suggests excludes for generated and fixture paths that `exclude` or
+`include` does not already cover. A directory is suggested only when every
+indexable file in it is generated or a fixture. A test file is never suggested,
+and neither is a directory that holds one. Census then looks inside: a
+subdirectory that holds no test file can still be suggested as a whole, and the
+other generated or fixture files are suggested one by one.
+
+- In a terminal, census names the `cairn.json` files to change and asks; the
+  default answer is no. `--yes` writes without asking. When its input or its
+  output is not a terminal and `--yes` is absent, it does not ask, writes
+  nothing and exits 0.
+- It only adds entries to `exclude`. Other keys, values and their order stay.
+  In a workspace with several repositories, each entry goes to the
+  `cairn.json` of its own repository.
+- New excludes reach files that are already indexed only after `cairn index`
+  (or `cairn build`). `cairn sync` keeps those files.
+- An invalid `cairn.json`, one that is a symbolic link, or a failed write
+  prints one `Error:` line, exits 1 and leaves the file unchanged. No source
+  files is not an error: exit 0.
 
 ### `cairn update --diff-ref`
 
@@ -60,11 +138,11 @@ conflict and passing both is a usage error (exit 2).
 | Command | Purpose |
 |---|---|
 | `cairn def <symbol>` | find a definition (row count capped, with a note naming the cap when truncating) |
-| `cairn import-scip <file> [--with-closure]` | import an external SCIP index as an edges-only overlay (`--with-closure` also rebuilds the transitive closure, skipped by default) |
-| `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); an empty precise result retries fuzzy automatically, exits 0 when any candidate is found and FAILURE only when nothing matches (a stderr note marks the fuzzy fallback and the result cap); text rows carry `[edge_kind resolution]`; `--strict` leaves out callers pinned on name uniqueness alone (`resolution_basis` `same_repo` / `global`), never retries fuzzy, and needs a full `cairn build` since that column exists (an incremental `cairn update` fills only the edges it re-resolves) |
+| `cairn import-scip <file> [--with-closure]` | import an external SCIP index as an edges-only overlay (`--with-closure` also rebuilds the transitive closure, skipped by default); a call that gets an exact link this way loses its [inferred links](#inferred-links) |
+| `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); when there are neither precise rows nor inferred links it retries fuzzy automatically, exits 0 when anything is found and FAILURE only when nothing matches (a stderr note marks the fuzzy fallback and the result cap); text rows carry `[edge_kind resolution]`; `--strict` leaves out callers pinned on name uniqueness alone (`resolution_basis` `same_repo` / `global`), never retries fuzzy, and needs a full `cairn build` since that column exists (an incremental `cairn update` fills only the edges it re-resolves); calls through an interface or abstract class follow in an [Inferred section](#inferred-links) |
 | `cairn callees <symbol>` | what this calls (same ladder resolution and row labels as `callers`) |
 | `cairn search <query>` | code, documents and memories as one ranked list (`--mode hybrid\|semantic\|keyword`, `--scope code\|docs\|memory\|all`, `--limit` 1-1000 default 20, `--threshold` 0.0-1.0 default 0.3, `--no-cache`, `--json`, `--db`, `--knowledge`; `--all-stores`, `--include-callers` and `--kind` with `--scope code`; `--tier`, `--as-of`, `--include-superseded` with `--scope memory`); no hit exits 1, a bad flag exits 2 — see [below](#cairn-search) |
-| `cairn impact <symbol>` | what breaks if changed (`--strict` skips edges pinned on name uniqueness alone, as in `callers`) — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)) |
+| `cairn impact <symbol>` | what breaks if changed (`--strict` skips edges pinned on name uniqueness alone, as in `callers`) — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)); symbols reached only through an interface or abstract class follow in an [Inferred section](#inferred-links) |
 | `cairn blast` | reverse-dependency radius of a git diff |
 | `cairn map` | deterministic repository orientation map |
 | `cairn grep <pattern>` | span-grouped search over indexed files |
@@ -76,6 +154,78 @@ conflict and passing both is a usage error (exit 2).
 | `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
 | `cairn context <file>` | compass + memory + wiki context for a file |
 | `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache] [--no-terms]` / `cairn story --recheck [FLOW] [--all]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it and renders it as a skill; `--no-terms` ignores the workspace's business terms; `--recheck` re-runs confirmed flows against the current code (see [below](#cairn-story)) |
+
+### Inferred links
+
+When TypeScript or JavaScript code calls a method through an interface or an
+abstract class, cairn cannot know which implementation runs. It stores one
+inferred link per method that may run (see
+[indexing.md](indexing.md#declared-types-routes-and-inferred-links)).
+`callers` and `impact` show these links after the precise rows, never among
+them:
+
+```text
+$ cairn callers save
+src/orders/orders.service.spec.ts:12  class InMemoryOrderRepo  (shop)  [contains exact]
+src/orders/sql-order.repo.ts:14  class SqlOrderRepo  (shop)  [contains exact]
+
+Inferred (2), calls through an interface or abstract class:
+  src/orders/orders.service.ts:17  method create  (shop)  -> SqlOrderRepo.save
+      via OrderRepo, implemented by SqlOrderRepo
+  src/orders/orders.service.ts:17  method create  (shop)  -> InMemoryOrderRepo.save  [test]
+      via OrderRepo, implemented by InMemoryOrderRepo
+```
+
+- **Length.** The heading gives the full count. Text shows at most 20 rows,
+  test implementations last, and then says how many are left out. JSON is not
+  cut. Without inferred links there is no section.
+- **`impact`.** The section lists every symbol that reaches the target only
+  through at least one inferred link, with its depth, including further
+  callers of an inferred caller. `Total impacted` counts precise symbols only.
+  Hidden test symbols are counted (`--include-tests` lists them). When a walk
+  stops at the symbol cap, the heading reads `Inferred (at least N)` and JSON
+  has `"truncated": true`. The section then leaves out symbols that a precise
+  path may also reach.
+- **Limit.** An index holds at most 200,000 inferred links, taken in order of
+  repository, file path and line. Beyond that, `callers`, `impact` and `story`
+  can miss implementations and do not say so. The commands that write the
+  index do, on stderr: `index`, `build`, `init`, `sync`, `update` and
+  `import-scip`. The refresh before a query is silent, and a `sync` without
+  changes does not repeat the line.
+
+  ```text
+  Some inferred links are missing: an index holds at most 200,000, taken in order of repository, file path and line.
+  ```
+
+- **Only inferred links.** `impact` prints `Total impacted: 0` and the
+  section instead of fuzzy guesses, and exits 0.
+- **`--fuzzy` and `--strict`.** `--fuzzy` changes only the precise part.
+  `--strict` removes rows from the precise part; in `impact`, a removed symbol
+  that an inferred link also reaches moves to the Inferred section.
+- **`callers --json`** stays one list. Inferred rows come last with
+  `"resolution": "inferred"`, a `target` and a `reason`, and `"test": true`
+  for a test implementation. A script that wants precise callers must skip
+  these rows.
+- **`impact --json`** gains an `inferred` object, only when there are inferred
+  links: `total`, `truncated`, `rows` (`symbol`, `file`, `line`, `repo`,
+  `depth`, `target`, `reason`, and `test` for a test implementation), and
+  `tests_excluded` when tests are hidden.
+
+No other command follows or counts inferred links, except
+[`cairn index`](#cairn-index) and [`cairn story`](#cairn-story), which mark
+them.
+
+**Older indexes.** An index written before this feature keeps working. When it
+holds TypeScript or JavaScript code with an `implements` link, an abstract
+class or a `@Controller` class, `sync` prints one line on stderr, and so do
+`callers`, `impact` and `story` when the answer is about TypeScript or
+JavaScript code:
+
+```text
+This index has no routes or inferred links. Run `cairn index` to add them.
+```
+
+`cairn sync` does not add them. A full `cairn index` or `cairn build` does.
 
 ### `cairn search`
 
@@ -158,7 +308,8 @@ A `#` heading or the first line is the title; acceptance criteria are the list
 items under an "Acceptance criteria" heading or `AC<n>:` lines anywhere.
 
 1. **Entry.** Every route registration (`router.<verb>("/path", ...handlers)`,
-   read from unresolved verb calls whose first argument is a `/` path) and
+   read from unresolved verb calls whose first argument is a `/` path), every
+   NestJS route the index holds (`POST /orders/bulk -> create`) and
    the functions whose names best match the story are scored: story concepts
    (title x3, the "I want" clause x2, the rest x0.5) weighted by idf over
    symbol names, matched against the route path and handler names (x2) and
@@ -166,12 +317,26 @@ items under an "Acceptance criteria" heading or `AC<n>:` lines anywhere.
    route verb fits the title's action. A function something else calls
    scores half. The top candidate is traced; `--entry <name or label>` or
    `--entry-id <id>` picks another, and `--candidates N` lists N others.
+   When the index holds more than 200 NestJS routes, only the 200 whose
+   method, path and handler name fit the story best are traced and scored. A
+   route that fits only by what it calls can then be missing from the
+   candidates, and the report does not say so; `--entry` and `--entry-id`
+   reach every route. `router.<verb>` registrations have no such limit.
 2. **Flow.** A route is step 1 (at its registration line), then each
    handler in order: middleware first, expanded only when its callees touch a
    story term, then the final handler traced over precise call edges in
    call-site order (`trace_flow`). Helpers (called from 3+ sites and calling
    only helpers) are collapsed into one line. Unresolved calls from the steps
    are listed as the places the flow leaves the repo.
+   A call through an interface or abstract class leads to each
+   implementation. Such a step ends with `inferred via OrderRepo, implemented
+   by SqlOrderRepo`, and every step below it ends with `inferred`. A test
+   implementation comes last, is marked `[test]` and is not followed.
+   When a depth or size limit keeps implementations out, a line under the
+   steps says that implementations may be missing. The call then stays in the
+   list of places where the flow leaves the repo, marked `implementations not
+   shown`. An interface call in middleware that is not expanded is marked the
+   same way.
 3. **Criteria.** Each criterion's concepts are matched against windows of
    one to three source lines of the traced steps (bodies, without the
    signature line). A concept is *key* when the code vocabulary has it and it
@@ -187,7 +352,15 @@ items under an "Acceptance criteria" heading or `AC<n>:` lines anywhere.
 Text output is the default; `--json` prints compact JSON with `entry`,
 `candidates` (each with an `id` for `--entry-id`), `steps`, `helpers`,
 `exits`, `criteria` (`status` plus `evidence` step, symbol, file, line and
-text, and the `missing` terms) and `mermaid`. Exit 1 when no entry matches.
+text, and the `missing` terms) and `mermaid`. Inferred steps, exits and
+criteria carry `"inferred": true`; a step also has its `reason`, and `test` for
+a test implementation. Helpers that only inferred steps call are listed in
+`inferred_helpers`, not in `helpers`; the text marks them `(inferred)`. When
+implementations were left out, the story and each such exit carry
+`"implementations_missing": true`. These keys are absent when they do not apply.
+An answer from a confirmed flow has the key on the story only.
+A criterion met only through an inferred step reads `found (inferred)`. Exit 1
+when no entry matches.
 The MCP equivalent is `trace_flow` with a `story` argument.
 
 **Confirmed flows.** `--confirm` stores the traced flow as a `path` memory
@@ -207,7 +380,13 @@ resolve in the same files. A match answers directly: the entry is marked
 `[cached; ...]` and a `Cached:` line names the memory, the match, the
 confirmation and reuse counts and the date (JSON: `cached`); the steps are
 located afresh, the criteria are judged against the current source, and the
-candidate, helper and exit lists are left out. Each hit adds a
+candidate, helper and exit lists are left out. When implementations were not
+part of the flow at the time it was confirmed, because of a limit or because
+middleware was not expanded, a line under the steps says that implementations
+may be missing (JSON: `"implementations_missing": true`); `--no-cache` lists
+the calls whose implementations are still left out. Flows confirmed by an
+earlier version do not carry this fact. A plain `--confirm` saves the stored flow again; confirm with
+`--no-cache --confirm` to trace the flow afresh and record it. Each hit adds a
 `memory_refs` row (reuse, and freshness for `cairn memory decay`). A
 confirmed flow whose symbol was renamed, moved or removed expires: its
 `valid_until` is set (with `successor_symbol` when exactly one successor
@@ -253,17 +432,26 @@ flow) re-runs each stored story from its entry and prints one health line —
 `unchanged`, `changed` (code inside the steps changed), `drifted` (steps
 added or removed, or a criterion found at confirmation is no longer found)
 or `broken` (a step no longer resolves) — with the missing, changed, new
-and removed steps, new gaps and criteria now found. It exits 1 when a flow
-drifted or broke; `--json` prints `{flows: [...]}`.
+and removed steps, new gaps and criteria now found. A flow confirmed with
+another `--max-depth` than the default 8 keeps that depth, and the recheck uses
+it; a `--max-depth` other than 8 on the recheck itself wins. A flow confirmed by
+an earlier version has no stored depth: give the depth on the recheck, or
+confirm the flow again with `--no-cache --confirm` and that depth. A flow
+confirmed without all implementations gets a line that says so, and
+`"implementations_missing": true` in JSON; this does not change its health.
+The command exits 1 when a flow drifted or broke; `--json` prints
+`{flows: [...]}`.
 
 **Flow skills.** Each confirmed flow renders to
 `.agents/skills/cairn-flow-<slug>/SKILL.md`: a description naming the
 capability, the Mermaid diagram, numbered steps linked to `file:line`, the
-business rules with their evidence, and the story. It carries the
+business rules with their evidence, and the story. When implementations were
+not part of the flow at the time it was confirmed, an `Incomplete` section says
+so and how to get the current flow. The skill carries the
 `cairn-version` stamp, is recorded in `.agents/.cairn-manifest.json` (owner
 `flows`) and is linked into `.claude/`, `.factory/` and `.zcode/` skill
 folders where cairn is installed. `cairn story --confirm`, MCP
-`record_memory` with `type=flow`, `cairn build` and `cairn update` (and
+`record_memory` with `type=flow`, `cairn index`, `cairn build` and `cairn update` (and
 `update --file`, which the post-edit hook runs, for flows with a step in that
 file) re-render a skill when its fingerprint changes. A flow that can no
 longer be re-derived keeps its skill, marked stale in its description and
@@ -444,7 +632,7 @@ contested).
 | `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`, `pre_search`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work. `session_start` reads the workspace and global install manifests and, when either is older than the binary, prints a notice asking the agent to offer `cairn install-agents --refresh` or `--refresh --all-workspaces` to the user |
 | `cairn version` | print the installed version |
 | `cairn upgrade [--check]` | detect the install channel from the installed files (installer manifest, uv/pipx/pip venv markers, cargo crates record) and run the matching upgrade command — an unreachable GitHub Releases or an unrecognized channel prints a manual hint and exits 1; `--check` only prints the installed and latest release versions. After an upgrade it prints the `install-agents --refresh` commands when agent files here were written by an older cairn |
-| `cairn sync` | re-index size/mtime-drifted files; with the hash embed backend the reindexed symbols' embed debt prints as "N symbol(s) awaiting embed — run `cairn embed`", and per-file errors exit 1 |
+| `cairn sync` | re-index size/mtime-drifted files, with the same graph as a fresh `cairn index` of those files; it finishes a sync that was stopped, uses existing SCIP index files but never starts an indexer, keeps files that a new `exclude` covers, and does not add routes or inferred links to an [older index](#inferred-links); with the hash embed backend the reindexed symbols' embed debt prints as "N symbol(s) awaiting embed — run `cairn embed`", and per-file errors exit 1; an unchanged file that only had to be parsed again and could not be read is reported once, waits without a further message, and is finished by the first `sync` that can read it |
 
 ### `cairn hooks`
 

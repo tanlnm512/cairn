@@ -92,8 +92,8 @@
           <text x="304" y="220" fill="#4f5d75">top 20 over symbols_fts</text>
           <text x="480" y="220" fill="#4f5d75">when fusion is on</text>
           <text x="480" y="236" fill="#4f5d75">or seeds are thin</text>
-          <text x="656" y="220" fill="#4f5d75">precise callers and</text>
-          <text x="656" y="236" fill="#4f5d75">callees, 20 per side</text>
+          <text x="656" y="220" fill="#4f5d75">precise callers and callees,</text>
+          <text x="656" y="236" fill="#4f5d75">20 per side · then inferred</text>
           <text x="216" y="492" fill="#4f5d75">verbatim, up to 400 lines</text>
           <text x="392" y="492" fill="#4f5d75">impact to depth 2,</text>
           <text x="392" y="508" fill="#4f5d75">top 5 callers</text>

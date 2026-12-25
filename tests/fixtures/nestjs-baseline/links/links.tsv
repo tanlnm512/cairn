@@ -1,0 +1,121 @@
+go/reader.go	go.reader	imports	3	0	web.strings	web/strings.js	web.strings	1	exact	
+go/reader.go	go.reader	contains	5	0	ReadAll	go/reader.go	ReadAll	5	exact	
+go/reader.go	ReadAll	calls	8	0	Load				ambiguous	
+go/reader.go	ReadAll	calls	8	0	append				ambiguous	
+go/reader.go	ReadAll	calls	10	0	Join				unresolved	
+go/reader.go	go.reader	contains	13	0	ReadConfig	go/reader.go	ReadConfig	13	exact	
+go/reader.go	ReadConfig	calls	14	0	OpenDisk	go/store.go	OpenDisk	17	exact	same_repo
+go/reader.go	ReadConfig	calls	15	0	ReadAll	go/reader.go	ReadAll	5	exact	same_file
+go/store.go	go.store	contains	3	5	Loader	go/store.go	Loader	3	exact	
+go/store.go	go.store	contains	7	5	DiskStore	go/store.go	DiskStore	7	exact	
+go/store.go	Load	calls	9	0	resolve	go/store.go	resolve	11	exact	same_file
+go/store.go	DiskStore	contains	9	0	Load	go/store.go	Load	9	exact	
+go/store.go	DiskStore	contains	11	0	resolve	go/store.go	resolve	11	exact	
+go/store.go	go.store	contains	13	5	MemStore	go/store.go	MemStore	13	exact	
+go/store.go	MemStore	contains	15	0	Load	go/store.go	Load	15	exact	
+go/store.go	go.store	contains	17	0	OpenDisk	go/store.go	OpenDisk	17	exact	
+java/Bookkeeper.java	java.Bookkeeper	contains	3	0	Bookkeeper	java/Bookkeeper.java	Bookkeeper	3	exact	
+java/Bookkeeper.java	Bookkeeper	contains	4	4	ledger	java/Bookkeeper.java	Bookkeeper.ledger	4	exact	
+java/Bookkeeper.java	Bookkeeper	contains	10	4	book	java/Bookkeeper.java	Bookkeeper.book	10	exact	
+java/Bookkeeper.java	Bookkeeper.book	calls	11	0	append				ambiguous	
+java/Bookkeeper.java	Bookkeeper	contains	14	4	standard	java/Bookkeeper.java	Bookkeeper.standard	14	exact	
+java/Bookkeeper.java	Bookkeeper.standard	calls	15	0	Bookkeeper	java/Bookkeeper.java	Bookkeeper	3	exact	same_file
+java/Bookkeeper.java	Bookkeeper.standard	calls	15	0	FileLedger	java/FileLedger.java	FileLedger	3	exact	same_repo
+java/FileLedger.java	java.FileLedger	contains	3	0	FileLedger	java/FileLedger.java	FileLedger	3	exact	
+java/FileLedger.java	FileLedger	implements	3	0	Ledger	java/Ledger.java	Ledger	3	exact	same_repo
+java/FileLedger.java	FileLedger	contains	4	4	append	java/FileLedger.java	FileLedger.append	4	exact	
+java/FileLedger.java	FileLedger.append	calls	5	0	flush	java/FileLedger.java	FileLedger.flush	8	exact	same_file
+java/FileLedger.java	FileLedger	contains	8	4	flush	java/FileLedger.java	FileLedger.flush	8	exact	
+java/FileLedger.java	FileLedger.flush	calls	9	0	println				unresolved	
+java/Ledger.java	java.Ledger	contains	3	0	Ledger	java/Ledger.java	Ledger	3	exact	
+java/Ledger.java	Ledger	contains	4	4	append	java/Ledger.java	Ledger.append	4	exact	
+python/report.py	python.report	imports	1	0	python.shapes	python/shapes.py	python.shapes	1	exact	
+python/report.py	python.report	imports	1	0	python.shapes	python/shapes.py	python.shapes	1	exact	
+python/report.py	python.report	contains	4	0	total_area	python/report.py	total_area	4	exact	
+python/report.py	total_area	calls	5	0	square_area	python/report.py	square_area	8	exact	same_file
+python/report.py	total_area	calls	5	0	sum				unresolved	
+python/report.py	python.report	contains	8	0	square_area	python/report.py	square_area	8	exact	
+python/report.py	square_area	calls	9	0	Square	python/shapes.py	Square	9	exact	import
+python/report.py	square_area	calls	10	0	area	python/shapes.py	Square.area	13	exact	receiver
+python/report.py	python.report	contains	13	0	summary	python/report.py	summary	13	exact	
+python/report.py	summary	calls	14	0	describe	python/shapes.py	Shape.describe	5	exact	same_repo
+python/report.py	summary	calls	14	0	unit_square	python/shapes.py	unit_square	17	exact	import
+python/shapes.py	python.shapes	contains	1	0	Shape	python/shapes.py	Shape	1	exact	
+python/shapes.py	Shape	contains	2	4	area	python/shapes.py	Shape.area	2	exact	
+python/shapes.py	Shape	contains	5	4	describe	python/shapes.py	Shape.describe	5	exact	
+python/shapes.py	Shape.describe	calls	6	0	area	python/shapes.py	Shape.area	2	exact	receiver
+python/shapes.py	python.shapes	contains	9	0	Square	python/shapes.py	Square	9	exact	
+python/shapes.py	Square	extends	9	0	Shape	python/shapes.py	Shape	1	exact	same_file
+python/shapes.py	Square	contains	10	4	__init__	python/shapes.py	Square.__init__	10	exact	
+python/shapes.py	Square	contains	13	4	area	python/shapes.py	Square.area	13	exact	
+python/shapes.py	python.shapes	contains	17	0	unit_square	python/shapes.py	unit_square	17	exact	
+python/shapes.py	unit_square	calls	18	0	Square	python/shapes.py	Square	9	exact	same_file
+rust/counter.rs	rust.counter	contains	1	0	Tally	rust/counter.rs	Tally	1	exact	
+rust/counter.rs	Tally	contains	2	4	bump	rust/counter.rs	Tally.bump	2	exact	
+rust/counter.rs	rust.counter	contains	5	0	Counter	rust/counter.rs	Counter	5	exact	
+rust/counter.rs	rust.counter	contains	9	0	impl Counter	rust/counter.rs	impl Counter	9	exact	
+rust/counter.rs	Counter	contains	10	4	new	rust/counter.rs	Counter.new	10	exact	
+rust/counter.rs	rust.counter	contains	15	0	impl Counter	rust/counter.rs	impl Counter	15	exact	
+rust/counter.rs	Counter	contains	16	4	bump	rust/counter.rs	Counter.bump	16	exact	
+rust/counter.rs	rust.counter	contains	22	0	bump_twice	rust/counter.rs	bump_twice	22	exact	
+rust/counter.rs	bump_twice	calls	23	22	new	rust/counter.rs	Counter.new	10	exact	receiver
+rust/counter.rs	bump_twice	calls	24	4	bump				unresolved	
+rust/counter.rs	bump_twice	calls	25	4	bump				unresolved	
+web/plain.js	web.plain	calls	1	0	require				unresolved	
+web/plain.js	web.plain	contains	1	8	shorten	web/plain.js	plain.shorten	1	exact	
+web/plain.js	web.plain	contains	3	0	Panel	web/plain.js	plain.Panel	3	exact	
+web/plain.js	plain.Panel	contains	4	2	open	web/plain.js	plain.Panel.open	4	exact	
+web/plain.js	plain.Panel.open	calls	5	0	log	web/plain.js	plain.Panel.log	8	exact	receiver
+web/plain.js	plain.Panel.open	calls	5	0	shorten	web/plain.js	plain.shorten	1	exact	same_file
+web/plain.js	plain.Panel	contains	8	2	log	web/plain.js	plain.Panel.log	8	exact	
+web/plain.js	web.plain	contains	13	0	makePanel	web/plain.js	plain.makePanel	13	exact	
+web/plain.js	plain.makePanel	calls	14	0	Panel	web/plain.js	plain.Panel	3	exact	same_file
+web/plain.js	web.plain	contains	17	0	openPanel	web/plain.js	plain.openPanel	17	exact	
+web/plain.js	plain.openPanel	calls	18	0	makePanel	web/plain.js	plain.makePanel	13	exact	same_file
+web/plain.js	plain.openPanel	calls	19	0	open	web/plain.js	plain.Panel.open	4	exact	same_file
+web/strings.js	web.strings	contains	1	0	shorten	web/strings.js	strings.shorten	1	exact	
+web/strings.js	strings.shorten	calls	2	0	slice				unresolved	
+web/strings.js	strings.shorten	calls	2	0	trimEnd	web/strings.js	strings.trimEnd	5	exact	same_file
+web/strings.js	web.strings	contains	5	0	trimEnd	web/strings.js	strings.trimEnd	5	exact	
+web/strings.js	strings.trimEnd	calls	6	0	replace				unresolved	
+web/untyped.ts	web.untyped	imports	2	0	web.widgets	web/widgets.ts	web.widgets	1	exact	
+web/untyped.ts	web.untyped	contains	4	7	drawUndeclared	web/untyped.ts	untyped.drawUndeclared	4	exact	
+web/untyped.ts	untyped.drawUndeclared	calls	5	0	render				ambiguous	
+web/untyped.ts	web.untyped	contains	8	7	drawAny	web/untyped.ts	untyped.drawAny	8	exact	
+web/untyped.ts	untyped.drawAny	calls	9	0	render				ambiguous	
+web/untyped.ts	web.untyped	contains	12	7	spinUnknown	web/untyped.ts	untyped.spinUnknown	12	exact	
+web/untyped.ts	untyped.spinUnknown	calls	13	0	spin	web/widgets.ts	widgets.Gadget.spin	20	exact	import
+web/untyped.ts	web.untyped	contains	16	7	drawParameter	web/untyped.ts	untyped.drawParameter	16	exact	
+web/untyped.ts	untyped.drawParameter	calls	17	0	render				ambiguous	
+web/untyped.ts	web.untyped	contains	20	7	spinBounded	web/untyped.ts	untyped.spinBounded	20	exact	
+web/untyped.ts	untyped.spinBounded	calls	21	0	spin	web/widgets.ts	widgets.Gadget.spin	20	exact	import
+web/untyped.ts	web.untyped	contains	24	7	drawInline	web/untyped.ts	untyped.drawInline	24	exact	
+web/untyped.ts	untyped.drawInline	calls	25	0	render				ambiguous	
+web/untyped.ts	web.untyped	contains	28	7	drawEither	web/untyped.ts	untyped.drawEither	28	exact	
+web/untyped.ts	untyped.drawEither	calls	29	0	render				ambiguous	
+web/untyped.ts	web.untyped	contains	32	7	spinInferred	web/untyped.ts	untyped.spinInferred	32	exact	
+web/untyped.ts	untyped.spinInferred	calls	33	0	pickGadget	web/untyped.ts	untyped.pickGadget	37	exact	same_file
+web/untyped.ts	untyped.spinInferred	calls	34	0	spin	web/widgets.ts	widgets.Gadget.spin	20	exact	import
+web/untyped.ts	web.untyped	contains	37	7	pickGadget	web/untyped.ts	untyped.pickGadget	37	exact	
+web/untyped.ts	untyped.pickGadget	calls	38	0	Gadget	web/widgets.ts	widgets.Gadget	15	exact	import
+web/widgets.ts	web.widgets	contains	1	7	Widget	web/widgets.ts	widgets.Widget	1	exact	
+web/widgets.ts	widgets.Widget	contains	2	2	render	web/widgets.ts	widgets.Widget.render	2	exact	
+web/widgets.ts	widgets.Widget.render	calls	3	0	frame	web/widgets.ts	widgets.Widget.frame	10	exact	receiver
+web/widgets.ts	widgets.Widget.render	calls	3	0	title	web/widgets.ts	widgets.Widget.title	6	exact	receiver
+web/widgets.ts	widgets.Widget	contains	6	2	title	web/widgets.ts	widgets.Widget.title	6	exact	
+web/widgets.ts	widgets.Widget	contains	10	2	frame	web/widgets.ts	widgets.Widget.frame	10	exact	
+web/widgets.ts	web.widgets	contains	15	7	Gadget	web/widgets.ts	widgets.Gadget	15	exact	
+web/widgets.ts	widgets.Gadget	contains	16	2	render	web/widgets.ts	widgets.Gadget.render	16	exact	
+web/widgets.ts	widgets.Gadget	contains	20	2	spin	web/widgets.ts	widgets.Gadget.spin	20	exact	
+web/widgets.ts	widgets.LabelledWidget	extends	25	0	Widget	web/widgets.ts	widgets.Widget	1	exact	same_file
+web/widgets.ts	web.widgets	contains	25	7	LabelledWidget	web/widgets.ts	widgets.LabelledWidget	25	exact	
+web/widgets.ts	widgets.LabelledWidget	contains	26	2	caption	web/widgets.ts	widgets.LabelledWidget.caption	26	exact	
+web/widgets.ts	widgets.LabelledWidget.caption	calls	27	0	suffix	web/widgets.ts	widgets.LabelledWidget.suffix	30	exact	receiver
+web/widgets.ts	widgets.LabelledWidget.caption	calls	27	0	title	web/widgets.ts	widgets.Widget.title	6	exact	receiver
+web/widgets.ts	widgets.LabelledWidget	contains	30	2	suffix	web/widgets.ts	widgets.LabelledWidget.suffix	30	exact	
+web/widgets.ts	web.widgets	contains	35	7	Board	web/widgets.ts	widgets.Board	35	exact	
+web/widgets.ts	widgets.Board	contains	36	2	gadget	web/widgets.ts	widgets.Board.gadget	36	exact	
+web/widgets.ts	widgets.SpinningBoard	extends	39	0	Board	web/widgets.ts	widgets.Board	35	exact	same_file
+web/widgets.ts	web.widgets	contains	39	7	SpinningBoard	web/widgets.ts	widgets.SpinningBoard	39	exact	
+web/widgets.ts	widgets.SpinningBoard	contains	40	2	play	web/widgets.ts	widgets.SpinningBoard.play	40	exact	
+web/widgets.ts	widgets.SpinningBoard.play	calls	41	0	spin	web/widgets.ts	widgets.Gadget.spin	20	exact	same_file

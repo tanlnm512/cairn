@@ -223,6 +223,7 @@ impl<T: GenericTier> Walk<'_, T> {
             receiver_type: self.call_receiver(function_node),
             call_arity: self.argument_count(node),
             generic_tier: true,
+            declared: None,
         })
     }
 

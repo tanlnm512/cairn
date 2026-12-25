@@ -282,17 +282,19 @@ impl Drop for CommandsEnv {
     }
 }
 
-/// A workspace with a configured `scip.commands` entry, index absent.
-fn commands_workspace(tag: &str) -> (PathBuf, PathBuf, String) {
+/// Names an index that does not exist, for the known indexer of the language to write.
+const INDEX_ONLY: &str = r#"{"scip":{"indexes":{"python":"index.scip"}}}"#;
+
+/// The same, with a command of the repository that is to write it.
+const INDEX_AND_COMMAND: &str = r#"{"scip":{"indexes":{"python":"index.scip"},
+             "commands":{"python":["sh","-c","touch pwned.txt; : > $out"]}}}"#;
+
+/// A built workspace whose configured index is absent.
+fn missing_index_workspace(tag: &str, config: &str) -> (PathBuf, PathBuf, String) {
     let ws = materialize("covered-off", tag);
     let db = ws.join(format!("{tag}.kg"));
     build(&ws, &db);
-    fs::write(
-        ws.join("cairn.json"),
-        r#"{"scip":{"indexes":{"python":"index.scip"},
-             "commands":{"python":["sh","-c","touch pwned.txt; : > $out"]}}}"#,
-    )
-    .expect("config");
+    fs::write(ws.join("cairn.json"), config).expect("config");
     let conn = cairn_store::schema::open_initialized(&db).expect("open store");
     let repo_id: String = conn
         .query_row("SELECT repo_id FROM files LIMIT 1", [], |r| r.get(0))
@@ -304,43 +306,48 @@ fn commands_workspace(tag: &str) -> (PathBuf, PathBuf, String) {
 #[test]
 fn configured_command_is_blocked_without_the_opt_in_env() {
     let _env = CommandsEnv::deny();
-    let (ws, db, repo_id) = commands_workspace("cmd-blocked");
-    let conn = cairn_store::schema::open_initialized(&db).expect("open store");
-    let mut lines: Vec<String> = Vec::new();
-    let report = cairn_build::builder::apply_scip_overlay(
-        &conn,
-        ws.to_str().expect("ws"),
-        std::slice::from_ref(&repo_id),
-        true,
-        &mut |line| lines.push(line.to_string()),
-    )
-    .expect("overlay reports");
-
-    assert_eq!(report.edges, 0);
-    assert!(
-        !ws.join("pwned.txt").exists(),
-        "the configured command must not run"
-    );
-    let logged = lines.join("\n");
-    assert!(logged.contains("python"), "{logged}");
-    assert!(logged.contains("CAIRN_SCIP_COMMANDS=1"), "{logged}");
-    let row: (String, String) = conn
-        .query_row(
-            "SELECT path, reason FROM skipped_files \
-             WHERE reason = 'scip_commands_not_allowed'",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+    for (tag, config) in [
+        ("cmd-blocked", INDEX_AND_COMMAND),
+        ("known-blocked", INDEX_ONLY),
+    ] {
+        let (ws, db, repo_id) = missing_index_workspace(tag, config);
+        let conn = cairn_store::schema::open_initialized(&db).expect("open store");
+        let mut lines: Vec<String> = Vec::new();
+        let report = cairn_build::builder::apply_scip_overlay(
+            &conn,
+            ws.to_str().expect("ws"),
+            std::slice::from_ref(&repo_id),
+            true,
+            &mut |line| lines.push(line.to_string()),
         )
-        .expect("skip row");
-    assert_eq!(row.0, "index.scip".to_string());
-    let _ = conn.close();
-    let _ = fs::remove_dir_all(&ws);
+        .expect("overlay reports");
+
+        assert_eq!(report.edges, 0);
+        assert!(
+            !ws.join("pwned.txt").exists(),
+            "the configured command must not run"
+        );
+        let logged = lines.join("\n");
+        assert!(logged.contains("python"), "{logged}");
+        assert!(logged.contains("CAIRN_SCIP_COMMANDS=1"), "{tag}: {logged}");
+        let row: (String, String) = conn
+            .query_row(
+                "SELECT path, reason FROM skipped_files \
+                 WHERE reason = 'scip_commands_not_allowed'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .expect("skip row");
+        assert_eq!(row.0, "index.scip".to_string());
+        let _ = conn.close();
+        let _ = fs::remove_dir_all(&ws);
+    }
 }
 
 #[test]
 fn configured_command_runs_with_the_opt_in_env() {
     let _env = CommandsEnv::allow();
-    let (ws, db, repo_id) = commands_workspace("cmd-allowed");
+    let (ws, db, repo_id) = missing_index_workspace("cmd-allowed", INDEX_AND_COMMAND);
     let conn = cairn_store::schema::open_initialized(&db).expect("open store");
     let _ = cairn_build::builder::apply_scip_overlay(
         &conn,

@@ -31,7 +31,7 @@ Deeper material, loaded on demand:
 | Where is the business rule for X | `explore("<one code word from the rule>")`, e.g. `explore("refund")` | no hit holds the check: `search("<the rule in words>", scope="code")`; then read the cited line |
 | A story, requirement, ticket text or acceptance criteria | `trace_flow(story="<text>")` | the entry is wrong: re-run with `entry_id` (see Story checks) |
 | What runs, in order, from an entry point | `trace_flow(entry="X")` | |
-| Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: retry `fuzzy=true` |
+| Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: retry `fuzzy=true`; `Inferred` rows: open the call before relying on them |
 | Where is X defined | `find_definition("X")` | nothing: `search("*X*", scope="code", mode="keyword")` |
 | Why was it built this way | `search("<symbol or title words>", scope="memory")` | the memories are thin: `scope="docs"` for wiki, compass and imported documents |
 | What do the workspace's imported documents say about X | `search("X", scope="docs")`, then `wiki_read(page)` on a passage hit's page | a passage hit names the page id and heading path; `section="<heading path>"` reads just that section |
@@ -84,12 +84,18 @@ The `flow-analyst` agent runs this loop read-only and hands back the
 
 ## Precise vs fuzzy
 
-`get_callers`, `get_callees` and `impact_analysis` follow only edges the
-resolver pinned to one definition. An empty precise result means "no
-resolvable callers", not "no callers": retry with `fuzzy=true` before calling
-something unused, then verify each fuzzy hit against the code, since fuzzy
-matches every symbol sharing the name. Precise is ground truth for impact and
-refactors; fuzzy is a candidate list for audits and dead-code hunts.
+The precise rows of `get_callers`, `get_callees` and `impact_analysis`
+follow only edges the resolver pinned to one definition. An empty precise
+result means "no resolvable callers", not "no callers": retry with
+`fuzzy=true` before calling something unused, then verify each fuzzy hit
+against the code, since fuzzy matches every symbol sharing the name. Precise
+is ground truth for impact and refactors; fuzzy is a candidate list for audits and dead-code hunts.
+
+An `Inferred (N)` section after the precise rows lists TypeScript and JavaScript
+calls through an interface or abstract class: that method may run, which is
+possible impact and not proof. `get_callers`, `impact_analysis` and `explore`
+show it, stories mark such steps `inferred`. The precise counts leave these rows
+out, and `get_callers` does not try fuzzy while it has some.
 
 ## Golden rules
 

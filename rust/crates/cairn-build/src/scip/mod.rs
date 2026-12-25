@@ -7,6 +7,7 @@ pub mod proto;
 
 pub mod importer;
 pub mod indexers;
+pub mod overlay;
 
 use std::path::{Path, PathBuf};
 

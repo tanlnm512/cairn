@@ -8,10 +8,10 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use yaml_rust2::Yaml;
 
-use super::path_cache::{self, Hit, Located, PathStep, Provenance};
+use super::path_cache::{self, CriterionRecord, Hit, Located, PathStep, Provenance};
 use super::story::{
-    Sources, Step, StoryFlow, StoryOptions, cached_entry, fingerprint, mermaid, replay, step_hash,
-    story_flow, trace_entry,
+    CONFIRMED_WITHOUT_IMPLEMENTATIONS, DEFAULT_MAX_DEPTH, Inferred, Sources, Step, StoryFlow,
+    StoryOptions, cached_entry, fingerprint, mermaid, replay, step_hash, story_flow, trace_entry,
 };
 use super::story_entry::Candidate;
 use super::story_gaps::{Status, judge};
@@ -33,8 +33,10 @@ pub struct ConfirmedFlow {
     /// False once a step failed to resolve and the path cache expired the flow.
     pub current: bool,
     steps: Vec<PathStep>,
-    criteria: BTreeMap<String, String>,
+    criteria: BTreeMap<String, CriterionRecord>,
     fingerprint: Option<String>,
+    implementations_missing: bool,
+    max_depth: Option<i64>,
     timestamp: String,
 }
 
@@ -49,7 +51,16 @@ impl ConfirmedFlow {
                         return None;
                     };
                     let field = |key: &str| hash.get(&ys(key)).and_then(Yaml::as_str);
-                    Some((field("id")?.to_string(), field("status")?.to_string()))
+                    let id = field("id")?.to_string();
+                    let record = CriterionRecord {
+                        id: id.clone(),
+                        status: field("status")?.to_string(),
+                        inferred: hash
+                            .get(&ys("inferred"))
+                            .and_then(Yaml::as_bool)
+                            .unwrap_or(false),
+                    };
+                    Some((id, record))
                 })
                 .collect(),
             _ => BTreeMap::new(),
@@ -67,6 +78,8 @@ impl ConfirmedFlow {
             steps: path_cache::steps_of(concept),
             criteria,
             fingerprint: concept.ext_str("path_fingerprint").map(str::to_string),
+            implementations_missing: path_cache::lacks_implementations(concept),
+            max_depth: path_cache::traced_depth(concept),
             timestamp: concept.timestamp.clone().unwrap_or_default(),
         }
     }
@@ -148,6 +161,8 @@ fn hit(flow: &ConfirmedFlow, located: Vec<Located>) -> Hit {
         },
         steps: flow.steps.clone(),
         located,
+        implementations_missing: flow.implementations_missing,
+        max_depth: flow.max_depth,
     }
 }
 
@@ -156,7 +171,7 @@ fn missing(flow: &ConfirmedFlow, located: &[Option<Located>]) -> Vec<String> {
         .iter()
         .zip(located)
         .filter(|(_, found)| found.is_none())
-        .map(|(step, _)| format!("{} ({})", step.symbol, step.file))
+        .map(|(step, _)| step_key(&step.symbol, &step.file, step.inferred.as_ref()))
         .collect()
 }
 
@@ -220,6 +235,8 @@ pub struct Recheck {
     pub resolved: Vec<String>,
     /// False for a flow confirmed before its story and fingerprint were stored.
     pub baseline: bool,
+    /// Implementations were not part of the flow when it was confirmed.
+    pub implementations_missing: bool,
 }
 
 impl Recheck {
@@ -249,6 +266,9 @@ impl Recheck {
                 out.push(format!("  {label}: {}", items.join("; ")));
             }
         }
+        if self.implementations_missing {
+            out.push(format!("  {CONFIRMED_WITHOUT_IMPLEMENTATIONS}"));
+        }
         if !self.baseline {
             out.push(
                 "  no stored story or fingerprint: confirm the story again to record one"
@@ -259,7 +279,7 @@ impl Recheck {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut out = json!({
             "memory": self.memory,
             "title": self.title,
             "skill": format!("cairn-flow-{}", self.slug),
@@ -271,7 +291,11 @@ impl Recheck {
             "new_gaps": self.new_gaps,
             "resolved": self.resolved,
             "baseline": self.baseline,
-        })
+        });
+        if self.implementations_missing {
+            out["implementations_missing"] = json!(true);
+        }
+        out
     }
 }
 
@@ -299,6 +323,8 @@ fn stored_entry(hit_steps: &[PathStep], located: &[Option<Located>]) -> Option<C
         },
         steps: hit_steps.to_vec(),
         located: all?,
+        implementations_missing: false,
+        max_depth: None,
     })
 }
 
@@ -312,8 +338,14 @@ fn fresh_trace(
     located: &[Option<Located>],
     max_depth: i64,
 ) -> Result<Option<StoryFlow>, rusqlite::Error> {
+    // Two applications can share a route label, so an entry found again is named by its id.
+    let entry_id = located
+        .first()
+        .and_then(|first| first.as_ref())
+        .map(|first| first.entry_id.as_str());
     let opts = StoryOptions {
         entry: Some(entry_name(&flow.entry)),
+        entry_id,
         candidates: 0,
         max_depth,
         bundle: Some(bundle),
@@ -334,8 +366,11 @@ fn fresh_trace(
     }
 }
 
-fn step_key(symbol: &str, file: &str) -> String {
-    format!("{symbol} ({file})")
+fn step_key(symbol: &str, file: &str, inferred: Option<&Inferred>) -> String {
+    let mark = inferred
+        .map(|mark| format!(" inferred{}", mark.details()))
+        .unwrap_or_default();
+    format!("{symbol} ({file}){mark}")
 }
 
 /// Re-run a confirmed flow's story against the current code and compare it with what was
@@ -348,6 +383,11 @@ pub fn recheck(
     flow: &ConfirmedFlow,
     max_depth: i64,
 ) -> Result<Recheck, rusqlite::Error> {
+    // The caller's default stands for "as deep as confirmed".
+    let max_depth = match flow.max_depth {
+        Some(confirmed) if max_depth == DEFAULT_MAX_DEPTH => confirmed,
+        _ => max_depth,
+    };
     let mut sources = Sources::new(conn, workspace)?;
     let located = anchor(conn, &mut sources, flow);
     let mut out = Recheck {
@@ -362,6 +402,7 @@ pub fn recheck(
         new_gaps: Vec::new(),
         resolved: Vec::new(),
         baseline: flow.story.is_some() && flow.fingerprint.is_some(),
+        implementations_missing: flow.implementations_missing,
     };
     if out.missing.is_empty() {
         let all: Vec<Located> = located.iter().flatten().cloned().collect();
@@ -379,17 +420,17 @@ pub fn recheck(
                 let stored: BTreeSet<String> = flow
                     .steps
                     .iter()
-                    .map(|s| step_key(&s.symbol, &s.file))
+                    .map(|s| step_key(&s.symbol, &s.file, s.inferred.as_ref()))
                     .collect();
                 let now: BTreeSet<String> = fresh
                     .steps()
                     .iter()
-                    .map(|s| step_key(&s.symbol, &s.file))
+                    .map(|s| step_key(&s.symbol, &s.file, s.inferred.as_ref()))
                     .collect();
                 out.added = now.difference(&stored).cloned().collect();
                 out.removed = stored.difference(&now).cloned().collect();
                 for verdict in fresh.verdicts() {
-                    let was = flow.criteria.get(&verdict.id).map(String::as_str);
+                    let was = flow.criteria.get(&verdict.id).map(|c| c.status.as_str());
                     let text = fresh.criterion(&verdict.id).unwrap_or("");
                     let line = format!("{} {text}", verdict.id);
                     match verdict.status {
@@ -447,12 +488,13 @@ pub fn flow_skill(
         memory: flow.memory.clone(),
         fingerprint: None,
         stale: None,
+        implementations_missing: flow.implementations_missing,
         mermaid: None,
         steps: Vec::new(),
         rules: Vec::new(),
         story: flow.story.clone(),
     };
-    let rule = |id: &str, status: &str, evidence: Option<String>| FlowDocRule {
+    let rule = |id: &str, status: &str, inferred: bool, evidence: Option<String>| FlowDocRule {
         id: id.to_string(),
         text: story
             .criteria
@@ -460,7 +502,11 @@ pub fn flow_skill(
             .find(|c| c.id == id)
             .map(|c| c.text.clone())
             .unwrap_or_default(),
-        status: status.to_string(),
+        status: if inferred {
+            format!("{status} (inferred)")
+        } else {
+            status.to_string()
+        },
         evidence,
     };
     if gone.is_empty() {
@@ -480,7 +526,7 @@ pub fn flow_skill(
                 link: sources
                     .workspace_path(&at.row.repo, &s.file)
                     .map(|rel| format!("../../../{rel}#L{}", s.line)),
-                role: role_text(s.role, &s.detail),
+                role: role_text(s.role, &s.detail, s.inferred.as_ref()),
             })
             .collect();
         doc.rules = judge(&story, &steps, &vocab)
@@ -496,7 +542,7 @@ pub fn flow_skill(
                         e.text.trim()
                     )
                 });
-                rule(&v.id, status_text(&v.status), evidence)
+                rule(&v.id, status_text(&v.status), v.inferred, evidence)
             })
             .collect();
     } else {
@@ -511,13 +557,13 @@ pub fn flow_skill(
                 symbol: s.symbol.clone(),
                 location: format!("{}:{}", s.file, s.line),
                 link: None,
-                role: role_text(&s.role, &s.detail),
+                role: role_text(&s.role, &s.detail, s.inferred.as_ref()),
             })
             .collect();
         doc.rules = flow
             .criteria
-            .iter()
-            .map(|(id, status)| rule(id, status, None))
+            .values()
+            .map(|c| rule(&c.id, &c.status, c.inferred, None))
             .collect();
     }
     Ok(FlowSkill {
@@ -536,7 +582,10 @@ fn status_text(status: &Status) -> &'static str {
     }
 }
 
-fn role_text(role: &str, detail: &str) -> String {
+fn role_text(role: &str, detail: &str, inferred: Option<&Inferred>) -> String {
+    if let Some(mark) = inferred {
+        return format!("inferred{}", mark.details());
+    }
     match (role, detail) {
         ("call" | "result", _) => String::new(),
         (role, "") => role.to_string(),

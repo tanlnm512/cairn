@@ -72,6 +72,28 @@ pub(super) fn record_full_build(
     );
 }
 
+/// Register `workspace` when `db` is its own store in the cairn home.
+pub(super) fn register_default_store(workspace: &str, db: &str) {
+    if same_store(Path::new(db), &home_default_store(Path::new(workspace)))
+        && let Err(e) = store_paths::register_workspace(Path::new(workspace))
+    {
+        eprintln!("Warning: could not register workspace {workspace}: {e}");
+    }
+}
+
+/// The resolved line of a summary; `contains` edges stay out because they are exact by construction.
+pub(super) fn resolved_share(exact: i64, ambiguous: i64, unresolved: i64) -> String {
+    let exact_share = (100 * exact)
+        .checked_div(exact + ambiguous + unresolved)
+        .unwrap_or(0);
+    format!(
+        "edges resolved: {} exact ({exact_share}%)  ·  {} ambiguous  ·  {} unresolved",
+        fmt_int(exact),
+        fmt_int(ambiguous),
+        fmt_int(unresolved)
+    )
+}
+
 /// build handler: full rebuild into the store (staging swaps atomically).
 pub(super) fn build(args: BuildArgs) -> ExitCode {
     if args.staging && args.repo.is_some() {
@@ -183,28 +205,14 @@ pub(super) fn build(args: BuildArgs) -> ExitCode {
                 kv_pairs.push(("scip".into(), scip_text));
             }
             let resolution = &summary.resolution;
-            // The resolved share is taken over reference edges; `contains` edges are exact by construction.
-            let reference_edges =
-                (resolution.exact + resolution.ambiguous + resolution.unresolved) as i64;
-            let exact = resolution.exact as i64;
-            let exact_share = if reference_edges > 0 {
-                100 * exact / reference_edges
-            } else {
-                0
-            };
-            let mut subtitle_parts = vec![
-                format!(
-                    "edges resolved: {} exact ({}%)",
-                    fmt_int(exact),
-                    exact_share
-                ),
-                format!("{} ambiguous", fmt_int(resolution.ambiguous as i64)),
-                format!("{} unresolved", fmt_int(resolution.unresolved as i64)),
-            ];
+            let mut subtitle = resolved_share(
+                resolution.exact as i64,
+                resolution.ambiguous as i64,
+                resolution.unresolved as i64,
+            );
             if args.staging {
-                subtitle_parts.push(format!("atomic swap → {db}"));
+                subtitle.push_str(&format!("  ·  atomic swap → {db}"));
             }
-            let subtitle = subtitle_parts.join("  ·  ");
             rail.close("Done");
             rail::summary_panel(
                 &format!("Built graph in {:.1}s", started.elapsed().as_secs_f64()),
@@ -214,11 +222,11 @@ pub(super) fn build(args: BuildArgs) -> ExitCode {
                     .collect::<Vec<_>>(),
                 Some(&subtitle),
             );
-            if args.repo.is_none()
-                && same_store(Path::new(&db), &home_default_store(Path::new(&workspace)))
-                && let Err(e) = store_paths::register_workspace(Path::new(&workspace))
-            {
-                eprintln!("Warning: could not register workspace {workspace}: {e}");
+            if let Some(note) = summary.links.missing_links_note() {
+                eprintln!("{note}");
+            }
+            if args.repo.is_none() {
+                register_default_store(&workspace, &db);
             }
             record_full_build(&db, started, &summary, &timings);
             refresh_flow_skills(
@@ -278,6 +286,11 @@ pub(super) fn import_scip(args: ImportScipArgs) -> ExitCode {
             record.documents, args.scip_file
         ));
     }
+    // A call that now has an exact target must lose its inferred links.
+    let links = match cairn_build::links::rebuild(&conn, &workspace) {
+        Ok(links) => links,
+        Err(message) => return command_error(&format!("link refresh failed: {message}")),
+    };
     if args.with_closure
         && let Err(message) = cairn_build::closure::build_transitive_closure(&mut conn, 4)
     {
@@ -298,6 +311,9 @@ pub(super) fn import_scip(args: ImportScipArgs) -> ExitCode {
         skipped_note,
         args.scip_file
     );
+    if let Some(note) = links.missing_links_note() {
+        eprintln!("{note}");
+    }
     ExitCode::SUCCESS
 }
 
@@ -553,6 +569,9 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
                 "{awaiting} symbol(s) awaiting embed — run `cairn embed`"
             ));
         }
+        if let Some(note) = result.links.missing_links_note() {
+            eprintln!("{note}");
+        }
         let code = if result.errors.is_empty() {
             ExitCode::SUCCESS
         } else {
@@ -665,6 +684,9 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
             "{} symbol(s) awaiting embed — run `cairn embed`",
             summary.symbols_awaiting_embed
         ));
+    }
+    if let Some(note) = summary.links.missing_links_note() {
+        eprintln!("{note}");
     }
     let elapsed = started.elapsed();
     crate::cmds_lifecycle::record_build_run(

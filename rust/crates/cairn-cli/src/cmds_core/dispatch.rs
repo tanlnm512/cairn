@@ -3,9 +3,11 @@
 use super::args::{CoreCommand, DataflowCommand};
 use super::ask_context_review::{context, review};
 use super::build_update::{build, checkpoint, import_scip, stats, update};
+use super::census::census;
 use super::dataflow_viz::{dataflow_build, dataflow_lookup, viz};
 use super::graph_read::{callees, callers, deps, find_def, impact, path, tree};
 use super::grep_map_rationale_blast::{blast, grep, map, rationale};
+use super::index::index;
 use super::init_config::{config, init};
 use super::search::search;
 use super::semantic_embed::embed;
@@ -53,6 +55,8 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
     match command {
         CoreCommand::Init(args) => init(args),
         CoreCommand::Config(args) => config(args),
+        CoreCommand::Index(args) => index(args),
+        CoreCommand::Census(args) => census(args),
         CoreCommand::Build(args) => build(args),
         CoreCommand::ImportScip(args) => import_scip(args),
         CoreCommand::Stats(args) => stats(args),

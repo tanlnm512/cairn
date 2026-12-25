@@ -4,6 +4,8 @@ use rusqlite::Connection;
 
 mod cross_repo;
 pub(crate) mod impact;
+pub mod inferred;
+pub mod inferred_impact;
 mod lexical;
 mod symbol_path;
 #[cfg(test)]

@@ -10,6 +10,10 @@ use super::shared::{
 };
 use crate::cli_paths::db_arg;
 use crate::display;
+use cairn_parse::parser_web::language_for_suffix;
+use cairn_query::graph::inferred::{concerns_web_code, older_index_note};
+use cairn_query::tools_flow::{ConfirmedFlow, StoryFlow};
+use rusqlite::Connection;
 
 fn read_stdin() -> Result<String, String> {
     let mut text = String::new();
@@ -36,6 +40,43 @@ fn knowledge_path(args: &StoryArgs) -> String {
             .to_string_lossy()
             .into_owned()
     })
+}
+
+fn note_older_index(conn: &Connection, answers_web_code: impl FnOnce() -> bool) {
+    if let Some(note) = older_index_note(conn)
+        && answers_web_code()
+    {
+        eprintln!("{note}");
+    }
+}
+
+fn is_web_file(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|suffix| suffix.to_str())
+        .is_some_and(|suffix| language_for_suffix(suffix).is_some())
+}
+
+fn story_shows_web_code(flow: &StoryFlow) -> bool {
+    // Without its routes an older index can lack the very entry the story asks for.
+    if !flow.traced() {
+        return true;
+    }
+    flow.to_json()["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["file"].as_str())
+        .any(is_web_file)
+}
+
+fn starts_in_web_code(conn: &Connection, flow: &ConfirmedFlow) -> bool {
+    let handlers = flow
+        .entry
+        .split_once(" -> ")
+        .map_or(flow.entry.as_str(), |(_, handlers)| handlers);
+    let names: Vec<String> = handlers.split(", ").map(str::to_string).collect();
+    concerns_web_code(conn, &names)
 }
 
 /// `--recheck`: the selected confirmed flows re-run against the current code; exits
@@ -70,6 +111,9 @@ fn recheck(args: &StoryArgs, selector: &str) -> ExitCode {
             Err(err) => return command_error(&err.to_string()),
         }
     }
+    note_older_index(&conn, || {
+        flows.iter().any(|flow| starts_in_web_code(&conn, flow))
+    });
     if args.as_json {
         let flows: Vec<serde_json::Value> = checks.iter().map(|c| c.to_json()).collect();
         println!(
@@ -141,6 +185,7 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
         }
         None => Vec::new(),
     };
+    note_older_index(&conn, || story_shows_web_code(&flow));
     if args.as_json {
         let mut value = flow.to_json();
         if let Some(recorded) = &confirmed {

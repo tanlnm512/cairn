@@ -152,7 +152,7 @@ Roughly 108 000 lines of Rust; `cairn-cli` (35 k), `cairn-query` (31 k) and `cai
 
 | ID | Flow | Entry surface | Core modules | Store |
 |---|---|---|---|---|
-| F1 | Graph indexing / build | CLI `build` `update` `import-scip` `sync` | `cairn-build` (scanner, builder, resolver, incremental, closure, scip), `cairn-parse` | `.kg` core tables, staged swap |
+| F1 | Graph indexing / build | CLI `index` `census` `build` `update` `import-scip` `sync` | `cairn-build` (scanner, builder, resolver, incremental, closure, scip), `cairn-parse` | `.kg` core tables, staged swap |
 | F2 | Graph query & navigation | MCP nav/flow tools + ~19 CLI commands | `cairn-query` (`tools_nav`, `tools_flow`, `graph`, `blast`, `review`) | `symbols`, `edges`, `transitive_edges`, `dataflow` |
 | F3 | Search & embeddings | MCP `search` + CLI `search` `embed` | `search` (one ranking path over every layer), `tools_search`, `cairn-build::embeddings`, `cairn-store::vec0` | `embeddings`, vec0 tables |
 | F4 | Knowledge & compass | MCP `knowledge_*` `get_compass` + CLI `knowledge` `compass` | `tools_km`, `ingest`, `skillgen` | `.knowledge/` + `knowledge_*` tables |
@@ -211,7 +211,7 @@ Every parser walks a tree-sitter concrete syntax tree; the grammars are crates c
 | `parser_script.rs` | python, php, ruby, dart | Python decorators → `decorates`; Ruby `require*` / `load` become imports; Dart resolves relative imports |
 | `parser_jvm.rs` | kotlin, java | Kotlin field-type prescan feeds receiver-type inference; `extends` / `implements` |
 | `parser_apple.rs` | swift, objc | Swift class / actor / struct / protocol; ObjC categories named `Class+Cat` |
-| `parser_web.rs` | typescript (`.ts .tsx .mts .cts`), javascript (`.js .jsx .mjs .cjs`) | relative-import resolution by index + extension probing; capitalized JSX tags → `references` |
+| `parser_web.rs` | typescript (`.ts .tsx .mts .cts`), javascript (`.js .jsx .mjs .cjs`) | relative-import resolution by index + extension probing; capitalized JSX tags → `references`; declared receiver types and NestJS route decorators |
 | `parser_sys.rs` | go, c, cpp, csharp | Go anonymous struct fields and interface elements → `embeds` |
 | `parser_sys.rs` RustTier → `generic.rs` | rust | the only generic-tier language: definitions and spans, calls resolved only by a typed receiver (`self`, `Self::`, `Type::`), to a free function of the same file, or along a `use` / module path to the file that defines it; `use` leaves become imports, no hierarchy edges |
 
@@ -219,11 +219,11 @@ Parsers emit `calls` (every language), `extends` / `implements`, `with` (dart), 
 
 Source: `rust/crates/cairn-parse/src/*`, `rust/crates/cairn-build/src/parse_dispatch.rs`, `docs/indexing.md`.
 
-### 2.2 Full build pipeline — `cairn build`
+### 2.2 Full build pipeline — `cairn index`, `cairn build`
 
 ```mermaid
 flowchart TD
-    A["cairn build · cairn init"] --> B["Take the build lock<br/>flock on the .kg.build.lock file · non-blocking"]
+    A["cairn index · cairn build · cairn init"] --> B["Take the build lock<br/>flock on the .kg.build.lock file · non-blocking"]
     B --> C{"Full build discovers zero repos<br/>while the store already holds a graph?"}
     C -- yes --> X["Refuse — keep serving the old store"]
     C -- no --> D["Scan — scanner.rs<br/>discover repos by .git dirs · 4-layer file filter · sha256 each file"]
@@ -231,17 +231,17 @@ flowchart TD
     D --> E["Write everything into a staging store  .kg.tmp"]
     E --> F["Pass 1 · register<br/>upsert repos · record skipped_files"]
     F --> G["Pass 2 · parse<br/>rayon pool sized by CAIRN_WORKERS · results re-sorted to scan order"]
-    G --> H["Pass 3 · insert (one transaction)<br/>files · symbols · imports · contains + reference edges · rationale"]
-    H --> I["Pass 4 · resolve<br/>resolver.rs per repo → exact · ambiguous · unresolved"]
-    I --> J["Pass 5 · derive (one transaction)<br/>imports edges → SCIP overlay (best-effort)"]
+    G --> H["Pass 3 · insert (one transaction)<br/>files · symbols · imports · contains + reference edges · rationale<br/>type_facts · routes"]
+    H --> I["Pass 4 · resolve<br/>resolver.rs per repo → exact · ambiguous · unresolved<br/>then calls with a declared type"]
+    I --> J["Pass 5 · derive (one transaction)<br/>imports edges → SCIP overlay (best-effort) → inferred_links (at most 200,000)"]
     J --> K["--staging only: before-swap hook<br/>closure with --with-closure · checkpoint · refuse an empty build"]
     K --> L["install_staged — swap.rs<br/>carry telemetry + embeddings by stable identity<br/>checkpoint the old store · atomic rename  .kg.tmp → .kg"]
     L --> M["Record a build_runs row"]
 ```
 
-The 4-layer file filter, first match wins: default skip-dirs → nested gitignore → `cairn.json` `exclude` globs → the 1 MB size cap. `include` overrides the first three, never the cap. Every skip is audited into `skipped_files` with a reason.
+The 4-layer file filter, first match wins: default skip-dirs → nested gitignore → `cairn.json` `exclude` globs → the 1 MB size cap. `include` overrides the first three, never the cap. Every skip is audited into `skipped_files` with a reason. `cairn census` runs only the scan and prints what a build would cover.
 
-Source: `rust/crates/cairn-build/src/{builder,scanner,gitignore,config,resolver}.rs`, `rust/crates/cairn-store/src/swap.rs`, `rust/crates/cairn-cli/src/cmds_core/build_update.rs` (`build`).
+Source: `rust/crates/cairn-build/src/{builder,scanner,census,gitignore,config,resolver,links}.rs`, `rust/crates/cairn-store/src/swap.rs`, `rust/crates/cairn-cli/src/cmds_core/build_update.rs` (`build`).
 
 ### 2.3 Resolver tiers — how a reference gets its target
 
@@ -270,6 +270,8 @@ flowchart TD
 
 The first tier that produces candidates decides; later tiers are never consulted for that edge. A candidate declared directly inside a function or method counts only for references in its own file. An `exact` row records the deciding tier in `resolution_basis` (`receiver`, `same_file`, `import`, `same_repo`, `global`); the last two rest on name uniqueness alone. The resolver also stores its three signals on the row (`ref_name`, `receiver_type`, `call_arity`) so an incremental rebuild can re-resolve with identical inputs. Before tier 0 an alias rewrite maps a local import alias back to the imported path's last segment.
 
+A TypeScript or JavaScript call whose receiver has a known declared type never enters these tiers. A concrete class gives one `exact` edge with basis `receiver`; an interface or abstract class leaves the edge `unresolved` and adds rows to `inferred_links`, one per method that may run; any other type leaves it `unresolved`. Rules and limits: [indexing.md](indexing.md#declared-types-routes-and-inferred-links).
+
 Source: `rust/crates/cairn-build/src/resolver.rs`, `docs/indexing.md`.
 
 ### 2.4 Precise versus fuzzy — what a query is allowed to follow
@@ -278,11 +280,12 @@ Source: `rust/crates/cairn-build/src/resolver.rs`, `docs/indexing.md`.
 flowchart LR
     Q["get_callers · get_callees · impact_analysis"] --> P["Precise (default)<br/>follows only edges with resolution = exact"]
     P -- "has rows" --> OUT["result set — ground truth for blast radius"]
-    P -- "empty" --> F["fuzzy = true<br/>adds name-matched edges<br/>resolution = unresolved or ambiguous"]
+    P -- "calls through an interface<br/>or abstract class" --> INF["Inferred section<br/>get_callers · impact_analysis<br/>may run, not proof"]
+    P -- "no precise and no inferred rows" --> F["fuzzy = true<br/>adds name-matched edges<br/>resolution = unresolved or ambiguous"]
     F --> CAND["candidate list — a lead, not truth<br/>verify each hit against the code"]
 ```
 
-Empty precise does not mean unused: it means no *resolvable* caller. That distinction is the core contract of the query layer.
+Empty precise does not mean unused: it means no *resolvable* caller. That distinction is the core contract of the query layer. Links from `inferred_links` are never part of either result: `callers`, `impact`, `explore` and `story` show them apart and marked as inferred.
 
 Source: `docs/indexing.md`, `docs/flows/business-flows.md` (F2), `rust/crates/cairn-query/src/tools_nav.rs`.
 
@@ -300,7 +303,7 @@ flowchart TD
     D1 & D2 --> G["Graft each changed file in one transaction"]
     G --> G1["snapshot the old symbol names, then delete<br/>edges · imports · rationale · embeddings · symbols · files row"]
     G1 --> G2["re-parse and re-insert if the file still exists<br/>a parse failure becomes a parse_errors row, never an abort"]
-    G2 --> R["After all files<br/>re-run the resolver per repo<br/>repair incoming edges in other files that pointed at removed symbols<br/>re-materialize cross-repo imports edges"]
+    G2 --> R["After all files<br/>re-run the resolver per repo<br/>repair incoming edges in other files that pointed at removed symbols<br/>re-materialize cross-repo imports edges<br/>recompute calls with a declared type and inferred_links"]
     R --> S["closure_state.stale = 1 · vec0 mirror rows deleted"]
     S --> E{"Embedding backend"}
     E -- "server or native" --> E1["re-embed the affected symbols now"]
@@ -308,7 +311,7 @@ flowchart TD
     E1 & E2 --> M["cairn update only: memory decay pass<br/>skip with --no-decay"]
 ```
 
-Freshness is **pull-style**: nothing watches the filesystem. Reads repair drift before answering; a repair deferred because a build holds the lock leaves the read on a staleness banner, and the next read retries.
+Freshness is **pull-style**: nothing watches the filesystem. Reads repair drift before answering; a repair deferred because a build holds the lock leaves the read on a staleness banner, and the next read retries. A run that was stopped leaves the unfinished files in `closure_state`; the next run that covers the same repositories finishes them.
 
 Source: `rust/crates/cairn-build/src/incremental.rs`, `docs/indexing.md`, `docs/architecture.md`.
 
@@ -316,12 +319,16 @@ Source: `rust/crates/cairn-build/src/incremental.rs`, `docs/indexing.md`, `docs/
 
 ```mermaid
 flowchart LR
-    CFG["cairn.json<br/>scip.indexes · scip.generated · scip.commands"] --> PICK{"Where does the index come from?"}
+    CFG["cairn.json<br/>scip.indexes · scip.generated · scip.commands"] --> PICK{"Where does the index file live?"}
     PICK -- "scip.indexes" --> C["Committed index file in the workspace<br/>(no stale guard)"]
-    PICK -- "scip.generated" --> G["Generate into the store's scip/ dir<br/>regenerated when any source file is newer"]
-    PICK -- "scip.commands" --> X["Run repo-committed argv<br/>only while CAIRN_SCIP_COMMANDS is set"]
-    G --> GEN["KNOWN_INDEXERS<br/>scip-go · scip-java (java, kotlin) · scip-python<br/>scip-typescript · scip-swift · rust-analyzer"]
-    C & GEN & X --> IMP["import_scip_file_opts — importer.rs<br/>decode the protobuf · join documents to files rows by position"]
+    PICK -- "scip.generated" --> G["Index file in the store's scip/ dir<br/>(old when any source file is newer)"]
+    C & G --> HAVE{"File there and not old?"}
+    HAVE -- yes --> IMP
+    HAVE -- no --> OPT{"CAIRN_SCIP_COMMANDS set?"}
+    OPT -- "no, old file" --> IMP
+    OPT -- "no, missing file" --> NONE["No indexer starts<br/>tree-sitter edges stay · skipped_files row"]
+    OPT -- yes --> GEN["Run scip.commands of the language, else KNOWN_INDEXERS<br/>scip-go · scip-java (java, kotlin) · scip-python<br/>scip-typescript · scip-swift · rust-analyzer"]
+    GEN --> IMP["import_scip_file_opts — importer.rs<br/>decode the protobuf · join documents to files rows by position"]
     IMP --> STALE{"Source file newer than the index?"}
     STALE -- yes --> KEEP["Keep the tree-sitter edges for that file"]
     STALE -- no --> DEL["Per covered file, inside a SAVEPOINT<br/>delete its calls / references edges"]
@@ -329,9 +336,11 @@ flowchart LR
     KEEP & INS --> OUT["Edges-only overlay<br/>symbols stay tree-sitter's"]
 ```
 
+An indexer can run code of the repository, so `cairn index`, `build` and `init` start one only while `CAIRN_SCIP_COMMANDS` is set. `sync` and `update` use existing index files and never start one.
+
 Any failure along the way (missing index, generation error, corrupt protobuf, join anomaly) is recorded as a `skipped_files` reason and the build keeps the tree-sitter edges — SCIP can improve a graph, never break one. Occurrence attribution falls back to the file's `module` symbol when no declared symbol contains the position, and reference occurrences on callable-kind symbols become `calls` edges; the rest are `references`.
 
-Source: `rust/crates/cairn-build/src/scip/{mod,importer,indexers}.rs`, `rust/crates/cairn-build/src/{builder,config}.rs`.
+Source: `rust/crates/cairn-build/src/scip/{mod,overlay,importer,indexers}.rs`, `rust/crates/cairn-build/src/config.rs`.
 
 ### 2.7 Derived indexes — closure, dataflow
 
@@ -371,6 +380,10 @@ erDiagram
     EMBEDDINGS ||--o| VEC_MODEL : rowid
     SYMBOLS ||--o{ TRANSITIVE_EDGES : source_id
     SYMBOLS ||--o{ DATAFLOW : symbol
+    SYMBOLS ||--o{ TYPE_FACTS : source_id
+    EDGES |o--o{ TYPE_FACTS : edge_id
+    SYMBOLS ||--o{ ROUTES : handler_id
+    SYMBOLS ||--o{ INFERRED_LINKS : "source, target, type, implementer"
 
     REPOS {
         text id PK
@@ -417,6 +430,33 @@ erDiagram
         text resolved_symbol_id FK
         text local_alias
     }
+    TYPE_FACTS {
+        text kind "receiver this extends implements abstract"
+        text source_id FK
+        text edge_id FK "NULL once SCIP replaced the edge"
+        int line
+        int column
+        text member
+        text type_name
+        text module
+        int default_import
+        int type_args
+    }
+    ROUTES {
+        text handler_id PK,FK
+        int line PK
+        text method PK
+        text path PK
+    }
+    INFERRED_LINKS {
+        text source_id PK,FK
+        int line PK
+        int column PK
+        text target_id PK,FK
+        text member
+        text type_id FK
+        text impl_id FK
+    }
     EMBEDDINGS {
         text symbol_id PK
         text model PK
@@ -427,7 +467,7 @@ erDiagram
     }
 ```
 
-`SYMBOLS_FTS` is an FTS5 external-content table over `symbols(name, qualified_name, docstring)`, kept in sync by insert / update / delete triggers. `VEC_MODEL` stands for the per-model sqlite-vec virtual tables `vec_<model>` and `vecmv_<model>`, whose rowids mirror `EMBEDDINGS` / `EMBEDDINGS_MV`.
+`SYMBOLS_FTS` is an FTS5 external-content table over `symbols(name, qualified_name, docstring)`, kept in sync by insert / update / delete triggers. `VEC_MODEL` stands for the per-model sqlite-vec virtual tables `vec_<model>` and `vecmv_<model>`, whose rowids mirror `EMBEDDINGS` / `EMBEDDINGS_MV`. Only a build into an empty store, such as every full build, creates `TYPE_FACTS`, `ROUTES` and `INFERRED_LINKS`; a store without them is an older index.
 
 Source: `rust/crates/cairn-store/src/{schema,vec0}.rs`.
 
@@ -500,6 +540,7 @@ Source: `rust/crates/cairn-store/src/schema.rs`, `docs/architecture.md`.
 | Group | Tables | Holds |
 |---|---|---|
 | Core graph | `repos` `files` `symbols` `edges` `imports` | the symbol / call graph; `edges.resolution` plus the three resolver signal columns |
+| Type links | `type_facts` `routes` `inferred_links` | TypeScript and JavaScript: declared types per file, NestJS routes, calls through an interface or abstract class |
 | Search | `symbols_fts` `term_df` | FTS5 over symbols (trigger-synced); IDF stats |
 | Vectors | `embeddings` `embeddings_mv` `knowledge_embeddings` `memory_embeddings` + vec0 tables | dense vectors; ANN mirrors live in `vec_*` / `vecmv_*` |
 | Derived | `transitive_edges` `dataflow` `rationale` | closure, precomputed impact, marker-comment records |
@@ -605,7 +646,7 @@ flowchart LR
         VIZ["viz builders<br/>symbol · impact · module · repo · deps"]
     end
 
-    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · embeddings")]
+    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · embeddings · routes · inferred_links")]
 
     MCP & CLI --> NAV & FLOW & UNI & REPO
     CLI --> BLAST & GREP
@@ -635,7 +676,7 @@ Source: `rust/crates/cairn-query/src/{search,tools_nav,tools_flow,tools_search,t
 flowchart TD
     Q["explore(query)"] --> S1["1 · lexical seeds — top 20 over symbols_fts"]
     S1 --> S2["2 · semantic expansion when fusion is on,<br/>or fewer than 3 seeds came back and embeddings exist"]
-    S2 --> S3["3 · one-hop callers and callees per seed<br/>precise edges, 20 per direction, deduped"]
+    S2 --> S3["3 · one-hop callers and callees per seed<br/>precise edges, 20 per direction, deduped<br/>then inferred links in their own block"]
     S3 --> S4["4 · verbatim source spans<br/>up to 400 lines, read from the workspace"]
     S4 --> S5["5 · blast radius per seed<br/>impact to depth 2 — top 5 callers and the repos they live in"]
     S5 --> S6["6 · dispatch<br/>ambiguous-resolution edges"]
@@ -883,7 +924,7 @@ Three families are flattened into one top level (`cli.rs` → `Command::{Core, K
 
 | Help section | Commands |
 |---|---|
-| **Graph store** | `init` `build` `update` `sync` `import-scip` `checkpoint` `embed` `dataflow` (build · lookup) |
+| **Graph store** | `init` `index` `census` `build` `update` `sync` `import-scip` `checkpoint` `embed` `dataflow` (build · lookup) |
 | **Query the graph** | `def` `callers` `callees` `search` `grep` `path` `impact` `blast` `deps` `map` `tree` `stats` |
 | **Understand & review** | `context` `story` `pack` `rationale` `review` `viz` |
 | **Knowledge & memory** | `knowledge` `memory` `wiki` `compass` `skill` `task` `validate` `validate-paths` `verify` |
@@ -1310,7 +1351,7 @@ flowchart LR
 | `CAIRN_FUSION` | on | `0` disables RRF fusion |
 | `CAIRN_RERANK` · `CAIRN_RERANK_MIN_MARGIN` | off · 0.45 | the optional rerank stage and its confidence gate |
 | `CAIRN_ANN_BACKEND` | `sqlite-vec` | any other value forces the brute-force scan |
-| `CAIRN_SCIP_COMMANDS` | unset | non-empty permits running repo-committed `scip.commands` argv |
+| `CAIRN_SCIP_COMMANDS` | unset | non-empty lets `index`, `build` and `init` start SCIP indexers: the known ones and repo-committed `scip.commands` argv; unset, only existing index files are used |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | 2000 | cap on the precomputed impact index |
 | `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path |
 | `CAIRN_LLM_BACKEND` | unset | `droid`, `opencode` or `claude`: the agent CLI that `cairn memory capture` and `compass generate --use-llm` drive; any other value queues a task |
@@ -1425,7 +1466,7 @@ Source: `docs/modules/modules.json`, `docs/modules/index.md`.
 
 ```mermaid
 flowchart LR
-    REG["docs/modules/modules.json<br/>46 modules · may_import · writers"]
+    REG["docs/modules/modules.json<br/>53 modules · may_import · writers"]
     BASE["docs/modules/baseline.json<br/>illegal imports · oversize · extra writers"]
     SRC["engine src tree<br/>rust/crates/*/src"]
 

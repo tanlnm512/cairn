@@ -1,23 +1,24 @@
 //! Graph builder: scan -> parse (rayon) -> store -> resolve edges.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::time::Instant;
 
-use cairn_parse::model::ParsedFile;
+use cairn_parse::model::{Edge, EdgeKind, ParsedFile};
+use cairn_store::schema::{create_type_links, has_type_links};
 use cairn_store::swap;
 use cairn_util::json_compat::dumps_compact;
 use rayon::prelude::*;
 use rusqlite::Connection;
 use serde_json::Value;
 
-use crate::config::load_config;
+use crate::links::{self, FactSource, LinkCounts};
 use crate::parse_dispatch::parse_language_file;
 use crate::resolver::EdgeSignal;
 use crate::scanner;
-use crate::scip::importer::{import_scip_file_opts, replace_skip_row};
-use crate::scip::indexers::generate_index_result;
 use crate::timefmt::now_iso;
+
+pub use crate::scip::overlay::{ScipReport, apply_scip_overlay};
 
 /// Kinds a rationale record can be attributed to (innermost containing wins).
 const CALLABLE_OR_TYPE_KINDS: &[&str] = &[
@@ -46,17 +47,8 @@ pub struct BuildSummary {
     /// Present only when a configured SCIP overlay ran.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scip: Option<ScipReport>,
-}
-
-/// Aggregated counts of the applied SCIP indexes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-pub struct ScipReport {
-    pub edges: usize,
-    pub disagreements: usize,
-    pub upgrades: usize,
-    pub join_anomalies: usize,
-    pub stale_files: usize,
-    pub external: usize,
+    #[serde(skip)]
+    pub links: LinkCounts,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
@@ -64,6 +56,14 @@ pub struct ResolutionCounts {
     pub exact: usize,
     pub ambiguous: usize,
     pub unresolved: usize,
+}
+
+impl ResolutionCounts {
+    fn add(&mut self, stats: crate::resolver::Stats) {
+        self.exact += stats.exact;
+        self.ambiguous += stats.ambiguous;
+        self.unresolved += stats.unresolved;
+    }
 }
 
 /// Per-stage wall times in milliseconds.
@@ -74,7 +74,67 @@ pub struct StageTimings {
     pub insert_ms: f64,
     pub resolve_ms: f64,
     pub imports_ms: f64,
+    pub scip_ms: f64,
+    pub link_ms: f64,
+    pub save_ms: f64,
     pub total_ms: f64,
+}
+
+/// A finished build step and what it found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuildStep {
+    /// Files to index, and per language with the largest count first.
+    Census {
+        files: usize,
+        by_language: Vec<(String, usize)>,
+    },
+    Parse {
+        files: usize,
+        errors: usize,
+    },
+    Resolve,
+    /// None when no SCIP index is configured.
+    Scip(Option<ScipReport>),
+    Link(LinkCounts),
+    Save,
+}
+
+/// Progress of a build, reported in step order: census, parse, resolve, scip, link, save.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StepEvent {
+    Started(&'static str),
+    /// The step and its wall time in milliseconds.
+    Finished(BuildStep, f64),
+}
+
+struct Progress<'a> {
+    observe: &'a mut dyn FnMut(StepEvent) -> Result<(), String>,
+    timings: StageTimings,
+    step_started: Instant,
+}
+
+impl Progress<'_> {
+    fn start(&mut self, step: &'static str) -> Result<(), String> {
+        self.step_started = Instant::now();
+        (self.observe)(StepEvent::Started(step))
+    }
+
+    fn finish(&mut self, step: BuildStep) -> Result<(), String> {
+        let ms = elapsed_ms(self.step_started);
+        match step {
+            BuildStep::Census { .. } => self.timings.scan_ms = ms,
+            BuildStep::Scip(_) => self.timings.scip_ms = ms,
+            BuildStep::Link(_) => self.timings.link_ms = ms,
+            BuildStep::Save => self.timings.save_ms = ms,
+            BuildStep::Parse { .. } | BuildStep::Resolve => {}
+        }
+        (self.observe)(StepEvent::Finished(step, ms))
+    }
+
+    /// The store is already written here, so an observer error can no longer stop the build.
+    fn finish_save(&mut self) {
+        let _ = self.finish(BuildStep::Save);
+    }
 }
 
 struct ParseOutcome {
@@ -161,8 +221,32 @@ pub fn build_graph_with(
     workers: Option<usize>,
     before_swap: impl FnOnce(&Path, &BuildSummary) -> Result<(), String>,
 ) -> Result<(BuildSummary, StageTimings), String> {
+    build_graph_observed(
+        workspace,
+        db_path,
+        repo_filter,
+        workers,
+        &mut |_| Ok(()),
+        before_swap,
+    )
+}
+
+/// `build_graph_with` that reports each step to `observe`; an Err from it
+/// stops the build, and a full build then leaves the store as it was.
+pub fn build_graph_observed(
+    workspace: &str,
+    db_path: &str,
+    repo_filter: Option<&str>,
+    workers: Option<usize>,
+    observe: &mut dyn FnMut(StepEvent) -> Result<(), String>,
+    before_swap: impl FnOnce(&Path, &BuildSummary) -> Result<(), String>,
+) -> Result<(BuildSummary, StageTimings), String> {
     let started = Instant::now();
-    let mut timings = StageTimings::default();
+    let mut progress = Progress {
+        observe,
+        timings: StageTimings::default(),
+        step_started: started,
+    };
 
     let db = Path::new(db_path);
     let _lock = swap::build_lock(db)?;
@@ -200,9 +284,12 @@ pub fn build_graph_with(
         }
     }
 
-    let t = Instant::now();
+    progress.start("census")?;
     let (files, skips) = scanner::scan_workspace(workspace, repo_filter)?;
-    timings.scan_ms = elapsed_ms(t);
+    progress.finish(BuildStep::Census {
+        files: files.len(),
+        by_language: files_by_language(&files),
+    })?;
     // A full build with nothing to index never replaces a store that holds a
     // graph; a storeless workspace builds nothing and reports zero files.
     if repo_filter.is_none() && files.is_empty() && store_file_holds_graph(db) {
@@ -225,7 +312,7 @@ pub fn build_graph_with(
                 &skips,
                 repo_filter,
                 workers,
-                &mut timings,
+                &mut progress,
             )?
         }
         None => {
@@ -235,15 +322,29 @@ pub fn build_graph_with(
                 &staged,
                 db,
                 files.is_empty(),
-                |conn| populate(conn, workspace, &files, &skips, None, workers, &mut timings),
+                &mut progress,
+                |conn, progress| populate(conn, workspace, &files, &skips, None, workers, progress),
                 before_swap,
             );
             swap::discard(&staged);
             result?
         }
     };
-    timings.total_ms = elapsed_ms(started);
-    Ok((summary, timings))
+    progress.timings.total_ms = elapsed_ms(started);
+    Ok((summary, progress.timings))
+}
+
+fn files_by_language(files: &[scanner::FileInfo]) -> Vec<(String, usize)> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for file in files {
+        *counts.entry(&file.language).or_default() += 1;
+    }
+    let mut by_language: Vec<(String, usize)> = counts
+        .into_iter()
+        .map(|(language, count)| (language.to_string(), count))
+        .collect();
+    by_language.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    by_language
 }
 
 /// Full build into a fresh `staged` store, swapped over `db` unless the scan
@@ -252,18 +353,21 @@ fn build_staged(
     staged: &Path,
     db: &Path,
     scanned_nothing: bool,
-    fill: impl FnOnce(&mut Connection) -> Result<BuildSummary, String>,
+    progress: &mut Progress<'_>,
+    fill: impl FnOnce(&mut Connection, &mut Progress<'_>) -> Result<BuildSummary, String>,
     before_swap: impl FnOnce(&Path, &BuildSummary) -> Result<(), String>,
 ) -> Result<BuildSummary, String> {
     let summary = {
         let mut conn = open_store(staged)?;
-        fill(&mut conn)?
+        fill(&mut conn, progress)?
     };
     if scanned_nothing && summary.skipped == 0 {
         return Ok(summary);
     }
+    progress.start("save")?;
     before_swap(staged, &summary)?;
     swap::install_staged(staged, db)?;
+    progress.finish_save();
     Ok(summary)
 }
 
@@ -279,9 +383,14 @@ fn populate(
     skips: &[scanner::SkipInfo],
     repo_filter: Option<&str>,
     workers: Option<usize>,
-    timings: &mut StageTimings,
+    progress: &mut Progress<'_>,
 ) -> Result<BuildSummary, String> {
     let tx = conn.transaction().map_err(rusqlite_err)?;
+
+    // A store already holding files from an older index would have facts for some of them only.
+    if holds_no_files(&tx)? {
+        create_type_links(&tx).map_err(rusqlite_err)?;
+    }
 
     if files.is_empty() {
         let skip_count = record_skips(&tx, skips)?;
@@ -371,6 +480,7 @@ fn populate(
     let skip_count = record_skips(&tx, skips)?;
 
     // First pass: parse all files on the rayon pool.
+    progress.start("parse")?;
     let t = Instant::now();
     let workers = workers.unwrap_or_else(configured_workers);
     let mut outcomes: Vec<ParseOutcome> = {
@@ -402,7 +512,7 @@ fn populate(
     // Output must be independent of parse completion order: restore scan order
     // before any insert touches the store.
     outcomes.sort_by_key(|o| o.idx);
-    timings.parse_ms = elapsed_ms(t);
+    progress.timings.parse_ms = elapsed_ms(t);
 
     // Second pass: insert into SQLite.
     let t = Instant::now();
@@ -455,16 +565,20 @@ fn populate(
         }
     }
     tx.commit().map_err(rusqlite_err)?;
-    timings.insert_ms = elapsed_ms(t);
+    progress.timings.insert_ms = elapsed_ms(t);
+    progress.finish(BuildStep::Parse {
+        files: summary.files,
+        errors: summary.parse_errors,
+    })?;
+    let repo_ids: Vec<String> = repos_seen.into_iter().map(|(repo, _)| repo).collect();
 
     // Third pass: resolve queued edge targets per repository.
+    progress.start("resolve")?;
     let t = Instant::now();
     for (repo, edges_by_file) in &repo_edges {
         let stats =
             crate::resolver::resolve_repo_edges(conn, repo, edges_by_file).map_err(rusqlite_err)?;
-        summary.resolution.exact += stats.exact;
-        summary.resolution.ambiguous += stats.ambiguous;
-        summary.resolution.unresolved += stats.unresolved;
+        summary.resolution.add(stats);
     }
     // clear_repo demoted other repos' incoming edges to bare names; the
     // rebuilt symbols must re-resolve them.
@@ -485,7 +599,10 @@ fn populate(
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         crate::resolver::repair_incoming_edges(conn, &refs).map_err(rusqlite_err)?;
     }
-    timings.resolve_ms = elapsed_ms(t);
+    // Last, because the repair binds calls with a declared type by name too.
+    let declared = crate::resolver::resolve_declared_calls(conn, workspace, &repo_ids)?;
+    summary.resolution.add(declared);
+    progress.timings.resolve_ms = elapsed_ms(t);
 
     // Fourth pass: materialized module-import edges (not counted in the summary).
     let t = Instant::now();
@@ -493,234 +610,33 @@ fn populate(
         let tx = conn.transaction().map_err(rusqlite_err)?;
         let import_edges = materialize_import_edges(&tx, &mut ids, None)?;
         tx.commit().map_err(rusqlite_err)?;
-        timings.imports_ms = elapsed_ms(t);
+        progress.timings.imports_ms = elapsed_ms(t);
         let _ = import_edges;
     }
+    progress.finish(BuildStep::Resolve)?;
 
     // Fifth pass: configured SCIP indexes as an edges-only overlay over the
     // resolved graph. Best-effort by contract: an unappliable index degrades
     // to tree-sitter edges, never a failed build.
-    summary.scip = apply_scip_overlay(
-        conn,
-        workspace,
-        &repos_seen
-            .iter()
-            .map(|(repo, _)| repo.clone())
-            .collect::<Vec<_>>(),
-        true,
-        &mut |line| eprintln!("{line}"),
-    );
+    progress.start("scip")?;
+    summary.scip = apply_scip_overlay(conn, workspace, &repo_ids, true, &mut |line| {
+        eprintln!("{line}")
+    });
+    progress.finish(BuildStep::Scip(summary.scip))?;
 
-    for id in &replaced {
-        conn.execute("DELETE FROM repo_build_state WHERE repo_id = ?", [id])
-            .map_err(rusqlite_err)?;
+    progress.start("link")?;
+    summary.links = links::rebuild(conn, workspace)?;
+    progress.finish(BuildStep::Link(summary.links))?;
+
+    if repo_filter.is_some() {
+        progress.start("save")?;
+        for id in &replaced {
+            conn.execute("DELETE FROM repo_build_state WHERE repo_id = ?", [id])
+                .map_err(rusqlite_err)?;
+        }
+        progress.finish_save();
     }
     Ok(summary)
-}
-
-const SCIP_SKIP_IMPORT_FAILED: &str = "scip_import_failed";
-const SCIP_SKIP_INDEX_MISSING: &str = "scip_index_missing";
-const SCIP_SKIP_COMMANDS_NOT_ALLOWED: &str = "scip_commands_not_allowed";
-/// Defensive catch-all for generation failures the indexers classify without a reason.
-const SCIP_SKIP_GEN_FAILED: &str = "scip_gen_failed";
-
-/// `scip.commands` runs repo-committed argv verbatim; it executes only with
-/// explicit operator opt-in via a non-empty CAIRN_SCIP_COMMANDS.
-fn scip_commands_allowed() -> bool {
-    std::env::var("CAIRN_SCIP_COMMANDS").is_ok_and(|v| !v.is_empty())
-}
-
-/// Whether any indexed file's mtime is newer than the index file's (unix seconds).
-fn index_is_stale(conn: &Connection, idx_path: &Path) -> bool {
-    let max_mtime: Option<f64> = conn
-        .query_row("SELECT MAX(mtime) FROM files", [], |r| r.get(0))
-        .ok()
-        .flatten();
-    let index_mtime = std::fs::metadata(idx_path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs_f64());
-    max_mtime.is_some_and(|t| index_mtime.is_some_and(|i| t > i))
-}
-
-/// Apply the configured SCIP indexes as an edges-only overlay; None when none
-/// is configured. Every failure degrades to tree-sitter edges with a skip row.
-pub fn apply_scip_overlay(
-    conn: &Connection,
-    workspace: &str,
-    repo_ids: &[String],
-    generate_missing: bool,
-    log: &mut dyn FnMut(&str),
-) -> Option<ScipReport> {
-    let (indexes, generated, commands) = match load_config(Path::new(workspace)) {
-        Ok(cfg) => (cfg.scip_indexes, cfg.scip_generated, cfg.scip_commands),
-        Err(e) => {
-            log(&format!(
-                "  [scip] config load failed ({e}); overlay skipped"
-            ));
-            return None;
-        }
-    };
-    for (lang, _) in &commands {
-        if !indexes.iter().any(|(l, _)| l == lang) && !generated.iter().any(|l| l == lang) {
-            log(&format!(
-                "  [scip] scip.commands.{lang} ignored: no scip.indexes or \
-                 scip.generated entry for {lang}"
-            ));
-        }
-    }
-    if indexes.is_empty() && generated.is_empty() {
-        return None;
-    }
-
-    // Skip attribution is workspace-scoped, not per-document, so a repo id is
-    // only safe to guess in a single-repo workspace.
-    let repo_id = match repo_ids {
-        [only] => only.as_str(),
-        _ => "",
-    };
-    let mut report = ScipReport::default();
-    let ws_root = match std::fs::canonicalize(workspace) {
-        Ok(root) => root,
-        Err(e) => {
-            log(&format!("  [scip] overlay skipped: {e}"));
-            return Some(report);
-        }
-    };
-    // Committed indexes resolve against the workspace root; `scip.generated`
-    // languages resolve into the cairn store. The stale guard covers store
-    // entries only: committed mtimes reflect checkout, not generation.
-    let mut entries: Vec<(String, std::path::PathBuf, String, bool)> = indexes
-        .iter()
-        .map(|(lang, rel)| (lang.clone(), ws_root.join(rel), rel.clone(), false))
-        .collect();
-    let store_dir = (!generated.is_empty())
-        .then(|| crate::scip::store_scip_dir(workspace))
-        .flatten();
-    for lang in &generated {
-        match &store_dir {
-            Some(dir) => {
-                let path = dir.join(format!("{lang}.scip"));
-                entries.push((
-                    lang.clone(),
-                    path.clone(),
-                    path.to_string_lossy().into_owned(),
-                    true,
-                ));
-            }
-            None => {
-                log(&format!(
-                    "  [scip] {lang}: no cairn store for this workspace \
-                     (run `cairn init`); generated index unavailable"
-                ));
-                record_scip_skip(
-                    conn,
-                    repo_id,
-                    &format!("scip/generated/{lang}.scip"),
-                    SCIP_SKIP_INDEX_MISSING,
-                );
-            }
-        }
-    }
-    entries.sort();
-    for (lang, idx_path, display_path, stale_guard) in &entries {
-        // cairn owns store indexes: a stale one is rebuilt by the generation
-        // path below rather than nagged about forever.
-        if *stale_guard
-            && generate_missing
-            && idx_path.exists()
-            && index_is_stale(conn, idx_path)
-            && let Err(e) = std::fs::remove_file(idx_path)
-        {
-            log(&format!(
-                "  [scip] {lang}: cannot remove stale store index ({e}); \
-                 keeping tree-sitter edges"
-            ));
-        }
-        if !idx_path.exists() {
-            if !generate_missing {
-                log(&format!(
-                    "  [scip] {lang}: index {display_path} missing; keeping tree-sitter edges"
-                ));
-                record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_INDEX_MISSING);
-                continue;
-            }
-            let configured = commands.iter().find(|(cmd_lang, _)| cmd_lang == lang);
-            let result = match configured {
-                Some(_) if !scip_commands_allowed() => {
-                    log(&format!(
-                        "  [scip] {lang}: scip.commands entry ignored; running a \
-                         repo-committed command line is unsafe -- set \
-                         CAIRN_SCIP_COMMANDS=1 to allow it; keeping tree-sitter edges"
-                    ));
-                    record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_COMMANDS_NOT_ALLOWED);
-                    continue;
-                }
-                Some((_, argv)) => crate::scip::indexers::run_configured_command(
-                    lang,
-                    argv,
-                    idx_path,
-                    &ws_root.to_string_lossy(),
-                    log,
-                ),
-                None => generate_index_result(lang, idx_path, &ws_root.to_string_lossy(), log),
-            };
-            if !result.ok {
-                let reason = result.reason.unwrap_or(SCIP_SKIP_GEN_FAILED);
-                record_scip_skip(conn, repo_id, display_path, reason);
-                log(&format!(
-                    "  [scip] {lang}: index generation failed ({reason}); \
-                     keeping tree-sitter edges. {}",
-                    result.detail
-                ));
-                continue;
-            }
-        }
-        if !std::fs::metadata(idx_path).is_ok_and(|meta| meta.len() > 0) {
-            log(&format!(
-                "  [scip] {lang}: index {display_path} is empty; keeping tree-sitter edges"
-            ));
-            record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_IMPORT_FAILED);
-            continue;
-        }
-        match import_scip_file_opts(conn, &idx_path.to_string_lossy(), workspace, *stale_guard) {
-            Ok(record) => {
-                report.edges += record.edges;
-                report.disagreements += record.disagreements;
-                report.upgrades += record.upgrades;
-                if record.join_anomalies > 0 {
-                    report.join_anomalies += record.join_anomalies;
-                    log(&format!(
-                        "  [scip] {lang}: {} file(s) kept tree-sitter edges (join anomaly)",
-                        record.join_anomalies
-                    ));
-                }
-                if record.stale_documents > 0 {
-                    report.stale_files += record.stale_documents;
-                    log(&format!(
-                        "  [scip] {lang}: {} file(s) kept tree-sitter edges \
-                         (file newer than index; regenerate the index)",
-                        record.stale_documents
-                    ));
-                }
-                report.external += record.external;
-            }
-            Err(e) => {
-                log(&format!(
-                    "  [scip] index import failed ({display_path}): {e}; \
-                     keeping tree-sitter edges"
-                ));
-                record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_IMPORT_FAILED);
-            }
-        }
-    }
-    Some(report)
-}
-
-/// Best-effort skip row: a lost row never fails the overlay.
-fn record_scip_skip(conn: &Connection, repo_id: &str, path: &str, reason: &str) {
-    let _ = replace_skip_row(conn, repo_id, path, reason);
 }
 
 fn elapsed_ms(t: Instant) -> f64 {
@@ -741,6 +657,11 @@ fn configured_workers() -> usize {
                 .map(|n| n.get())
                 .unwrap_or(4)
         })
+}
+
+fn holds_no_files(conn: &Connection) -> Result<bool, String> {
+    conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM files)", [], |r| r.get(0))
+        .map_err(rusqlite_err)
 }
 
 /// Whether the store file at `db` already holds graph rows.
@@ -1112,6 +1033,9 @@ pub(crate) fn insert_parsed_file(
         }
     }
 
+    let resolves_by_type =
+        pf.edges.iter().any(|edge| edge.declared.is_some()) && has_type_links(conn);
+    let mut declared_edges: Vec<(String, String, &Edge)> = Vec::new();
     let mut edge_rows: usize = 0;
     {
         let mut stmt = conn
@@ -1155,6 +1079,13 @@ pub(crate) fn insert_parsed_file(
         }
 
         // Reference edges: source resolved now; target left for the resolver.
+        let mut stmt = conn
+            .prepare(
+                "INSERT INTO edges (id, source_id, target_id, target_name, kind, line, column,
+                   resolution, ref_name, receiver_type, call_arity, source)
+                 VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?, ?, 'tree_sitter')",
+            )
+            .map_err(rusqlite_err)?;
         let repo_entry = match repo_edges.iter_mut().find(|(r, _)| r == repo) {
             Some((_, files)) => files,
             None => {
@@ -1183,18 +1114,28 @@ pub(crate) fn insert_parsed_file(
             };
             let Some(source_id) = source_id else { continue };
             let edge_id = ids.next_id();
+            let has_fact = resolves_by_type && edge.declared.is_some();
+            // The name tiers never see such a call, so what they would store is stored here.
+            let declared_call = (has_fact && edge.kind == EdgeKind::Calls).then_some(edge);
             stmt.execute(rusqlite::params![
                 edge_id,
                 source_id,
-                Option::<String>::None,
                 edge.target_name,
                 edge.kind.as_str(),
                 edge.line as i64,
                 edge.column as i64,
-                Option::<String>::None,
+                declared_call.map(|call| &call.target_name),
+                declared_call.and_then(|call| call.receiver_type.as_ref()),
+                declared_call.and_then(|call| call.call_arity.map(|a| a as i64)),
             ])
             .map_err(rusqlite_err)?;
             edge_rows += 1;
+            if has_fact {
+                declared_edges.push((source_id, edge_id.clone(), edge));
+            }
+            if declared_call.is_some() {
+                continue;
+            }
             signals.push(EdgeSignal {
                 edge_id,
                 target_name: edge.target_name.clone(),
@@ -1204,6 +1145,22 @@ pub(crate) fn insert_parsed_file(
             });
         }
     }
+
+    let fact_sources: Vec<FactSource<'_>> = declared_edges
+        .iter()
+        .map(|(source_id, edge_id, edge)| FactSource {
+            source_id,
+            edge_id: Some(edge_id),
+            edge,
+        })
+        .collect();
+    let abstract_owners: Vec<Option<String>> = pf
+        .abstract_members
+        .iter()
+        .map(|member| enclosing_owner(in_file.get(&member.owner)?, member.line, None, false))
+        .collect();
+    links::insert_file(conn, pf, &sym_ids, &fact_sources, &abstract_owners)
+        .map_err(rusqlite_err)?;
 
     if !pf.rationale.is_empty() {
         let spans: Vec<(String, usize, usize)> = sym_ids
@@ -1548,6 +1505,42 @@ mod tests {
             "1",
             "rebuilding one repo replaces its symbol ids, so the closure is stale"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_observer_that_stops_a_full_build_leaves_the_old_store() {
+        let (dir, db) = workspace("observed");
+        let ws = dir.to_string_lossy().into_owned();
+        build_graph(&ws, &db, None, Some(1)).expect("first build");
+        std::fs::write(dir.join("mod.py"), "def g():\n    return 2\n").expect("edit");
+
+        let build_until = |last: &str| {
+            let mut started = Vec::new();
+            let mut observe = |event| match event {
+                StepEvent::Started(step) if step == last => Err(format!("stopped at {step}")),
+                StepEvent::Started(step) => {
+                    started.push(step);
+                    Ok(())
+                }
+                StepEvent::Finished(..) => Ok(()),
+            };
+            let result = build_graph_observed(&ws, &db, None, Some(1), &mut observe, |_, _| Ok(()));
+            (result.map(|_| ()), started)
+        };
+        let function = "SELECT name FROM symbols WHERE kind = 'function'";
+
+        let (stopped, _) = build_until("save");
+        assert_eq!(stopped, Err("stopped at save".to_string()));
+        assert_eq!(scalar(Path::new(&db), function), "f");
+
+        let (finished, started) = build_until("none");
+        assert_eq!(finished, Ok(()));
+        assert_eq!(
+            started,
+            ["census", "parse", "resolve", "scip", "link", "save"]
+        );
+        assert_eq!(scalar(Path::new(&db), function), "g");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

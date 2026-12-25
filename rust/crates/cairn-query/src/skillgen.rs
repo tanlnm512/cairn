@@ -560,6 +560,8 @@ pub struct FlowDoc {
     pub fingerprint: Option<String>,
     /// Why the flow can no longer be re-derived; None while it can.
     pub stale: Option<String>,
+    /// Implementations were not part of the flow when it was confirmed.
+    pub implementations_missing: bool,
     pub mermaid: Option<String>,
     pub steps: Vec<FlowDocStep>,
     pub rules: Vec<FlowDocRule>,
@@ -605,6 +607,21 @@ pub fn render_flow_skill(doc: &FlowDoc) -> String {
                 "{reason}. The steps below are as last confirmed and may be wrong. Run \
                  `{recheck}`, review the new flow with the user, and confirm the story again."
             ),
+        ));
+    }
+    if doc.implementations_missing {
+        sections.push((
+            "Incomplete",
+            "Implementations of an interface or abstract class that this flow calls were not \
+             part of it when it was confirmed: a depth or size limit kept them out, or only \
+             middleware the story is not about calls them. The steps below may lack code that \
+             runs behind such a call, and a rule marked NOT FOUND may be enforced there. Run the \
+             story below with `cairn story --no-cache` to see the current flow: it marks each \
+             call whose implementations are still left out `implementations not shown`. Against \
+             a depth limit, add `--max-depth 20`; such middleware stays closed. When the flow \
+             starts at the entry below and the user agrees with it, add `--confirm` to replace \
+             this one."
+                .to_string(),
         ));
     }
     let mut flow = format!("Entry: {}", doc.entry);

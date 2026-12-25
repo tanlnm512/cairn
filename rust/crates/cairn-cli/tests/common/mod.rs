@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// One CLI run: exit code, stdout, and stderr.
@@ -129,6 +130,22 @@ pub fn cairn(
     (out.status.success(), text)
 }
 
+/// A new folder name; tests that start in one clock tick get different ones.
+fn unique_home(tag: &str) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    // Canonicalize the temp root: update --file strips the canonicalized
+    // abs path against the discovered repo root.
+    cairn_store::paths::resolve_path(&std::env::temp_dir()).join(format!(
+        "cairn-{tag}-{}-{nanos}-{number}",
+        std::process::id()
+    ))
+}
+
 /// A temp home with a one-file python repo at `ws/repo` and its store at `ws/store.kg`.
 pub struct Fixture {
     pub home: PathBuf,
@@ -140,14 +157,7 @@ pub struct Fixture {
 impl Fixture {
     /// Create the fixture directories and source file without building.
     pub fn new(tag: &str) -> Fixture {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        // Canonicalize the temp root: update --file strips the canonicalized
-        // abs path against the discovered repo root.
-        let home = cairn_store::paths::resolve_path(&std::env::temp_dir())
-            .join(format!("cairn-{tag}-{}-{nanos}", std::process::id()));
+        let home = unique_home(tag);
         let ws = home.join("ws");
         let repo = ws.join("repo");
         std::fs::create_dir_all(repo.join(".git")).expect("repo marker");
@@ -262,12 +272,7 @@ pub struct DocFixture {
 impl DocFixture {
     /// Create the fixture directories; no store is built.
     pub fn new(tag: &str) -> DocFixture {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let home = cairn_store::paths::resolve_path(&std::env::temp_dir())
-            .join(format!("cairn-{tag}-{}-{nanos}", std::process::id()));
+        let home = unique_home(tag);
         let ws = home.join("ws");
         let docs = ws.join("docs");
         std::fs::create_dir_all(&docs).expect("docs dir");

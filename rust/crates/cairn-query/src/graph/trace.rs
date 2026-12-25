@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 
+use super::inferred::{InferredCall, inferred_callees};
 use super::{
     CalleeRow, STRUCTURAL_EDGE_KINDS, find_definition, find_definition_by_id, get_callees_kinds,
 };
@@ -22,8 +23,15 @@ pub struct FlowNode {
     pub repo: String,
     pub depth: i64,
     pub parent: Option<String>,
+    pub parent_id: Option<String>,
     /// Discovery order: callees are walked in call-site line order, so this is execution order.
     pub seq: usize,
+    /// No precise path reaches the node: it stands at or below an inferred link.
+    pub inferred: bool,
+    /// Why the inferred link that leads straight to the node exists; None below it.
+    pub reason: Option<String>,
+    /// An implementation in a test file; its callees are not followed.
+    pub test: bool,
 }
 
 #[derive(Debug, Default)]
@@ -56,29 +64,33 @@ struct TraceState<'a> {
     defn_memo: HashMap<String, Option<super::SymbolRow>>,
 }
 
+/// The first [`CALLEES_LIMIT`] structural callees, and whether there are more.
+fn structural_callees(
+    conn: &Connection,
+    cid: &str,
+    cname: &str,
+) -> rusqlite::Result<(Vec<CalleeRow>, bool)> {
+    let sym_id = (!cid.starts_with("name:")).then_some(cid);
+    let mut rows = get_callees_kinds(
+        conn,
+        cname,
+        false,
+        (CALLEES_LIMIT + 1) as i64,
+        sym_id,
+        &STRUCTURAL_EDGE_KINDS,
+    )?;
+    let cut = rows.len() > CALLEES_LIMIT;
+    rows.truncate(CALLEES_LIMIT);
+    Ok((rows, cut))
+}
+
 impl<'a> TraceState<'a> {
     fn callees(&mut self, cid: &str, cname: &str) -> Vec<CalleeRow> {
         if let Some(rows) = self.callees_memo.get(cid) {
             return rows.clone();
         }
-        let sym_id = if cid.starts_with("name:") {
-            None
-        } else {
-            Some(cid)
-        };
-        let mut rows = get_callees_kinds(
-            self.conn,
-            cname,
-            false,
-            (CALLEES_LIMIT + 1) as i64,
-            sym_id,
-            &STRUCTURAL_EDGE_KINDS,
-        )
-        .unwrap_or_default();
-        if rows.len() > CALLEES_LIMIT {
-            self.truncated = true;
-            rows.truncate(CALLEES_LIMIT);
-        }
+        let (rows, cut) = structural_callees(self.conn, cid, cname).unwrap_or_default();
+        self.truncated |= cut;
         self.callees_memo.insert(cid.to_string(), rows.clone());
         rows
     }
@@ -160,7 +172,11 @@ impl<'a> TraceState<'a> {
                         repo: crepo,
                         depth: depth + 1,
                         parent: Some(sym_name.to_string()),
+                        parent_id: Some(sym_id.to_string()),
                         seq,
+                        inferred: false,
+                        reason: None,
+                        test: false,
                     },
                 );
                 self.walk(&cid, &cname, depth + 1, max_depth);
@@ -175,6 +191,7 @@ impl<'a> TraceState<'a> {
                 // gets the full max_depth budget from its shortest depth.
                 node.depth = depth + 1;
                 node.parent = Some(sym_name.to_string());
+                node.parent_id = Some(sym_id.to_string());
                 self.walk(&cid, &cname, depth + 1, max_depth);
             }
         }
@@ -182,6 +199,124 @@ impl<'a> TraceState<'a> {
             self.branches.push((sym_name.to_string(), outgoing));
         }
         self.on_path.remove(sym_id);
+    }
+}
+
+impl Flow {
+    /// Adds to `chain` the steps that only an inferred link reaches, each under the step that
+    /// calls it, and orders `chain` by `seq`. Precise steps keep their order, and every other
+    /// field except `truncated` keeps describing the precise trace.
+    pub fn with_inferred(mut self, conn: &Connection, max_depth: i64) -> rusqlite::Result<Self> {
+        self.chain.sort_by_key(|node| node.seq);
+        // A cut trace cannot tell which steps a precise path reaches.
+        if self.truncated {
+            return Ok(self);
+        }
+        let mut growth = InferredGrowth {
+            conn,
+            seen: self.chain.iter().map(|node| node.id.clone()).collect(),
+            added: Vec::new(),
+            truncated: false,
+        };
+        growth.grow(&self.chain, max_depth)?;
+        self.truncated = growth.truncated;
+        for node in growth.added {
+            insert_under_parent(&mut self.chain, node);
+        }
+        for (seq, node) in self.chain.iter_mut().enumerate() {
+            node.seq = seq;
+        }
+        Ok(self)
+    }
+}
+
+fn insert_under_parent(steps: &mut Vec<FlowNode>, node: FlowNode) {
+    let below_parent = steps
+        .iter()
+        .position(|step| Some(&step.id) == node.parent_id.as_ref())
+        .map_or(steps.len(), |parent| parent + 1);
+    let subtree_len = steps[below_parent..]
+        .iter()
+        .take_while(|step| step.depth >= node.depth)
+        .count();
+    steps.insert(below_parent + subtree_len, node);
+}
+
+struct InferredGrowth<'a> {
+    conn: &'a Connection,
+    seen: HashSet<String>,
+    added: Vec<FlowNode>,
+    truncated: bool,
+}
+
+impl InferredGrowth<'_> {
+    /// Level by level, so that each step is added at its smallest depth.
+    fn grow(&mut self, precise: &[FlowNode], max_depth: i64) -> rusqlite::Result<()> {
+        let mut test_calls: Vec<(FlowNode, InferredCall)> = Vec::new();
+        for depth in 0..max_depth {
+            let level: Vec<FlowNode> = precise
+                .iter()
+                .chain(&self.added)
+                .filter(|node| node.depth == depth)
+                .cloned()
+                .collect();
+            if level.is_empty() {
+                break;
+            }
+            for caller in level {
+                if caller.inferred {
+                    self.add_precise_callees(&caller)?;
+                }
+                for call in inferred_callees(self.conn, &caller.id)? {
+                    if call.test {
+                        test_calls.push((caller.clone(), call));
+                    } else {
+                        self.add(&caller, &call.target_id, Some(&call));
+                    }
+                }
+            }
+        }
+        for (caller, call) in &test_calls {
+            self.add(caller, &call.target_id, Some(call));
+        }
+        Ok(())
+    }
+
+    fn add_precise_callees(&mut self, caller: &FlowNode) -> rusqlite::Result<()> {
+        let (callees, cut) = structural_callees(self.conn, &caller.id, &caller.symbol)?;
+        self.truncated |= cut;
+        for id in callees.into_iter().filter_map(|callee| callee.resolved) {
+            self.add(caller, &id, None);
+        }
+        Ok(())
+    }
+
+    fn add(&mut self, caller: &FlowNode, id: &str, link: Option<&InferredCall>) {
+        if self.seen.contains(id) {
+            return;
+        }
+        if self.seen.len() >= VISIT_LIMIT {
+            self.truncated = true;
+            return;
+        }
+        let Some(row) = find_definition_by_id(self.conn, id) else {
+            return;
+        };
+        self.seen.insert(row.id.clone());
+        self.added.push(FlowNode {
+            id: row.id,
+            symbol: row.name,
+            kind: row.kind,
+            file: row.file_path,
+            repo: row.repo,
+            depth: caller.depth + 1,
+            parent: Some(caller.symbol.clone()),
+            parent_id: Some(caller.id.clone()),
+            seq: self.seen.len(),
+            inferred: true,
+            reason: link.map(InferredCall::reason),
+            test: link.is_some_and(|call| call.test),
+        });
     }
 }
 
@@ -259,7 +394,11 @@ pub fn trace_flow_opts(
             repo: entry_repo,
             depth: 0,
             parent: None,
+            parent_id: None,
             seq: 0,
+            inferred: false,
+            reason: None,
+            test: false,
         },
     );
     let entry_id = state.entry_row_id.clone();
@@ -306,5 +445,155 @@ pub fn trace_flow_opts(
         cycles: state.cycles,
         truncated: state.truncated,
         ambiguous_entry,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `create` in the controller calls `create` in the service, which saves through `OrderRepo`.
+    fn shop(extra: &str) -> Connection {
+        let conn = cairn_store::schema::open_initialized(std::path::Path::new(":memory:"))
+            .expect("open store");
+        cairn_store::schema::create_type_links(&conn).expect("type links");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('shop', 'shop', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES
+                 ('src', 'shop', 'src/orders.ts', 'typescript'),
+                 ('spec', 'shop', 'src/orders.spec.ts', 'typescript');
+             INSERT INTO symbols (id, file_id, name, kind, line_start) VALUES
+                 ('Controller.create', 'src', 'create', 'method', 1),
+                 ('Service.create', 'src', 'create', 'method', 2),
+                 ('audit', 'src', 'audit', 'function', 3),
+                 ('respond', 'src', 'respond', 'function', 4),
+                 ('OrderRepo', 'src', 'OrderRepo', 'interface', 5),
+                 ('Memory', 'src', 'MemoryRepo', 'class', 6),
+                 ('Memory.save', 'src', 'save', 'method', 7),
+                 ('Sql', 'src', 'SqlRepo', 'class', 8),
+                 ('Sql.save', 'src', 'save', 'method', 9),
+                 ('write', 'src', 'write', 'function', 10),
+                 ('Fake', 'spec', 'FakeRepo', 'class', 1),
+                 ('Fake.save', 'spec', 'save', 'method', 2),
+                 ('record', 'spec', 'record', 'function', 3);
+             INSERT INTO edges (id, source_id, target_id, kind, line) VALUES
+                 ('c1', 'Memory', 'Memory.save', 'contains', 7),
+                 ('c2', 'Sql', 'Sql.save', 'contains', 9),
+                 ('c3', 'Fake', 'Fake.save', 'contains', 2),
+                 ('e1', 'Controller.create', 'Service.create', 'calls', 1),
+                 ('e2', 'Controller.create', 'respond', 'calls', 2),
+                 ('e3', 'Service.create', 'audit', 'calls', 3),
+                 ('e4', 'Memory.save', 'write', 'calls', 7),
+                 ('e5', 'Fake.save', 'record', 'calls', 2);
+             INSERT INTO inferred_links VALUES
+                 ('Service.create', 2, 10, 'save', 'Fake.save', 'OrderRepo', 'Fake'),
+                 ('Service.create', 2, 10, 'save', 'Memory.save', 'OrderRepo', 'Memory'),
+                 ('Service.create', 2, 10, 'save', 'Sql.save', 'OrderRepo', 'Sql');",
+        )
+        .expect("shop rows");
+        conn.execute_batch(extra).expect("extra rows");
+        conn
+    }
+
+    fn precise(conn: &Connection, max_depth: i64) -> Flow {
+        trace_flow_opts(conn, "create", max_depth, Some("Controller.create"))
+    }
+
+    /// Each step as "indent id < parent id" plus its marks.
+    fn outline(flow: &Flow) -> Vec<String> {
+        flow.chain
+            .iter()
+            .map(|node| {
+                let indent = "  ".repeat(usize::try_from(node.depth).expect("depth"));
+                let parent = node.parent_id.as_deref().unwrap_or("-");
+                let inferred = if node.inferred { " inferred" } else { "" };
+                let reason = node.reason.as_deref().unwrap_or("");
+                let test = if node.test { " [test]" } else { "" };
+                format!("{indent}{} < {parent}{inferred} {reason}{test}", node.id)
+                    .trim_end()
+                    .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn inferred_steps_stand_marked_under_their_caller_and_tests_come_last() {
+        let conn = shop("");
+        let flow = precise(&conn, 8).with_inferred(&conn, 8).expect("grow");
+        assert_eq!(
+            outline(&flow),
+            [
+                "Controller.create < -",
+                "  Service.create < Controller.create",
+                "    audit < Service.create",
+                "    Memory.save < Service.create inferred via OrderRepo, implemented by MemoryRepo",
+                "      write < Memory.save inferred",
+                "    Sql.save < Service.create inferred via OrderRepo, implemented by SqlRepo",
+                "    Fake.save < Service.create inferred via OrderRepo, implemented by FakeRepo [test]",
+                "  respond < Controller.create",
+            ]
+        );
+        let numbers: Vec<usize> = flow.chain.iter().map(|node| node.seq).collect();
+        assert_eq!(numbers, [0, 1, 2, 3, 4, 5, 6, 7]);
+
+        let shallow = precise(&conn, 2).with_inferred(&conn, 2).expect("grow");
+        assert!(shallow.chain.iter().all(|node| node.id != "write"));
+        assert!(shallow.chain.iter().any(|node| node.id == "Memory.save"));
+    }
+
+    #[test]
+    fn precise_trace_ignores_inferred_links() {
+        let flow = precise(&shop(""), 8);
+        let mut ids: Vec<&str> = flow.chain.iter().map(|node| node.id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(
+            ids,
+            ["Controller.create", "Service.create", "audit", "respond"]
+        );
+    }
+
+    #[test]
+    fn a_step_a_precise_path_reaches_is_never_marked() {
+        // The precise path to `Memory.save` is longer than the inferred one.
+        let conn = shop(
+            "INSERT INTO symbols (id, file_id, name, kind, line_start) VALUES
+                 ('flush', 'src', 'flush', 'function', 20);
+             INSERT INTO edges (id, source_id, target_id, kind, line) VALUES
+                 ('p1', 'respond', 'flush', 'calls', 4),
+                 ('p2', 'flush', 'Memory.save', 'calls', 20),
+                 ('p3', 'Sql.save', 'audit', 'calls', 9);",
+        );
+        let flow = precise(&conn, 8).with_inferred(&conn, 8).expect("grow");
+        assert_eq!(
+            outline(&flow),
+            [
+                "Controller.create < -",
+                "  Service.create < Controller.create",
+                "    audit < Service.create",
+                "    Sql.save < Service.create inferred via OrderRepo, implemented by SqlRepo",
+                "    Fake.save < Service.create inferred via OrderRepo, implemented by FakeRepo [test]",
+                "  respond < Controller.create",
+                "    flush < respond",
+                "      Memory.save < flush",
+                "        write < Memory.save",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cut_precise_trace_gets_no_marks() {
+        let conn = shop(
+            "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 60)
+             INSERT INTO symbols (id, file_id, name, kind)
+                 SELECT 'n' || i, 'src', 'n' || i, 'function' FROM seq;
+             WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < 60)
+             INSERT INTO edges (id, source_id, target_id, kind, line)
+                 SELECT 'n' || i, 'respond', 'n' || i, 'calls', 4 FROM seq;
+             INSERT INTO edges (id, source_id, target_id, kind, line) VALUES
+                 ('p1', 'respond', 'Memory.save', 'calls', 5);",
+        );
+        let flow = precise(&conn, 8).with_inferred(&conn, 8).expect("grow");
+        assert!(flow.truncated);
+        assert!(flow.chain.iter().all(|node| !node.inferred));
     }
 }
