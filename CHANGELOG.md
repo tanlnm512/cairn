@@ -13,19 +13,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-25
+
 ### Added
 
 - `cairn index` rebuilds the whole index step by step (census, parsing, names,
   SCIP, routes and implementations, saving) and ends with counts of routes and
   of exact, ambiguous, unresolved and inferred links. `cairn build`, `update`
   and `init` keep their options and output; `build` and `index` give the same
-  graph.
+  graph. (ts-index-flow)
 - `cairn census` previews what an index would cover: files per language,
   skipped files, tests, fixtures, generated files and SCIP state. It suggests
   excludes for generated and fixture paths, never for tests, and writes them to
   `cairn.json` only after a yes, or with `--yes`.
-- NestJS routes: `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Options`,
-  `@Head` and `@All` in a `@Controller` class are indexed. `cairn story` and MCP
+- NestJS routes are indexed: `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`,
+  `@Options`, `@Head` and `@All` in a `@Controller` class. `cairn story` and MCP
   `trace_flow` with `story` offer them as entries, such as
   `POST /orders/bulk -> create`, and `--entry` accepts the label. One file
   gives at most its first 1,000 routes, and a path longer than 2,000 characters
@@ -37,19 +39,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cairn impact` and MCP `get_callers`, `impact_analysis` and `explore` show
   them in an `Inferred` section after the precise rows; stories mark such steps
   as inferred. No precise result or count includes them. When a depth or size
-  limit keeps implementations out of a story, the story says so, also when a
-  flow confirmed in that state answers later or is rechecked, and so does its
-  flow skill. An index holds at most 200,000 inferred links; the commands that
-  build or sync it say on stderr when links are missing.
+  limit keeps implementations out of a story, the story says so. So does a flow
+  confirmed in that state when it answers later or is rechecked, and so does
+  its flow skill. An index holds at most 200,000 inferred links; the commands
+  that build or sync it say on stderr when links are missing.
 - `impact --json` gains an `inferred` object, and `callers --json` appends rows
   with `"resolution": "inferred"`, `target` and `reason`, only when there are
   inferred links. A script that counts callers must skip these rows. `story
   --json` marks inferred steps, exits and criteria, and gains the keys
   `inferred_helpers` and `implementations_missing` when they apply.
-- The store gains three tables, `type_facts`, `routes` and `inferred_links`,
-  created by a full build, and an index on `imports`. An older index keeps working. If it holds TypeScript
-  or JavaScript code that could have routes or inferred links, answers about
-  that code say so once. Run `cairn index` one time to add them.
+- An older index keeps working. If it holds TypeScript or JavaScript code that
+  could have routes or inferred links, answers about that code say so once; run
+  `cairn index` one time to add them. The store gains three tables,
+  `type_facts`, `routes` and `inferred_links`, created by the first full build
+  or `cairn index`, and an index on `imports`.
 
 ### Changed
 
@@ -63,10 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cairn callers` and MCP `get_callers` retry with fuzzy matches only when there
   are neither precise rows nor inferred links.
 - A TypeScript or JavaScript call whose receiver has a known declared type is
-  resolved by that type and no longer by the method name. Some links that were
-  `exact` by name become unresolved, for example calls on library types such as
-  `Map`, so exact counts can drop. Calls through an injected class now lead to
-  that class. Known limits are in `docs/indexing.md`.
+  resolved by that type and no longer by the method name. Calls through an
+  injected class now lead to that class. Some links that were `exact` by name
+  become unresolved, for example calls on library types such as `Map`, so exact
+  counts can drop. Known limits are in `docs/indexing.md`.
 - Saved story flows on NestJS projects may report drift, because their steps
   can change. `cairn story --recheck` lists them; run the story again with
   `--no-cache --confirm` to accept the new steps.
@@ -86,6 +89,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the files they mean, as on macOS and Linux. Calls that were linked there only
   because a name is unique in the repository can now be linked by their import,
   or become ambiguous when the import fits several symbols.
+
+### Upgrade notes
+
+- If `cairn build` or `cairn init` should start a SCIP indexer such as
+  `scip-typescript`, set `CAIRN_SCIP_COMMANDS` before you run them. Without it a
+  missing index is skipped and a line on stderr names the variable; existing
+  index files are still used. (ts-index-flow)
+- No migration is needed: an older index keeps working, and the first full build
+  or `cairn index` creates the new tables. Run `cairn index` once to add routes
+  and inferred links. (ts-index-flow)
+- JSON output only gains keys or marked rows. In `callers --json` the marked
+  rows have `"resolution": "inferred"`; a script that counts callers must skip
+  them. (ts-index-flow)
+- Exact counts for TypeScript and JavaScript can drop: a call whose receiver has
+  a known declared type is no longer resolved by the method name, so some links
+  that were `exact` become unresolved. (ts-index-flow)
+
+### Outside the spec flow
+
+- chore(build): add make clean-stale to prune old build artifacts (6b5e699e)
 
 ## [0.27.1] - 2026-12-22
 
