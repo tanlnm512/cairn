@@ -7,7 +7,7 @@ use cairn_store::schema::has_type_links;
 use rusqlite::{Connection, params};
 
 use crate::type_index::{Implementation, Implementations, TypeIndex, TypeRef};
-pub(crate) use crate::type_index::{Layout, is_machine_path};
+pub(crate) use crate::type_index::{Layout, is_machine_path, is_windows_path, names_in};
 
 /// A parsed edge with the ids it was stored under.
 pub struct FactSource<'a> {
@@ -133,10 +133,12 @@ pub(crate) struct StoredImport {
 }
 
 pub(crate) fn stored_imports(conn: &Connection) -> rusqlite::Result<Vec<StoredImport>> {
+    // A canonical Windows path starts with `\`.
     let mut sql = "SELECT f.id, f.repo_id, f.path, i.imported_path AS module
          FROM imports i JOIN files f ON f.id = i.file_id
          WHERE (f.language IN ('typescript', 'javascript', 'dart')
-                AND (i.imported_path LIKE '.%' OR i.imported_path LIKE '/%'))
+                AND (i.imported_path LIKE '.%' OR i.imported_path LIKE '/%'
+                     OR i.imported_path LIKE '\\%'))
             OR f.language = 'objc'"
         .to_string();
     // A `require` leaves no import row, only the module of the types it brings.
@@ -145,7 +147,7 @@ pub(crate) fn stored_imports(conn: &Connection) -> rusqlite::Result<Vec<StoredIm
             " UNION SELECT f.id, f.repo_id, f.path, t.module
               FROM type_facts t JOIN symbols s ON s.id = t.source_id
               JOIN files f ON f.id = s.file_id
-              WHERE t.module LIKE '.%' OR t.module LIKE '/%'",
+              WHERE t.module LIKE '.%' OR t.module LIKE '/%' OR t.module LIKE '\\%'",
         );
     }
     let mut stmt = conn.prepare(&sql)?;
@@ -857,6 +859,43 @@ mod tests {
 
         assert_eq!(store.links(), expected);
         assert_eq!(store.modules(), ["./gone", "//app/src/repo", "orders/repo"]);
+    }
+
+    #[test]
+    fn an_import_resolved_on_windows_is_among_the_stored_imports() {
+        let store = Store::new(&[("src/a.ts", "export class A {}\n")], true);
+        let on_windows = r"\\?\C:\ws\app\src\clock";
+        for module in ["rxjs", "./gone", "/ws/app/src/clock", on_windows] {
+            store
+                .conn
+                .execute(
+                    "INSERT INTO imports (id, file_id, imported_path) VALUES (?1, 'src/a.ts', ?1)",
+                    [module],
+                )
+                .expect("import");
+        }
+        let required_on_windows = r"\\?\C:\ws\app\src\timer";
+        store
+            .conn
+            .execute(
+                "INSERT INTO type_facts
+                 SELECT 'receiver', id, NULL, 1, 0, NULL, NULL, ?1, 0, 0 FROM symbols LIMIT 1",
+                [required_on_windows],
+            )
+            .expect("fact");
+
+        let stored = stored_imports(&store.conn).expect("stored imports");
+        let mut modules: Vec<String> = stored.into_iter().map(|import| import.module).collect();
+        modules.sort();
+        assert_eq!(
+            modules,
+            [
+                "./gone",
+                "/ws/app/src/clock",
+                on_windows,
+                required_on_windows
+            ]
+        );
     }
 
     #[test]

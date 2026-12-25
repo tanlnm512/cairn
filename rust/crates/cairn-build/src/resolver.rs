@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use rusqlite::Connection;
 use serde_json::json;
 
-use crate::type_index::TypeIndex;
+use crate::type_index::{TypeIndex, WEB_FILE, is_windows_path};
 
 /// Languages whose `calls` edges resolve through `resolve_generic_edge`.
 const GENERIC_TIER_LANGUAGES: &[&str] = &["rust"];
@@ -260,6 +260,17 @@ fn build_import_index(conn: &Connection, repo_id: Option<&str>) -> rusqlite::Res
                 .collect::<rusqlite::Result<Vec<_>>>()?
         }
     };
+    if rows.iter().any(|(_, path, _)| is_windows_path(path)) {
+        let web_files: HashSet<String> = conn
+            .prepare(&format!("SELECT f.id FROM files f WHERE {WEB_FILE}"))?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (file_id, path, _) in &mut rows {
+            if is_windows_path(path) && web_files.contains(file_id) {
+                *path = path.replace('\\', "/");
+            }
+        }
+    }
     let mut imports: HashMap<String, Vec<String>> = HashMap::new();
     let mut aliases: HashMap<String, HashMap<String, String>> = HashMap::new();
     for (file_id, path, alias) in rows.drain(..) {
@@ -1306,6 +1317,29 @@ mod tests {
 
     fn unresolved_name(name: &str) -> StoredTarget {
         (None, Some(name.into()), "unresolved".into(), None)
+    }
+
+    #[test]
+    fn only_a_web_import_resolved_on_windows_is_read_by_its_folders() {
+        let conn = Connection::open_in_memory().expect("store");
+        conn.execute_batch(
+            r"CREATE TABLE files (id TEXT, repo_id TEXT, language TEXT);
+              CREATE TABLE imports (file_id TEXT, imported_path TEXT, local_alias TEXT);
+              INSERT INTO files VALUES ('ts', 'r', 'typescript'), ('php', 'r', 'php'),
+                                       ('dart', 'r', 'dart');
+              INSERT INTO imports VALUES
+                ('ts', '\\?\C:\ws\web\widgets', 'W'), ('ts', 'odd\name', 'O'),
+                ('php', 'App\Models\User', 'U'), ('dart', '\\?\C:\ws\lib\user', 'D');",
+        )
+        .expect("imports");
+        for repo in [None, Some("r")] {
+            let (imports, aliases) = build_import_index(&conn, repo).expect("index");
+            assert_eq!(imports["ts"], ["//?/C:/ws/web/widgets", r"odd\name"]);
+            assert_eq!(aliases["ts"]["W"], "//?/C:/ws/web/widgets");
+            assert_eq!(imports["php"], [r"App\Models\User"]);
+            assert_eq!(aliases["php"]["U"], r"App\Models\User");
+            assert_eq!(imports["dart"], [r"\\?\C:\ws\lib\user"]);
+        }
     }
 
     #[test]

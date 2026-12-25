@@ -366,7 +366,9 @@ fn census_wraps_at_the_terminal_width() {
     let run = census_at_terminal(&project, "n\n", "80");
 
     assert!(run.ok(), "{}", run.report());
-    for line in run.stdout.lines() {
+    // The answer was typed ahead, so its line end is shown before the question, not after it.
+    let shown = run.stdout.replace("Nothing written.", "\nNothing written.");
+    for line in shown.lines() {
         assert!(line.chars().count() <= 80, "{line:?}: {}", run.report());
     }
     let unwrapped = run.stdout.replace('\n', "");

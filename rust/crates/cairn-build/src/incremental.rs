@@ -8,7 +8,9 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 use serde::{Deserialize, Serialize};
 
 use crate::builder::{IdGen, RepoEdges, insert_parse_error, insert_parsed_file};
-use crate::links::{Layout, LinkCounts, is_machine_path, stored_imports};
+use crate::links::{
+    Layout, LinkCounts, is_machine_path, is_windows_path, names_in, stored_imports,
+};
 use crate::parse_dispatch;
 use crate::resolver::declared_types;
 use crate::scanner;
@@ -568,7 +570,7 @@ impl<'a> Pass<'a> {
         let mut moved: HashSet<PathBuf> = HashSet::new();
         let mut moved_places: HashSet<PathBuf> = HashSet::new();
         for path in &self.moved_files {
-            let canonical = scanner::resolve_lenient(path);
+            let canonical = canonical_where_it_exists(path);
             if let Some(place) = layout.portable_module(&canonical.to_string_lossy()) {
                 moved_places.insert(module_key(Path::new(place.trim_start_matches('/'))));
             }
@@ -860,6 +862,20 @@ fn module_key(path: &Path) -> PathBuf {
     key
 }
 
+/// The path as the parser spells a module and the layout a root: canonical as far as it exists.
+fn canonical_where_it_exists(path: &Path) -> PathBuf {
+    let existing = path
+        .ancestors()
+        .find_map(|folder| Some((folder, folder.canonicalize().ok()?)));
+    let Some((folder, canonical)) = existing else {
+        return path.to_path_buf();
+    };
+    match path.strip_prefix(folder) {
+        Ok(below) if !below.as_os_str().is_empty() => canonical.join(below),
+        _ => canonical,
+    }
+}
+
 /// Whether one of `places` is the end of `path`.
 fn ends_in_any(path: &Path, places: &HashSet<PathBuf>) -> bool {
     let mut rest = path.components();
@@ -881,7 +897,10 @@ fn import_aliases_of(conn: &Connection, names: &BTreeSet<String>) -> rusqlite::R
     let mut aliases = Vec::new();
     for row in rows {
         let (alias, imported) = row?;
-        let last = imported.rsplit(['/', '.', ':']).next().unwrap_or_default();
+        let file = names_in(&imported, is_windows_path(&imported))
+            .next_back()
+            .unwrap_or_default();
+        let last = file.rsplit(['.', ':']).next().unwrap_or_default();
         if names.contains(last) {
             aliases.push(alias);
         }

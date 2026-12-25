@@ -21,7 +21,7 @@ const FROM_WORKSPACE: &str = "//";
 /// path, which no file on disk has here.
 const NOT_ON_DISK: &str = "absent:";
 
-const WEB_FILE: &str = "f.language IN ('typescript', 'javascript')";
+pub(crate) const WEB_FILE: &str = "f.language IN ('typescript', 'javascript')";
 const BY_PLACE: &str = "f.repo_id, f.path, s.line_start, s.column_start, s.name, s.kind";
 
 /// An indexed class or interface.
@@ -140,17 +140,21 @@ impl<V> PathTree<V> {
         Some(start.as_ref().join(inside.as_path()))
     }
 
-    /// The ways to the files a module may mean; none when no stored path has its names.
-    fn ways_to(&self, module: &str) -> Vec<Way> {
-        let slash = if module.ends_with('/') { "" } else { "/" };
-        [module, &format!("{module}{slash}index")]
+    /// The ways to the files a module of these names may mean; none when no stored path has them.
+    fn ways_to(&self, module: &[&str]) -> Vec<Way> {
+        let folder = match module {
+            [folder @ .., ""] if !folder.is_empty() => folder,
+            _ => module,
+        };
+        let mut index = folder.to_vec();
+        index.push("index");
+        [module, &index]
             .into_iter()
-            .filter_map(|module| {
-                let (folders, file) = module.rsplit_once('/').unwrap_or(("", module));
+            .filter_map(|names| {
+                let (file, folders) = names.split_last()?;
                 let folders = folders
-                    .split('/')
-                    .filter(|_| module.contains('/'))
-                    .map(|name| self.names.get(name).copied())
+                    .iter()
+                    .map(|name| self.names.get(*name).copied())
                     .collect::<Option<Vec<usize>>>()?;
                 let files = MODULE_SUFFIXES
                     .iter()
@@ -178,6 +182,24 @@ impl<V> PathTree<V> {
 fn names_of(path: &Path) -> impl Iterator<Item = Cow<'_, str>> {
     path.components()
         .map(|name| name.as_os_str().to_string_lossy())
+}
+
+/// The names in the text of a path, as this system separates them.
+fn path_names(text: &str) -> impl DoubleEndedIterator<Item = &str> {
+    names_in(text, cfg!(windows))
+}
+
+/// In a Unix file name `\` is a character like any other; Windows separates names by it as by `/`.
+pub(crate) fn names_in(
+    text: &str,
+    backslash_separates: bool,
+) -> impl DoubleEndedIterator<Item = &str> {
+    text.split(move |c| c == '/' || (backslash_separates && c == '\\'))
+}
+
+/// Whether an import is a path resolved on Windows, unlike a PHP namespace, which has `\` too.
+pub(crate) fn is_windows_path(import: &str) -> bool {
+    import.starts_with(r"\\?\")
 }
 
 struct SourceFile {
@@ -342,7 +364,8 @@ impl TypeIndex {
 
     fn find_module(&self, (folder, in_repository): Folder, module: &str) -> Option<usize> {
         if let Some(path) = self.layout.locate(module) {
-            let ways = self.paths.ways_to(&path.to_string_lossy());
+            let text = path.to_string_lossy();
+            let ways = self.paths.ways_to(&path_names(&text).collect::<Vec<_>>());
             return self
                 .paths
                 .first_file(PathTree::<usize>::TOP, &ways)
@@ -351,7 +374,7 @@ impl TypeIndex {
         if module.starts_with(['.', '@']) || !module.contains('/') {
             return None;
         }
-        let ways = self.paths.ways_to(module);
+        let ways = self.paths.ways_to(&path_names(module).collect::<Vec<_>>());
         if ways.is_empty() {
             return None;
         }
@@ -386,7 +409,9 @@ impl TypeIndex {
             let position = self.files.len();
             self.file_by_id.insert(row.get(0)?, position);
             let text = path.to_string_lossy();
-            let entry = self.paths.insert(text.split('/').map(Cow::from), position);
+            let entry = self
+                .paths
+                .insert(path_names(&text).map(Cow::from), position);
             let inside = path.strip_prefix(&repo_root).ok();
             let in_repository = inside.map_or(0, |inside| inside.components().count());
             self.files.push(SourceFile {
@@ -1808,6 +1833,34 @@ mod tests {
     }
 
     #[test]
+    fn a_windows_path_has_the_same_names_whichever_separator_is_written() {
+        const REPO: &str = r"\\?\C:\ws\app\src\orders\order.repo.ts";
+        const MAIN: &str = r"\\?\C:\ws\app\src\main.ts";
+        let mut paths: PathTree<&str> = PathTree::default();
+        paths.insert(names_in(REPO, true).map(Cow::from), REPO);
+        let main = paths.insert(names_in(MAIN, true).map(Cow::from), MAIN);
+        let src = paths.parents[main];
+        let app = paths.parents[src];
+        let found = |folder: usize, module: &str| {
+            let names: Vec<&str> = names_in(module, true).collect();
+            paths.first_file(folder, &paths.ways_to(&names)).copied()
+        };
+        let top = PathTree::<&str>::TOP;
+
+        let canonical = r"\\?\C:\ws\app\src\orders\order.repo";
+        assert_eq!(found(top, canonical), Some(REPO));
+        let below_canonical_folder = r"\\?\C:\ws\app\src/orders/order.repo";
+        assert_eq!(found(top, below_canonical_folder), Some(REPO));
+        assert_eq!(found(app, "src/orders/order.repo"), Some(REPO));
+        assert_eq!(found(src, "src/orders/order.repo"), None);
+        let folder_without_index = r"\\?\C:\ws\app\src\";
+        assert_eq!(found(top, folder_without_index), None);
+
+        let on_unix: Vec<&str> = names_in(r"src/a\b.ts", false).collect();
+        assert_eq!(on_unix, ["src", r"a\b.ts"]);
+    }
+
+    #[test]
     fn a_module_is_searched_once_and_without_a_look_at_every_path_above_the_file() {
         const DEPTH: usize = 300;
         const CALLS: usize = 200;
@@ -1904,7 +1957,7 @@ mod tests {
                     // The place of a repository itself is a folder, not the start of a file name.
                     let end = if REPOS.contains(&place) { "/" } else { "" };
                     vec![format!("{root}/{place}{end}")]
-                } else if module.starts_with('/') {
+                } else if module.starts_with(&root) {
                     vec![module.clone()]
                 } else if module.contains('/') {
                     let top = format!("{root}/{repo}");

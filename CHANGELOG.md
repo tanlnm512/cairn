@@ -82,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   imported file is added, renamed or deleted, or after an `extends` or
   `implements` clause changes. A run that was stopped halfway is finished by the
   next one that covers the same repositories.
+- On Windows, relative imports of TypeScript and JavaScript files are matched to
+  the files they mean, as on macOS and Linux. Calls that were linked there only
+  because a name is unique in the repository can now be linked by their import,
+  or become ambiguous when the import fits several symbols.
 
 ## [0.27.1] - 2026-12-22
 
