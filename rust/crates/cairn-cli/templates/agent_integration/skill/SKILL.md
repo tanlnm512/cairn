@@ -26,9 +26,9 @@ Deeper material, loaded on demand:
 
 | Question | Call | Escalate only when |
 |----------|------|--------------------|
-| How does X work, surveying an area | `explore("X")` | it is thin: `search("X")` ranks code, documents and memories in one list; `scope="code"` for symbols only |
+| How does X work, surveying an area | `explore("X")` | it is thin: `search("X")` ranks code, documents and memories in one list; `scope="code"` for symbols only, matched by words |
 | What breaks if I change X | `explore("X")`: callers with source, depth-2 blast radius | the blast radius counts more callers than it names, or you need deeper hops: `get_callers(names=[...])` on the callers it named; several repos indexed (Rule 9) |
-| Where is the business rule for X | `explore("<one code word from the rule>")`, e.g. `explore("refund")` | no hit holds the check: `search("<the rule in words>", scope="code")`; then read the cited line |
+| Where is the business rule for X | `explore("<code words from the rule>")`, e.g. `explore("approve refund")` | no hit holds the check: `search("<other words the code may use>", scope="code")`; then read the cited line |
 | A story, requirement, ticket text or acceptance criteria | `trace_flow(story="<text>")` | the entry is wrong: re-run with `entry_id` (see Story checks) |
 | What runs, in order, from an entry point | `trace_flow(entry="X")` | |
 | Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: retry `fuzzy=true`; `Inferred` rows: open the call before relying on them |
@@ -36,8 +36,10 @@ Deeper material, loaded on demand:
 | Why was it built this way | `search("<symbol or title words>", scope="memory")` | the memories are thin: `scope="docs"` for wiki, compass and imported documents |
 | What do the workspace's imported documents say about X | `search("X", scope="docs")`, then `wiki_read(page)` on a passage hit's page | a passage hit names the page id and heading path; `section="<heading path>"` reads just that section |
 
-`explore` matches symbol names, not sentences: pass a symbol or one code
-word (`refund`, `cancelOrder`), never the question. Use the user's own word
+Code search is word search: words are matched one by one in symbol names,
+qualified names, file paths and doc comments, not by meaning. Pass `explore` a
+symbol or the few words the code would use (`cancelOrder`, `approve refund`),
+not the whole question. Use the user's own word
 for a thing as is: `explore`, `search` and story checks read known business
 terms as code words and say so (`Terms used`). When a reply says no symbol name
 contains the word, find what the code calls it, ask the user to confirm, and
@@ -103,7 +105,7 @@ Full rationale: `references/golden-rules.md`.
 
 1. **Resolve ambiguous names first.** On an ambiguous name `impact_analysis` returns `[]` silently; `find_definition` or `search("X", scope="code", mode="keyword", kind=...)` gives the qualified name.
 2. **One question, one call.** `explore` is the aggregator; no parallel fan-out and no fixed multi-tool chain. Chain a second call only on what the first returned.
-3. **Discovery goes through `search`.** One ranked list over code, documents and memories: `mode="keyword"` for names and `*` wildcards, the default `hybrid` for concepts; `scope` narrows the layers. `explore` seeds from names and meaning itself.
+3. **Discovery goes through `search`.** One ranked list over code, documents and memories; `scope` narrows the layers. Code is matched by words only; `*` wildcards work on names. The default `hybrid` also finds documents and memories by meaning; `semantic` is for documents and memories only. `explore` seeds from the same word search.
 4. **MCP answers do not check freshness.** The daemon serves the graph as last indexed: no drift probe and no staleness banner. CLI reads (`cairn def`, `cairn impact`, ...) probe for drifted files and reindex them first (`--no-refresh` skips it). Hooks re-index edited files; after a pull, branch switch or codegen, run `cairn update`.
 5. **Inheritance edges are reliable for Kotlin/Java only.** Don't retry for TypeScript, Python or Swift.
 6. **Common names blow up impact.** `get`, `create`, `onCreate` fan out through name collisions; use qualified names, cap `depth<=2`, or run `cairn impact <X> --guard`. Never quote a 100+ count for a narrow feature as real.

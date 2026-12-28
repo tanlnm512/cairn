@@ -66,10 +66,10 @@ impl Voter {
 }
 
 /// The vote list: every code candidate some voter references, by summed
-/// vote descending, then key ascending. Candidates are the symbols the code
+/// vote descending, then file path, line and key. Candidates are the symbols the code
 /// lists hold, which already stop at the pool size.
 pub(super) fn tally(ctx: &LayerCtx<'_>, items: &HashMap<String, Item>) -> Vec<Ballot> {
-    let candidates: Vec<(&String, &Symbol)> = items
+    let mut candidates: Vec<(&String, &Symbol)> = items
         .iter()
         .filter_map(|(key, item)| match item {
             Item::Symbol(symbol) => Some((key, symbol)),
@@ -83,6 +83,7 @@ pub(super) fn tally(ctx: &LayerCtx<'_>, items: &HashMap<String, Item>) -> Vec<Ba
     if voters.is_empty() {
         return Vec::new();
     }
+    candidates.sort_by_key(|(key, symbol)| (symbol.file_path.as_str(), symbol.line, key.as_str()));
     let mut ballots: Vec<Ballot> = candidates
         .into_iter()
         .filter_map(|(key, symbol)| {
@@ -94,17 +95,12 @@ pub(super) fn tally(ctx: &LayerCtx<'_>, items: &HashMap<String, Item>) -> Vec<Ba
             })
         })
         .collect();
-    ballots.sort_by(|a, b| {
-        b.votes
-            .partial_cmp(&a.votes)
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| a.key.cmp(&b.key))
-    });
+    ballots.sort_by(|a, b| b.votes.partial_cmp(&a.votes).unwrap_or(Ordering::Equal));
     ballots
 }
 
-/// Fuse the vote list into `fused` at `weight` and restore the fusion order.
-/// Only entries already fused can gain a vote, so no hit is ever added.
+/// Fuse the vote list into `fused` at `weight` and order by score; equal scores
+/// keep the order they had. Only entries already fused can gain a vote, so no hit is ever added.
 /// Returns each lifted key's boosting memories.
 pub(super) fn apply(
     fused: &mut [Fused],
@@ -127,7 +123,7 @@ pub(super) fn apply(
             boosts.insert(entry.key.clone(), boosters);
         }
     }
-    fused.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.key.cmp(&b.key)));
+    fused.sort_by(|a, b| b.score.total_cmp(&a.score));
     boosts
 }
 

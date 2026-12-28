@@ -40,8 +40,8 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    `git_remote`.
 
 3. **Clear** — a `--repo` rebuild deletes that repo's files/symbols/edges/
-   imports/embeddings; incoming cross-repo edges are nulled to
-   `unresolved`. Crash recovery: `repo_build_state` marks an in-progress
+   imports and any stored code vectors; incoming cross-repo edges are nulled
+   to `unresolved`. Crash recovery: `repo_build_state` marks an in-progress
    rebuild and is cleared only on completion. A full build skips the clear
    entirely — it fills a fresh staged store.
 
@@ -122,10 +122,16 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
 
 9. **Persist** — a full build always writes into a fresh staged store
    (`<db>.tmp`) and atomically swaps it in under the build lock, carrying
-   the telemetry tables across; `--staging` only adds the before-swap hook
+   the telemetry tables and the vectors of documents, knowledge and memories
+   across; `--staging` only adds the before-swap hook
    (empty-build refusal, closure with `--with-closure`, checkpoint) and
    cannot be combined with `--repo`. A `build_runs` row records timings
    and resolution stats.
+
+No stage creates vectors. Code is found by
+[word search](cli-reference.md#word-search), which reads the symbol and file
+rows, and `cairn embed` covers documents, knowledge and memories only
+([cli-reference.md](cli-reference.md#embeddings)).
 
 ## Declared types, routes and inferred links
 
@@ -240,8 +246,8 @@ error instead (exit 1).
   unchanged only refreshes the stored stat. `--file <path>` reindexes one
   file.
 - **Reindex** (`reindex_paths`): per changed file, in one transaction —
-  snapshot old symbol names, delete the file's rows (edges, embeddings +
-  ANN vec0 entries, imports, symbols, rationale), re-parse and re-insert if
+  snapshot old symbol names, delete the file's rows (edges, imports, symbols,
+  rationale, and any code vectors of those symbols), re-parse and re-insert if
   the file still exists.
 - **After**: the resolver re-runs per repo; `repair_incoming_edges`
   re-resolves edges in *other* files that pointed at deleted or renamed
@@ -264,19 +270,12 @@ error instead (exit 1).
   parsed again, regenerate an index under `scip.generated`, or add the three
   link tables to an older index. Run
   `cairn index` for these, with `CAIRN_SCIP_COMMANDS` set for the SCIP index.
-- **Embeddings after `update`**: the reindex deletes the changed files'
-  embedding rows. When a non-hash embed backend is configured, `update`
-  (and `update --file`) re-embeds the affected symbols immediately; with the
-  hash backend the dropped rows are reported as an embed debt — the update
-  summary and `cairn doctor` show "N symbol(s) awaiting embed — run
-  `cairn embed`" (the debt is recorded as an `embed_debt` event so a fully
-  dropped index stays visible).
+- **Vectors**: `update`, `sync` and the refresh before a query create none and
+  contact no embedding server.
 - **What survives a full build**: the staged swap carries the telemetry
-  tables and the embeddings. Vectors are matched by their stable identity
-  (repo, file path, file hash, qualified name, line, model) onto the rebuilt
-  symbols — an unchanged workspace rebuilds with its whole embedding index
-  intact and re-embeds nothing; `memory_embeddings` carries wholesale; the
-  vec0 ANN mirrors are rowid-bound and rebuild on the next embed pass.
+  tables and the vectors of documents, knowledge and memories. Code vectors of
+  an older index are dropped, with one line on stderr. If the build fails, the
+  old index stays as it was.
 
 ## What agents should know about resolution labels
 

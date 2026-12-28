@@ -58,7 +58,7 @@ impl Ws {
         run
     }
 
-    /// Index `ws/repo` into the store and embed its symbols.
+    /// Index `ws/repo` into the store, then run `cairn embed`.
     fn build(&self) {
         let root = self.root.to_str().expect("utf8 root");
         self.ok(&["build", "--workspace", root, "--db", &self.db]);

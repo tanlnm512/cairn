@@ -84,8 +84,8 @@
 
   <h2>Parity check</h2>
   <p class="muted">
-    Re-embeds a sample of stored chunks through the configured backend and
-    compares against what is stored (gate 0.98).
+    Re-embeds a sample of stored knowledge and memory texts through the
+    configured backend and compares against what is stored (gate 0.98).
   </p>
   <form class="filter-bar" method="post" action="{{ links.url('/settings/parity-check') }}">
     {{ links.store_field() }}
@@ -95,7 +95,7 @@
   <p>
     Verdict: <span class="badge badge-{{ 'ok' if parity.passed else 'error' }}">{{ 'pass' if parity.passed else 'fail' }}</span>
     mean cosine <strong>{{ parity.mean }}</strong>,
-    sampled {{ parity.sampled }} chunks — {{ parity.reason }}
+    sampled {{ "—" if parity.sampled is none else parity.sampled }} texts — {{ parity.reason }}
   </p>
   {% endif %}
 </section>

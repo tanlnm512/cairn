@@ -111,6 +111,21 @@ pub struct RemovedPage {
     pub passages: usize,
 }
 
+/// A stored page's passage without a current vector, with the text to embed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingPassage {
+    pub page_id: String,
+    pub index: usize,
+    pub text: String,
+}
+
+/// The passages of all document pages: those to embed and the count of the rest.
+#[derive(Debug, Default)]
+pub struct PassageBacklog {
+    pub pending: Vec<PendingPassage>,
+    pub up_to_date: usize,
+}
+
 const EMBED_BATCH: usize = 32;
 
 /// Run the import: one outcome per file through `progress`, then the closing
@@ -140,7 +155,7 @@ pub fn import_documents(
                 .map_err(|e| ImportError::Store(e.to_string()))?,
         )
     };
-    let env = semantic_env(None);
+    let env = semantic_env();
     let mut report = ImportReport {
         backend_available: env.backend != EffectiveBackend::Unavailable,
         dry_run: request.dry_run,
@@ -181,7 +196,9 @@ pub fn import_documents(
     }
 
     if let Some(conn) = conn.as_ref() {
-        reap_orphan_vectors(conn, &bundle);
+        if let Err(e) = reap_orphan_vectors(conn, &bundle) {
+            eprintln!("cairn: document vector reaping failed: {e}");
+        }
         for (page_id, kept) in &touched {
             let embedded = count_stored_vectors(conn, page_id, &env.model, *kept);
             report.awaiting += kept.saturating_sub(embedded);
@@ -464,12 +481,7 @@ fn process_file(
                 source_to_id.insert(new_source.clone(), cid.clone());
             }
             if let Some(conn) = conn {
-                let existing = stored_indexes(conn, &cid, &env.model);
-                let to_embed: Vec<&Passage> = split
-                    .passages
-                    .iter()
-                    .filter(|passage| !existing.contains(&(passage.index as i64)))
-                    .collect();
+                let to_embed = missing_passages(conn, &cid, &env.model, &split.passages);
                 let embedded = embed_and_store(conn, env, &cid, &to_embed);
                 report.embedded += embedded;
                 touched.push((cid.clone(), split.passages.len()));
@@ -717,6 +729,79 @@ fn stored_indexes(conn: &Connection, page_id: &str, model: &str) -> HashSet<i64>
     out
 }
 
+fn missing_passages<'a>(
+    conn: &Connection,
+    page_id: &str,
+    model: &str,
+    passages: &'a [Passage],
+) -> Vec<&'a Passage> {
+    let existing = stored_indexes(conn, page_id, model);
+    passages
+        .iter()
+        .filter(|passage| !existing.contains(&(passage.index as i64)))
+        .collect()
+}
+
+/// Which passages of the stored pages lack a vector under `model`.
+pub fn passage_backlog(conn: &Connection, bundle: &Bundle, model: &str) -> PassageBacklog {
+    let mut backlog = PassageBacklog::default();
+    for cid in bundle.list_concepts(Some(DOCUMENT_PAGES_PREFIX)) {
+        let Ok(concept) = bundle.read_concept(&cid) else {
+            continue;
+        };
+        let passages = split_passages(&concept.body).passages;
+        let missing = missing_passages(conn, &cid, model, &passages);
+        backlog.up_to_date += passages.len() - missing.len();
+        backlog
+            .pending
+            .extend(missing.into_iter().map(|passage| PendingPassage {
+                page_id: cid.clone(),
+                index: passage.index,
+                text: embedded_text(passage),
+            }));
+    }
+    backlog
+}
+
+/// The text each passage of the stored page embeds, by index; none for an unreadable page.
+pub fn passage_texts(bundle: &Bundle, page_id: &str) -> HashMap<usize, String> {
+    let Ok(concept) = bundle.read_concept(page_id) else {
+        return HashMap::new();
+    };
+    let passages = split_passages(&concept.body).passages;
+    passages
+        .iter()
+        .map(|passage| (passage.index, embedded_text(passage)))
+        .collect()
+}
+
+/// Store one passage's vector, given as little-endian `f32` values.
+pub fn store_passage_vector(
+    conn: &Connection,
+    model: &str,
+    page_id: &str,
+    index: usize,
+    vector: &[u8],
+) -> Result<(), String> {
+    let dim = vector.len() / size_of::<f32>();
+    conn.execute(
+        "INSERT OR REPLACE INTO document_embeddings \
+         (doc_id, passage_index, model, dim, vec, split_ver, embedded_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        rusqlite::params![
+            page_id,
+            index as i64,
+            model,
+            dim as i64,
+            vector,
+            SPLIT_VER,
+            iso_utc_now()
+        ],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
 fn count_stored_vectors(conn: &Connection, page_id: &str, model: &str, kept: usize) -> usize {
     conn.query_row(
         "SELECT COUNT(*) FROM document_embeddings \
@@ -743,37 +828,18 @@ fn embed_and_store(
     let mut embedded = 0;
     for batch in to_embed.chunks(EMBED_BATCH) {
         let texts: Vec<String> = batch.iter().map(|passage| embedded_text(passage)).collect();
-        let Ok((blobs, dim)) = embed_passages(env, &texts) else {
+        let Ok((blobs, _)) = embed_passages(env, &texts) else {
             break;
         };
-        let stamped = iso_utc_now();
         let Ok(tx) = conn.unchecked_transaction() else {
             break;
         };
         let mut stored = 0;
-        for (offset, blob) in blobs.iter().enumerate() {
-            let passage = batch[offset];
-            if tx
-                .execute(
-                    "INSERT OR REPLACE INTO document_embeddings \
-                     (doc_id, passage_index, model, dim, vec, split_ver, embedded_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    rusqlite::params![
-                        page_id,
-                        passage.index as i64,
-                        &env.model,
-                        dim as i64,
-                        blob,
-                        SPLIT_VER,
-                        stamped
-                    ],
-                )
-                .is_ok()
-            {
-                stored += 1;
-            } else {
+        for (passage, blob) in batch.iter().zip(&blobs) {
+            if store_passage_vector(&tx, &env.model, page_id, passage.index, blob).is_err() {
                 break;
             }
+            stored += 1;
         }
         if tx.commit().is_ok() {
             embedded += stored;
@@ -782,17 +848,16 @@ fn embed_and_store(
     embedded
 }
 
-/// Delete vectors whose page file is gone, the way the memory reaper does:
-/// each stored doc_id is resolved per file and only a confirmed-missing file
-/// reads as absent — a listing or resolution failure keeps the row.
-fn reap_orphan_vectors(conn: &Connection, bundle: &Bundle) {
+/// Delete vectors whose page file is gone and count them. Only a file confirmed missing
+/// counts as gone: a listing or resolution failure keeps the row.
+pub fn reap_orphan_vectors(conn: &Connection, bundle: &Bundle) -> Result<usize, String> {
     let doc_ids: Vec<String> = {
-        let Ok(mut stmt) = conn.prepare("SELECT DISTINCT doc_id FROM document_embeddings") else {
-            return;
-        };
-        let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
-            return;
-        };
+        let mut stmt = conn
+            .prepare("SELECT DISTINCT doc_id FROM document_embeddings")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
         rows.flatten().collect()
     };
     let mut orphaned = Vec::new();
@@ -805,22 +870,20 @@ fn reap_orphan_vectors(conn: &Connection, bundle: &Bundle) {
         }
     }
     if orphaned.is_empty() {
-        return;
+        return Ok(0);
     }
-    let Ok(tx) = conn.unchecked_transaction() else {
-        return;
-    };
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let mut removed = 0;
     for doc_id in &orphaned {
-        if let Err(e) = tx.execute(
-            "DELETE FROM document_embeddings WHERE doc_id = ?1",
-            rusqlite::params![doc_id],
-        ) {
-            eprintln!("cairn: document vector reaping failed: {e}");
-        }
+        removed += tx
+            .execute(
+                "DELETE FROM document_embeddings WHERE doc_id = ?1",
+                rusqlite::params![doc_id],
+            )
+            .map_err(|e| e.to_string())?;
     }
-    if let Err(e) = tx.commit() {
-        eprintln!("cairn: document vector reaping failed: {e}");
-    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(removed)
 }
 
 /// Remove one document page: its vectors first, then its file; an unknown id
@@ -897,6 +960,53 @@ mod tests {
         assert_eq!(normalize_text("\n\n   \n"), "");
     }
 
+    #[test]
+    fn backlog_lists_the_passages_without_a_current_vector() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let bundle = Bundle::new(dir.path().join("bundle"));
+        let page = "wiki/documents/guide";
+        let mut concept = Concept {
+            type_: "Document".to_string(),
+            concept_id: page.to_string(),
+            body: "# Guide\nintro\n## One\nfirst\n## Two\nsecond\n".to_string(),
+            ..Concept::default()
+        };
+        bundle.write_concept(&mut concept).expect("page");
+        let conn =
+            cairn_store::schema::open_initialized(&dir.path().join("store.kg")).expect("store");
+        store_passage_vector(&conn, "current", page, 0, &[0u8; 8]).expect("current vector");
+        store_passage_vector(&conn, "earlier", page, 1, &[0u8; 8]).expect("other model");
+        store_passage_vector(&conn, "current", page, 2, &[0u8; 8]).expect("vector");
+        conn.execute(
+            "UPDATE document_embeddings SET split_ver = split_ver - 1 WHERE passage_index = 2",
+            [],
+        )
+        .expect("age the split");
+
+        let backlog = passage_backlog(&conn, &bundle, "current");
+        assert_eq!(backlog.up_to_date, 1);
+        let pending: Vec<(&str, usize, &str)> = backlog
+            .pending
+            .iter()
+            .map(|p| (p.page_id.as_str(), p.index, p.text.as_str()))
+            .collect();
+        assert_eq!(pending, [(page, 1, "One\nfirst"), (page, 2, "Two\nsecond")]);
+
+        for passage in &backlog.pending {
+            store_passage_vector(&conn, "current", page, passage.index, &[0u8; 8]).expect("store");
+        }
+        let after = passage_backlog(&conn, &bundle, "current");
+        assert_eq!((after.pending.len(), after.up_to_date), (0, 3));
+        let dims: i64 = conn
+            .query_row(
+                "SELECT SUM(dim) FROM document_embeddings WHERE model = 'current'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("dims");
+        assert_eq!(dims, 6, "two values per eight-byte vector");
+    }
+
     #[cfg(unix)]
     fn vector_row(conn: &Connection, doc_id: &str) {
         conn.execute(
@@ -943,7 +1053,10 @@ mod tests {
         ] {
             vector_row(&conn, doc_id);
         }
-        reap_orphan_vectors(&conn, &bundle);
+        store_passage_vector(&conn, "hash", "wiki/documents/gone-a", 1, &[0u8; 4])
+            .expect("second passage");
+        let removed = reap_orphan_vectors(&conn, &bundle).expect("reap");
+        assert_eq!(removed, 3, "vectors are counted, not pages");
         assert_eq!(stored_rows(&conn, "wiki/documents/kept"), 1);
         assert_eq!(
             stored_rows(&conn, "wiki/documents/sub/locked"),

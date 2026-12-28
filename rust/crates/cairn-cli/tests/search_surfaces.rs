@@ -78,7 +78,7 @@ impl Ws {
         self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);
     }
 
-    /// Build, embed symbols, import `ws/docs` and embed memories through `env`.
+    /// Build, run `cairn embed`, import `ws/docs` and embed memories through `env`.
     fn index(&self, env: &Env) {
         self.build();
         self.ok(env, &["embed", "--db", &self.db]);
@@ -322,10 +322,21 @@ fn mcp_and_cli_list_the_same_hits_ids_order_and_notes() {
 
     let mut answered = 0;
     let mut cached = 0;
+    let mut refused = 0;
     for (query, flags) in &cases {
         let mut cli_args = vec![*query];
         cli_args.extend(flags.iter().copied());
         let cli = ws.search(&cli_env, &cli_args);
+        if cli.code == Some(2) {
+            assert_eq!(flags[..], ["--mode", "semantic", "--scope", "code"]);
+            let message = cli.stderr.strip_prefix("Error: ").expect("usage error");
+            assert_eq!(
+                mcp(&ws, HASH, true, mcp_args(query, flags)),
+                Err(mcp_spelling(message))
+            );
+            refused += 1;
+            continue;
+        }
         let over_mcp = mcp(&ws, HASH, true, mcp_args(query, flags))
             .unwrap_or_else(|e| panic!("{flags:?} errored over MCP: {e}"));
         match cli.code {
@@ -344,7 +355,8 @@ fn mcp_and_cli_list_the_same_hits_ids_order_and_notes() {
             _ => panic!("{flags:?}: {}", cli.report()),
         }
     }
-    assert!(answered >= cases.len() - 2, "most cases answer: {answered}");
+    assert_eq!(refused, 1, "semantic over code is refused on both surfaces");
+    assert!(answered >= cases.len() - 3, "most cases answer: {answered}");
     assert_eq!(cached, 2, "the accepted path answers scope code and all");
 }
 
@@ -526,16 +538,21 @@ fn search_everywhere(ws: &Ws, env: &Env, query: &str) {
     for mode in MODES {
         for scope in SCOPES {
             let cli = ws.search(env, &[query, "--mode", mode, "--scope", scope]);
-            let answered = cli.code == Some(0)
-                || (cli.code == Some(1) && cli.stderr.starts_with("No results for "));
-            assert!(answered, "{mode} {scope}: {}", cli.report());
-            mcp(
+            let over_mcp = mcp(
                 ws,
                 env,
                 false,
                 json!({"query": query, "mode": mode, "scope": scope}),
-            )
-            .unwrap_or_else(|e| panic!("{mode} {scope} errored over MCP: {e}"));
+            );
+            if mode == "semantic" && scope == "code" {
+                assert_eq!(cli.code, Some(2), "{}", cli.report());
+                assert!(over_mcp.is_err(), "{over_mcp:?}");
+                continue;
+            }
+            let answered = cli.code == Some(0)
+                || (cli.code == Some(1) && cli.stderr.starts_with("No results for "));
+            assert!(answered, "{mode} {scope}: {}", cli.report());
+            over_mcp.unwrap_or_else(|e| panic!("{mode} {scope} errored over MCP: {e}"));
         }
     }
 }

@@ -950,14 +950,6 @@ impl Reseed {
     }
 }
 
-fn env_overrides(words: &[&str]) -> &'static [(&'static str, &'static str)] {
-    match words.get(..2) {
-        // ANN on draws indeterminate progress segments carrying elapsed seconds with no `%` token.
-        Some(["embed", "--limit"]) => &[("CAIRN_ANN_BACKEND", "off")],
-        _ => &[],
-    }
-}
-
 fn stdin_override(words: &[&str]) -> Option<&'static str> {
     match words.get(..3) {
         Some(["memory", "capture", "--session-transcript-stdin"]) => Some(CAPTURE_TRANSCRIPT),
@@ -1211,17 +1203,13 @@ fn run_side(
     })
 }
 
-/// Seed, then run one case from the repo root with its env/stdin overrides.
+/// Seed, then run one case from the repo root with its stdin override.
 fn run_case(cmd: &[String], exe: &Path, env: &Env, scratch: &Path) -> Result<Outcome, Halt> {
     let words: Vec<&str> = cmd.iter().map(String::as_str).collect();
     if let Some(reseed) = Reseed::for_command(&words) {
         reseed.apply(scratch)?;
     }
-    let mut env = env.clone();
-    for (key, value) in env_overrides(&words) {
-        env.insert(key.into(), value.into());
-    }
-    run_side(exe, cmd, &env, &repo_root(), stdin_override(&words))
+    run_side(exe, cmd, env, &repo_root(), stdin_override(&words))
 }
 
 // --- normalization and diff ------------------------------------------------------

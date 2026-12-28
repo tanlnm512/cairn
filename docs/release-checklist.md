@@ -33,8 +33,11 @@ don't skip on "I'm sure it's fine."
 - [ ] `cairn build` succeeds against the real workspace.
 - [ ] Spot-check the DB: `sqlite3 <db> "SELECT path FROM files LIMIT 5"` —
       paths are repo-relative (portable), not absolute.
-- [ ] If embeddings changed: `cairn embed` runs clean and a
-      `cairn search --mode semantic` returns sane hits.
+- [ ] `cairn search --scope code "<words of a symbol name>"` returns that
+      symbol without `cairn embed`.
+- [ ] If embeddings changed: in a workspace with documents, knowledge or
+      memories, `cairn embed` runs clean and `cairn search --mode semantic`
+      with `--scope docs` or `--scope memory` returns sane hits.
 
 ## "No behavior changed" claims
 If a change is supposed to be refactor/doc-only/comments-only:

@@ -42,7 +42,7 @@ pub enum CoreCommand {
     Impact(ImpactArgs),
     /// Cross-repo dependencies for REPO.
     Deps(DepsArgs),
-    /// Build the semantic embedding index over the symbol graph.
+    /// Embed documents, knowledge and memories for semantic search.
     Embed(EmbedArgs),
     /// Search indexed files and group matches by enclosing symbol.
     Grep(GrepArgs),
@@ -252,9 +252,10 @@ pub struct CallersArgs {
 
 #[derive(clap::Args)]
 pub struct SearchArgs {
-    /// Search text; `*` wildcards match code names in keyword ranking.
+    /// Search text; `*` wildcards match code names.
     pub query: String,
-    /// Ranking: keyword and vectors fused, vectors only, or keyword only.
+    /// hybrid: code by words, documents and memories by words and meaning; semantic: documents
+    /// and memories by meaning; keyword: words only.
     #[arg(long = "mode", default_value = "hybrid",
           value_parser = ["hybrid", "semantic", "keyword"])]
     pub mode: String,
@@ -269,7 +270,7 @@ pub struct SearchArgs {
     #[arg(long = "limit", default_value_t = 20, allow_negative_numbers = true,
           value_parser = clap::value_parser!(i64).range(1..=1000))]
     pub limit: i64,
-    /// Min cosine similarity of a code or docs vector match (0.0-1.0).
+    /// Min cosine similarity of a docs vector match (0.0-1.0).
     #[arg(long = "threshold", default_value_t = 0.3, allow_negative_numbers = true,
           value_parser = parse_threshold)]
     pub threshold: f64,
@@ -436,21 +437,15 @@ pub struct EmbedArgs {
     /// Embedding batch size.
     #[arg(long = "batch-size", default_value_t = 64)]
     pub batch_size: usize,
-    /// Max symbols to embed (debug).
-    #[arg(long = "limit")]
-    pub limit: Option<usize>,
-    /// Skip deleting embedding rows for symbols that no longer exist.
+    /// Keep the vectors whose document, knowledge or memory file is gone.
     #[arg(long = "no-reap")]
     pub no_reap: bool,
+    /// Knowledge folder (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+    #[arg(long = "knowledge")]
+    pub knowledge: Option<String>,
     /// Download the native bge-m3 model weights and exit (local-embed builds).
     #[arg(long = "download-model")]
     pub download_model: bool,
-    /// Force the ANN index rebuild when CAIRN_ANN_BACKEND disables it (otherwise every embed rebuilds it).
-    #[arg(long = "build-index")]
-    pub build_index: bool,
-    /// Store one vector per symbol (the single-vector build).
-    #[arg(long = "no-multivector", default_value_t = false)]
-    pub no_multivector: bool,
 }
 
 #[derive(clap::Args)]

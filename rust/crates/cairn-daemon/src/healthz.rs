@@ -97,20 +97,13 @@ fn degradation_count() -> usize {
 }
 
 /// Degradation markers derivable without a store probe; an explicit
-/// CAIRN_EMBED_BACKEND=hash / CAIRN_ANN_BACKEND=off is an informed choice.
+/// CAIRN_EMBED_BACKEND=hash is an informed choice.
 fn degradation_markers() -> usize {
-    let mut count = 0usize;
     // Hash in effect without an explicit hash configuration: the default
     // `local` resolution or the native cold-cache fallback.
     let name = cairn_query::tools_search::backend_name();
-    let env = cairn_query::tools_search::semantic_env(None);
-    if env.hash_fallback && name != "hash" {
-        count += 1; // embeddings=hash_fallback
-    }
-    if !cairn_query::tools_search::ann_backend_enabled() {
-        count += 1; // ann=unavailable
-    }
-    count
+    let env = cairn_query::tools_search::semantic_env();
+    usize::from(env.hash_fallback && name != "hash") // embeddings=hash_fallback
 }
 
 fn json_response(status: StatusCode, body: Vec<u8>) -> Response {

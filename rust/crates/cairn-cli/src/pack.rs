@@ -23,7 +23,6 @@ const KIND_MEMORY: &str = "memory";
 const REPORT_CLASSES: [&str; 3] = ["symbols", "compass", "memories"];
 
 const SEED_LIMIT: usize = 10;
-const SEMANTIC_SEED_LIMIT: usize = 5;
 const EXPAND_LIMIT: usize = 8;
 const CALL_EDGE_KINDS: [&str; 2] = ["calls", "call"];
 
@@ -115,82 +114,20 @@ fn class_counts(items: &[&PackItem]) -> Vec<(String, usize)> {
         .collect()
 }
 
-/// Whether the embeddings table holds rows for the current model.
-fn embeddings_present(conn: &Connection, model: &str) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM embeddings WHERE model = ? LIMIT 1",
-        [model],
-        |_| Ok(()),
-    )
-    .is_ok()
-}
-
-/// Seed candidates: semantic head + lexical tail, or an OR-of-terms lexical scan.
-fn seed_symbols(conn: &Connection, task: &str, model: &str, limit: usize) -> Vec<PackSymbol> {
-    let mut hits: Vec<cli_rows::PyRow> = Vec::new();
-    let terms: Vec<&str> = task.split_whitespace().collect();
-    if embeddings_present(conn, model) {
-        let head_limit = SEMANTIC_SEED_LIMIT.min(limit);
-        let env = cairn_query::tools_search::offline_semantic_env(Some(false));
-        for m in cairn_query::tools_search::hybrid_symbols(conn, task, head_limit, 0.3, &env) {
-            let mut row = Map::new();
-            row.insert("id".into(), Value::from(m.id));
-            row.insert("name".into(), Value::from(m.name));
-            row.insert(
-                "qualified_name".into(),
-                m.qualified_name.map(Value::from).unwrap_or(Value::Null),
-            );
-            row.insert("kind".into(), Value::from(m.kind));
-            row.insert("file_path".into(), Value::from(m.file_path));
-            hits.push(row);
-        }
-        hits.extend(cli_rows::search_symbol_rows_terms(
-            conn,
-            &terms,
-            None,
-            limit as i64,
-        ));
-    } else {
-        hits = cli_rows::search_symbol_rows_terms(conn, &terms, None, limit as i64);
-    }
-    let mut seeds: Vec<PackSymbol> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for hit in &hits {
-        if seeds.len() >= limit {
-            break;
-        }
-        let Some(symbol_id) = hit.get("id").and_then(Value::as_str) else {
-            continue;
-        };
-        if !seen.insert(symbol_id.to_string()) {
-            continue;
-        }
-        seeds.push(PackSymbol {
-            symbol_id: symbol_id.to_string(),
-            name: hit
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            qualified_name: hit
-                .get("qualified_name")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            kind: hit
-                .get("kind")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            file_path: hit
-                .get("file_path")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
+/// The first word-search hits for the task, in search order.
+fn seed_symbols(conn: &Connection, task: &str, limit: usize) -> Vec<PackSymbol> {
+    cairn_query::word_search::word_symbols(conn, task, None, limit)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|row| PackSymbol {
+            symbol_id: row.id,
+            name: row.name,
+            qualified_name: row.qualified_name.unwrap_or_default(),
+            kind: row.kind,
+            file_path: row.file_path,
             is_seed: true,
-        });
-    }
-    seeds
+        })
+        .collect()
 }
 
 /// Precise 1-hop call-edge neighbor ids for one seed, deduped, cap per direction.
@@ -320,23 +257,15 @@ fn structural_indegree(conn: &Connection, symbol_id: &str) -> i64 {
     .unwrap_or(0)
 }
 
-/// Seeds first, centrality descending, qualified-name tiebreak.
-fn rank_symbols(conn: &Connection, mut pool: Vec<PackSymbol>) -> Vec<PackSymbol> {
-    let weights: std::collections::HashMap<String, i64> = pool
-        .iter()
-        .map(|s| (s.symbol_id.clone(), centrality(conn, &s.symbol_id)))
-        .collect();
-    pool.sort_by(|a, b| {
-        let key = |s: &PackSymbol| {
-            (
-                u8::from(!s.is_seed),
-                std::cmp::Reverse(weights.get(&s.symbol_id).copied().unwrap_or(0)),
-                s.qualified_name.clone(),
-            )
-        };
-        key(a).cmp(&key(b))
+/// Seeds in search order, then neighbors by centrality with a qualified-name tiebreak.
+fn rank_symbols(conn: &Connection, pool: Vec<PackSymbol>) -> Vec<PackSymbol> {
+    let (mut ranked, mut neighbors): (Vec<_>, Vec<_>) = pool.into_iter().partition(|s| s.is_seed);
+    neighbors.sort_by_cached_key(|s| {
+        let weight = centrality(conn, &s.symbol_id);
+        (std::cmp::Reverse(weight), s.qualified_name.clone())
     });
-    pool
+    ranked.append(&mut neighbors);
+    ranked
 }
 
 /// Verbatim source for one symbol, trimmed to the cap; empty if the file drifted from its indexed hash.
@@ -686,10 +615,9 @@ pub fn run(args: PackArgs) -> ExitCode {
     };
     let bundle = cairn_query::tools_km::Bundle::new(&knowledge);
 
-    let model = cairn_query::tools_search::offline_semantic_env(None).model;
     let pool = rank_symbols(
         &conn,
-        expand_symbols(&conn, seed_symbols(&conn, task.trim(), &model, SEED_LIMIT)),
+        expand_symbols(&conn, seed_symbols(&conn, task.trim(), SEED_LIMIT)),
     );
     if pool.is_empty() {
         eprintln!(
@@ -794,7 +722,7 @@ mod tests {
     }
 
     #[test]
-    fn no_embeddings_multi_word_task_seeds_via_or_terms() {
+    fn multi_word_task_seeds_every_symbol_matching_a_word() {
         let dir = temp_pack_dir("terms");
         let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("db");
         conn.execute(
@@ -815,18 +743,49 @@ mod tests {
         )
         .expect("syms");
 
-        let seeds = seed_symbols(
-            &conn,
-            "add retry to the http client",
-            cairn_query::tools_search::HASH_MODEL,
-            SEED_LIMIT,
-        );
+        let seeds = seed_symbols(&conn, "add retry to the http client", SEED_LIMIT);
         drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
         let names: Vec<&str> = seeds.iter().map(|s| s.name.as_str()).collect();
         assert!(
             names.contains(&"retry_request") && names.contains(&"http_client"),
             "expected multi-word task to seed both symbols, got {names:?}"
+        );
+    }
+
+    #[test]
+    fn seeds_keep_the_word_search_order_ahead_of_neighbors() {
+        let dir = temp_pack_dir("order");
+        let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("db");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('r1', 'r1', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES ('f1', 'r1', 'a.ts', 'typescript');
+             INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, line_end) VALUES
+                 ('s1', 'f1', 'deleteArticle', 'deleteArticle', 'function', 1, 2),
+                 ('s2', 'f1', 'removeArticle', 'removeArticle', 'function', 5, 6),
+                 ('s3', 'f1', 'article_count', 'article_count', 'function', 9, 10),
+                 ('c1', 'f1', 'c1', 'c1', 'function', 13, 14),
+                 ('c2', 'f1', 'c2', 'c2', 'function', 17, 18);
+             INSERT INTO edges (id, source_id, target_id, target_name, kind) VALUES
+                 ('e1', 'c1', 's3', 'article_count', 'calls'),
+                 ('e2', 'c2', 's3', 'article_count', 'calls');",
+        )
+        .expect("seed");
+
+        let seeds = seed_symbols(&conn, "delete article", SEED_LIMIT);
+        let pool = rank_symbols(&conn, expand_symbols(&conn, seeds));
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+        let ranked: Vec<(&str, bool)> = pool.iter().map(|s| (s.name.as_str(), s.is_seed)).collect();
+        assert_eq!(
+            ranked,
+            [
+                ("deleteArticle", true),
+                ("removeArticle", true),
+                ("article_count", true),
+                ("c1", false),
+                ("c2", false),
+            ]
         );
     }
 

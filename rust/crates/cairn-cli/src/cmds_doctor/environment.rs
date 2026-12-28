@@ -22,11 +22,9 @@ pub(crate) fn knob_source(name: &str, default: &str) -> (String, &'static str) {
 }
 
 pub(super) fn check_config() -> CheckResult {
-    let all_knobs: [(&str, &str, &str); 11] = [
+    let all_knobs: [(&str, &str, &str); 9] = [
         ("workers", "CAIRN_WORKERS", "<unset>"),
         ("read_only", "CAIRN_READ_ONLY", "<unset>"),
-        ("fusion", "CAIRN_FUSION", "<unset>"),
-        ("ann_backend", "CAIRN_ANN_BACKEND", "sqlite-vec"),
         ("telemetry", "CAIRN_TELEMETRY", "on"),
         ("embed_backend", "CAIRN_EMBED_BACKEND", "local"),
         ("embed_base_url", "CAIRN_EMBED_BASE_URL", "<preset>"),

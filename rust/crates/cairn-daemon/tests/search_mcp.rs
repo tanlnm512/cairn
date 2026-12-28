@@ -14,9 +14,7 @@ use serde_json::{Value, json};
 
 const STORE: &str = "nav-store.kg";
 
-/// Nav-store symbols given hash vectors of their own names, so semantic
-/// searches for them answer.
-const EMBEDDED: [&str; 4] = [
+const QUERIES: [&str; 4] = [
     "OKFBundle",
     "get_db",
     "chunk_for_symbol",
@@ -58,32 +56,17 @@ fn answer(client: &mut McpClient, args: Value) -> String {
     text
 }
 
-/// Give the `EMBEDDED` symbols vectors of their names under the pinned
-/// backend's model.
-fn embed_symbols(temp: &TempStore) {
-    let env = cairn_query::tools_search::semantic_env(None);
+/// Give one memory the vector of `text` under the pinned backend's model.
+fn embed_memory(temp: &TempStore, memory: &str, text: &str) {
+    let env = cairn_query::tools_search::semantic_env();
+    let (vec, dim) = cairn_query::tools_search::embed_query(&env, text).expect("hash vector");
     let conn = rusqlite::Connection::open(temp.0.join(STORE)).expect("open store");
-    let mut rows = conn
-        .prepare("SELECT id, name FROM symbols WHERE name IN (?1, ?2, ?3, ?4)")
-        .expect("prepare");
-    let symbols: Vec<(String, String)> = rows
-        .query_map(EMBEDDED, |row| Ok((row.get(0)?, row.get(1)?)))
-        .expect("query")
-        .collect::<Result<_, _>>()
-        .expect("rows");
-    assert!(
-        symbols.len() >= EMBEDDED.len(),
-        "symbols seeded: {symbols:?}"
-    );
-    for (id, name) in symbols {
-        let (vec, dim) = cairn_query::tools_search::embed_query(&env, &name).expect("hash vector");
-        conn.execute(
-            "INSERT OR REPLACE INTO embeddings (symbol_id, model, dim, vec, chunk, embedded_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, '2026-01-01T00:00:00Z')",
-            rusqlite::params![id, env.model, dim as i64, vec, name],
-        )
-        .expect("insert vector");
-    }
+    conn.execute(
+        "INSERT INTO memory_embeddings (doc_id, chunk_index, model, dim, vec, chunk) \
+         VALUES (?1, 0, ?2, ?3, ?4, ?5)",
+        rusqlite::params![memory, env.model, dim as i64, vec, text],
+    )
+    .expect("insert vector");
 }
 
 fn bundle_files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
@@ -175,10 +158,14 @@ async fn search_tool_offers_the_cli_parameters_order_and_defaults() {
         ("mode", "hybrid"),
         ("mode", "semantic"),
         ("mode", "keyword"),
+        ("mode", "keyword (words only)"),
+        ("mode", "semantic is refused with scope=code"),
         ("scope", "code, docs"),
         ("scope", "memory, or all"),
         ("limit", "from 1 to 1000"),
         ("threshold", "from 0.0 to 1.0"),
+        ("threshold", "no effect for code"),
+        ("cache", "in hybrid mode"),
         ("tier", "raw, drafts, tribal, archived or pending"),
         ("as_of", "ISO-8601 date"),
         ("all_stores", "true or false"),
@@ -199,6 +186,7 @@ async fn search_tool_offers_the_cli_parameters_order_and_defaults() {
     assert_eq!(sentences, 0, "one sentence: {description}");
     for phrase in [
         "code, documents and memories in one ranked list",
+        "code by words and documents and memories also by meaning",
         "scope narrows the layers",
         "mode picks keyword, semantic or hybrid ranking",
         "wiki_read opens a docs hit by its page id and heading path",
@@ -240,6 +228,10 @@ async fn search_refuses_bad_parameters_instead_of_clamping() {
             "mode must be one of hybrid, semantic, keyword, got fuzzy",
         ),
         (
+            json!({"query": "OKFBundle", "scope": "code", "mode": "semantic"}),
+            "mode=semantic does not work with scope=code: code has no semantic search; use mode=hybrid or mode=keyword",
+        ),
+        (
             json!({"query": "OKFBundle", "scope": "web"}),
             "scope must be one of code, docs, memory, all, got web",
         ),
@@ -274,23 +266,18 @@ async fn search_refuses_bad_parameters_instead_of_clamping() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_search_with_no_hits_suggests_a_wider_scope_or_another_mode() {
     let temp = seeded_store("search-empty");
-    embed_symbols(&temp);
     let (addr, handle) = serve(&temp, false).await;
     let mut client = client_at(addr);
-    let text = answer(
-        &mut client,
-        json!({"query": NO_MATCH, "scope": "code", "mode": "semantic"}),
-    );
+    let text = answer(&mut client, json!({"query": NO_MATCH, "scope": "code"}));
     assert_eq!(
         text,
         format!(
-            "No results for '{NO_MATCH}' (scope code, mode semantic). Try scope all or mode keyword."
+            "No results for '{NO_MATCH}' (scope code, mode hybrid). Try scope all or mode keyword.\n\
+             No symbol name contains '{NO_MATCH}'. If the code calls it something else, ask the \
+             user to confirm, then run `cairn term add \"{NO_MATCH}\" --code <code word>`."
         )
     );
-    let positive = answer(
-        &mut client,
-        json!({"query": "OKFBundle", "scope": "code", "mode": "semantic"}),
-    );
+    let positive = answer(&mut client, json!({"query": "OKFBundle", "scope": "code"}));
     assert!(
         positive.contains("OKFBundle"),
         "positive control: {positive}"
@@ -422,13 +409,15 @@ async fn mcp_lists_exactly_nineteen_tools_and_refuses_removed_ones() {
 #[tokio::test(flavor = "multi_thread")]
 async fn each_mcp_search_records_one_row_and_its_events() {
     let temp = seeded_store_with("search-telemetry", &[("CAIRN_TELEMETRY", None)]);
-    embed_symbols(&temp);
+    let memory = seed_memory(&temp, "drafts", "quokka shading draft");
+    embed_memory(&temp, &memory, "quokka shading draft");
     let (addr, handle) = serve(&temp, false).await;
     let mut client = client_at(addr);
 
     for args in [
-        json!({"query": "OKFBundle"}),
-        json!({"query": "OKFBundle", "scope": "code", "mode": "semantic"}),
+        json!({"query": "quokka shading draft"}),
+        json!({"query": "quokka shading draft", "scope": "memory", "mode": "semantic"}),
+        json!({"query": "OKFBundle", "scope": "code"}),
         json!({"query": "OKFBundle", "mode": "keyword"}),
     ] {
         let text = answer(&mut client, args.clone());
@@ -440,9 +429,13 @@ async fn each_mcp_search_records_one_row_and_its_events() {
     handle.stop();
 
     let row = ("search".to_string(), "ok".to_string(), "mcp".to_string());
-    assert_eq!(search_rows(&temp), vec![row; 4]);
+    assert_eq!(search_rows(&temp), vec![row; 5]);
     let backends = events(&temp, "semantic_backend");
-    assert_eq!(backends.len(), 2, "hybrid and semantic only: {backends:?}");
+    assert_eq!(
+        backends.len(),
+        2,
+        "only the two searches that used vectors: {backends:?}"
+    );
     assert!(
         backends.iter().all(|attrs| attrs["backend"] == "hash"),
         "{backends:?}"
@@ -456,14 +449,19 @@ async fn each_mcp_search_records_one_row_and_its_events() {
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_searches_each_record_exactly_one_row() {
     let temp = seeded_store_with("search-concurrent", &[("CAIRN_TELEMETRY", None)]);
-    embed_symbols(&temp);
+    let memory = seed_memory(&temp, "drafts", "quokka shading draft");
+    embed_memory(&temp, &memory, "quokka shading draft");
     let (addr, handle) = serve(&temp, false).await;
     let searches = |client: usize| -> Vec<Value> {
         (0..10)
             .map(|index| {
-                let mode = ["hybrid", "keyword", "semantic"][(client + index) % 3];
-                let query = [EMBEDDED[index % EMBEDDED.len()], NO_MATCH][usize::from(index == 9)];
-                json!({"query": query, "mode": mode, "scope": "code", "limit": 5})
+                let (mode, scope) = [
+                    ("hybrid", "code"),
+                    ("keyword", "code"),
+                    ("semantic", "memory"),
+                ][(client + index) % 3];
+                let query = [QUERIES[index % QUERIES.len()], NO_MATCH][usize::from(index == 9)];
+                json!({"query": query, "mode": mode, "scope": scope, "limit": 5})
             })
             .collect()
     };

@@ -232,20 +232,20 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
 
 ### Honest trade-offs
 
-- **Semantic retrieval is mid-band and needs real vectors from somewhere.**
-  The default binary ships no local inference: the default backend is a
-  dep-free hash embedder (token-overlap vectors; `cairn doctor` warns while
-  it is active), which is why the structural tools carry the precision story.
-  For bge-m3-class vectors either point `CAIRN_EMBED_BACKEND` at a local
+- **Code is searched by words, not by meaning.** `search`, `explore` and
+  `pack` find a symbol by the words in its name, path or doc comment, so
+  describe it in the words the code would use.
+- **Semantic retrieval is mid-band and needs real vectors from somewhere.** It
+  covers documents, knowledge and memories only. The default binary ships no
+  local inference: the default backend is a dep-free hash embedder
+  (token-overlap vectors; `cairn doctor` warns while it is active). For
+  bge-m3-class vectors either point `CAIRN_EMBED_BACKEND` at a local
   OpenAI-compatible embeddings server (`omlx`, `ollama`, or `server` +
   `CAIRN_EMBED_BASE_URL`) with no model download inside cairn, or install a
   `local-embed` feature build (`cargo install --git
   https://github.com/tanlnm512/cairn --features local-embed cairn-cli`) and
   run `CAIRN_EMBED_BACKEND=native cairn embed --download-model` once for
-  in-process bge-m3 with zero infrastructure. The same feature build also
-  enables the optional cross-encoder rerank stage of `search` over code
-  (`CAIRN_RERANK=1`; the bge-reranker-v2-m3 model downloads into the
-  fastembed cache on first use); default builds keep the fused order.
+  in-process bge-m3 with zero infrastructure.
 - **Synthesized docs need an LLM pass.** Compass/wiki generation runs through
   the task queue (`cairn task`) with the critic gate — deterministic, but it
   won't happen purely locally without any model access.
@@ -255,9 +255,10 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
 - **One search** — `cairn search "QUERY"` (MCP: `search`) ranks code,
   documents and memories in one list: `--mode hybrid|semantic|keyword`
   picks the ranking, `--scope code|docs|memory|all` the layers, and every
-  hit names its layer and a stable id. Accepted answers come first, and
-  recorded tribal memories lift the code hits they reference, naming the
-  memory behind each lift.
+  hit names its layer and a stable id. Code is found by words ("delete
+  article" finds `deleteArticle`); documents and memories by words and by
+  meaning. Accepted answers come first, and recorded tribal memories lift the
+  code hits they reference, naming the memory behind each lift.
 - **Surgical context** — `explore(query)` returns matching symbols' verbatim
   source, the call paths between them, and a blast-radius summary in one round
   trip. The recommended first call for agents.
@@ -350,15 +351,16 @@ four parts.
 - **Code becomes a labeled graph.** `cairn build`: take the flock build
   lock → scan → parse on a rayon pool (15 languages) → insert → resolve
   through tiers 0-4 → derive, all into a staged store installed by atomic
-  rename that carries embeddings and telemetry across. Derived indexes are
-  opt-in (`--with-closure`, `cairn dataflow build`);
-  incremental `cairn update` is git-diff driven.
-- **Queries are deterministic.** FTS5/BM25 fused with vectors by RRF
-  (always on when embeddings exist); precise mode follows only `exact`
-  edges. One daemon per workspace store is shared by every client; one
-  writer at a time through the flock build lock; full builds land as an
-  atomic rename; CLI reads repair drift before answering, deferring behind
-  a stale-graph banner while a build holds the lock.
+  rename that carries the vectors of documents, knowledge and memories and
+  the telemetry across. Derived indexes are opt-in (`--with-closure`,
+  `cairn dataflow build`); incremental `cairn update` is git-diff driven.
+- **Queries are deterministic.** Code is ranked by the words of the query;
+  documents and memories by words and, where they have vectors, by meaning,
+  fused by RRF. Precise mode follows only `exact` edges. One daemon per
+  workspace store is shared by every client; one writer at a time through the
+  flock build lock; full builds land as an atomic rename; CLI reads repair
+  drift before answering, deferring behind a stale-graph banner while a build
+  holds the lock.
 - **Knowledge is verified, not generated.** The LLM only ever runs
   off-path: its work is a file-based task queue (`.knowledge/_tasks/`,
   `cairn task claim` / `cairn task complete`), and the deterministic critic
@@ -408,6 +410,7 @@ channel runs the same binary. The essentials:
 | `cairn map` | Deterministic repository orientation: directory clusters, counts, hubs, hotspots, and dropped counts (`--json`; capped with `--max-clusters` / `--max-hubs` / `--max-hotspots`) |
 | `cairn grep <pattern>` | Regex or literal search across indexed files, grouped by enclosing symbol (`-i`, `--fixed`, `--in <prefix>`, `--max-hits`; reports dropped hits/groups) |
 | `cairn search "QUERY"` | Code, documents and memories in one ranked list (see [below](#cairn-search)) |
+| `cairn embed` | Optional: create vectors for documents, knowledge and memories, so they are found by meaning too (code needs none) |
 | `cairn pack --task "<text>" --budget <N>` | One-shot token-budgeted context block: ranked sources, blast lines, compass excerpt, memories |
 | `cairn review` | Diff-scoped review pack (`--base`), pre-submit memory guard (`--pre-submit [--gate]`), comment capture (`--capture-event`) |
 | `cairn context <file>` | Compass + memory + wiki context for a file |
@@ -425,13 +428,19 @@ hit names its layer (`code`, `docs`, `memory`) and an id with a layer prefix
 (`sym:`, `doc:`, `wiki:`, `know:`, `mem:`). No hit exits 1, a bad option
 exits 2.
 
+Code is matched word by word in symbol names, qualified names, file paths and
+doc comments; a name is also split at `_` and where its case changes, so
+"parse http request" finds `parseHTTPRequest`. With `--scope code` an exact
+name comes first, no embedding server is contacted and `backend` in `--json`
+is null.
+
 | Option | Default | Meaning |
 |--------|---------|---------|
-| `--mode hybrid\|semantic\|keyword` | `hybrid` | keyword and vector rankings fused by RRF, vectors only, or keyword (BM25, `*` wildcards on code names) only |
+| `--mode hybrid\|semantic\|keyword` | `hybrid` | `hybrid`: code by words, documents and memories by words and meaning; `semantic`: documents and memories by meaning (an error with `--scope code`; over every layer, code is not searched and a note says so); `keyword`: words only (`*` wildcards on code names) |
 | `--scope code\|docs\|memory\|all` | `all` | symbols; document passages, knowledge documents, wiki and compass pages; memories; or every layer |
 | `--all-stores` | off | code of every registered workspace store, each hit naming its workspace (`--scope code` only) |
 | `--limit N` | 20 | most hits, 1–1000 |
-| `--threshold F` | 0.3 | similarity a code or docs vector hit must reach, 0.0–1.0 |
+| `--threshold F` | 0.3 | similarity a docs vector hit must reach, 0.0–1.0; no effect on code |
 | `--no-cache` | off | search afresh even when an accepted path matches |
 | `--include-callers` | off | each code hit's own callers and callees, at most 5 each (`--scope code` only) |
 | `--kind KIND` | none | only code hits of this symbol kind (`--scope code` only) |
@@ -463,11 +472,11 @@ parameter, never a clamped answer:
 | Parameter | Default | Meaning |
 |-----------|---------|---------|
 | `query` | required | symbol name, keywords or a question |
-| `mode` | `hybrid` | `hybrid`, `semantic` or `keyword` |
+| `mode` | `hybrid` | `hybrid`, `semantic` or `keyword`; code has no semantic search, so `semantic` with `scope=code` is an error result |
 | `scope` | `all` | `code`, `docs`, `memory` or `all` |
 | `all_stores` | `false` | code of every registered store (`scope=code` only) |
 | `limit` | 20 | most hits, 1–1000 |
-| `threshold` | 0.3 | similarity a code or docs vector hit must reach, 0.0–1.0 |
+| `threshold` | 0.3 | similarity a docs vector hit must reach, 0.0–1.0; no effect on code |
 | `cache` | `true` | `false` is `--no-cache`: search afresh |
 | `include_callers` | `false` | each code hit's callers and callees (`scope=code` only) |
 | `kind` | none | only code hits of this symbol kind (`scope=code` only) |
@@ -499,12 +508,14 @@ holds each workspace's `.kg` SQLite store and `.knowledge/` OKF bundle;
 `--workspace`, `CAIRN_WORKSPACE`, or the nearest registered ancestor of the
 cwd choose the store.
 
-The environment knobs the engine reads. The embedding knobs are read from
-the environment first, then `~/.cairn/config.json` (written by the dashboard
-Settings page); `cairn doctor`'s `config` check prints the value in effect,
-and where it came from, for the embedding, worker, fusion, telemetry and
-read-only knobs. [docs/architecture-diagrams.md](docs/architecture-diagrams.md)
-lists the same knobs with their defaults.
+The environment knobs the engine reads. The embedding knobs choose and
+configure the embedder of documents, knowledge and memories; code is never
+embedded. They are read from the environment first, then
+`~/.cairn/config.json` (written by the dashboard Settings page);
+`cairn doctor`'s `config` check prints the value in effect, and where it came
+from, for the embedding, worker, telemetry and read-only knobs.
+[docs/architecture-diagrams.md](docs/architecture-diagrams.md) lists the same
+knobs with their defaults.
 
 | Variable | Effect |
 |----------|--------|
@@ -518,10 +529,6 @@ lists the same knobs with their defaults.
 | `CAIRN_EMBED_TIMEOUT` | embeddings server request timeout in seconds (default 30) |
 | `CAIRN_EMBED_SERVER_BATCH` | texts per embeddings server request (default 32) |
 | `CAIRN_EMBED_ALLOW_REMOTE_HTTP=1` | allow a cleartext `http` server URL on a non-loopback host (refused otherwise); the dashboard Settings base-URL save applies the same rule |
-| `CAIRN_RERANK=1` | enable the optional rerank stage of `search` over code (`local-embed` feature builds only) |
-| `CAIRN_RERANK_MIN_MARGIN` | top-result margin at or above which reranking is waived (default 0.45, clamped to 0–1) |
-| `CAIRN_ANN_BACKEND` | `sqlite-vec` (default, statically linked) or `off` for the brute-force scan |
-| `CAIRN_FUSION` | RRF fusion of BM25 + vectors in `explore` seeding and `cairn pack` (default on; `0` disables); `search` ignores it — its `--mode` decides |
 | `CAIRN_MAX_RESULT_CHARS` | cap for MCP tool text results (default 60000; read in `cairn-daemon/src/server.rs`) |
 | `CAIRN_MCP_API_KEY` | bearer key for the MCP daemon: resolved from `--api-key`, then this variable, then `CAIRN_HOME/mcp-api-key`; required on non-loopback binds |
 | `CAIRN_WORKERS` | parse-pool size (default: CPU count) |
@@ -531,14 +538,17 @@ lists the same knobs with their defaults.
 | `CAIRN_SCIP_COMMANDS` | any non-empty value lets `index`, `build` and `init` start a SCIP indexer that `cairn.json` asks for: a known one such as `scip-typescript`, or the repo-committed `scip.commands` argv; otherwise existing index files are used and none is started, because an indexer can run code of the repository |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | cap on the precomputed per-symbol impact index written by `cairn dataflow build` (default 2000) |
 | `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: `cairn memory capture` and `cairn compass generate --use-llm` drive that agent CLI; any other value queues a task instead |
-| `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of the resolved embeddings server (default `server/<host>/<model>`); vector table names derive from it |
+| `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of new and searched vectors from an embeddings server (default `server/<host>/<model>`) |
 | `HF_HOME` / `FASTEMBED_CACHE_DIR` | cache root for the native bge-m3 model weights (`local-embed` builds); `HF_HOME` wins over `FASTEMBED_CACHE_DIR`, else `<CAIRN_HOME>/fastembed-cache` |
-| `CAIRN_CHUNK_VARIANT` | chunking variant for symbol embeddings (default `B`) |
 | `CAIRN_TELEMETRY=off` | master kill switch for the local telemetry tables (daemon and CLI writers) |
 | `CAIRN_TOOL_METRICS_MAX_ROWS` | tool-metrics retention cap (default 50000; oldest rows pruned) |
 | `CAIRN_TOOL_METRICS_MAX_AGE_SECONDS` | tool-metrics retention window in seconds (off when unset) |
 | `CAIRN_BIN` | engine binary a daemon start execs (default: the running `cairn`, then `PATH`) |
 | `CAIRN_HOOK_CHILD` | marks a cairn process spawned inside a hook (`cairn hooks run` sets it to `1` on its children, as does `memory capture` on the backend it launches); when it is `1` or `true` `cairn hooks run` exits 0 without work — export it as `1` around spawners of agent CLIs to keep hooks from recursing |
+
+`CAIRN_RERANK`, `CAIRN_RERANK_MIN_MARGIN`, `CAIRN_FUSION`,
+`CAIRN_ANN_BACKEND`, `CAIRN_CHUNK_VARIANT` and a `rerank_enabled` file in
+`CAIRN_HOME` have no effect; they are ignored without an error.
 
 ## Supported Platforms & Agents
 
@@ -578,7 +588,7 @@ lists the same knobs with their defaults.
   older cairn; run `cairn index` once.
 - `cairn update` did nothing on a fresh clone → that's correct (clean tree,
   no diff); run `cairn build` first.
-- `search` hits look like token matches → the hash backend is
+- Document or memory hits look like token matches → the hash backend is
   active; point `CAIRN_EMBED_BACKEND` at an embeddings server (see
   [Configuration](#configuration)) and re-run `cairn embed`.
 

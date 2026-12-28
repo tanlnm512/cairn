@@ -191,7 +191,7 @@ fn refresh_probe(
         cairn_build::incremental::mark_probe(Path::new(db));
         return Ok(None);
     }
-    let result = cairn_build::incremental::repair_drift(&mut conn, &workspace, &drifted);
+    let result = cairn_build::incremental::reindex_paths(&mut conn, &workspace, &drifted);
     if !result.fatal.is_empty() {
         return Err(result.fatal.join("; "));
     }

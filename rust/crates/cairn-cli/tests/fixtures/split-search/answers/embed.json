@@ -1,0 +1,192 @@
+[
+  {
+    "args": [
+      "wiki",
+      "import",
+      "<DIR>/docs",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "created  operations.md  page wiki/documents/operations, 4 passage(s), 4 embedded\ncreated  publishing.md  page wiki/documents/publishing, 3 passage(s), 3 embedded\nImported 2 document(s): 2 created, 0 updated, 0 unchanged, 0 skipped, 0 failed.\nEmbedded 7 passage(s).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "embed",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "⠿ Embedding knowledge docs with hash-256-v1\n\rEmbedding docs  0 docs  <SECONDS>\rEmbedding docs  [████████████████████] 10/10 docs  100%  <SECONDS>\n╭─ Embedded 10 docs in <SECONDS> ───────────────────────────────────────────────────╮\n│ embedded       10                                                            │\n│ skipped        0                                                             │\n╰──────────────────────────────────────────────────────────────────────────────╯\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "memory",
+      "embed",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Embedded 11 memory concept(s) with hash-256-v1 (0 already up to date, 11 total).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "memory",
+      "record",
+      "decision",
+      "Archive before delete",
+      "--body",
+      "Copy an article into the archive before you remove it.",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Recorded decision 'Archive before delete' -> memory/drafts/archive-before-delete-<ID> (score=0.415, tier=drafts)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "memory",
+      "evolve",
+      "--db",
+      "<DIR>/index.kg",
+      "memory/drafts/archive-before-delete-<ID>"
+    ],
+    "exit": 0,
+    "stdout": "Evolved 'memory/drafts/archive-before-delete-<ID>' -> memory/drafts/archive-before-delete-<ID> (score=0.415, tier=drafts, superseded <DIR>/.knowledge/memory/drafts/archive-before-delete-<ID>)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "semantic",
+      "--json",
+      "keep a copy before removing"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "keep a copy before removing",
+      "scope": "memory",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/tribal/editors-approve",
+          "title": "decision \"Editors approve\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "An editor, never the author, publishes a draft.",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/tribal/logged-a-request-body",
+          "title": "mistake \"Logged a request body\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "A request body reached the log once. Log method and path only.",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stale-page-after-publish",
+          "title": "workaround \"Stale page after publish\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0159,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Publish the article a second time when readers still see the old page.",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/tribal/name-cleanup-jobs-by-what-they-remove",
+          "title": "pattern \"Name cleanup jobs by what they remove\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0156,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "A scheduled job that removes content is named after what it removes.",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+          "title": "decision \"Purge the cached page on delete\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0154,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Deleting an article with delete_article must also call `delete_article_cache`, or readers keep seeing it.",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/drafts/archive-before-delete-<ID>",
+          "title": "decision \"Archive before delete\"",
+          "location": "(drafts, refs-verified=n/a (0 refs))",
+          "score": 0.0152,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Archive before delete",
+          "tier": "drafts",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  }
+]

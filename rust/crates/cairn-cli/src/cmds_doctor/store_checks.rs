@@ -1,5 +1,6 @@
-//! Store-backed health checks: schema, embeddings, ann, freshness, parse errors, concurrency, tools, memory.
+//! Store-backed health checks: schema, embeddings, freshness, parse errors, concurrency, tools, memory.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
@@ -66,11 +67,49 @@ pub(super) fn check_schema(conn: &Connection) -> CheckResult {
     result("schema", PASS, "integrity ok", None)
 }
 
+const KNOWLEDGE_VECTOR_TABLES: [&str; 3] = [
+    "document_embeddings",
+    "knowledge_embeddings",
+    "memory_embeddings",
+];
+
 pub(super) fn check_embeddings(conn: &Connection) -> CheckResult {
+    let mut check = check_knowledge_embeddings(conn);
+    let unused: i64 = ["embeddings", "embeddings_mv"]
+        .iter()
+        .map(|table| query_i64(conn, &format!("SELECT COUNT(*) FROM {table}"), &[], 0))
+        .sum();
+    if unused > 0 {
+        check.detail.push_str(&format!(
+            "; {unused} stored code vectors are unused, `cairn index` drops them"
+        ));
+    }
+    check
+}
+
+fn check_knowledge_embeddings(conn: &Connection) -> CheckResult {
     use cairn_query::tools_search;
     let configured = tools_search::backend_name();
-    if configured == "native" {
-        return check_native_embeddings(conn);
+    let native = configured == "native";
+    if native && !tools_search::native_feature_enabled() {
+        return result(
+            "embeddings",
+            WARN,
+            "backend: native, feature not compiled",
+            Some(tools_search::native_feature_hint()),
+        );
+    }
+    let current = cairn_query::tools_km::configured_embed_model();
+    if let Some(detail) = stale_corpora_detail(conn, &current) {
+        return result(
+            "embeddings",
+            WARN,
+            detail,
+            Some("run `cairn embed`".to_string()),
+        );
+    }
+    if native {
+        return check_native_model();
     }
     let effective_hash = !matches!(
         tools_search::resolve_backend(&configured).0,
@@ -80,39 +119,17 @@ pub(super) fn check_embeddings(conn: &Connection) -> CheckResult {
         return result(
             "embeddings",
             WARN,
-            "hash backend active -- token-overlap vectors, retrieval degraded",
+            "hash backend active -- vectors of documents, knowledge and memories reflect \
+             token overlap only",
             Some(tools_search::install_hint()),
         );
     }
     result("embeddings", PASS, format!("backend: {configured}"), None)
 }
 
-/// Native facts in any build: feature state, model-cache state, row count.
-fn check_native_embeddings(conn: &Connection) -> CheckResult {
-    use cairn_query::tools_search;
-    let native_rows = query_i64(
-        conn,
-        "SELECT COUNT(*) FROM embeddings WHERE model = ?1",
-        &[&tools_search::NATIVE_MODEL.to_string()],
-        0,
-    );
-    if !tools_search::native_feature_enabled() {
-        return result(
-            "embeddings",
-            WARN,
-            format!(
-                "backend: native, feature not compiled ({native_rows} native embedding(s) in store)"
-            ),
-            Some(tools_search::native_feature_hint()),
-        );
-    }
-    if tools_search::native_model_cached() {
-        return result(
-            "embeddings",
-            PASS,
-            format!("backend: native, model cached, {native_rows} native embedding(s)"),
-            None,
-        );
+fn check_native_model() -> CheckResult {
+    if cairn_query::tools_search::native_model_cached() {
+        return result("embeddings", PASS, "backend: native, model cached", None);
     }
     result(
         "embeddings",
@@ -125,133 +142,72 @@ fn check_native_embeddings(conn: &Connection) -> CheckResult {
     )
 }
 
-pub(super) fn check_ann(conn: &Connection) -> CheckResult {
-    use cairn_query::tools_search;
-    use cairn_store::vec0::{self, VecSource};
-    let configured =
-        tools_search::config_value("CAIRN_ANN_BACKEND").unwrap_or_else(|| "sqlite-vec".to_string());
-    if configured != "sqlite-vec" {
-        return result(
-            "ann",
-            PASS,
-            format!("disabled by config (CAIRN_ANN_BACKEND={configured}); brute-force scan in use"),
-            None,
-        );
-    }
-    let model = tools_search::semantic_env(None).model;
-    let emb_n = query_i64(
-        conn,
-        "SELECT COUNT(*) FROM embeddings WHERE model = ?1",
-        &[&model],
-        0,
-    );
-    // An update that dropped embedding rows reports the debt as an event; a
-    // fully dropped index would otherwise look like "never embedded".
-    let debt = cairn_build::incremental::recorded_embed_debt(conn) as i64;
-    if debt > 0 {
-        let missing = if emb_n > 0 {
-            query_i64(
-                conn,
-                "SELECT COUNT(*) FROM symbols s WHERE NOT EXISTS \
-                 (SELECT 1 FROM embeddings e WHERE e.symbol_id = s.id AND e.model = ?1)",
-                &[&model],
-                debt,
-            )
-        } else {
-            debt
+/// `(model, rows)` of each table in [`KNOWLEDGE_VECTOR_TABLES`].
+fn vector_models(conn: &Connection) -> [Vec<(String, i64)>; 3] {
+    KNOWLEDGE_VECTOR_TABLES.map(|table| {
+        // A store may predate the table.
+        let Ok(mut stmt) = conn.prepare(&format!(
+            "SELECT model, COUNT(*) FROM {table} GROUP BY model"
+        )) else {
+            return Vec::new();
         };
-        if missing > 0 {
-            return result(
-                "ann",
-                WARN,
-                format!(
-                    "{missing} symbol(s) awaiting embed for model '{model}' -- \
-                     dropped by an update; invisible to semantic queries"
-                ),
-                Some("run `cairn embed`".to_string()),
-            );
-        }
-    }
-    if emb_n <= 0 {
-        let other_emb_n = query_i64(
-            conn,
-            "SELECT COUNT(*) FROM embeddings WHERE model != ?1",
-            &[&model],
-            0,
-        );
-        if other_emb_n > 0 {
-            let stamps = other_embedding_models(conn, &model);
-            return result(
-                "ann",
-                WARN,
-                format!(
-                    "no embeddings for current model '{model}', but {other_emb_n} embedding(s) \
-                     exist under stale model stamp(s): {}",
-                    stamps.join(", ")
-                ),
-                Some("run `cairn embed` to re-embed for the configured model".to_string()),
-            );
-        }
-        return result(
-            "ann",
-            PASS,
-            "sqlite-vec available (no embeddings to index yet)",
-            None,
-        );
-    }
-    match vec0::index_exists(conn, &model, VecSource::Embeddings) {
-        Ok(false) | Err(_) => {
-            return result(
-                "ann",
-                WARN,
-                format!(
-                    "no vec0 index for model '{model}' ({emb_n} embedding(s) unindexed) -- \
-                     brute-force scan in use"
-                ),
-                Some("run `cairn embed` to build the ANN index".to_string()),
-            );
-        }
-        Ok(true) => {}
-    }
-    if let Ok(Some(idx_n)) = vec0::index_row_count(conn, &model)
-        && idx_n != emb_n
-    {
-        let detail = if idx_n < emb_n {
-            format!(
-                "ANN index stale: {emb_n} embedding(s) vs {idx_n} indexed ({} unindexed) -- \
-                 recent symbols invisible to semantic queries",
-                emb_n - idx_n
-            )
-        } else {
-            format!(
-                "ANN index stale: {idx_n} indexed vs {emb_n} embedding(s) ({} stale vector(s)) -- \
-                 deleted symbols can shadow new ones via reused rowids",
-                idx_n - emb_n
-            )
+        let Ok(found) = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        }) else {
+            return Vec::new();
         };
-        return result(
-            "ann",
-            WARN,
-            detail,
-            Some("run `cairn embed` to rebuild the ANN index".to_string()),
-        );
-    }
-    result(
-        "ann",
-        PASS,
-        format!("sqlite-vec available ({emb_n} vector(s) indexed)"),
-        None,
-    )
+        found.flatten().collect()
+    })
 }
 
-/// Up to three distinct embedding model stamps present other than `current`.
-pub(super) fn other_embedding_models(conn: &Connection, current: &str) -> Vec<String> {
-    conn.prepare("SELECT DISTINCT model FROM embeddings WHERE model != ?1 ORDER BY model LIMIT 3")
-        .and_then(|mut stmt| {
-            let mapped = stmt.query_map([current], |row| row.get::<_, String>(0))?;
-            mapped.collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .unwrap_or_default()
+/// The warning for corpora whose vectors are all of other models. It names them when
+/// another corpus has current ones.
+fn stale_corpora_detail(conn: &Connection, current: &str) -> Option<String> {
+    let mut stale = Vec::new();
+    let mut models = BTreeSet::new();
+    let mut any_current = false;
+    for (corpus, found) in ["documents", "knowledge", "memories"]
+        .into_iter()
+        .zip(vector_models(conn))
+    {
+        if found.iter().any(|(model, _)| model == current) {
+            any_current = true;
+        } else if !found.is_empty() {
+            stale.push(corpus);
+            models.extend(found.into_iter().map(|(model, _)| model));
+        }
+    }
+    let last = stale.pop()?;
+    let subject = if !any_current {
+        "documents, knowledge or memories have".to_string()
+    } else if stale.is_empty() {
+        let verb = if last == "knowledge" { "has" } else { "have" };
+        format!("{last} {verb}")
+    } else {
+        format!("{} and {last} have", stale.join(", "))
+    };
+    let models: Vec<String> = models.into_iter().take(3).collect();
+    Some(format!(
+        "{subject} vectors only for another model: {}",
+        models.join(", ")
+    ))
+}
+
+/// Row count and up to three model stamps of the knowledge-side vectors when none is under `current`.
+pub(super) fn vectors_of_other_models_only(
+    conn: &Connection,
+    current: &str,
+) -> Option<(i64, Vec<String>)> {
+    let mut rows = 0;
+    let mut models = BTreeSet::new();
+    for (model, count) in vector_models(conn).into_iter().flatten() {
+        if model == current {
+            return None;
+        }
+        rows += count;
+        models.insert(model);
+    }
+    (rows > 0).then(|| (rows, models.into_iter().take(3).collect()))
 }
 
 pub(super) fn check_freshness(conn: &Connection, telemetry_off: bool) -> CheckResult {

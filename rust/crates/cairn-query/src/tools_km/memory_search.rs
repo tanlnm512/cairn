@@ -223,33 +223,12 @@ pub fn search_memory(
     include_superseded: bool,
     as_of: Option<&str>,
 ) -> Result<Vec<Concept>, ToolError> {
-    const RECALL_LIMIT: usize = 20;
-    let visibility = Visibility::new(MemoryFilter {
+    let filter = MemoryFilter {
         tier,
         include_superseded,
         as_of,
-    })?;
-    let keyword = keyword_memories(bundle, query, &visibility, RECALL_LIMIT)?;
-    let env = semantic_env(None);
-    let vector = if memory_vectors_exist(conn, &env)
-        && let Ok((q_blob, q_dim)) = embed_query(&env, query)
-    {
-        vector_memories(
-            conn,
-            bundle,
-            &env,
-            (&q_blob, q_dim),
-            &visibility,
-            RECALL_LIMIT,
-        )
-    } else {
-        Vec::new()
     };
-    let results: Vec<Concept> = fuse_memories(keyword, vector)
-        .scored
-        .into_iter()
-        .map(|(c, _score)| c)
-        .collect();
+    let results = recall_for_code(conn, bundle, query, Some(query), filter)?;
 
     if let Some(sid) = session_id {
         let refs: Vec<(String, String)> = results
@@ -260,6 +239,49 @@ pub fn search_memory(
         record_references_batch(conn, &refs, sid);
     }
     Ok(results)
+}
+
+/// Memories matching `words`, or `meaning` where they have vectors. Only `meaning` may reach
+/// an embedding server, so text taken from code belongs in `words`.
+pub(crate) fn recall_for_code(
+    conn: &Connection,
+    bundle: &Bundle,
+    words: &str,
+    meaning: Option<&str>,
+    filter: MemoryFilter<'_>,
+) -> Result<Vec<Concept>, ToolError> {
+    const RECALL_LIMIT: usize = 20;
+    let visibility = Visibility::new(filter)?;
+    let keyword = keyword_memories(bundle, words, &visibility, RECALL_LIMIT)?;
+    let vector = meaning
+        .map(|query| memories_by_meaning(conn, bundle, query, &visibility, RECALL_LIMIT))
+        .unwrap_or_default();
+    let ranked = fuse_memories(keyword, vector).scored;
+    Ok(ranked.into_iter().map(|(c, _score)| c).collect())
+}
+
+fn memories_by_meaning(
+    conn: &Connection,
+    bundle: &Bundle,
+    query: &str,
+    visibility: &Visibility<'_>,
+    limit: usize,
+) -> Vec<Concept> {
+    let any_vectors = conn
+        .query_row("SELECT 1 FROM memory_embeddings LIMIT 1", [], |_| Ok(()))
+        .is_ok();
+    if !any_vectors {
+        return Vec::new();
+    }
+    // Resolving a backend may contact an embedding server.
+    let env = semantic_env();
+    if !memory_vectors_exist(conn, &env) {
+        return Vec::new();
+    }
+    let Ok((q_blob, q_dim)) = embed_query(&env, query) else {
+        return Vec::new();
+    };
+    vector_memories(conn, bundle, &env, (&q_blob, q_dim), visibility, limit)
 }
 
 /// Substring-ranked visible memories, broadened by token overlap when the

@@ -1195,7 +1195,6 @@ code {
 }
 
 .badge-warn,
-.badge-partial,
 .badge-superseded,
 .badge-archived {
   color: var(--warn);
@@ -1210,7 +1209,6 @@ code {
   background: color-mix(in srgb, var(--err) 12%, transparent);
 }
 
-.badge-embedded,
 .badge-in-progress {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 32%, transparent);

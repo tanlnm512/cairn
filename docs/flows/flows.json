@@ -27,11 +27,12 @@
       "id": "F3",
       "name": "Search & embedding index",
       "patterns": [
-        "golden_search", "embeddings_parity", "native_embed", "rerank_native",
-        "cairn_query::search", "search_cli", "search_mcp", "search_ranking", "search_cache",
+        "golden_search", "embeddings_parity", "native_embed",        "cairn_query::search", "search_cli", "search_mcp", "search_ranking", "search_cache",
         "search_surfaces", "search_bench",
         "embed_all", "tools_search", "embed_backend", "hash_vec", "rrf_fuse",
-        "embed_knowledge", "embed_memory", "vec0"
+        "embed_knowledge", "embed_memory",
+        "word_search", "embed_command", "knowledge_semantic", "code_vectors_removed",
+        "embedding_reports"
       ]
     },
     {

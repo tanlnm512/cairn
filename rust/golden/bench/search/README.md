@@ -7,6 +7,18 @@ report. Every query runs with the defaults (`hybrid` mode, scope `all`)
 and the route cache off, once with memory re-ranking on and once with it
 off.
 
+## Code scope and latency
+
+The queries whose labels are all `code:` run once more with scope code,
+limit 10 and memory votes on. The bench prints how many have a labelled
+symbol in the first 3 and in the first 10 hits, and on the fixture fails
+below 9 and 14.
+
+The timing covers every query with the defaults, then the code queries with
+the defaults and with scope code: one warm-up round and five timed rounds
+each. In a release build the median of the rounds' p95 must stay within
+50 ms. With `--repo` the figures and timings are only reported.
+
 - `documents/` — markdown imported with `cairn wiki import`; each file
   becomes the document page `wiki/documents/<file stem>`.
 - `seed/` — concept files copied verbatim into the fixture bundle; the

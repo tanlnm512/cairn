@@ -1,13 +1,15 @@
 //! Incremental graft: per-file delete+reinsert with resolver repair, plus
 //! change detection (git listings unioned with stat drift) and boot catch-up.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde::{Deserialize, Serialize};
 
-use crate::builder::{IdGen, RepoEdges, insert_parse_error, insert_parsed_file};
+use crate::builder::{
+    IdGen, RepoEdges, delete_code_vectors, insert_parse_error, insert_parsed_file,
+};
 use crate::links::{
     Layout, LinkCounts, is_machine_path, is_windows_path, names_in, stored_imports,
 };
@@ -25,17 +27,10 @@ pub struct ReindexResult {
     pub deleted: usize,
     /// Per-file failures (unreadable or unparseable files), one per path.
     pub errors: Vec<String>,
-    /// Store-level faults (transaction, commit, resolver, imports, vec0).
+    /// Store-level faults (transaction, commit, resolver, imports).
     pub fatal: Vec<String>,
     /// Existing files the scan refuses that the graph never held.
     pub skipped_excluded: Vec<String>,
-    /// Ids of the symbols inserted for files whose content changed (post-commit).
-    pub reindexed_symbol_ids: Vec<String>,
-    /// Model stamps of the embedding rows the delete legs removed.
-    pub dropped_embedding_models: Vec<String>,
-    /// Reindexed symbols still lacking a current-model vector once the
-    /// debt step ran (`reindex_with_embeddings`, `repair_drift`).
-    pub symbols_awaiting_embed: usize,
     /// Zero when the pass replaced no file.
     pub links: LinkCounts,
 }
@@ -52,9 +47,6 @@ pub struct UpdateSummary {
     pub fatal: Vec<String>,
     /// Existing files the scan refuses that the graph never held.
     pub skipped_excluded: Vec<String>,
-    /// Symbols whose embeddings the reindex dropped and that still lack a
-    /// current-model row (0 when a real backend re-embedded them).
-    pub symbols_awaiting_embed: usize,
     /// Zero when the pass replaced no file.
     pub links: LinkCounts,
 }
@@ -165,14 +157,6 @@ impl<'a> Pass<'a> {
                 continue;
             };
             file.failed_content = None;
-            // A vector stored since then may have taken the row id over.
-            file.vec_rows.retain(|(_, rowid)| {
-                self.conn
-                    .query_row("SELECT 1 FROM embeddings WHERE rowid = ?", [rowid], |_| {
-                        Ok(())
-                    })
-                    .is_err()
-            });
             paths.push(path.to_string_lossy().into_owned());
             self.changed_target_names.extend(file.names.iter().cloned());
             self.changed_types.extend(file.names.iter().cloned());
@@ -272,7 +256,7 @@ impl<'a> Pass<'a> {
                             scanner::file_sha256(Path::new(abs_path))
                                 .is_ok_and(|current| current == stored_hash)
                         });
-                // An unchanged tracked file keeps its rows, ids, and embeddings.
+                // An unchanged tracked file keeps its rows and ids.
                 if !even_unchanged
                     && is_unchanged
                     && let Some(fid) = file_id.as_deref()
@@ -308,10 +292,6 @@ impl<'a> Pass<'a> {
                     owed = earlier.clone();
                 }
                 owed.names.extend(deleted_names.iter().cloned());
-                let keeps_embeddings = is_unchanged && is_parsed(abs_path);
-                owed.content_changed |= !keeps_embeddings;
-                let mut embedded: Vec<(String, SymbolPlace)> = Vec::new();
-
                 let types_before = file_id
                     .as_ref()
                     .map(|fid| declared_types(&tx, fid))
@@ -369,21 +349,15 @@ impl<'a> Pass<'a> {
                             failed = Some(e.to_string());
                         }
                     }
-                    // Embedding rows FK-reference symbols(id); clear them BEFORE the
-                    // symbol delete or the FK blocks it. Kept ones wait for the new
-                    // symbols, which the FK allows until the commit.
-                    if failed.is_none() {
-                        let cleared = if keeps_embeddings {
-                            tx.execute_batch("PRAGMA defer_foreign_keys = ON")
-                                .and_then(|()| symbol_places(&tx, fid))
-                                .map(|symbols| embedded = symbols)
-                        } else {
-                            delete_embeddings(&tx, "SELECT id FROM symbols WHERE file_id = ?", fid)
-                                .map(|rowids| owed.vec_rows.extend(rowids))
-                        };
-                        if let Err(e) = cleared {
-                            failed = Some(e.to_string());
-                        }
+                    // Code vectors reference symbols(id), so they go before the symbols.
+                    if failed.is_none()
+                        && let Err(e) = delete_code_vectors(
+                            &tx,
+                            "SELECT id FROM symbols WHERE file_id = ?",
+                            fid,
+                        )
+                    {
+                        failed = Some(e.to_string());
                     }
                     // Parse errors are filed per repository: the same relative
                     // path in another repo keeps its rows.
@@ -489,26 +463,10 @@ impl<'a> Pass<'a> {
                             moved_files.push(PathBuf::from(abs_path));
                         }
                         changed_target_names.extend(changed_names);
-                        let moved = move_embeddings(&tx, embedded, new_file_id.as_deref())
-                            .map(|rowids| owed.vec_rows.extend(rowids));
-                        let content_changed = owed.content_changed;
-                        let committed = moved
-                            .map_err(|e| e.to_string())
-                            .and_then(|()| owed.commit(tx, replaced));
-                        match committed {
+                        match owed.commit(tx, replaced) {
                             Ok(()) => {
                                 import_edge_repos.insert(stored_repo.clone());
                                 replaced_repos.push(stored_repo.clone());
-                                if content_changed
-                                    && let Some(new_fid) = &new_file_id
-                                    && let Ok(mut stmt) =
-                                        conn.prepare("SELECT id FROM symbols WHERE file_id = ?")
-                                {
-                                    let rows = stmt.query_map([new_fid], |r| r.get::<_, String>(0));
-                                    if let Ok(rows) = rows {
-                                        result.reindexed_symbol_ids.extend(rows.flatten());
-                                    }
-                                }
                             }
                             Err(e) => result.fatal.push(format!("{abs_path}: {e}")),
                         }
@@ -717,11 +675,6 @@ impl<'a> Pass<'a> {
 
     fn finish(mut self) -> ReindexResult {
         let is_any_replaced = !self.replaced.is_empty();
-        let doomed_vec_rows: Vec<(String, i64)> = self
-            .replaced
-            .values()
-            .flat_map(|file| file.vec_rows.iter().cloned())
-            .collect();
         self.keep_failed_files_open();
         let Pass {
             conn,
@@ -729,21 +682,6 @@ impl<'a> Pass<'a> {
             replaced,
             ..
         } = self;
-        // Stale vec0 rows would pair a reused embeddings rowid with an
-        // unrelated vector.
-        let mut by_model: HashMap<&str, Vec<i64>> = HashMap::new();
-        for (model, rowid) in &doomed_vec_rows {
-            by_model.entry(model.as_str()).or_default().push(*rowid);
-        }
-        for (model, rowids) in by_model {
-            if let Err(e) = cairn_store::vec0::delete_index_rows(conn, model, &rowids) {
-                result.fatal.push(format!("vec0/{model}: {e}"));
-            }
-        }
-        result.dropped_embedding_models = doomed_vec_rows
-            .iter()
-            .map(|(model, _)| model.clone())
-            .collect();
         if !is_any_replaced {
             return result;
         }
@@ -772,11 +710,6 @@ struct ReplacedFile {
     /// One SCIP edge into it for each other file that has any; the overlay
     /// replaces all SCIP edges of a file or none.
     overlay_probes: BTreeSet<String>,
-    /// (model, rowid) of its deleted embedding rows; their vec0 mirrors must go
-    /// with them.
-    vec_rows: Vec<(String, i64)>,
-    /// Its symbols need new embeddings.
-    content_changed: bool,
     /// Hash of the content that could not be parsed again, empty when it could not be read. A
     /// pass over the same content would only fail once more.
     failed_content: Option<String>,
@@ -908,138 +841,6 @@ fn import_aliases_of(conn: &Connection, names: &BTreeSet<String>) -> rusqlite::R
     Ok(aliases)
 }
 
-/// Reindex, then re-embed the reindexed symbols or record the embed debt;
-/// the entry point of `update` and `sync`, which hold the build lock while
-/// the embedding backend is contacted.
-pub fn reindex_with_embeddings(
-    conn: &mut Connection,
-    workspace: &str,
-    paths: &[String],
-) -> ReindexResult {
-    let mut result = reindex_paths(conn, workspace, paths);
-    let owed = crate::embeddings::reembed_updated_symbols(
-        conn,
-        workspace,
-        &result.reindexed_symbol_ids,
-        &result.dropped_embedding_models,
-    );
-    settle_debt(conn, &mut result, owed);
-    result
-}
-
-/// Reindex drifted paths and record the embed debt with no backend contact;
-/// the read path's repair, which holds the build lock and must stay offline.
-pub fn repair_drift(conn: &mut Connection, workspace: &str, drifted: &[String]) -> ReindexResult {
-    let mut result = reindex_paths(conn, workspace, drifted);
-    let owed = crate::embeddings::embed_debt(
-        conn,
-        &result.reindexed_symbol_ids,
-        &result.dropped_embedding_models,
-    );
-    settle_debt(conn, &mut result, owed);
-    result
-}
-
-/// Record `owed` as the pass's embed debt and carry it on the result.
-fn settle_debt(conn: &Connection, result: &mut ReindexResult, owed: usize) {
-    if owed > 0 {
-        record_embed_debt(conn, owed);
-    }
-    result.symbols_awaiting_embed = owed;
-}
-
-/// Best-effort embed-debt event so doctor can report a fully dropped index.
-pub fn record_embed_debt(conn: &Connection, count: usize) {
-    let _ = conn.execute(
-        "INSERT INTO events (ts, name, session_id, attrs) VALUES (?, 'embed_debt', '', ?)",
-        params![crate::timefmt::now_iso(), count.to_string()],
-    );
-}
-
-/// The latest recorded embed-debt count; 0 when none or unreadable.
-pub fn recorded_embed_debt(conn: &Connection) -> usize {
-    conn.query_row(
-        "SELECT attrs FROM events WHERE name = 'embed_debt' ORDER BY id DESC LIMIT 1",
-        [],
-        |r| r.get::<_, String>(0),
-    )
-    .ok()
-    .and_then(|s| s.trim().parse().ok())
-    .unwrap_or(0)
-}
-
-const EMBEDDING_TABLES: [&str; 2] = ["embeddings", "embeddings_mv"];
-
-/// Delete the embedding rows of the symbols that `symbols` selects for `param`; returns
-/// (model, rowid) of the base rows.
-fn delete_embeddings(
-    conn: &Connection,
-    symbols: &str,
-    param: &str,
-) -> rusqlite::Result<Vec<(String, i64)>> {
-    let rowids = conn
-        .prepare_cached(&format!(
-            "SELECT model, rowid FROM embeddings WHERE symbol_id IN ({symbols})"
-        ))?
-        .query_map([param], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for table in EMBEDDING_TABLES {
-        conn.prepare_cached(&format!(
-            "DELETE FROM {table} WHERE symbol_id IN ({symbols})"
-        ))?
-        .execute([param])?;
-    }
-    Ok(rowids)
-}
-
-/// What tells the symbols of an unchanged file apart, whatever their ids: names, kind and span.
-type SymbolPlace = (String, Option<String>, String, [Option<i64>; 4]);
-
-/// The symbols of a file with their ids, in the order they were stored.
-fn symbol_places(conn: &Connection, file_id: &str) -> rusqlite::Result<Vec<(String, SymbolPlace)>> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT id, name, qualified_name, kind, line_start, line_end, column_start, column_end
-         FROM symbols WHERE file_id = ? ORDER BY rowid",
-    )?;
-    let rows = stmt.query_map([file_id], |r| {
-        let span = [r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?];
-        Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, span)))
-    })?;
-    rows.collect()
-}
-
-/// Give the embedding rows of the replaced symbols to their successors in the file; returns
-/// (model, rowid) of the rows deleted because their symbol has none.
-fn move_embeddings(
-    conn: &Connection,
-    replaced: Vec<(String, SymbolPlace)>,
-    file_id: Option<&str>,
-) -> rusqlite::Result<Vec<(String, i64)>> {
-    let mut successors: HashMap<SymbolPlace, VecDeque<String>> = HashMap::new();
-    if !replaced.is_empty()
-        && let Some(file_id) = file_id
-    {
-        for (id, place) in symbol_places(conn, file_id)? {
-            successors.entry(place).or_default().push_back(id);
-        }
-    }
-    let mut deleted = Vec::new();
-    for (old_id, place) in replaced {
-        let Some(id) = successors.get_mut(&place).and_then(VecDeque::pop_front) else {
-            deleted.extend(delete_embeddings(conn, "?", &old_id)?);
-            continue;
-        };
-        // An update keeps the row id, by which the vec0 mirror finds the row.
-        for table in EMBEDDING_TABLES {
-            conn.prepare_cached(&format!(
-                "UPDATE {table} SET symbol_id = ?1 WHERE symbol_id = ?2"
-            ))?
-            .execute([&id, &old_id])?;
-        }
-    }
-    Ok(deleted)
-}
-
 /// Parse and insert one file inside the graft transaction; returns its new file id.
 #[allow(clippy::too_many_arguments)]
 fn run_graft_leg(
@@ -1107,14 +908,6 @@ fn source_suffix(abs_path: &str) -> Option<String> {
         .and_then(|e| e.to_str())
         .map(|e| format!(".{e}"))?;
     scanner::extension_language(&suffix).map(|_| suffix)
-}
-
-/// Whether a parser reads the file.
-fn is_parsed(abs_path: &str) -> bool {
-    source_suffix(abs_path).is_some_and(|suffix| {
-        let language = scanner::resolve_file_language(&suffix, Path::new(abs_path));
-        cairn_parse::registry::is_language_available(&language)
-    })
 }
 
 /// The tracked row for an absolute path: `(id, repo_id, path, hash)`, or None.
@@ -1205,7 +998,7 @@ pub fn incremental_update_repos(
         }
     }
 
-    let result = reindex_with_embeddings(&mut conn, workspace, &all_paths);
+    let result = reindex_paths(&mut conn, workspace, &all_paths);
     detect_errors.extend(result.errors);
     Ok(UpdateSummary {
         repos_scanned: repos.len(),
@@ -1214,7 +1007,6 @@ pub fn incremental_update_repos(
         errors: detect_errors,
         fatal: result.fatal,
         skipped_excluded: result.skipped_excluded,
-        symbols_awaiting_embed: result.symbols_awaiting_embed,
         links: result.links,
     })
 }
@@ -1550,16 +1342,16 @@ fn report_once(changed: &mut Vec<String>, seen: &mut HashSet<String>, path: Stri
     }
 }
 
-/// Reindex drifted paths and record the embed debt; a store-level fault (or,
-/// in strict mode, a shortfall no per-file failure explains) is an error and
-/// a per-file failure stays in the caller's drift.
+/// Reindex drifted paths; a store-level fault (or, in strict mode, a shortfall
+/// no per-file failure explains) is an error and a per-file failure stays in the
+/// caller's drift.
 pub fn repair_changed(
     conn: &mut Connection,
     workspace: &str,
     drifted: &[String],
     strict: bool,
 ) -> Result<usize, String> {
-    let result = repair_drift(conn, workspace, drifted);
+    let result = reindex_paths(conn, workspace, drifted);
     if !result.fatal.is_empty() {
         return Err(format!("graph refresh failed: {}", result.fatal.join("; ")));
     }

@@ -38,10 +38,9 @@
     },
     {
       "id": "store.schema",
-      "title": "Store DDL, migrations, FTS5 and vec0 virtual tables",
+      "title": "Store DDL, migrations and FTS5 virtual tables",
       "paths": [
-        "rust/crates/cairn-store/src/schema.rs",
-        "rust/crates/cairn-store/src/vec0.rs"
+        "rust/crates/cairn-store/src/schema.rs"
       ],
       "flows": [
         "F1"
@@ -105,7 +104,6 @@
         "rust/crates/cairn-embed/src/embed_native.rs",
         "rust/crates/cairn-embed/src/http.rs",
         "rust/crates/cairn-embed/src/lib.rs",
-        "rust/crates/cairn-embed/src/rerank_native.rs",
         "rust/crates/cairn-embed/src/tests.rs"
       ],
       "flows": [
@@ -280,6 +278,8 @@
       ],
       "writes": [
         "edges",
+        "embeddings",
+        "embeddings_mv",
         "files",
         "imports",
         "parse_errors",
@@ -469,8 +469,9 @@
     },
     {
       "id": "build.embed",
-      "title": "Embedding index build over store tables",
+      "title": "Embedding of documents, knowledge and memories",
       "paths": [
+        "rust/crates/cairn-build/src/embed_pass.rs",
         "rust/crates/cairn-build/src/embeddings.rs"
       ],
       "flows": [
@@ -478,13 +479,10 @@
       ],
       "surfaces": [
         "cairn embed",
-        "cairn sync"
+        "cairn knowledge embed",
+        "cairn memory embed"
       ],
-      "writes": [
-        "embeddings",
-        "embeddings_mv",
-        "term_df"
-      ],
+      "writes": [],
       "may_import": [
         "build.scan",
         "build.util",
@@ -492,7 +490,9 @@
         "embed.*"
       ],
       "tests": [
-        "rust/crates/cairn-build/tests/embeddings_parity.rs"
+        "rust/crates/cairn-build/tests/embeddings_parity.rs",
+        "rust/crates/cairn-cli/tests/code_vectors_removed.rs",
+        "rust/crates/cairn-cli/tests/embed_command.rs"
       ]
     },
     {
@@ -536,7 +536,6 @@
         "rust/crates/cairn-query/src/graph/impact.rs",
         "rust/crates/cairn-query/src/graph/inferred.rs",
         "rust/crates/cairn-query/src/graph/inferred_impact.rs",
-        "rust/crates/cairn-query/src/graph/lexical.rs",
         "rust/crates/cairn-query/src/graph/symbol_path.rs",
         "rust/crates/cairn-query/src/graph/tests.rs",
         "rust/crates/cairn-query/src/graph/trace.rs",
@@ -613,6 +612,7 @@
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/explore_pack_seeds.rs",
         "rust/crates/cairn-query/tests/flow_golden.rs"
       ]
     },
@@ -664,17 +664,19 @@
     },
     {
       "id": "query.search",
-      "title": "Symbol rankings: FTS5 + vectors + RRF, embed and rerank natives",
+      "title": "Symbol word search and keyword ranking, embedder selection, rank fusion",
       "paths": [
         "rust/crates/cairn-query/src/tools_search.rs",
-        "rust/crates/cairn-query/src/tools_search/tests.rs"
+        "rust/crates/cairn-query/src/tools_search/tests.rs",
+        "rust/crates/cairn-query/src/word_search.rs"
       ],
       "flows": [
         "F3"
       ],
       "surfaces": [
-        "search code-layer rankings",
-        "cairn embed"
+        "search code-layer ranking",
+        "MCP explore seeds",
+        "cairn pack seeds"
       ],
       "writes": [],
       "may_import": [
@@ -684,6 +686,7 @@
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/code_word_search.rs",
         "rust/crates/cairn-query/tests/golden_search.rs",
         "rust/crates/cairn-query/tests/native_embed.rs"
       ]
@@ -726,6 +729,7 @@
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/knowledge_semantic.rs",
         "rust/crates/cairn-cli/tests/search_cache.rs",
         "rust/crates/cairn-cli/tests/search_cli.rs",
         "rust/crates/cairn-cli/tests/search_memory.rs",
@@ -1404,6 +1408,7 @@
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/embedding_reports.rs",
         "rust/crates/cairn-cli/tests/review_lifecycle_doctor.rs"
       ]
     },
@@ -1428,7 +1433,9 @@
         "daemon.*",
         "store.*"
       ],
-      "tests": []
+      "tests": [
+        "rust/crates/cairn-cli/tests/explore_pack_seeds.rs"
+      ]
     }
   ]
 }

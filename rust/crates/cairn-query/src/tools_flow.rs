@@ -23,14 +23,14 @@ pub use path_cache::{
 };
 pub use story::{StoryFlow, StoryOptions, confirm_story_text, story_flow};
 pub(crate) use terms::unknown_word_hint;
-pub use terms::{Term, Translation, add_term, remove_term, terms, translate};
+pub use terms::{Term, Translation, add_term, code_symbols, remove_term, terms, translate};
 
 use crate::graph::inferred::{
     InferredCall, concerns_web_code, inferred_callees, inferred_callers, older_index_note,
 };
 use crate::graph::{
     cross_repo_deps, find_symbol_paths, get_callees, get_callers, get_deps_graph, get_impact_graph,
-    get_module_graph, get_repo_graph, get_symbol_graph, lexical_search_symbols, resolve_namespaces,
+    get_module_graph, get_repo_graph, get_symbol_graph, resolve_namespaces,
     resolve_pattern_symbols, to_dot, to_json, to_mermaid, trace_flow,
 };
 
@@ -220,53 +220,15 @@ struct Seed {
     name: Option<String>,
 }
 
-/// Lexical seeds, widened with semantic hits when fusion is on or the lexical set is thin.
 fn search_seeds(conn: &Connection, query: &str, translation: Option<&Translation>) -> Vec<Seed> {
-    let mut patterns = translation.map(Translation::patterns).unwrap_or_default();
-    patterns.push(query.to_string());
-    let mut found: HashSet<String> = HashSet::new();
-    let mut rows: Vec<_> = patterns
+    code_symbols(conn, query, translation, None, EXPLORE_MAX_NODES)
+        .unwrap_or_default()
         .into_iter()
-        .flat_map(|p| lexical_search_symbols(conn, &p, None, EXPLORE_MAX_NODES as i64))
-        .filter(|r| found.insert(r.id.clone()))
-        .collect();
-    if let Some(translation) = translation {
-        rows.sort_by_key(|row| std::cmp::Reverse(translation.coverage(&row.name)));
-    }
-    let mut seeds: Vec<Seed> = rows
-        .into_iter()
-        .take(EXPLORE_MAX_NODES)
         .map(|r| Seed {
             id: Some(r.id),
             name: Some(r.name),
         })
-        .collect();
-
-    // RRF fusion (or a thin FTS5 seed set) expands the seeds with semantic
-    // hits before any downstream step.
-    let env = crate::tools_search::semantic_env(None);
-    if env.fusion_enabled || seeds.len() < 3 {
-        let embed_count: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM embeddings WHERE model = ?",
-                [&env.model],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
-        if env.backend != crate::tools_search::EffectiveBackend::Unavailable && embed_count > 0 {
-            let mut seen: HashSet<String> = seeds.iter().filter_map(|s| s.id.clone()).collect();
-            for m in crate::tools_search::hybrid_symbols(conn, query, EXPLORE_MAX_NODES, 0.3, &env)
-            {
-                if seen.insert(m.id.clone()) {
-                    seeds.push(Seed {
-                        id: Some(m.id.clone()),
-                        name: Some(m.name.clone()),
-                    });
-                }
-            }
-        }
-    }
-    seeds
+        .collect()
 }
 
 /// An accepted path's symbols, in path order, as explore seeds.
@@ -351,7 +313,7 @@ pub fn explore_text_with_options(
 
     if seeds.is_empty() {
         let mut reply = format!(
-            "No symbols matching '{query}'. Try a broader query or use search with mode=keyword."
+            "No symbols matching '{query}'. Try other words the code may use, or a part of a name with `*` in search."
         );
         if translation.is_none()
             && let Some(hint) = unknown_word_hint(conn, query)
@@ -596,21 +558,13 @@ pub fn explore_text_with_options(
 
     // Tribal memory renders its header even when the memory layer is absent.
     let tribal = if let Some(bundle) = bundle {
-        crate::tools_km::search_memory(
-            conn,
-            bundle,
-            &seed_names
-                .iter()
-                .take(5)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" "),
-            Some("tribal"),
-            None,
-            false,
-            None,
-        )
-        .unwrap_or_default()
+        let names = &seed_names[..seed_names.len().min(5)];
+        let tribal = crate::tools_km::MemoryFilter {
+            tier: Some("tribal"),
+            ..Default::default()
+        };
+        crate::tools_km::recall_for_code(conn, bundle, &names.join(" "), Some(query), tribal)
+            .unwrap_or_default()
     } else {
         Vec::new()
     };

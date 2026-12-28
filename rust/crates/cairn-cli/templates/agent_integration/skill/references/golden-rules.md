@@ -28,13 +28,13 @@ search("PaymentProcessor", scope="code", mode="keyword", kind="class")
 `find_definition` has a built-in 3-step fallback (exact name → qualified name →
 substring LIKE) so it works as a shortcut when you're fairly confident in the
 name — but it can return up to 50 results on substring match, which is noisy.
-`search` in keyword mode, with BM25 ranking and a `kind` filter, is the safer
-entry point.
+`search` with `scope="code"`, which lists exact names first and takes a `kind`
+filter, is the safer entry point.
 
 ## Rule 2 — One question = one call (no fan-out, no fixed chain)
 
 Never fire several tools in parallel for the same question, and don't run a
-fixed sequence "just in case". `explore` is the one-call aggregator: FTS5
+fixed sequence "just in case". `explore` is the one-call aggregator: word
 search → 1-hop callers+callees → verbatim source → depth-2 blast radius →
 ambiguous dispatch hops. Each extra call costs a round trip and its output
 stays in context for the rest of the session.
@@ -53,19 +53,21 @@ explore(symbol)                  →  enough for most edits
 ## Rule 3 — search is the one entry point for discovery
 
 `search` returns one ranked list over code, documents and memories; `scope`
-narrows the layers (`code`, `docs`, `memory`, `all`). Its `mode` picks the
-ranking:
+narrows the layers (`code`, `docs`, `memory`, `all`).
 
-- `keyword` uses FTS5 with BM25 ranking — fast, ranked by relevance, handles
-  wildcards and underscore-split names. It's the reliable first step from a
-  partial name to the exact symbol.
-- `hybrid` (the default) fuses that ranking with vector similarity, so it also
-  finds code by *meaning* (synonyms, paraphrases, cross-language concepts)
-  when no token matches.
-- `semantic` ranks by vectors only.
+Code is always matched **by words**, never by meaning: several words are matched
+one by one in symbol names, qualified names, file paths and doc comments, so
+"delete article" finds `deleteArticle`. A partial name or a `*` wildcard is the
+reliable first step to the exact symbol. Its `mode` picks how documents and
+memories are ranked:
 
-The `explore` tool seeds from names itself (FTS5 first, semantic fallback when
-FTS5 finds < 3 results).
+- `hybrid` (the default) ranks them by words and by meaning (synonyms,
+  paraphrases).
+- `keyword` ranks them by words only.
+- `semantic` ranks them by meaning only and searches no code: with
+  `scope="code"` it is an error.
+
+The `explore` tool seeds from the same word search over code.
 
 ## Rule 4 — MCP answers do not check freshness; CLI reads do
 

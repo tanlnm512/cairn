@@ -63,11 +63,9 @@ impl Ws {
         run
     }
 
-    /// Build the store and embed its symbols through `env`'s backend.
-    fn index(&self, env: &Env) {
+    fn build(&self) {
         let root = self.root.to_str().expect("utf8 root");
         self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);
-        self.ok(env, &["embed", "--db", &self.db]);
     }
 
     fn search(&self, env: &Env, args: &[&str]) -> Run {
@@ -194,52 +192,40 @@ fn boost_lines<'a>(stdout: &'a str, name: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// `ledger_open` (in `open.py`) ranks first by keyword and by vector for
-/// `ledger`, `ledger_shut` (in `shut.py`) second by both.
-fn ab_store(tag: &str, server: &FakeServer) -> Ws {
+/// `ledger_open` (in `open.py`) ranks before `ledger_shut` (in `shut.py`) for
+/// `ledger`: both match alike, so the path decides.
+fn ab_store(tag: &str) -> Ws {
     let ws = Ws::new(tag);
     ws.write("repo/open.py", &functions(&["ledger_open"]));
     ws.write("repo/shut.py", &functions(&["ledger_shut"]));
-    ws.index(&server.env());
+    ws.build();
     ws
-}
-
-fn ab_server() -> FakeServer {
-    stand_in(
-        "ledger",
-        &[
-            ("function ledger_open", 0.9, 2),
-            ("function ledger_shut", 0.8, 3),
-        ],
-    )
 }
 
 const SHUT_RULE: &str = "Shut the ledger through `ledger_shut`.";
 
 #[test]
 fn a_tribal_memory_lifts_the_code_hit_it_names() {
-    let server = ab_server();
-    let env = server.env();
-    let ws = ab_store("mem-lift", &server);
+    let ws = ab_store("mem-lift");
     ws.only_memories(&[(
         "tribal/shut-rule.md",
         tribal("Shut rule", "preferred", SHUT_RULE),
     )]);
     let args = ["ledger", "--scope", "code"];
 
-    let doc = ws.found(&env, &args);
+    let doc = ws.found(HASH, &args);
     assert_eq!(names(&doc), ["ledger_shut", "ledger_open"], "{doc}");
     let lifted = hit(&doc, "ledger_shut");
-    assert_eq!(score(lifted), "0.0405", "{doc}");
+    assert_eq!(score(lifted), "0.0243", "{doc}");
     assert_eq!(
         lifted["boosted_by"],
         json!([{"id": "mem:memory/tribal/shut-rule", "title": "Shut rule", "stance": "preferred"}])
     );
     let other = hit(&doc, "ledger_open");
-    assert_eq!(score(other), "0.0328", "{doc}");
+    assert_eq!(score(other), "0.0164", "{doc}");
     assert_eq!(other["boosted_by"], json!([]));
 
-    let text = ws.search(&env, &args);
+    let text = ws.search(HASH, &args);
     assert_eq!(
         boost_lines(&text.stdout, "ledger_shut"),
         ["   boosted by mem:memory/tribal/shut-rule \"Shut rule\" (stance preferred)"],
@@ -251,15 +237,11 @@ fn a_tribal_memory_lifts_the_code_hit_it_names() {
         "{}",
         text.stdout
     );
-    assert_eq!(
-        lifted["via"],
-        json!(["keyword", "vector", "memory"]),
-        "{doc}"
-    );
+    assert_eq!(lifted["via"], json!(["keyword", "memory"]), "{doc}");
     assert!(
         block(&text.stdout, "ledger_shut")
             .iter()
-            .any(|line| line.ends_with(" · score 0.0405 · via keyword+vector+memory")),
+            .any(|line| line.ends_with(" · score 0.0243 · via keyword+memory")),
         "{}",
         text.stdout
     );
@@ -267,9 +249,7 @@ fn a_tribal_memory_lifts_the_code_hit_it_names() {
 
 #[test]
 fn a_memory_naming_a_file_lifts_the_hits_in_it() {
-    let server = ab_server();
-    let env = server.env();
-    let ws = ab_store("mem-file", &server);
+    let ws = ab_store("mem-file");
     ws.only_memories(&[(
         "tribal/shut-file.md",
         tribal(
@@ -278,7 +258,7 @@ fn a_memory_naming_a_file_lifts_the_hits_in_it() {
             "Shutting the ledger lives in `shut.py`.",
         ),
     )]);
-    let doc = ws.found(&env, &["ledger", "--scope", "code"]);
+    let doc = ws.found(HASH, &["ledger", "--scope", "code"]);
     assert_eq!(names(&doc)[..2], ["ledger_shut", "ledger_open"], "{doc}");
     assert_eq!(
         hit(&doc, "ledger_shut")["boosted_by"][0]["id"],
@@ -288,12 +268,10 @@ fn a_memory_naming_a_file_lifts_the_hits_in_it() {
 
 #[test]
 fn memories_that_may_not_vote_leave_the_ranking_untouched() {
-    let server = ab_server();
-    let env = server.env();
-    let ws = ab_store("mem-novote", &server);
+    let ws = ab_store("mem-novote");
     let args = ["ledger", "--scope", "code"];
     ws.only_memories(&[]);
-    let unvoted = ws.found(&env, &args);
+    let unvoted = ws.found(HASH, &args);
     assert_eq!(names(&unvoted), ["ledger_open", "ledger_shut"], "{unvoted}");
 
     let cases: Vec<(&str, Vec<(&str, String)>)> = vec![
@@ -360,7 +338,7 @@ fn memories_that_may_not_vote_leave_the_ranking_untouched() {
     ];
     for (case, memories) in cases {
         ws.only_memories(&memories);
-        let doc = ws.found(&env, &args);
+        let doc = ws.found(HASH, &args);
         assert_eq!(names(&doc), ["ledger_open", "ledger_shut"], "{case}: {doc}");
         assert_eq!(scores(&doc), scores(&unvoted), "{case}");
         for found in hits(&doc) {
@@ -373,7 +351,7 @@ fn memories_that_may_not_vote_leave_the_ranking_untouched() {
                 "{case}: {found}"
             );
         }
-        let text = ws.search(&env, &args);
+        let text = ws.search(HASH, &args);
         assert!(
             !text.stdout.contains("boosted by"),
             "{case}: {}",
@@ -384,27 +362,13 @@ fn memories_that_may_not_vote_leave_the_ranking_untouched() {
 
 #[test]
 fn a_tentative_memory_vote_counts_half() {
-    let server = stand_in(
-        "ledger",
-        &[
-            ("function ledger_cc", 0.9, 2),
-            ("function ledger_dd", 0.8, 3),
-            ("Tentative rule", 0.6, 4),
-            ("Preferred rule", 0.5, 5),
-        ],
-    );
-    let env = server.env();
     let ws = Ws::new("mem-tentative");
     ws.write("repo/mod.py", &functions(&["ledger_dd", "ledger_cc"]));
-    ws.index(&env);
+    ws.build();
     ws.only_memories(&[]);
     let args = ["ledger", "--scope", "code"];
-    let unvoted = ws.found(&env, &args);
+    let unvoted = ws.found(HASH, &args);
     assert_eq!(names(&unvoted), ["ledger_dd", "ledger_cc"], "{unvoted}");
-    assert_eq!(
-        score(hit(&unvoted, "ledger_dd")),
-        score(hit(&unvoted, "ledger_cc"))
-    );
 
     ws.only_memories(&[
         (
@@ -412,7 +376,7 @@ fn a_tentative_memory_vote_counts_half() {
             tribal(
                 "Preferred rule",
                 "preferred",
-                "The ledger closes through `ledger_cc`; keep the ledger balanced.",
+                "Close the ledger through `ledger_cc`.",
             ),
         ),
         (
@@ -420,33 +384,89 @@ fn a_tentative_memory_vote_counts_half() {
             tribal(
                 "Tentative rule",
                 "tentative",
-                "Maybe the ledger uses `ledger_dd`.",
+                "Maybe the ledger of ledgers uses the `ledger_dd` ledger.",
             ),
         ),
     ]);
-    ws.ok(&env, &["memory", "embed", "--db", &ws.db]);
-    let order = |mode: &str| -> Vec<String> {
-        let doc = ws.found(&env, &["ledger", "--scope", "memory", "--mode", mode]);
-        hits(&doc)
-            .iter()
-            .map(|hit| hit["id"].as_str().expect("id").to_string())
-            .collect()
-    };
     let preferred = "mem:memory/tribal/preferred";
     let tentative = "mem:memory/tribal/tentative";
-    assert_eq!(order("keyword"), [preferred, tentative]);
-    assert_eq!(order("semantic"), [tentative, preferred]);
+    let memories = ws.found(HASH, &["ledger", "--scope", "memory", "--mode", "keyword"]);
+    let matched: Vec<&Value> = hits(&memories).iter().map(|hit| &hit["id"]).collect();
+    assert_eq!(matched, [tentative, preferred], "{memories}");
 
-    let doc = ws.found(&env, &args);
-    assert_eq!(names(&doc), ["ledger_cc", "ledger_dd"], "{doc}");
+    // Halved, the better-matching memory casts the smaller vote.
+    let doc = ws.found(HASH, &args);
+    assert_eq!(score(hit(&doc, "ledger_cc")), "0.0243", "{doc}");
+    assert_eq!(score(hit(&doc, "ledger_dd")), "0.0245", "{doc}");
     assert_eq!(hit(&doc, "ledger_cc")["boosted_by"][0]["id"], preferred);
     assert_eq!(hit(&doc, "ledger_dd")["boosted_by"][0]["id"], tentative);
-    let text = ws.search(&env, &args);
+    let text = ws.search(HASH, &args);
     assert_eq!(
         boost_lines(&text.stdout, "ledger_dd"),
         [format!(
             "   boosted by {tentative} \"Tentative rule\" (stance tentative)"
         )],
+        "{}",
+        text.stdout
+    );
+}
+
+#[test]
+fn only_a_memory_matching_by_words_votes_on_code() {
+    let server = stand_in("ledger", &[("Freeze the books", 0.95, 2)]);
+    let env = server.env();
+    let ws = Ws::new("mem-words");
+    ws.write("repo/hold.py", &functions(&["ledger_hold"]));
+    ws.write("repo/open.py", &functions(&["ledger_open"]));
+    ws.write("repo/shut.py", &functions(&["ledger_shut"]));
+    ws.build();
+    ws.only_memories(&[
+        (
+            "tribal/shut-rule.md",
+            tribal("Shut rule", "preferred", SHUT_RULE),
+        ),
+        (
+            "tribal/freeze.md",
+            tribal("Freeze rule", "preferred", "Freeze the books in `open.py`."),
+        ),
+    ]);
+    ws.ok(&env, &["memory", "embed", "--db", &ws.db]);
+    // Code vectors far from the query, as an older index holds them.
+    let stored = rusqlite::Connection::open(&ws.db)
+        .expect("store")
+        .execute(
+            "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk) \
+             SELECT symbols.id, model, dim, vec, name FROM symbols, memory_embeddings \
+             WHERE doc_id LIKE '%shut-rule' AND chunk_index = 0",
+            [],
+        )
+        .expect("code vectors");
+    assert!(stored > 0);
+    let close_in_meaning = ws.found(&env, &["ledger", "--scope", "memory", "--mode", "semantic"]);
+    assert!(
+        hits(&close_in_meaning)
+            .iter()
+            .any(|hit| hit["id"] == "mem:memory/tribal/freeze"),
+        "{close_in_meaning}"
+    );
+
+    let args = ["ledger", "--scope", "code"];
+    let doc = ws.found(&env, &args);
+    assert_eq!(
+        names(&doc),
+        ["ledger_shut", "ledger_hold", "ledger_open"],
+        "{doc}"
+    );
+    assert_eq!(
+        hit(&doc, "ledger_shut")["boosted_by"],
+        json!([{"id": "mem:memory/tribal/shut-rule", "title": "Shut rule", "stance": "preferred"}])
+    );
+    let meant = hit(&doc, "ledger_open");
+    assert_eq!(meant["boosted_by"], json!([]), "{doc}");
+    assert_eq!(meant["via"], json!(["keyword"]), "{doc}");
+    let text = ws.search(&env, &args);
+    assert!(
+        !text.stdout.contains("mem:memory/tribal/freeze"),
         "{}",
         text.stdout
     );
@@ -459,7 +479,7 @@ fn a_memory_vote_never_adds_a_hit_and_lifts_by_at_most_the_bound() {
     names_list.push("zebra_stripe".to_string());
     let refs: Vec<&str> = names_list.iter().map(String::as_str).collect();
     ws.write("repo/mod.py", &functions(&refs));
-    ws.index(HASH);
+    ws.build();
     let voting = |tier: &str| {
         vec![
             (
@@ -519,14 +539,11 @@ fn a_memory_vote_never_adds_a_hit_and_lifts_by_at_most_the_bound() {
 
 #[test]
 fn memory_votes_apply_only_to_code_on_one_store() {
-    let server = ab_server();
-    let env = server.env();
     let ws = Ws::new("mem-onestore");
     ws.write("repo/open.py", &functions(&["ledger_open"]));
     ws.write("repo/shut.py", &functions(&["ledger_shut"]));
     let root = ws.root.to_str().expect("utf8 root").to_string();
     ws.ok(HASH, &["build", "--workspace", &root]);
-    ws.ok(&env, &["embed"]);
     let config: Value =
         serde_json::from_str(&ws.ok(HASH, &["config", "--json"]).stdout).expect("config json");
     let bundle = PathBuf::from(config["knowledge"].as_str().expect("knowledge"));
@@ -536,7 +553,7 @@ fn memory_votes_apply_only_to_code_on_one_store() {
     let search = |args: &[&str]| {
         let mut all = vec!["search", "ledger"];
         all.extend_from_slice(args);
-        ws.cairn(&env, &all)
+        ws.cairn(HASH, &all)
     };
 
     let lifted = search(&["--scope", "code"]);
@@ -566,9 +583,7 @@ fn memory_votes_apply_only_to_code_on_one_store() {
 
 #[test]
 fn every_memory_behind_a_lift_is_named() {
-    let server = ab_server();
-    let env = server.env();
-    let ws = ab_store("mem-named", &server);
+    let ws = ab_store("mem-named");
     ws.only_memories(&[
         (
             "tribal/shut-rule.md",
@@ -580,7 +595,7 @@ fn every_memory_behind_a_lift_is_named() {
         ),
     ]);
     let args = ["ledger", "--scope", "code"];
-    let text = ws.search(&env, &args);
+    let text = ws.search(HASH, &args);
     let mut lines = boost_lines(&text.stdout, "ledger_shut");
     lines.sort();
     assert_eq!(
@@ -592,7 +607,7 @@ fn every_memory_behind_a_lift_is_named() {
         "{}",
         text.stdout
     );
-    let doc = ws.found(&env, &args);
+    let doc = ws.found(HASH, &args);
     let mut boosters: Vec<Value> = hit(&doc, "ledger_shut")["boosted_by"]
         .as_array()
         .expect("boosted_by")
@@ -611,7 +626,7 @@ fn every_memory_behind_a_lift_is_named() {
 fn memory_filters_narrow_memory_hits_as_recall_did() {
     let ws = Ws::new("mem-filters");
     ws.write("repo/mod.py", &functions(&["post_ledger"]));
-    ws.index(HASH);
+    ws.build();
     ws.only_memories(&[
         (
             "tribal/kept.md",
@@ -694,7 +709,7 @@ fn memory_filters_narrow_memory_hits_as_recall_did() {
 fn memory_filters_outside_scope_memory_or_with_bad_values_exit_two() {
     let ws = Ws::new("mem-badfilters");
     ws.write("repo/mod.py", &functions(&["post_ledger"]));
-    ws.index(HASH);
+    ws.build();
     let cases: [(&[&str], &str); 6] = [
         (
             &["--tier", "tribal"],
@@ -733,21 +748,11 @@ fn memory_filters_outside_scope_memory_or_with_bad_values_exit_two() {
 
 #[test]
 fn a_memory_votes_only_inside_the_top_max_fifty_or_limit() {
-    let server = FakeServer::with_responder(|text| {
-        if text == "widget" {
-            return toward(1.0, 1);
-        }
-        text.split_once("function widget_")
-            .and_then(|(_, rest)| rest.get(..2)?.parse::<u32>().ok())
-            .map(|n| toward(0.99 - f64::from(n) * 0.005, 2))
-            .unwrap_or_else(|| toward(0.0, 7))
-    });
-    let env = server.env();
     let ws = Ws::new("mem-pool");
     let names_list: Vec<String> = (1..=70).map(|n| format!("widget_{n:02}")).collect();
     let refs: Vec<&str> = names_list.iter().map(String::as_str).collect();
     ws.write("repo/mod.py", &functions(&refs));
-    ws.index(&env);
+    ws.build();
     let rule = |tier: &str| {
         memory(
             tier,
@@ -759,16 +764,16 @@ fn a_memory_votes_only_inside_the_top_max_fifty_or_limit() {
     let rank_of = |doc: &Value, name: &str| names(doc).iter().position(|found| found == name);
 
     ws.only_memories(&[("archived/rule.md", rule("archived"))]);
-    let unvoted_all = ws.found(&env, &["widget", "--scope", "code", "--limit", "70"]);
+    let unvoted_all = ws.found(HASH, &["widget", "--scope", "code", "--limit", "70"]);
     assert_eq!(
         names(&unvoted_all),
         names_list,
-        "keyword and vector orders differ"
+        "equal matches keep line order"
     );
-    let unvoted = ws.found(&env, &["widget", "--scope", "code", "--limit", "60"]);
+    let unvoted = ws.found(HASH, &["widget", "--scope", "code", "--limit", "60"]);
 
     ws.only_memories(&[("tribal/rule.md", rule("tribal"))]);
-    let short = ws.found(&env, &["widget", "--scope", "code"]);
+    let short = ws.found(HASH, &["widget", "--scope", "code"]);
     assert_eq!(hits(&short).len(), 20, "{short}");
     assert_eq!(
         hit(&short, "widget_45")["boosted_by"][0]["id"],
@@ -777,7 +782,7 @@ fn a_memory_votes_only_inside_the_top_max_fifty_or_limit() {
     );
     assert_eq!(rank_of(&short, "widget_55"), None, "{short}");
 
-    let wide = ws.found(&env, &["widget", "--scope", "code", "--limit", "60"]);
+    let wide = ws.found(HASH, &["widget", "--scope", "code", "--limit", "60"]);
     for name in ["widget_45", "widget_55"] {
         assert_eq!(
             hit(&wide, name)["boosted_by"][0]["id"],

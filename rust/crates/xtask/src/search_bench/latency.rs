@@ -1,66 +1,118 @@
-//! NFR-003: p95 of `search` over every layer under an absolute bound, timed in one run with the
-//! symbol hybrid pipeline over the same queries, whose p95 is reported for comparison only.
+//! NFR-002: the p95 of a set of searches, over all timed rounds and per round.
 
 use std::time::Instant;
 
-use cairn_query::search::{DEFAULT_LIMIT, DEFAULT_THRESHOLD, Tuning};
-use cairn_query::tools_km::Bundle;
-use cairn_query::tools_search::{SemanticEnv, hybrid_symbols};
-use rusqlite::Connection;
-
 use super::metrics::p95;
-use super::search;
 
 pub(super) const WARMUPS: usize = 1;
-pub(super) const RUNS: usize = 5;
+pub(super) const ROUNDS: usize = 5;
 pub(super) const BOUND_MS: f64 = 50.0;
 /// The bound is stated for a release build; unoptimized timings are reported without gating.
 pub(super) const BOUND_CHECKED: bool = !cfg!(debug_assertions);
 
 pub(super) struct Latency {
-    pub search_ms: f64,
-    pub symbols_ms: f64,
-    pub samples: usize,
+    pub name: &'static str,
+    pub queries: usize,
+    pub round_p95_ms: Vec<f64>,
+    /// Over the searches of every timed round.
+    pub p95_ms: f64,
+    pub errors: usize,
+    /// Queries that found at least one hit.
+    pub answered: usize,
 }
 
 impl Latency {
-    pub(super) fn within_bound(&self) -> bool {
-        self.search_ms <= BOUND_MS
+    fn sorted(&self) -> Vec<f64> {
+        let mut sorted = self.round_p95_ms.clone();
+        sorted.sort_by(f64::total_cmp);
+        sorted
     }
 
-    pub(super) fn ratio(&self) -> f64 {
-        self.search_ms / self.symbols_ms
+    pub(super) fn median_ms(&self) -> f64 {
+        self.sorted()[self.round_p95_ms.len() / 2]
+    }
+
+    fn spread_ms(&self) -> f64 {
+        let sorted = self.sorted();
+        sorted[sorted.len() - 1] - sorted[0]
+    }
+
+    pub(super) fn line(&self) -> String {
+        let rounds: Vec<String> = self
+            .round_p95_ms
+            .iter()
+            .map(|ms| format!("{ms:.2}"))
+            .collect();
+        format!(
+            "latency {}: {} queries, p95 per round {} ms, median {:.2} ms, spread {:.2} ms, \
+             errors {}, answered {}, bound {BOUND_MS} ms\n\
+             overall p95 {}: {:.2} ms",
+            self.name,
+            self.queries,
+            rounds.join(" "),
+            self.median_ms(),
+            self.spread_ms(),
+            self.errors,
+            self.answered,
+            self.name,
+            self.p95_ms
+        )
+    }
+
+    pub(super) fn failures(&self) -> Vec<String> {
+        let mut failed = Vec::new();
+        if self.errors > 0 {
+            failed.push(format!(
+                "latency {}: {} searches failed",
+                self.name, self.errors
+            ));
+        }
+        let slowest = self.p95_ms.max(self.median_ms());
+        if BOUND_CHECKED && slowest > BOUND_MS {
+            failed.push(format!(
+                "latency {}: p95 {slowest:.2} ms is above the {BOUND_MS} ms bound",
+                self.name
+            ));
+        }
+        failed
     }
 }
 
-fn millis(started: Instant) -> f64 {
-    started.elapsed().as_secs_f64() * 1000.0
-}
-
+/// `search` returns how many hits a query found.
 pub(super) fn measure(
-    conn: &Connection,
-    bundle: &Bundle,
-    env: &SemanticEnv,
+    name: &'static str,
     queries: &[&str],
-) -> Result<Latency, String> {
-    let (mut unified, mut symbols) = (Vec::new(), Vec::new());
-    for query in queries {
-        for run in 0..WARMUPS + RUNS {
+    search: impl Fn(&str) -> Result<usize, String>,
+) -> Latency {
+    let mut round_p95_ms = Vec::with_capacity(ROUNDS);
+    let mut all = Vec::with_capacity(ROUNDS * queries.len());
+    let mut errors = 0;
+    let mut answered = vec![false; queries.len()];
+    for round in 0..WARMUPS + ROUNDS {
+        let mut samples = Vec::with_capacity(queries.len());
+        for (query, answered) in queries.iter().zip(&mut answered) {
             let started = Instant::now();
-            search(conn, bundle, env, query, Tuning::default())?;
-            let search_ms = millis(started);
-            let started = Instant::now();
-            hybrid_symbols(conn, query, DEFAULT_LIMIT, DEFAULT_THRESHOLD, env);
-            let symbols_ms = millis(started);
-            if run >= WARMUPS {
-                unified.push(search_ms);
-                symbols.push(symbols_ms);
+            let found = search(query);
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+            match found {
+                Ok(hits) => *answered |= hits > 0,
+                Err(why) => {
+                    errors += 1;
+                    super::note(&why);
+                }
             }
         }
+        if round >= WARMUPS {
+            round_p95_ms.push(p95(&samples));
+            all.append(&mut samples);
+        }
     }
-    Ok(Latency {
-        search_ms: p95(&unified),
-        symbols_ms: p95(&symbols),
-        samples: unified.len(),
-    })
+    Latency {
+        name,
+        queries: queries.len(),
+        round_p95_ms,
+        p95_ms: p95(&all),
+        errors,
+        answered: answered.into_iter().filter(|found| *found).count(),
+    }
 }

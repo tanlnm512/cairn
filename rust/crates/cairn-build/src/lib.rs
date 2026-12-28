@@ -5,6 +5,7 @@ pub mod census;
 pub mod closure;
 pub mod config;
 pub mod dataflow;
+pub mod embed_pass;
 pub mod embeddings;
 pub mod gitignore;
 pub mod incremental;

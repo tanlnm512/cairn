@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="context-externals-title context-externals-desc" id="context-externals-root">
         <title id="context-externals-title">What the cairn binary talks to</title>
-        <desc id="context-externals-desc">Architecture map of what the cairn binary talks to: it scans the source workspace, embeds via the built-in hash embedder or an optional OpenAI-compatible embeddings server, overlays optional SCIP indexers, while an agent claims tasks from and returns critic-checked results to the .knowledge bundle.</desc>
+        <desc id="context-externals-desc">Architecture map of what the cairn binary talks to: it scans the source workspace, embeds documents, knowledge and memories via the built-in hash embedder or an optional OpenAI-compatible embeddings server, overlays optional SCIP indexers, while an agent claims tasks from and returns critic-checked results to the .knowledge bundle.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #context-externals-root { --color-paper:   #f5f5f5;   
@@ -98,8 +98,8 @@
         <!-- callouts -->
         <path d="M 444,152 Q 454,186 459,220" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="459" cy="223" r="2" fill="#2d3142"/>
-        <text x="460" y="120" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">Delete the server and the dense leg</text>
-        <text x="460" y="140" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">goes quiet: the answer is a setup hint.</text>
+        <text x="460" y="120" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">Only documents and memories are</text>
+        <text x="460" y="140" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">embedded; code is searched by words.</text>
 
         <path d="M 776,360 Q 768,332 762,308" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="761" cy="305" r="2" fill="#2d3142"/>

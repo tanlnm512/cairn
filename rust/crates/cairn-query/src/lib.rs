@@ -18,6 +18,7 @@ pub mod tools_nav;
 pub mod tools_repo;
 pub mod tools_search;
 pub mod tools_wiki;
+pub mod word_search;
 
 #[cfg(feature = "local-embed")]
 pub use cairn_embed::embed_native;

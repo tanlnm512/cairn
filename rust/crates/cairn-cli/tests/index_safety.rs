@@ -299,6 +299,13 @@ fn traps_go_off_when_the_user_opts_in() {
 
     let project = Hostile::new(None);
     project.cairn(&[], &["index"]);
+    let knowledge = project.fixture.home.join("notes");
+    std::fs::create_dir_all(knowledge.join("knowledge")).expect("knowledge folder");
+    std::fs::write(
+        knowledge.join("knowledge/refunds.md"),
+        "---\ntype: Decision\ntitle: Refunds\n---\nRefunds need an approval.\n",
+    )
+    .expect("knowledge document");
     let _ = run_cairn(
         &project.fixture.home,
         Some(&project.fixture.repo),
@@ -306,7 +313,7 @@ fn traps_go_off_when_the_user_opts_in() {
             ("CAIRN_EMBED_BACKEND", "server"),
             ("CAIRN_EMBED_BASE_URL", project.recorder.address.as_str()),
         ],
-        &["embed"],
+        &["embed", "--knowledge", &knowledge.to_string_lossy()],
         None,
     );
     assert!(!project.recorder.requests().is_empty());

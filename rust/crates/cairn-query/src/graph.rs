@@ -6,7 +6,6 @@ mod cross_repo;
 pub(crate) mod impact;
 pub mod inferred;
 pub mod inferred_impact;
-mod lexical;
 mod symbol_path;
 #[cfg(test)]
 mod tests;
@@ -18,7 +17,6 @@ pub use impact::{
     CALLERS_LIMIT, CLOSURE_MAX_DEPTH, ImpactEntry, ImpactResult, closure_ready_for,
     impact_analysis, impact_analysis_seeded,
 };
-pub use lexical::{is_fts_prefix_pattern, lexical_search_symbols, pattern_to_fts};
 pub use symbol_path::{
     PATTERN_CAP, PathHop, SymbolPath, find_symbol_paths, find_symbol_paths_limited,
     resolve_pattern_symbols, resolve_pattern_symbols_capped,

@@ -4,7 +4,6 @@
 mod common;
 
 use cairn_query::tools_search::{self, EffectiveBackend, NATIVE_MODEL, embed_query, semantic_env};
-use cairn_store::vec0::{self, VecSource};
 
 fn enabled() -> bool {
     std::env::var("CAIRN_EMBED_TEST_NATIVE").ok().as_deref() == Some("1")
@@ -16,7 +15,7 @@ fn native_embed_produces_1024_dim_dense_vectors_under_one_stamp() {
         return;
     }
     let _pin = common::EnvPin::new(&[("CAIRN_EMBED_BACKEND", Some("native"))]);
-    let env = semantic_env(None);
+    let env = semantic_env();
     assert_eq!(
         env.backend,
         EffectiveBackend::Native,
@@ -41,10 +40,4 @@ fn native_embed_produces_1024_dim_dense_vectors_under_one_stamp() {
     assert_eq!(dim, 1024);
     assert_eq!(blobs.len(), 2);
     assert!(blobs.iter().all(|blob| blob.len() == 1024 * 4));
-
-    // The vec0 table the stamp scopes.
-    assert_eq!(
-        vec0::table_name(NATIVE_MODEL, VecSource::Embeddings),
-        "vec_native_BAAI_bge_m3"
-    );
 }

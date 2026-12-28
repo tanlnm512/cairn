@@ -463,119 +463,43 @@ fn dropped_notice(dropped: &[(&str, i64)]) -> String {
     )
 }
 
-/// A relative build's ids (empty root, `/`-prefixed nested) re-key onto the scanned root id.
-const SAME_FILE: &str = "JOIN main.files nf ON nf.path = of2.path AND nf.hash = of2.hash \
-     AND (nf.repo_id = of2.repo_id \
-          OR (of2.repo_id = '' OR of2.repo_id GLOB '/*') \
-             AND nf.repo_id = (SELECT id FROM main.repos WHERE path = '.' AND id <> '' LIMIT 1) \
-                 || of2.repo_id)";
-
-/// The identity a stored vector is matched by, between symbols `new` and `old`.
-fn same_identity(new: &str, old: &str) -> String {
-    format!(
-        "{new}.qualified_name IS {old}.qualified_name AND {new}.name = {old}.name \
-         AND {new}.kind = {old}.kind AND {new}.line_start = {old}.line_start"
-    )
-}
-
-/// Per-file lookup: left to itself the planner walks every symbol of the same
-/// kind for each vector. Symbols sharing an identity pair by span, or carry
-/// when that identity is unique on both sides.
-fn same_symbol() -> String {
-    let span = "ns.line_end IS os.line_end AND ns.column_start IS os.column_start \
-                AND ns.column_end IS os.column_end";
-    let unique = format!(
-        "(SELECT COUNT(*) FROM srcdb.symbols y WHERE y.file_id = os.file_id AND {}) = 1 \
-         AND (SELECT COUNT(*) FROM main.symbols x WHERE x.file_id = ns.file_id AND {}) = 1",
-        same_identity("y", "os"),
-        same_identity("x", "os")
-    );
-    format!(
-        "JOIN main.symbols ns INDEXED BY idx_symbols_file ON ns.file_id = nf.id \
-         AND {} AND ({span} OR {unique})",
-        same_identity("ns", "os")
-    )
-}
+/// Stderr line of the full build that leaves code vectors behind.
+const CODE_VECTORS_DROPPED: &str =
+    "cairn: dropped the code vectors of the old index; code search does not use them.";
 
 /// The memory-embedding carry statement.
 const MEMORY_EMBEDDINGS_CARRY: &str = "INSERT INTO main.memory_embeddings \
      (doc_id, chunk_index, model, dim, vec, chunk, embedded_at) \
      SELECT doc_id, chunk_index, model, dim, vec, chunk, embedded_at FROM srcdb.memory_embeddings";
 
-/// The base and multi-vector carry statements.
-fn carry_vector_statements() -> [String; 2] {
-    let same_symbol = same_symbol();
-    [
-        // Base vectors: match per unchanged file (hash equal), pairing
-        // same-named symbols by qualified name (NULL-safe) and line.
-        format!(
-            "INSERT OR IGNORE INTO main.embeddings \
-             (symbol_id, model, dim, vec, chunk, embedded_at, content_hash) \
-             SELECT DISTINCT ns.id, o.model, o.dim, o.vec, o.chunk, o.embedded_at, o.content_hash \
-             FROM srcdb.embeddings o \
-             JOIN srcdb.symbols os ON os.id = o.symbol_id \
-             JOIN srcdb.files of2 ON of2.id = os.file_id {SAME_FILE} {same_symbol}"
-        ),
-        format!(
-            "INSERT OR IGNORE INTO main.embeddings_mv \
-             (symbol_id, model, vector_kind, dim, vec, chunk, content_hash, embedded_at) \
-             SELECT DISTINCT ns.id, o.model, o.vector_kind, o.dim, o.vec, o.chunk, \
-             o.content_hash, o.embedded_at \
-             FROM srcdb.embeddings_mv o \
-             JOIN srcdb.symbols os ON os.id = o.symbol_id \
-             JOIN srcdb.files of2 ON of2.id = os.file_id {SAME_FILE} {same_symbol}"
-        ),
-    ]
-}
-
-/// Run the vector carries as one transaction: both tables are carried or neither.
-fn carry_vectors(dest: &Connection, statements: [String; 2]) -> rusqlite::Result<()> {
-    let tx = dest.unchecked_transaction()?;
-    for sql in statements {
-        tx.execute(&sql, [])?;
-    }
-    tx.commit()
-}
-
-/// Carry embeddings `db` -> `staged` by stable identity (repo, path, file
-/// hash, qualified name, line, model), remapping symbol ids; symbols sharing
-/// an identity pair by span. Memory embeddings carry; vec0 mirrors rebuild on embed.
-pub fn carry_embeddings(dest: &Connection, old_db: &Path) {
-    let Some((fitted, available, carried)) = with_source(dest, old_db, || {
-        let count = |sql: &str| -> i64 { dest.query_row(sql, [], |r| r.get(0)).unwrap_or(0) };
-        let available = count("SELECT COUNT(*) FROM srcdb.embeddings");
-        let vectors = carry_vectors(dest, carry_vector_statements());
-        if let Err(e) = &vectors {
-            eprintln!("cairn: embedding carry-over failed: {e}; run `cairn embed`");
-        }
+/// Carry the memory embeddings of `old_db` into `dest`; true when `old_db`
+/// holds code vectors, which stay behind.
+fn carry_memory_embeddings(dest: &Connection, old_db: &Path) -> bool {
+    with_source(dest, old_db, || {
         if let Err(e) = dest.execute(MEMORY_EMBEDDINGS_CARRY, []) {
             eprintln!("cairn: memory embedding carry-over failed: {e}");
         }
-        (
-            vectors.is_ok(),
-            available,
-            count("SELECT COUNT(*) FROM main.embeddings"),
-        )
-    }) else {
-        return;
-    };
-    if fitted && available > 0 && carried == 0 {
-        eprintln!(
-            "cairn: none of the {available} stored embeddings fit the rebuilt store; run `cairn embed`"
-        );
-    }
+        ["embeddings", "embeddings_mv"]
+            .iter()
+            .any(|table| table_rows(dest, "srcdb", table).is_some_and(|rows| rows > 0))
+    })
+    .unwrap_or(false)
 }
 
-/// Carry telemetry, store state and embeddings from `db` into `staged`, then
-/// swap `staged` over `db`; the caller holds the build lock.
+/// Carry telemetry, store state and memory embeddings from `db` into
+/// `staged`, then swap `staged` over `db`; the caller holds the build lock.
 pub fn install_staged(staged: &Path, db: &Path) -> Result<(), String> {
-    {
+    let leaves_code_vectors = {
         let conn = Connection::open(staged).map_err(|e| e.to_string())?;
         copy_telemetry_tables(&conn, db);
         carry_store_state(&conn, db);
-        carry_embeddings(&conn, db);
+        carry_memory_embeddings(&conn, db)
+    };
+    swap_db_file(staged, db)?;
+    if leaves_code_vectors {
+        eprintln!("{CODE_VECTORS_DROPPED}");
     }
-    swap_db_file(staged, db)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -592,225 +516,6 @@ mod tests {
         assert!(err.contains("Cannot acquire build lock"), "{err}");
         drop(held);
         build_lock(&db).expect("lock after release");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// One file whose two symbols share an identity, filed under the last of
-    /// `repos` `(id, path)` rows; `embedded` gives each a base vector and two
-    /// multi-vectors.
-    fn store_with_shared_identity(path: &Path, repos: &[(&str, &str)], embedded: bool) {
-        let conn = crate::schema::open_initialized(path).expect("store");
-        for (id, repo_path) in repos {
-            conn.execute(
-                "INSERT INTO repos (id, name, path) VALUES (?1, ?1, ?2)",
-                [*id, *repo_path],
-            )
-            .expect("repo");
-        }
-        conn.execute(
-            "INSERT INTO files (id, repo_id, path, language, hash) \
-             VALUES ('f', ?1, 'a.js', 'javascript', 'h')",
-            [repos[repos.len() - 1].0],
-        )
-        .expect("file");
-        for id in ["s1", "s2"] {
-            conn.execute(
-                "INSERT INTO symbols (id, file_id, name, kind, line_start) \
-                 VALUES (?1, 'f', 'n', 'function', 1)",
-                [id],
-            )
-            .expect("symbol");
-            if !embedded {
-                continue;
-            }
-            conn.execute(
-                "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk) \
-                 VALUES (?1, 'm', 2, x'0000803f0000003f', 'n')",
-                [id],
-            )
-            .expect("embedding");
-            for part in ["a", "b"] {
-                conn.execute(
-                    "INSERT INTO embeddings_mv (symbol_id, model, vector_kind, dim, vec, chunk) \
-                     VALUES (?1, 'm', ?2, 2, x'0000803f0000003f', ?2)",
-                    rusqlite::params![id, part],
-                )
-                .expect("multi-vector");
-            }
-        }
-    }
-
-    /// `(symbols with a base vector, multi-vectors)` the store holds.
-    fn vector_counts(conn: &Connection) -> (i64, i64) {
-        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).expect("count") };
-        (
-            count("SELECT COUNT(DISTINCT symbol_id) FROM embeddings"),
-            count("SELECT COUNT(*) FROM embeddings_mv"),
-        )
-    }
-
-    /// `read` over a fresh store under `new_repos` after a carry-over from an
-    /// embedded store filed under `old_repo`; `tune` sees `(old, new)` before the carry.
-    fn after_carry<T>(
-        old_repo: &str,
-        new_repos: &[(&str, &str)],
-        tune: impl FnOnce(&Connection, &Connection),
-        read: impl FnOnce(&Connection) -> T,
-    ) -> T {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("cairn-swap-carry-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        let (old, new) = (dir.join("old.kg"), dir.join("new.kg"));
-        let _ = std::fs::remove_file(&old);
-        let _ = std::fs::remove_file(&new);
-        store_with_shared_identity(&old, &[(old_repo, ".")], true);
-        store_with_shared_identity(&new, new_repos, false);
-        let new_conn = Connection::open(&new).expect("open");
-        tune(&Connection::open(&old).expect("open"), &new_conn);
-
-        carry_embeddings(&new_conn, &old);
-
-        let value = read(&new_conn);
-        let _ = std::fs::remove_dir_all(&dir);
-        value
-    }
-
-    /// `(symbols with a base vector, multi-vectors)` the new store holds after
-    /// a carry-over from a store filed under `old_repo`.
-    fn carried(old_repo: &str, new_repos: &[(&str, &str)]) -> (i64, i64) {
-        after_carry(old_repo, new_repos, |_, _| {}, vector_counts)
-    }
-
-    #[test]
-    fn carry_embeddings_survives_shared_identities_and_rekeys_relative_build_ids() {
-        let root = [("repo", ".")];
-        let nested = [("repo", "."), ("repo/vendored", "vendored")];
-        // One repo id on both sides, then the ids a relative build gave the
-        // root repository and one nested under it.
-        for (old_repo, new_repos) in [
-            ("repo", &root[..]),
-            ("", &root[..]),
-            ("/vendored", &nested[..]),
-        ] {
-            assert_eq!(
-                carried(old_repo, new_repos),
-                (2, 4),
-                "old repo id {old_repo:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn carry_embeddings_pairs_symbols_that_share_an_identity_by_span() {
-        // Two functions on one line, embedded from different texts: each keeps
-        // the vector of the symbol at its own column.
-        let columns_to_vectors = after_carry(
-            "repo",
-            &[("repo", ".")],
-            |old, new| {
-                for conn in [old, new] {
-                    conn.execute_batch(
-                        "UPDATE symbols SET column_start = 1 WHERE id = 's1'; \
-                         UPDATE symbols SET column_start = 50 WHERE id = 's2';",
-                    )
-                    .expect("spans");
-                }
-                old.execute(
-                    "UPDATE embeddings SET vec = x'0000004000000040' WHERE symbol_id = 's2'",
-                    [],
-                )
-                .expect("vector");
-            },
-            |new| {
-                let mut stmt = new
-                    .prepare(
-                        "SELECT s.column_start, e.vec FROM symbols s \
-                         JOIN embeddings e ON e.symbol_id = s.id ORDER BY s.column_start",
-                    )
-                    .expect("prepare");
-                stmt.query_map([], |r| {
-                    Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Vec<u8>>(1)?))
-                })
-                .expect("rows")
-                .map(|row| row.expect("row"))
-                .collect::<Vec<_>>()
-            },
-        );
-        assert_eq!(
-            columns_to_vectors,
-            [
-                (
-                    Some(1),
-                    vec![0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x3f]
-                ),
-                (
-                    Some(50),
-                    vec![0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x40]
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn carry_embeddings_carries_both_vector_tables_or_neither() {
-        // The multi-vector insert is refused after the base vectors were carried.
-        let counts = after_carry(
-            "repo",
-            &[("repo", ".")],
-            |_, new| {
-                new.execute_batch(
-                    "CREATE TRIGGER refuse_multi_vector BEFORE INSERT ON embeddings_mv \
-                     BEGIN SELECT RAISE(ABORT, 'refused'); END;",
-                )
-                .expect("trigger");
-            },
-            vector_counts,
-        );
-        assert_eq!(counts, (0, 0));
-    }
-
-    #[test]
-    fn carry_vector_statements_look_symbols_up_per_file() {
-        let dir = std::env::temp_dir().join(format!("cairn-swap-plan-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        let (old, new) = (dir.join("old.kg"), dir.join("new.kg"));
-        store_with_shared_identity(&old, &[("repo", ".")], true);
-        store_with_shared_identity(&new, &[("repo", ".")], false);
-        let conn = Connection::open(&new).expect("open");
-        conn.execute(
-            "ATTACH DATABASE ? AS srcdb",
-            [old.to_string_lossy().as_ref()],
-        )
-        .expect("attach");
-
-        for sql in carry_vector_statements() {
-            let mut stmt = conn
-                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
-                .expect("explain");
-            let steps: Vec<String> = stmt
-                .query_map([], |r| r.get::<_, String>(3))
-                .expect("plan")
-                .map(|step| step.expect("step"))
-                .collect();
-            let lookup = steps
-                .iter()
-                .find(|step| step.contains(" ns "))
-                .cloned()
-                .unwrap_or_default();
-            assert!(
-                lookup.contains("idx_symbols_file"),
-                "{lookup:?} in {steps:?}"
-            );
-            assert!(
-                !lookup.contains("idx_symbols_kind"),
-                "{lookup:?} in {steps:?}"
-            );
-        }
-        drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

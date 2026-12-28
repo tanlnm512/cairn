@@ -14,7 +14,6 @@ use std::process::{Command, ExitCode};
 use std::time::{Duration, SystemTime};
 
 use cairn_build::scip::proto;
-use cairn_store::vec0;
 use common::{Fixture, Run, run_cairn};
 use prost::Message as _;
 use rusqlite::Connection;
@@ -986,46 +985,24 @@ fn a_stopped_sync_waits_for_a_workspace_that_holds_its_files() {
 }
 
 #[test]
-fn unchanged_files_that_are_parsed_again_keep_their_embeddings() {
-    const LABEL: &str =
-        "f.path || ' ' || s.kind || ' ' || ifnull(s.qualified_name, s.name) || ' ' || s.line_start";
+fn unchanged_files_that_are_parsed_again_lose_their_code_vectors() {
     let project = Project::shop("equal-embeddings");
     project.run_on("index", &project.db);
-    let embedded = {
+    {
         let conn = cairn_store::schema::open_existing(&project.db).expect("open store");
-        conn.execute_batch(&format!(
+        conn.execute_batch(
             "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk)
-                 SELECT s.id, 'probe', 2, x'0000803f00000000', {LABEL}
-                 FROM symbols s JOIN files f ON f.id = s.file_id;
+                 SELECT id, 'probe', 2, x'0000803f00000000', 'x' FROM symbols;
              INSERT INTO embeddings_mv (symbol_id, model, vector_kind, dim, vec, chunk)
-                 SELECT symbol_id, model, 'name', dim, vec, chunk FROM embeddings;"
-        ))
-        .expect("embeddings");
-        vec0::rebuild_index(&conn, "probe", vec0::VecSource::Embeddings).expect("vector index");
-        conn.query_row("SELECT COUNT(*) FROM embeddings", [], |row| {
-            row.get::<_, i64>(0)
-        })
-        .expect("count")
-    };
+                 SELECT symbol_id, model, 'name', dim, vec, chunk FROM embeddings;
+             CREATE VIRTUAL TABLE vec_probe
+                 USING vec0(embedding float[2] distance_metric=cosine);
+             INSERT INTO vec_probe (rowid, embedding) SELECT rowid, vec FROM embeddings;",
+        )
+        .expect("code vectors");
+    }
     let service = "SELECT CAST(id AS INTEGER) FROM symbols WHERE name = 'ItemsService'";
     let service_before = count(&project.db, service);
-    let misplaced = || {
-        let conn = cairn_store::schema::open_existing(&project.db).expect("open store");
-        conn.query_row(
-            &format!(
-                "SELECT COUNT(*) FROM symbols s JOIN files f ON f.id = s.file_id
-                 LEFT JOIN embeddings e ON e.symbol_id = s.id
-                 LEFT JOIN embeddings_mv m ON m.symbol_id = s.id
-                 WHERE f.path != 'src/shared.ts'
-                   AND (e.chunk IS NOT {LABEL} OR m.chunk IS NOT {LABEL}
-                        OR e.rowid NOT IN (SELECT rowid FROM vec_probe))"
-            ),
-            [],
-            |row| row.get::<_, i64>(0),
-        )
-        .expect("count")
-    };
-    assert_eq!(misplaced(), 0);
 
     project.apply(CLOCK_IN_FRONT);
     project.run_on("sync", &project.db);
@@ -1035,9 +1012,15 @@ fn unchanged_files_that_are_parsed_again_keep_their_embeddings() {
         service_before,
         "the importer was not parsed again"
     );
-    assert_eq!(misplaced(), 0);
-    let vectors = "SELECT COUNT(*) FROM embeddings";
-    assert_eq!(count(&project.db, vectors), embedded);
+    for table in ["embeddings", "embeddings_mv"] {
+        let of_the_importer = format!(
+            "SELECT COUNT(*) FROM {table} v JOIN symbols s ON s.id = v.symbol_id
+             WHERE s.name = 'ItemsService'"
+        );
+        assert_eq!(count(&project.db, &of_the_importer), 0, "{table}");
+        let kept = format!("SELECT COUNT(*) FROM {table}");
+        assert!(count(&project.db, &kept) > 0, "{table}: untouched files");
+    }
 }
 
 #[test]

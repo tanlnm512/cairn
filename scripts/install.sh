@@ -138,7 +138,7 @@ print_next_steps() {
   printf '  Next steps:\n'
   printf '    1. cairn init                      # register workspace + build graph\n'
   printf '    2. cairn install-agents            # wire AI coding clients (interactive)\n'
-  printf '    3. cairn embed                     # build the embedding index (hash backend)\n\n'
+  printf '    3. cairn embed                     # optional: search docs, knowledge, memories by meaning\n\n'
   printf '  Verify:\n'
   printf '    cairn --version\n'
   printf '    cairn stats                        # (after cairn init)\n\n'

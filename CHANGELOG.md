@@ -13,6 +13,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `cairn embed` creates the missing or outdated vectors of imported documents,
+  knowledge and memories, and removes those of deleted files (`--no-reap`
+  keeps them; so does a folder guessed from `--db` without any file of that
+  kind). The new `--knowledge` option names the knowledge folder. A text
+  that the backend rejects is counted as failed and does not stop the run.
+  (split-search)
+
+### Changed
+
+- **Cairn creates and reads no code vectors.** `index`, `build`, `init`,
+  `update`, `sync`, `embed`, `search`, `explore` and `pack` use none, with any
+  embedding backend. Semantic search stays for documents, knowledge and
+  memories.
+- A code query of several words is matched word by word against symbol names,
+  qualified names, file paths and doc comments, and names are split at `_` and
+  case changes: `delete article` finds `deleteArticle`. Before, the whole query
+  was one phrase. With `--scope code`, a symbol whose name equals the query
+  comes first. Code hits show `via keyword`, and `--threshold` has no effect on code.
+- `explore` and `pack` start from the same word search, so their results can
+  differ from before.
+- **`--mode semantic` is an error for code.** With `--scope code`, and so with
+  `--kind`, `--include-callers` and `--all-stores`, the CLI exits 2 and MCP
+  `search` returns an error. With all layers in scope it searches documents,
+  knowledge and memories, returns no code hit, also not from an accepted path,
+  and adds a note that code was not searched.
+- `cairn search` contacts no embedding server with `--scope code`, and the
+  default search, `explore` and `pack` contact none in a workspace without
+  documents, knowledge or memories; `backend` in `search --json` is null in
+  both cases.
+- `doctor`, `report`, `metrics`, the daemon's `/healthz` and the dashboard report
+  embeddings for documents, knowledge and memories only. `metrics --quality`
+  counts only MCP searches that used vectors, `metrics --builds` lists an
+  `embed` run without a symbol count, and the dashboard drops the "Vector index"
+  and "Reranker" cards and the "Embeddings" column of the projects page.
+
+### Fixed
+
+- `explore` and `cairn skill` looked up memories by the names of code symbols and
+  sent those names to a configured embedding server. Now only the text of the
+  query is sent; names are matched on this machine.
+
+### Removed
+
+- The rerank stage, also in `local-embed` builds. Cairn downloads and loads no
+  rerank model.
+- The `cairn embed` options `--limit`, `--no-multivector` and `--build-index`.
+  They served code vectors only and now exit 2 like any unknown option.
+- The "awaiting embed" line of `cairn sync`; `sync` and `update` embed nothing
+  and contact no embedding server.
+
+### Upgrade notes
+
+- No rebuild is needed: word search works on an existing index at once, and its
+  stored code vectors are ignored. One `cairn index` drops them, frees the space
+  and says so once. A full `cairn build` does the same. (split-search)
+- Going back to an older Cairn after that means running its `cairn embed` again
+  to get code vectors. (split-search)
+- With a real embedding model such as bge-m3, a code query that describes a
+  symbol in other words than the code uses can miss what it found before; this
+  was not measured. (split-search)
+- Scripts: replace `--mode semantic` on code with `--mode hybrid` or `keyword`,
+  and drop the three removed `embed` options. `cairn embed` is no longer needed
+  for code. (split-search)
+- These settings are ignored without an error: `CAIRN_RERANK`,
+  `CAIRN_RERANK_MIN_MARGIN`, the file `rerank_enabled` in the Cairn home,
+  `CAIRN_FUSION`, `CAIRN_ANN_BACKEND` and `CAIRN_CHUNK_VARIANT`. (split-search)
+- The `ann` check is gone from `doctor` and `doctor --json`. `report --json` no
+  longer has `config.fusion` and `config.ann_backend`, and `recent_errors` lists
+  no `embed_debt` events. (split-search)
+- Agent files installed earlier still suggest semantic search for code;
+  refresh them with `cairn install-agents --refresh`. (split-search)
+
 ## [0.28.0] - 2026-12-25
 
 ### Added

@@ -13,7 +13,6 @@ use crate::http::HttpReply;
 #[cfg(feature = "local-embed")]
 pub mod embed_native;
 pub mod http;
-pub mod rerank_native;
 
 /// Env-mutating embedding tests serialize here; values restore after the body.
 #[cfg(test)]
@@ -99,7 +98,7 @@ pub fn server_model() -> String {
     config_value("CAIRN_EMBED_SERVER_MODEL").unwrap_or_else(|| "bge-m3".to_string())
 }
 
-/// Model stamp for the resolved server backend; vec0 table names derive from it.
+/// Model stamp for the resolved server backend.
 pub fn server_model_stamp(name: &str) -> Result<String, String> {
     if let Some(stamp) = config_value("CAIRN_EMBED_MODEL_STAMP") {
         return Ok(stamp);
@@ -127,73 +126,14 @@ pub enum EffectiveBackend {
 
 /// Knobs one semantic-search call resolves before running.
 pub struct SemanticEnv {
-    pub fusion_enabled: bool,
     pub backend: EffectiveBackend,
     /// `effective == hash && name in {local, native}` — provenance labeling.
     pub hash_fallback: bool,
     /// `name == native && effective == hash` — the model cache is cold.
     pub native_cold: bool,
     pub model: String,
-    pub rerank_on: bool,
-    pub rerank_override: Option<bool>,
-    pub reranker_available: bool,
-    pub ann_enabled: bool,
-    pub min_margin: f64,
     pub server_base_url: Option<String>,
     pub server_api_key: Option<String>,
-}
-
-fn env_flag_raw(name: &str) -> Option<bool> {
-    let raw = env::var(name).ok()?.trim().to_ascii_lowercase();
-    match raw.as_str() {
-        "0" | "false" | "off" => Some(false),
-        "1" | "true" | "on" => Some(true),
-        _ => None,
-    }
-}
-
-/// The persistent marker that enables reranking after a successful download.
-fn rerank_marker_enabled() -> bool {
-    cairn_home()
-        .map(|home| home.join("rerank_enabled").exists())
-        .unwrap_or(false)
-}
-
-/// Whether the rerank stage is requested by env/marker (availability is separate).
-pub fn rerank_enabled() -> bool {
-    match env_flag_raw("CAIRN_RERANK") {
-        Some(flag) => flag,
-        None => rerank_marker_enabled(),
-    }
-}
-
-/// Whether a cross-encoder reranker can run (local-embed feature builds).
-pub fn reranker_available() -> bool {
-    cfg!(feature = "local-embed")
-}
-
-fn rerank_min_margin() -> f64 {
-    const DEFAULT: f64 = 0.45;
-    match env::var("CAIRN_RERANK_MIN_MARGIN") {
-        Err(_) => DEFAULT,
-        Ok(raw) if raw.trim().is_empty() => DEFAULT,
-        Ok(raw) => raw
-            .trim()
-            .parse::<f64>()
-            .map_or(DEFAULT, |v| v.clamp(0.0, 1.0)),
-    }
-}
-
-/// ANN on unless `CAIRN_ANN_BACKEND` opts out (sqlite-vec is statically linked).
-pub fn ann_backend_enabled() -> bool {
-    match config_value("CAIRN_ANN_BACKEND") {
-        Some(v) => v.eq_ignore_ascii_case("sqlite-vec"),
-        None => true,
-    }
-}
-
-fn fusion_enabled() -> bool {
-    env::var("CAIRN_FUSION").map(|v| v != "0").unwrap_or(true)
 }
 
 /// Resolve a configured backend name to its effective form, with the server base URL when one resolved.
@@ -235,28 +175,27 @@ fn native_resolution() -> (EffectiveBackend, Option<String>) {
     }
 }
 
-/// Resolve every knob one semantic-search call needs; `rerank` is the tool arg.
-pub fn semantic_env(rerank: Option<bool>) -> SemanticEnv {
+/// Resolve every knob one semantic-search call needs.
+pub fn semantic_env() -> SemanticEnv {
     let name = backend_name();
     let (backend, server_base_url) = resolve_backend(&name);
-    build_semantic_env(&name, backend, server_base_url, rerank)
+    build_semantic_env(&name, backend, server_base_url)
 }
 
 /// Resolve semantic-search knobs without network probes; server backends degrade to hash.
-pub fn offline_semantic_env(rerank: Option<bool>) -> SemanticEnv {
+pub fn offline_semantic_env() -> SemanticEnv {
     let name = backend_name();
     let backend = match name.as_str() {
         "native" => native_resolution().0,
         _ => EffectiveBackend::Hash,
     };
-    build_semantic_env(&name, backend, None, rerank)
+    build_semantic_env(&name, backend, None)
 }
 
 fn build_semantic_env(
     name: &str,
     backend: EffectiveBackend,
     server_base_url: Option<String>,
-    rerank: Option<bool>,
 ) -> SemanticEnv {
     let model = match backend {
         EffectiveBackend::Server => server_model_stamp(name).unwrap_or_default(),
@@ -268,23 +207,11 @@ fn build_semantic_env(
     let hash_fallback = native_cold
         || (backend == EffectiveBackend::Hash
             && matches!(name, "local" | "server" | "omlx" | "ollama"));
-    let reranker_available = reranker_available();
-    let rerank_on = match rerank {
-        Some(false) => false,
-        Some(true) => reranker_available,
-        None => rerank_enabled(),
-    };
     SemanticEnv {
-        fusion_enabled: fusion_enabled(),
         backend,
         hash_fallback,
         native_cold,
         model,
-        rerank_on,
-        rerank_override: rerank,
-        reranker_available,
-        ann_enabled: ann_backend_enabled(),
-        min_margin: rerank_min_margin(),
         server_base_url,
         server_api_key: config_value("CAIRN_EMBED_API_KEY"),
     }

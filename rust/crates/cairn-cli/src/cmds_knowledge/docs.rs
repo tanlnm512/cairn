@@ -876,7 +876,7 @@ impl ThrottledBar {
 }
 
 pub(super) fn knowledge_embed(db: Option<&str>, batch_size: i64) -> ExitCode {
-    let env = tools_search::semantic_env(None);
+    let env = tools_search::semantic_env();
     if env.backend == EffectiveBackend::Unavailable {
         return cli_err(&format!(
             "Semantic backend unavailable. {}",
@@ -1017,8 +1017,7 @@ pub(super) fn knowledge_ingest(
             return cli_err("could not create the store directories");
         }
         let bundle = resolve_bundle(&paths.knowledge);
-        let embed_available =
-            tools_search::semantic_env(None).backend != EffectiveBackend::Unavailable;
+        let embed_available = tools_search::semantic_env().backend != EffectiveBackend::Unavailable;
         if !embed_available {
             eprintln!(
                 "Warning: semantic backend unavailable; the documents are stored without \

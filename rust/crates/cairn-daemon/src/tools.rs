@@ -220,7 +220,7 @@ pub(crate) struct ToolCallMetrics<'a> {
     pub(crate) args_summary: &'a str,
     pub(crate) truncated: Option<(usize, usize)>,
     pub(crate) empty_result: bool,
-    /// An answered search that ranked by vectors (hybrid or semantic mode).
+    /// An answered search that ranked by vectors.
     pub(crate) vector_search: bool,
 }
 
@@ -704,15 +704,15 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "search",
-            "Search code, documents and memories in one ranked list, where scope narrows the layers searched, mode picks keyword, semantic or hybrid ranking, and wiki_read opens a docs hit by its page id and heading path.",
+            "Search code, documents and memories in one ranked list, code by words and documents and memories also by meaning, where scope narrows the layers searched, mode picks keyword, semantic or hybrid ranking, and wiki_read opens a docs hit by its page id and heading path.",
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name, keywords or a natural-language question; must not be empty."),
-                "mode": prop_enum("mode", "Ranking: hybrid (keyword and vector rankings fused), semantic (vectors only) or keyword (BM25, * wildcards on code names).", &["hybrid", "semantic", "keyword"], "hybrid"),
+                "mode": prop_enum("mode", "Ranking: hybrid (code by words, documents and memories by words and meaning), semantic (documents and memories by meaning; code is not searched, and semantic is refused with scope=code) or keyword (words only); * wildcards match code names.", &["hybrid", "semantic", "keyword"], "hybrid"),
                 "scope": prop_enum("scope", "Layers searched: code, docs (document passages, knowledge documents, wiki and compass pages), memory, or all.", &["code", "docs", "memory", "all"], "all"),
                 "all_stores": prop_default("all_stores", "boolean", "Search the code of every registered workspace store; true or false, true only with scope=code.", Value::Bool(false)),
                 "limit": prop_range("limit", "integer", "Most hits in the whole list, an integer from 1 to 1000.", serde_json::json!(1), serde_json::json!(MAX_LIMIT), serde_json::json!(DEFAULT_LIMIT)),
-                "threshold": prop_range("threshold", "number", "Similarity a code or docs vector hit must reach, a number from 0.0 to 1.0; no effect in keyword mode.", serde_json::json!(0.0), serde_json::json!(1.0), serde_json::json!(DEFAULT_THRESHOLD)),
-                "cache": prop_default("cache", "boolean", "Answer from an accepted path (record_memory type=path or flow) when one matches the query in hybrid or semantic mode over scope=code or all; true or false, false searches afresh.", Value::Bool(true)),
+                "threshold": prop_range("threshold", "number", "Similarity a docs vector hit must reach, a number from 0.0 to 1.0; no effect for code or in keyword mode.", serde_json::json!(0.0), serde_json::json!(1.0), serde_json::json!(DEFAULT_THRESHOLD)),
+                "cache": prop_default("cache", "boolean", "Answer from an accepted path (record_memory type=path or flow) when one matches the query in hybrid mode over scope=code or all; true or false, false searches afresh.", Value::Bool(true)),
                 "include_callers": prop_default("include_callers", "boolean", "Attach each code hit's own callers and callees (precise, at most 5 each); true or false, true only with scope=code.", Value::Bool(false)),
                 "kind": prop("kind", "string", "Keep only code hits of this symbol kind (function, class, method, ...); only with scope=code."),
                 "tier": prop_enum_optional("tier", "Memory tier to keep: raw, drafts, tribal, archived or pending; only with scope=memory.", TIERS),
@@ -731,8 +731,31 @@ fn catalog_entries() -> Vec<Tool> {
 
 /// Run one named tool; unknown names and store failures surface as ToolFailure.
 pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFailure> {
+    dispatch_output(ctx, name, args).map(|output| output.text)
+}
+
+pub(crate) struct ToolOutput {
+    pub(crate) text: String,
+    pub(crate) vector_search: bool,
+}
+
+pub(crate) fn dispatch_output(
+    ctx: &ToolCtx,
+    name: &str,
+    args: &Value,
+) -> Result<ToolOutput, ToolFailure> {
+    if name == "search" {
+        return search_output(ctx, args);
+    }
+    let text = tool_text(ctx, name, args)?;
+    Ok(ToolOutput {
+        text,
+        vector_search: false,
+    })
+}
+
+fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFailure> {
     match name {
-        "search" => search_text(ctx, args),
         "find_definition" => {
             let conn = ctx.read_conn()?;
             let symbols = extract_symbol_names(args, "find_definition")?;
@@ -1043,15 +1066,15 @@ pub fn dispatch(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolF
 }
 
 /// MCP `search`: strict arguments, the shared core, and the text rendering.
-fn search_text(ctx: &ToolCtx, args: &Value) -> Result<String, ToolFailure> {
+fn search_output(ctx: &ToolCtx, args: &Value) -> Result<ToolOutput, ToolFailure> {
     let failure = |error: unified::SearchError| ToolFailure(error.message().to_string());
     let request = SearchRequest::from_mcp(args).map_err(failure)?;
     if request.all_stores {
         let response = unified::run_all_stores(&request).map_err(failure)?;
-        return Ok(unified::render_text(&response, Surface::Mcp));
+        return Ok(search_answer(&response));
     }
     let consults_cache = request.cache
-        && request.mode.uses_vectors()
+        && request.mode == unified::Mode::Hybrid
         && request.scope.includes(unified::Layer::Code);
     let records_refs = ctx.session_id.is_some()
         && !ctx.read_only
@@ -1071,7 +1094,14 @@ fn search_text(ctx: &ToolCtx, args: &Value) -> Result<String, ToolFailure> {
     if records_refs && let Some(session) = ctx.session_id.as_deref() {
         km::record_references_batch(&conn, &tribal_memory_refs(&response), session);
     }
-    Ok(unified::render_text(&response, Surface::Mcp))
+    Ok(search_answer(&response))
+}
+
+fn search_answer(response: &SearchResponse) -> ToolOutput {
+    ToolOutput {
+        text: unified::render_text(response, Surface::Mcp),
+        vector_search: response.ranked_by_vectors,
+    }
 }
 
 /// `(memory id, query)` for every tribal memory hit, as memory recall recorded them.

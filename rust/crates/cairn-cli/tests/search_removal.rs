@@ -36,8 +36,8 @@ const REMOVED_COMMANDS: [&str; 6] = [
     "memory search",
 ];
 
-/// Every Baseline CLI golden case kept unchanged: its label and the SHA-256 of
-/// `EXIT\0STDOUT\0STDERR` as recorded at Baseline.
+/// Every CLI golden case that is neither a search case nor in `RE_RECORDED`: its label and the
+/// SHA-256 of its recorded `EXIT\0STDOUT\0STDERR`.
 const BASELINE_KEPT: &[(&str, &str)] = &[
     (
         "config --json",
@@ -81,7 +81,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "pack --json --task parse dispatch --budget 512",
-        "c22cd0f0c7d2bd39cf8b799d2cb94fc2d1c32f6a52883e0dacb1c5cb1fc96fbe",
+        "20692dc1d9169917176f5cc275c74eee50c1223cec0171c5723601f8566c7a8a",
     ),
     (
         "knowledge list --json",
@@ -321,7 +321,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "embed --limit 5",
-        "288c90d0f30a232ebe6404cbc6f50f7dfa38c9cb3f5e91664546bfa2320a762c",
+        "641911953c7e8a64f454ec0321ee6835d31c2b5070292b24fe96c37be20290e4",
     ),
     (
         "validate",
@@ -553,7 +553,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "report --db <STORE_HOME>/missing.kg",
-        "f99ff87ad855a695760cb5612a16960f3bc95bb801f5fe0d9834fb917db002ea",
+        "fb9c078c2279b25a596073b7c699303015675197b93e4f9619c93e8a0e58d395",
     ),
     (
         "uninstall --dry-run --graph-only",
@@ -561,7 +561,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "sync --workspace <WORKSPACE>",
-        "a2751b532de1f032f4594d3a4186cc451e4c9cc535fd6830f09a1b1cf3e61feb",
+        "262111ca0ca0eaf0e2290b8549ee86786715d367b10920696d2f826f64e54666",
     ),
     (
         "knowledge ingest --dir <STORE_HOME>/fed",
@@ -669,7 +669,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "embed --help",
-        "612f624479bea5f3088af6ddc8766f5661ea7eea453e083f56a470fa4ad6149a",
+        "91a49f2c7ab89dd68db59d333880fbc58b01fedf21baca2d0a8da4d7bb700081",
     ),
     (
         "validate --help",
@@ -748,7 +748,9 @@ fn only_the_seven_named_cli_replay_cases_were_re_recorded() {
         match recorded.get(label) {
             None => problems.push(format!("kept case {label:?} is missing")),
             Some(case) if fingerprint(case) != *baseline => {
-                problems.push(format!("kept case {label:?} differs from Baseline"));
+                problems.push(format!(
+                    "kept case {label:?} differs from its recorded hash"
+                ));
             }
             Some(_) => {}
         }
@@ -1294,7 +1296,7 @@ fn help_hints_and_mcp_instructions_point_to_search() {
     assert!(
         instructions
             .lines()
-            .any(|line| line.starts_with("- meaning") && line.ends_with(": search")),
+            .any(|line| line.contains("meaning") && line.ends_with(": search")),
         "{instructions}"
     );
 
