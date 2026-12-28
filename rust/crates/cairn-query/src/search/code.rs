@@ -1,17 +1,14 @@
-//! Code layer: the symbol keyword and vector rankings, hit details and the rerank stage.
+//! Code layer: the symbol word ranking and hit details.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use rusqlite::Connection;
 
 use super::fuse::Fused;
-use super::{CodeHit, Gathered, Item, LayerCtx, ListName};
-use crate::tools_flow::Translation;
-use crate::tools_search::{
-    SemanticEnv, SemanticMatch, SymbolRow, dense_symbols, keyword_symbols, rerank_symbols,
-};
+use super::{CodeHit, Gathered, Item, ListName, MIN_POOL, SearchRequest};
+use crate::tools_flow::{Translation, code_symbols};
 
-/// One symbol found by a code ranking.
+/// One symbol a code hit can name.
 pub(super) struct Symbol {
     pub id: String,
     pub kind: String,
@@ -20,163 +17,69 @@ pub(super) struct Symbol {
     pub file_path: String,
     pub line: Option<i64>,
     pub repo: String,
-    pub chunk: String,
 }
 
 pub(super) fn hit_id(symbol_id: &str) -> String {
     format!("sym:{symbol_id}")
 }
 
-/// Whether the store holds any symbol vector for `env`'s model.
-pub(super) fn vectors_exist(conn: &Connection, env: &SemanticEnv) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM embeddings WHERE model = ? LIMIT 1",
-        [&env.model],
-        |_| Ok(()),
-    )
-    .is_ok()
-}
-
-/// Symbols whose names match the query; those its business terms stand for come first.
-fn keyword_rows(ctx: &LayerCtx<'_>, kind: Option<&str>) -> Result<Vec<SymbolRow>, rusqlite::Error> {
-    let mut patterns = ctx
-        .translation
-        .map(Translation::patterns)
-        .unwrap_or_default();
-    patterns.push(ctx.request.query.clone());
-    let mut seen = HashSet::new();
-    let mut rows = Vec::new();
-    for pattern in patterns {
-        let matched = keyword_symbols(ctx.conn, &pattern, kind, ctx.pool as i64)?;
-        rows.extend(matched.into_iter().filter(|r| seen.insert(r.id.clone())));
-    }
-    if let Some(translation) = ctx.translation {
-        rows.sort_by_key(|row| std::cmp::Reverse(translation.coverage(&row.name)));
-    }
-    rows.truncate(ctx.pool);
-    Ok(rows)
-}
-
-/// Add the code keyword and vector lists the mode asks for.
-pub(super) fn gather(ctx: &LayerCtx<'_>, out: &mut Gathered) {
-    let kind = ctx.request.kind.as_deref();
-    if ctx.request.mode.uses_keyword() {
-        match keyword_rows(ctx, kind) {
-            Ok(rows) => out.add(
-                ListName::Keyword,
-                rows.into_iter()
-                    .map(|row| {
-                        let symbol = Symbol {
-                            id: row.id,
-                            kind: row.kind,
-                            name: row.name,
-                            qualified_name: row.qualified_name,
-                            file_path: row.file_path,
-                            line: row.line_start,
-                            repo: row.repo,
-                            chunk: String::new(),
-                        };
-                        (hit_id(&symbol.id), Item::Symbol(symbol))
-                    })
-                    .collect(),
-            ),
-            Err(e) => out.layer_unavailable("code", &e.to_string()),
-        }
-    }
-    if let Some(query_vec) = ctx.query_vec {
-        let matches = dense_symbols(
-            ctx.conn,
-            ctx.env,
-            Ok(query_vec),
-            ctx.request.threshold,
-            ctx.pool,
-        );
-        out.add(
-            ListName::Vector,
-            matches
-                .into_iter()
-                .filter(|m| kind.is_none_or(|k| m.kind == k))
-                .map(|m| {
+/// Add the word ranking of the query and of what its business terms make of it.
+pub(super) fn gather(
+    conn: &Connection,
+    request: &SearchRequest,
+    translation: Option<&Translation>,
+    out: &mut Gathered,
+) {
+    let pool = request.limit.max(MIN_POOL);
+    let kind = request.kind.as_deref();
+    match code_symbols(conn, &request.query, translation, kind, pool) {
+        Ok(rows) => out.add(
+            ListName::Keyword,
+            rows.into_iter()
+                .map(|row| {
                     let symbol = Symbol {
-                        id: m.id,
-                        kind: m.kind,
-                        name: m.name,
-                        qualified_name: m.qualified_name,
-                        file_path: m.file_path,
-                        line: None,
-                        repo: m.repo,
-                        chunk: m.chunk,
+                        id: row.id,
+                        kind: row.kind,
+                        name: row.name,
+                        qualified_name: row.qualified_name,
+                        file_path: row.file_path,
+                        line: row.line_start,
+                        repo: row.repo,
                     };
                     (hit_id(&symbol.id), Item::Symbol(symbol))
                 })
                 .collect(),
-        );
+        ),
+        Err(e) => out.layer_unavailable("code", &e.to_string()),
     }
 }
 
-/// Reorder fused code hits through the cross-encoder stage when the env
-/// enables it; an unavailable reranker keeps the fused order and scores.
-pub(super) fn rerank(
-    query: &str,
-    fused: Vec<Fused>,
-    items: &HashMap<String, Item>,
-    limit: usize,
-    env: &SemanticEnv,
-) -> Vec<Fused> {
-    if !env.rerank_on {
-        return fused;
-    }
-    let candidates: Vec<SemanticMatch> = fused
-        .iter()
-        .filter_map(|entry| match items.get(&entry.key) {
-            Some(Item::Symbol(symbol)) => Some(SemanticMatch {
-                id: entry.key.clone(),
-                kind: symbol.kind.clone(),
-                name: symbol.name.clone(),
-                qualified_name: symbol.qualified_name.clone(),
-                file_path: symbol.file_path.clone(),
-                repo: symbol.repo.clone(),
-                score: entry.score,
-                provenance: String::new(),
-                reranked: false,
-                chunk: symbol.chunk.clone(),
-            }),
-            _ => None,
-        })
-        .collect();
-    let reranked = rerank_symbols(query, candidates, limit, env, true);
-    if !reranked.first().is_some_and(|m| m.reranked) {
-        return fused;
-    }
-    let mut by_key: HashMap<String, Fused> =
-        fused.into_iter().map(|f| (f.key.clone(), f)).collect();
-    reranked
-        .into_iter()
-        .filter_map(|m| {
-            let mut entry = by_key.remove(&m.id)?;
-            entry.score = m.score;
-            Some(entry)
-        })
-        .collect()
-}
-
-/// The hit details of one symbol; a vector-only hit reads its line from the store.
-pub(super) fn finish(conn: &Connection, symbol: Symbol) -> (String, String, CodeHit) {
-    let line = symbol.line.or_else(|| {
-        conn.query_row(
-            "SELECT line_start FROM symbols WHERE id = ?",
-            [&symbol.id],
-            |row| row.get::<_, Option<i64>>(0),
-        )
-        .ok()
-        .flatten()
+/// Symbols named as the query is come first, whatever memory votes say.
+pub(super) fn exact_names_first(query: &str, fused: &mut [Fused], items: &HashMap<String, Item>) {
+    let query = query.trim();
+    let folded = query.to_lowercase();
+    fused.sort_by_key(|entry| {
+        let Some(Item::Symbol(symbol)) = items.get(&entry.key) else {
+            return 2;
+        };
+        let names = [Some(symbol.name.as_str()), symbol.qualified_name.as_deref()];
+        if names.contains(&Some(query)) {
+            0
+        } else if names.iter().flatten().any(|n| n.to_lowercase() == folded) {
+            1
+        } else {
+            2
+        }
     });
+}
+
+pub(super) fn finish(symbol: Symbol) -> (String, String, CodeHit) {
     let display_name = symbol
         .qualified_name
         .clone()
         .unwrap_or_else(|| symbol.name.clone());
     let title = format!("{} {display_name}", symbol.kind);
-    let location = match line {
+    let location = match symbol.line {
         Some(line) => format!("{}:{line}  [{}]", symbol.file_path, symbol.repo),
         None => format!("{}  [{}]", symbol.file_path, symbol.repo),
     };
@@ -186,7 +89,7 @@ pub(super) fn finish(conn: &Connection, symbol: Symbol) -> (String, String, Code
         name: symbol.name,
         qualified_name: symbol.qualified_name,
         file_path: symbol.file_path,
-        line,
+        line: symbol.line,
         repo: symbol.repo,
         neighbors: None,
     };

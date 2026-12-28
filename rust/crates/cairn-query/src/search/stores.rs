@@ -2,19 +2,15 @@
 //! as one list in which each hit names its workspace.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
 
 use rusqlite::Connection;
 
 use super::fuse::{RankedList, fuse};
 use super::{
-    EffectiveBackend, Gathered, HASH_NOTE, HitDetail, Item, Layer, LayerCtx, MIN_POOL, Mode,
-    SearchError, SearchHit, SearchRequest, SearchResponse, StoresReport, backend_label, code,
-    embed_for, table_error, with_neighbors,
+    Gathered, HitDetail, Item, Layer, SearchError, SearchHit, SearchRequest, SearchResponse,
+    StoresReport, code, table_error, with_neighbors,
 };
 use crate::tools_federation::RegisteredStore;
-use crate::tools_km::Bundle;
-use crate::tools_search::{SemanticEnv, backend_name};
 
 const NONE_REGISTERED: &str = "No stores are registered.";
 const NONE_SEARCHABLE: &str = "No store could be searched.";
@@ -23,14 +19,12 @@ const NONE_SEARCHABLE: &str = "No store could be searched.";
 struct OpenStore {
     workspace: String,
     conn: Connection,
-    has_vectors: bool,
 }
 
-/// Search each registered store's code layer in the requested mode; a
-/// store that cannot be searched becomes a note and an `errors` entry.
+/// Search each registered store's code layer; a store that cannot be searched
+/// becomes a note and an `errors` entry.
 pub(super) fn search(
     request: &SearchRequest,
-    env: &SemanticEnv,
     registered: Vec<RegisteredStore>,
 ) -> Result<SearchResponse, SearchError> {
     if registered.is_empty() {
@@ -39,7 +33,7 @@ pub(super) fn search(
     let mut errors: BTreeMap<String, String> = BTreeMap::new();
     let mut stores: Vec<OpenStore> = Vec::new();
     for store in registered {
-        match open(&store, env) {
+        match open(&store) {
             Ok(open) => stores.push(open),
             Err(reason) => {
                 errors.insert(store.workspace, reason);
@@ -50,52 +44,12 @@ pub(super) fn search(
         return Err(SearchError::Failed(NONE_SEARCHABLE.to_string()));
     }
 
-    let backend = request.mode.uses_vectors().then(backend_name);
-    let mut notes = Vec::new();
-    let mut query_vec: Option<(Vec<u8>, usize)> = None;
-    if request.mode.uses_vectors() {
-        let embedder = backend_label(env);
-        let any_vectors = stores.iter().any(|store| store.has_vectors);
-        match embed_for(env, &request.query, any_vectors) {
-            Ok(vector) => query_vec = Some(vector),
-            Err(reason) if request.mode == Mode::Semantic => {
-                return Err(super::semantic_failure(request, &embedder, &reason));
-            }
-            Err(reason) => notes.push(super::fallback_note(&embedder, &reason)),
-        }
-    }
-    if request.mode == Mode::Semantic {
-        stores.retain(|store| {
-            if !store.has_vectors {
-                errors.insert(
-                    store.workspace.clone(),
-                    format!("no vectors for model {}", env.model),
-                );
-            }
-            store.has_vectors
-        });
-    }
-
-    let pool = request.limit.max(MIN_POOL);
     let mut gathered = Gathered::default();
     let mut owners: HashMap<String, usize> = HashMap::new();
     let mut searched = 0;
     for (index, store) in stores.iter().enumerate() {
-        let bundle = Bundle::new(Path::new(&store.workspace).join(".knowledge"));
-        let ctx = LayerCtx {
-            conn: &store.conn,
-            bundle: &bundle,
-            request,
-            env,
-            query_vec: query_vec
-                .as_ref()
-                .filter(|_| store.has_vectors)
-                .map(|(blob, dim)| (blob.as_slice(), *dim)),
-            pool,
-            translation: None,
-        };
         let mut found = Gathered::default();
-        code::gather(&ctx, &mut found);
+        code::gather(&store.conn, request, None, &mut found);
         if let Some(note) = found.notes.first() {
             let reason = note
                 .strip_prefix("code layer unavailable: ")
@@ -124,20 +78,18 @@ pub(super) fn search(
     if searched == 0 {
         return Err(SearchError::Failed(NONE_SEARCHABLE.to_string()));
     }
-    notes.extend(errors.iter().map(|(workspace, reason)| {
-        format!(
-            "store {workspace} not searched: {}.",
-            reason.trim_end_matches('.')
-        )
-    }));
-    if backend.is_some() && env.backend == EffectiveBackend::Hash {
-        notes.push(HASH_NOTE.to_string());
-    }
+    let notes = errors
+        .iter()
+        .map(|(workspace, reason)| {
+            format!(
+                "store {workspace} not searched: {}.",
+                reason.trim_end_matches('.')
+            )
+        })
+        .collect();
 
     let mut fused = fuse(&gathered.lists);
-    if query_vec.is_some() {
-        fused = code::rerank(&request.query, fused, &gathered.items, request.limit, env);
-    }
+    code::exact_names_first(&request.query, &mut fused, &gathered.items);
     fused.truncate(request.limit);
     let mut hits = Vec::with_capacity(fused.len());
     let mut workspaces = Vec::with_capacity(fused.len());
@@ -149,7 +101,7 @@ pub(super) fn search(
         };
         let store = &stores[owner];
         let id = code::hit_id(&symbol.id);
-        let (title, location, hit) = code::finish(&store.conn, symbol);
+        let (title, location, hit) = code::finish(symbol);
         let hit = SearchHit {
             layer: Layer::Code,
             id,
@@ -169,7 +121,8 @@ pub(super) fn search(
         query: request.query.clone(),
         scope: request.scope,
         mode: request.mode,
-        backend,
+        backend: None,
+        ranked_by_vectors: false,
         cached: None,
         hits,
         notes,
@@ -183,7 +136,7 @@ fn fusion_key(shown_id: &str, workspace: &str) -> String {
     format!("{shown_id}\u{0}{workspace}")
 }
 
-fn open(store: &RegisteredStore, env: &SemanticEnv) -> Result<OpenStore, String> {
+fn open(store: &RegisteredStore) -> Result<OpenStore, String> {
     match store.state() {
         "missing" => return Err(format!("no store at {}", store.home.display())),
         "unindexed" => return Err(format!("no graph DB at {}", store.db.display())),
@@ -193,10 +146,8 @@ fn open(store: &RegisteredStore, env: &SemanticEnv) -> Result<OpenStore, String>
     if let Some(reason) = table_error(&conn, "symbols") {
         return Err(reason);
     }
-    let has_vectors = code::vectors_exist(&conn, env);
     Ok(OpenStore {
         workspace: store.workspace.clone(),
         conn,
-        has_vectors,
     })
 }

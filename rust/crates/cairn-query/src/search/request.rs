@@ -180,6 +180,15 @@ impl RawRequest {
             Some(value) if value.is_finite() && (0.0..=1.0).contains(&value) => value,
             Some(value) => return usage(threshold_message(surface, &value.to_string())),
         };
+        if scope == Scope::Code && mode == Mode::Semantic {
+            return usage(format!(
+                "{} does not work with {}: code has no semantic search; use {} or {}",
+                surface.flag_value("mode", "semantic"),
+                surface.flag_value("scope", "code"),
+                surface.flag_value("mode", "hybrid"),
+                surface.flag_value("mode", "keyword")
+            ));
+        }
         let kind = non_empty(self.kind);
         let tier = non_empty(self.tier);
         let as_of = non_empty(self.as_of);
@@ -479,6 +488,21 @@ mod tests {
                 scoped("memory", |r| r.as_of = Some("yesterday".into())),
                 "--as-of must be an ISO-8601 date, got yesterday",
                 "as_of must be an ISO-8601 date, got yesterday",
+            ),
+            (
+                scoped("code", |r| r.mode = Some("semantic".into())),
+                "--mode semantic does not work with --scope code: code has no semantic search; use --mode hybrid or --mode keyword",
+                "mode=semantic does not work with scope=code: code has no semantic search; use mode=hybrid or mode=keyword",
+            ),
+            (
+                scoped("code", |r| {
+                    r.mode = Some("semantic".into());
+                    r.all_stores = true;
+                    r.kind = Some("function".into());
+                    r.include_callers = true;
+                }),
+                "--mode semantic does not work with --scope code: code has no semantic search; use --mode hybrid or --mode keyword",
+                "mode=semantic does not work with scope=code: code has no semantic search; use mode=hybrid or mode=keyword",
             ),
             (
                 scoped("", |r| r.limit = Some(1001)),

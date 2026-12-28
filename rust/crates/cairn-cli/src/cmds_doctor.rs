@@ -24,7 +24,7 @@ use environment::{
 };
 use fix::{apply_doctor_fixes, fix_summary_lines};
 use store_checks::{
-    check_ann, check_concurrency, check_edge_signals, check_embeddings, check_freshness,
+    check_concurrency, check_edge_signals, check_embeddings, check_freshness,
     check_memory_staleness, check_parse_errors, check_schema, check_tool_health,
 };
 
@@ -160,7 +160,7 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
         degraded.push(check_agent_files());
         return degraded;
     }
-    let mut results = vec![schema, check_embeddings(&conn), check_ann(&conn)];
+    let mut results = vec![schema, check_embeddings(&conn)];
     results.extend(check_embed_server(&conn));
     results.push(check_freshness(
         &conn,
@@ -201,7 +201,6 @@ fn db_unavailable_with_schema(schema: CheckResult) -> Vec<CheckResult> {
             "database unavailable (see schema)",
             None,
         ),
-        result("ann", WARN, "database unavailable (see schema)", None),
         result(
             "embed_server",
             WARN,

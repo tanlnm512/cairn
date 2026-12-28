@@ -435,7 +435,8 @@ fn memories(
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    let hits = tools_km::search_memory(conn, bundle, &query, None, None, false, None)?;
+    let any = tools_km::MemoryFilter::default();
+    let hits = tools_km::recall_for_code(conn, bundle, &query, None, any)?;
     Ok(hits
         .iter()
         .take(top_n)

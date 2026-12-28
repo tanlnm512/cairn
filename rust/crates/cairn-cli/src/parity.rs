@@ -1,6 +1,33 @@
 //! Shared embedding-parity numerics: stored-blob decode and cosine for doctor
 //! and the dashboard settings view.
 
+use rusqlite::Connection;
+
+/// Up to `limit` stored knowledge and memory texts with their vectors under `model`.
+pub(crate) fn stored_texts(
+    conn: &Connection,
+    model: &str,
+    limit: usize,
+) -> rusqlite::Result<Vec<(String, Vec<u8>)>> {
+    let mut texts = Vec::new();
+    for table in ["knowledge_embeddings", "memory_embeddings"] {
+        // A store may predate the table.
+        let Ok(mut stmt) = conn.prepare(&format!(
+            "SELECT chunk, vec FROM {table} WHERE model = ?1 ORDER BY rowid LIMIT ?2"
+        )) else {
+            continue;
+        };
+        let remaining = (limit - texts.len()) as i64;
+        let rows = stmt.query_map(rusqlite::params![model, remaining], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+        for row in rows {
+            texts.push(row?);
+        }
+    }
+    Ok(texts)
+}
+
 /// Little-endian f32 vector from a stored embedding blob.
 pub(crate) fn decode_f32(blob: &[u8]) -> Vec<f32> {
     blob.as_chunks::<4>()

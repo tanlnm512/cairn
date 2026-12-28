@@ -61,7 +61,7 @@ impl Ws {
         run
     }
 
-    /// Build the store and embed its symbols.
+    /// Build the store, then run `cairn embed`.
     fn index(&self) {
         let root = self.root.to_str().expect("utf8 root");
         self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);

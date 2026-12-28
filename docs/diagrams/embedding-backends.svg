@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="embedding-backends-title embedding-backends-desc" id="embedding-backends-root">
   <title id="embedding-backends-title">Embedding backend resolution</title>
-  <desc id="embedding-backends-desc">Flowchart of how CAIRN_EMBED_BACKEND resolves: the value dispatches to hash, an OpenAI-compatible server, or native bge-m3; the server leg probes GET /models and degrades to an install hint, the native leg needs a warm model cache or falls back to hash.</desc>
+  <desc id="embedding-backends-desc">Flowchart of how CAIRN_EMBED_BACKEND resolves for documents, knowledge and memories: the value dispatches to hash, an OpenAI-compatible server, or native bge-m3; the server leg probes GET /models and degrades to an install hint, the native leg needs a warm model cache or falls back to hash.</desc>
   <defs>
     <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
     #embedding-backends-root { --color-paper:   #f5f5f5;
@@ -53,8 +53,8 @@
   <text x="574" y="377" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.04em">no, or feature off</text>
 
   <!-- callout: offline default -->
-  <text x="48" y="208" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Nothing to install — a fresh build</text>
-  <text x="48" y="228" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">and embed already works offline.</text>
+  <text x="48" y="208" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">For documents and memories only.</text>
+  <text x="48" y="228" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">The default works offline.</text>
   <path d="M 168,238 Q 148,250 132,266" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
   <circle cx="130" cy="268" r="2" fill="#2d3142"/>
 

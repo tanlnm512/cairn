@@ -1,6 +1,6 @@
 # Search fixtures
 
-- `symbol_rankings.json` -- the ranking oracle of the retained symbol
+- `symbol_rankings.json` -- the ranking oracle of the symbol
   pipeline, converted once from the captured spike query / response pairs
   into ranked rows; it replays over `../stores/self/store.kg`, the store the
   captures pinned.
@@ -10,11 +10,11 @@
   - `hybrid` -- per query, the ordered matches (`provenance`, `score` at
     two decimals, `kind`, display name, file basename, `repo`, first chunk
     line) and `dense_error`, under the pinned hash backend with rerank off.
+    Nothing replays this part.
 - `semantic-store.kg` -- the cairn self-store corpus, capped to an
   evenly spaced sample of indexable files, built and hash-embedded,
-  pruned to the tables the hybrid symbol ranking reads
-  (`repos`, `files`, `symbols`, `symbols_fts*`, `embeddings`); no test
-  replays the oracle over it.
+  pruned to `repos`, `files`, `symbols`, `symbols_fts*` and `embeddings`.
+  Nothing replays it.
 
 Frozen: the bytes are the spec of record; nothing regenerates them, and the
 oracle is never re-captured from Rust output.

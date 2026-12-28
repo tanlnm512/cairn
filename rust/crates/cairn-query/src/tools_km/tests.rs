@@ -298,7 +298,7 @@ fn search_knowledge_reads_back_embedded_docs() {
             .is_empty()
     );
 
-    let env = semantic_env(None);
+    let env = semantic_env();
     let chunk = "Refund policy How does the refund work";
     let floats: Vec<f32> = hash_vec(chunk).iter().map(|v| *v as f32).collect();
     conn.execute(
@@ -1932,7 +1932,7 @@ fn semantic_memory_search_skips_non_memory_concepts() {
         "INSERT INTO memory_embeddings VALUES (?1, 0, ?2, ?3, ?4, ?5, NULL)",
         rusqlite::params![
             "compass/promoted-semantic",
-            semantic_env(None).model,
+            semantic_env().model,
             floats.len() as i64,
             floats_to_blob(&floats),
             chunk
@@ -1974,7 +1974,7 @@ fn rank_memories_keeps_both_lists_and_their_fused_scores() {
         &tribal,
     );
     let conn = memory_conn();
-    let env = semantic_env(None);
+    let env = semantic_env();
     for (cid, chunk) in [
         ("memory/tribal/vector-only", "ledger"),
         ("memory/tribal/both", "ledger rollback"),
@@ -2057,7 +2057,7 @@ fn vector_knowledge_docs_ranks_past_the_legacy_pool_under_the_given_env() {
                  embedded_at TEXT, PRIMARY KEY (doc_id, chunk_index, model));",
     )
     .expect("schema");
-    let env = semantic_env(None);
+    let env = semantic_env();
     assert!(!knowledge_vectors_exist(&conn, &env));
     for n in 0..10 {
         let cid = add_test_doc(&bundle, &format!("Settlement {n}"), "ledger", "spec");
@@ -3154,7 +3154,7 @@ fn semantic_knowledge_search_honors_custom_threshold() {
                  embedded_at TEXT, PRIMARY KEY (doc_id, chunk_index, model));",
     )
     .expect("schema");
-    let env = semantic_env(None);
+    let env = semantic_env();
     let chunk = "Refund policy How does the refund work";
     let floats: Vec<f32> = crate::tools_search::hash_vec(chunk)
         .iter()

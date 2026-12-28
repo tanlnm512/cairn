@@ -1,0 +1,135 @@
+{
+  "search_tool": {
+    "name": "search",
+    "description": "Search code, documents and memories in one ranked list, where scope narrows the layers searched, mode picks keyword, semantic or hybrid ranking, and wiki_read opens a docs hit by its page id and heading path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Symbol name, keywords or a natural-language question; must not be empty."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Ranking: hybrid (keyword and vector rankings fused), semantic (vectors only) or keyword (BM25, * wildcards on code names).",
+          "enum": [
+            "hybrid",
+            "semantic",
+            "keyword"
+          ],
+          "default": "hybrid"
+        },
+        "scope": {
+          "type": "string",
+          "description": "Layers searched: code, docs (document passages, knowledge documents, wiki and compass pages), memory, or all.",
+          "enum": [
+            "code",
+            "docs",
+            "memory",
+            "all"
+          ],
+          "default": "all"
+        },
+        "all_stores": {
+          "type": "boolean",
+          "description": "Search the code of every registered workspace store; true or false, true only with scope=code.",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Most hits in the whole list, an integer from 1 to 1000.",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "threshold": {
+          "type": "number",
+          "description": "Similarity a code or docs vector hit must reach, a number from 0.0 to 1.0; no effect in keyword mode.",
+          "default": 0.3,
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "cache": {
+          "type": "boolean",
+          "description": "Answer from an accepted path (record_memory type=path or flow) when one matches the query in hybrid or semantic mode over scope=code or all; true or false, false searches afresh.",
+          "default": true
+        },
+        "include_callers": {
+          "type": "boolean",
+          "description": "Attach each code hit's own callers and callees (precise, at most 5 each); true or false, true only with scope=code.",
+          "default": false
+        },
+        "kind": {
+          "type": "string",
+          "description": "Keep only code hits of this symbol kind (function, class, method, ...); only with scope=code."
+        },
+        "tier": {
+          "type": "string",
+          "description": "Memory tier to keep: raw, drafts, tribal, archived or pending; only with scope=memory.",
+          "enum": [
+            "raw",
+            "drafts",
+            "tribal",
+            "archived",
+            "pending"
+          ]
+        },
+        "as_of": {
+          "type": "string",
+          "description": "Memories as they stood at this ISO-8601 date or date-time; only with scope=memory."
+        },
+        "include_superseded": {
+          "type": "boolean",
+          "description": "Include superseded memory revisions; true or false, true only with scope=memory.",
+          "default": false
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  "calls": [
+    {
+      "arguments": {
+        "query": "delete article",
+        "scope": "code"
+      },
+      "result": "=== search: \"delete article\" (scope code, mode hybrid, 2 hit(s)) ===\n1. [code] function delete_article_cache  shop/articles.py:34  [repo]\n   id sym:00000000000000000000000000000008 · score 0.0243 · via keyword+memory\n   boosted by mem:memory/tribal/purge-the-cached-page-on-delete \"Purge the cached page on delete\" (stance none)\n2. [code] method ArticleService.delete_article  shop/articles.py:27  [repo]\n   id sym:00000000000000000000000000000007 · score 0.0164 · via keyword\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).",
+      "isError": false
+    },
+    {
+      "arguments": {
+        "query": "delete_article",
+        "scope": "code",
+        "mode": "keyword"
+      },
+      "result": "=== search: \"delete_article\" (scope code, mode keyword, 2 hit(s)) ===\n1. [code] function delete_article_cache  shop/articles.py:34  [repo]\n   id sym:00000000000000000000000000000008 · score 0.0243 · via keyword+memory\n   boosted by mem:memory/tribal/purge-the-cached-page-on-delete \"Purge the cached page on delete\" (stance none)\n2. [code] method ArticleService.delete_article  shop/articles.py:27  [repo]\n   id sym:00000000000000000000000000000007 · score 0.0164 · via keyword",
+      "isError": false
+    },
+    {
+      "arguments": {
+        "query": "delete article"
+      },
+      "result": "=== search: \"delete article\" (scope all, mode hybrid, 20 hit(s)) ===\n1. [memory] decision \"Purge the cached page on delete\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/purge-the-cached-page-on-delete · score 0.0328 · via keyword+vector\n   > Deleting an article with delete_article must also call `delete_article_cache`, or readers keep seeing it.\n2. [memory] decision \"One hour cache\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/one-hour-cache · score 0.0323 · via keyword+vector\n   > Cached article pages live for one hour.\n3. [memory] decision \"Silent removal\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/silent-removal · score 0.0313 · via keyword+vector\n   > Readers get no message when an article disappears.\n4. [memory] pattern \"Publish through the service\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/publish-through-the-service · score 0.0310 · via keyword+vector\n   > Publish an article through the service so the state and the store stay together.\n5. [memory] mistake \"Orphan comments\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/orphan-comments · score 0.0308 · via keyword+vector\n   > Deleting an article once left its comments behind. Remove the comments first.\n6. [memory] workaround \"Stale page after publish\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/stale-page-after-publish · score 0.0306 · via keyword+vector\n   > Publish the article a second time when readers still see the old page.\n7. [memory] workaround \"Slow article list\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/slow-article-list · score 0.0303 · via keyword+vector\n   > When the article list is slow, lower the page size for that client.\n8. [code] function delete_article_cache  shop/articles.py:34  [repo]\n   id sym:00000000000000000000000000000008 · score 0.0243 · via keyword+memory\n   boosted by mem:memory/tribal/purge-the-cached-page-on-delete \"Purge the cached page on delete\" (stance none)\n9. [docs] Operations handbook › Caching  page wiki/documents/operations\n   id doc:wiki/documents/operations#1 · score 0.0164 · via keyword\n   > Article pages are cached for one hour. A deleted article must leave the cache at once.\n10. [docs] No soft delete  knowledge/no-soft-delete\n   id know:knowledge/no-soft-delete · score 0.0164 · via keyword\n   > Why deleted articles are gone for good Deleted articles are not kept in a trash folder, to honor removal requests.\n11. [code] method ArticleService.delete_article  shop/articles.py:27  [repo]\n   id sym:00000000000000000000000000000007 · score 0.0164 · via keyword\n12. [docs] Operations handbook › Backups  page wiki/documents/operations\n   id doc:wiki/documents/operations#2 · score 0.0161 · via keyword\n   > The article store is copied every night and kept for two weeks.\n13. [docs] Article deletion  knowledge/article-deletion\n   id know:knowledge/article-deletion · score 0.0161 · via keyword\n   > What deleting an article removes Deleting an article removes the article, its comments and its cached page.\n14. [docs] Operations handbook › Incidents  page wiki/documents/operations\n   id doc:wiki/documents/operations#3 · score 0.0159 · via keyword\n   > When readers see an old page, purge the page cache and publish the article again.\n15. [docs] Article listing  knowledge/article-listing\n   id know:knowledge/article-listing · score 0.0159 · via keyword\n   > How the article list is paged The article list shows twenty entries per page, newest first.\n16. [docs] Publishing guide › Drafts  page wiki/documents/publishing\n   id doc:wiki/documents/publishing#0 · score 0.0156 · via keyword\n   > A new article starts as a draft. Only its author sees a draft.\n17. [docs] Cache article pages  knowledge/cache-article-pages\n   id know:knowledge/cache-article-pages · score 0.0156 · via keyword\n   > Why article pages are cached Article pages are cached for one hour to spare the server during traffic peaks.\n18. [docs] Publishing guide › Going live  page wiki/documents/publishing\n   id doc:wiki/documents/publishing#1 · score 0.0154 · via keyword\n   > An editor publishes a draft. Readers see the article from that moment on.\n19. [docs] Keep articles in memory  knowledge/keep-articles-in-memory\n   id know:knowledge/keep-articles-in-memory · score 0.0154 · via keyword\n   > Why the store has no database yet The store keeps articles in memory until the blog has more than one server.\n20. [docs] Publishing guide › Taking an article down  page wiki/documents/publishing\n   id doc:wiki/documents/publishing#2 · score 0.0152 · via keyword\n   > Deleting an article removes its comments and the cached page. There is no undo.\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).",
+      "isError": false
+    },
+    {
+      "arguments": {
+        "query": "removing drafts nobody edits",
+        "scope": "docs",
+        "mode": "semantic"
+      },
+      "result": "No results for 'removing drafts nobody edits' (scope docs, mode semantic). Try scope all or mode keyword.",
+      "isError": false
+    },
+    {
+      "arguments": {
+        "query": "cached article pages",
+        "scope": "memory"
+      },
+      "result": "=== search: \"cached article pages\" (scope memory, mode hybrid, 7 hit(s)) ===\n1. [memory] decision \"One hour cache\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/one-hour-cache · score 0.0328 · via keyword+vector\n   > Cached article pages live for one hour.\n2. [memory] decision \"Purge the cached page on delete\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/purge-the-cached-page-on-delete · score 0.0323 · via keyword+vector\n   > Deleting an article with delete_article must also call `delete_article_cache`, or readers keep seeing it.\n3. [memory] workaround \"Stale page after publish\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/stale-page-after-publish · score 0.0308 · via keyword+vector\n   > Publish the article a second time when readers still see the old page.\n4. [memory] workaround \"Slow article list\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/slow-article-list · score 0.0308 · via keyword+vector\n   > When the article list is slow, lower the page size for that client.\n5. [memory] mistake \"Orphan comments\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/orphan-comments · score 0.0159 · via keyword\n   > Deleting an article once left its comments behind. Remove the comments first.\n6. [memory] pattern \"Publish through the service\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/publish-through-the-service · score 0.0156 · via keyword\n   > Publish an article through the service so the state and the store stay together.\n7. [memory] decision \"Silent removal\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/silent-removal · score 0.0154 · via keyword\n   > Readers get no message when an article disappears.\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).",
+      "isError": false
+    }
+  ]
+}

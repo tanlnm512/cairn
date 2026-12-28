@@ -343,7 +343,7 @@ fn semantic_knowledge_search(
     if limit == 0 {
         return Vec::new();
     }
-    let env = semantic_env(None);
+    let env = semantic_env();
     if !knowledge_vectors_exist(conn, &env) {
         return Vec::new();
     }

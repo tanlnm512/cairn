@@ -9,16 +9,10 @@ use super::*;
 
 fn env_hash() -> SemanticEnv {
     SemanticEnv {
-        fusion_enabled: true,
         backend: EffectiveBackend::Hash,
         hash_fallback: false,
         native_cold: false,
         model: HASH_MODEL.to_string(),
-        rerank_on: false,
-        rerank_override: None,
-        reranker_available: false,
-        ann_enabled: true,
-        min_margin: 0.45,
         server_base_url: None,
         server_api_key: None,
     }
@@ -151,7 +145,7 @@ fn unique_temp_dir(tag: &str) -> std::path::PathBuf {
 fn native_cold_cache_falls_back_to_hash_with_marker() {
     let dir = unique_temp_dir("cold");
     with_embed_env("native", &dir, || {
-        let env = semantic_env(None);
+        let env = semantic_env();
         assert_eq!(env.backend, EffectiveBackend::Hash);
         assert!(env.hash_fallback);
         assert!(env.native_cold);
@@ -176,7 +170,7 @@ fn native_warm_cache_resolves_native_stamp() {
         let (backend, base) = resolve_backend("native");
         assert_eq!(backend, EffectiveBackend::Native);
         assert!(base.is_none());
-        let env = semantic_env(None);
+        let env = semantic_env();
         assert_eq!(env.backend, EffectiveBackend::Native);
         assert!(!env.hash_fallback);
         assert!(!env.native_cold);
@@ -457,7 +451,7 @@ fn offline_semantic_env_skips_server_probes() {
         std::env::set_var("CAIRN_EMBED_BACKEND", "server");
         std::env::set_var("CAIRN_EMBED_BASE_URL", "http://127.0.0.1:1/v1");
     }
-    let env = super::offline_semantic_env(Some(false));
+    let env = super::offline_semantic_env();
     // SAFETY: restoring saved values under EMBED_ENV_LOCK.
     unsafe {
         match saved_backend {

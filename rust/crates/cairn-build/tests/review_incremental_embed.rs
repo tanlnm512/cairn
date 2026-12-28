@@ -1,5 +1,5 @@
 // F1
-//! Incremental reindex, scan eligibility, drift detection, and embed-debt contracts.
+//! Incremental reindex, scan eligibility, drift detection, and code-vector contracts.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -8,17 +8,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cairn_build::builder::build_graph;
-use cairn_build::embeddings::{
-    embed_all, embed_debt, embed_knowledge, embed_memory, reap_orphaned_memory_embeddings,
-    reembed_updated_symbols,
-};
+use cairn_build::embeddings::{embed_knowledge, embed_memory, reap_orphaned_memory_embeddings};
 use cairn_build::incremental::{
-    detect_changed, detect_changed_result, incremental_update, probe_changed, recorded_embed_debt,
-    reindex_paths, reindex_with_embeddings, repair_changed,
+    detect_changed, detect_changed_result, incremental_update, probe_changed, reindex_paths,
+    repair_changed,
 };
 use cairn_query::tools_km::{Bundle, Concept};
 use cairn_store::schema::open_initialized;
-use cairn_store::swap::StorePin;
 
 mod common;
 use common::{EmbedEnv, temp_root};
@@ -32,9 +28,6 @@ fn write(path: &Path, contents: &str) {
 
 const A_PY: &str = "def alpha():\n    return 1\n\n\ndef alpha_two():\n    return alpha()\n";
 const A_PY_EDITED: &str = "def alpha():\n    return 11\n\n\ndef alpha_two():\n    return alpha()\n";
-/// A different size too, so it surfaces as drift within the mtime window.
-const A_PY_EDITED_AGAIN: &str =
-    "def alpha():\n    return 12345\n\n\ndef alpha_two():\n    return alpha()\n";
 const B_PY: &str = "def beta():\n    return 2\n";
 const HASH_STAMP: &str = "hash-256-v1";
 
@@ -86,12 +79,32 @@ fn rows(db: &Path, sql: &str) -> Vec<String> {
 /// Symbols of `a.py`: `alpha`, `alpha_two`, and the module row.
 const SYMBOLS_IN_A: usize = 3;
 
-/// Hash-embed the whole workspace under the pinned hash backend.
-fn embed_with_hash(dir: &Path, db: &Path) {
-    let _env = EmbedEnv::hash();
-    let (conn, pin) = StorePin::open(db).expect("open pinned store");
-    embed_all(&conn, &ws(dir), 64, None, true, false, &pin).expect("embed");
+/// One vector per symbol in each code table, under `model`.
+fn seed_code_vectors(db: &Path, model: &str) {
+    let conn = open_initialized(db).expect("open store");
+    conn.execute_batch(&format!(
+        "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk)
+             SELECT id, '{model}', 1, X'3F800000', 'x' FROM symbols;
+         INSERT INTO embeddings_mv (symbol_id, model, vector_kind, dim, vec, chunk)
+             SELECT id, '{model}', 'name', 1, X'3F800000', 'x' FROM symbols;"
+    ))
+    .expect("seed vectors");
+    conn.close().expect("close");
 }
+
+/// Rows of both code vector tables that belong to the symbols of `file`.
+fn code_vectors_of(db: &Path, file: &str) -> i64 {
+    scalar(
+        db,
+        &format!(
+            "SELECT COUNT(*) FROM (SELECT symbol_id FROM embeddings UNION ALL \
+             SELECT symbol_id FROM embeddings_mv) v JOIN symbols s ON s.id = v.symbol_id \
+             JOIN files f ON f.id = s.file_id WHERE f.path = '{file}'"
+        ),
+    )
+}
+
+const DEBT_EVENTS: &str = "SELECT COUNT(*) FROM events WHERE name = 'embed_debt'";
 
 /// A loopback OpenAI-compatible embeddings server: `GET /models` lists
 /// `bge-m3` and every `/embeddings` body is mapped by `answer` to a reply;
@@ -202,17 +215,6 @@ fn vectors(count: usize) -> (u16, serde_json::Value) {
     (200, serde_json::json!({ "data": data }))
 }
 
-/// A loopback URL nobody listens on.
-fn dead_url() -> String {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
-    let base = format!(
-        "http://127.0.0.1:{}",
-        listener.local_addr().expect("addr").port()
-    );
-    drop(listener);
-    base
-}
-
 /// A knowledge or memory document for the bundle at `dir/.knowledge`.
 fn concept(type_: &str, cid: &str, title: &str, body: &str) -> Concept {
     Concept {
@@ -253,188 +255,43 @@ fn bundle_with_store(dir: &Path, area: &str) -> (Bundle, rusqlite::Connection) {
     (Bundle::new(&root), conn)
 }
 
-// --- embed debt across reindex entry points ----------------------------------------
+// --- code vectors across reindex entry points --------------------------------------
 
-/// An unavailable backend cannot re-embed; the dropped rows are still owed.
+/// `update` and the read path's repair drop the vectors of the files they replace, contact no
+/// embedding server and record no debt.
 #[test]
-fn update_owes_the_embed_debt_when_the_backend_is_unavailable() {
-    let (dir, db) = built_workspace("debt-unavailable");
-    embed_with_hash(&dir, &db);
-    let before = scalar(
+fn reindexing_drops_code_vectors_without_contacting_a_server() {
+    let (dir, db) = built_workspace("no-code-embed");
+    let server = spawn_embed_server(|body| vectors(inputs_of(body).len()));
+    let _env = EmbedEnv::server(&server.base);
+    seed_code_vectors(
         &db,
-        "SELECT COUNT(*) FROM embeddings WHERE model = 'hash-256-v1'",
+        &cairn_build::embeddings::current_model().expect("model"),
     );
-    assert!(before > 0, "fixture must embed");
+    let requests_before = server.requests();
+    let kept = code_vectors_of(&db, "b.py");
+    assert!(code_vectors_of(&db, "a.py") > 0 && kept > 0, "fixture");
 
     write(&dir.join("a.py"), A_PY_EDITED);
-    let summary = {
-        let _env = EmbedEnv::server(&dead_url());
-        incremental_update(&ws(&dir), db.to_str().expect("db"), None, None).expect("update")
-    };
-    assert!(summary.files_reindexed > 0, "{:?}", summary.errors);
-    assert!(
-        summary.fatal.is_empty(),
-        "an unreachable backend is not a store fault: {:?}",
-        summary.fatal
-    );
+    let summary =
+        incremental_update(&ws(&dir), db.to_str().expect("db"), None, None).expect("update");
+    assert_eq!(summary.files_reindexed, 1, "{:?}", summary.errors);
+    assert!(summary.fatal.is_empty(), "{:?}", summary.fatal);
     assert_eq!(
-        scalar(
-            &db,
-            "SELECT COUNT(*) FROM embeddings WHERE model = 'hash-256-v1'"
-        ),
-        before - SYMBOLS_IN_A as i64,
-        "the reindexed file's rows are gone"
+        (code_vectors_of(&db, "a.py"), code_vectors_of(&db, "b.py")),
+        (0, kept)
     );
-    assert!(
-        summary.symbols_awaiting_embed > 0,
-        "an unavailable backend must still report the debt: {summary:?}"
-    );
-    let conn = open_initialized(&db).expect("open store");
-    assert_eq!(
-        recorded_embed_debt(&conn),
-        summary.symbols_awaiting_embed,
-        "the debt event carries the summary count"
-    );
-    conn.close().expect("close");
-    let _ = fs::remove_dir_all(&dir);
-}
 
-/// The read path's repair records the embed debt and never contacts the
-/// embedding backend, whatever backend is configured.
-#[test]
-fn repair_changed_records_debt_without_contacting_the_backend() {
-    let (dir, db) = built_workspace("repair-offline");
-    embed_with_hash(&dir, &db);
-    let server = spawn_embed_server(|body| vectors(inputs_of(body).len()));
-    let mut conn = open_initialized(&db).expect("open store");
-
-    // Hash backend: nothing re-embeds in place, the debt is recorded.
-    write(&dir.join("a.py"), A_PY_EDITED);
-    {
-        let _env = EmbedEnv::hash();
-        let drifted = detect_changed(&conn, &ws(&dir));
-        assert_eq!(drifted.len(), 1, "{drifted:?}");
-        repair_changed(&mut conn, &ws(&dir), &drifted, true).expect("repair");
-        assert_eq!(
-            recorded_embed_debt(&conn),
-            SYMBOLS_IN_A,
-            "the repair records the debt for the reindexed symbols"
-        );
-    }
-
-    // Healthy server backend: still only the debt, and not one request.
-    write(&dir.join("a.py"), A_PY_EDITED_AGAIN);
-    let _env = EmbedEnv::server(&server.base);
-    let drifted = detect_changed(&conn, &ws(&dir));
-    assert_eq!(drifted.len(), 1, "{drifted:?}");
-    repair_changed(&mut conn, &ws(&dir), &drifted, true).expect("repair");
-    assert_eq!(
-        recorded_embed_debt(&conn),
-        SYMBOLS_IN_A,
-        "the read path owes the debt under a healthy backend too"
-    );
-    assert_eq!(
-        server.requests(),
-        0,
-        "the read path must not contact the embedding backend"
-    );
-    assert_eq!(
-        scalar(
-            &db,
-            "SELECT COUNT(*) FROM embeddings WHERE model LIKE 'server/%'"
-        ),
-        0
-    );
-    conn.close().expect("close");
-    let _ = fs::remove_dir_all(&dir);
-}
-
-/// `update` and `sync` reindex through `reindex_with_embeddings`: a healthy
-/// backend re-embeds in place instead of leaving a debt.
-#[test]
-fn reindex_with_embeddings_attempts_the_embed() {
-    let (dir, db) = built_workspace("reembed-attempt");
-    embed_with_hash(&dir, &db);
-    let server = spawn_embed_server(|body| vectors(inputs_of(body).len()));
-    let _env = EmbedEnv::server(&server.base);
     write(&dir.join("b.py"), "def beta():\n    return 22\n");
     let mut conn = open_initialized(&db).expect("open store");
     let drifted = detect_changed(&conn, &ws(&dir));
-    let result = reindex_with_embeddings(&mut conn, &ws(&dir), &drifted);
-    assert!(
-        result.errors.is_empty() && result.fatal.is_empty(),
-        "{result:?}"
-    );
-    assert_eq!(result.symbols_awaiting_embed, 0);
-    assert!(
-        server.requests() > 0,
-        "the embed attempt reached the backend"
-    );
-    let served: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM embeddings e JOIN symbols s ON s.id = e.symbol_id \
-             JOIN files f ON s.file_id = f.id WHERE f.path = 'b.py' AND e.model LIKE 'server/%'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("count");
-    assert_eq!(served, 2, "a healthy backend re-embeds the reindexed file");
+    assert_eq!(drifted.len(), 1, "{drifted:?}");
+    repair_changed(&mut conn, &ws(&dir), &drifted, true).expect("repair");
     conn.close().expect("close");
-    let _ = fs::remove_dir_all(&dir);
-}
+    assert_eq!(code_vectors_of(&db, "b.py"), 0);
 
-/// An unreadable debt count owes every reindexed symbol rather than none.
-#[test]
-fn an_unreadable_debt_count_owes_every_symbol() {
-    let (dir, db) = built_workspace("debt-unreadable");
-    let ids = rows(&db, "SELECT id FROM symbols ORDER BY id");
-    assert_eq!(ids.len(), 5);
-    let conn = open_initialized(&db).expect("open store");
-    conn.execute_batch("DROP TABLE embeddings")
-        .expect("break the store");
-    let _env = EmbedEnv::hash();
-    assert_eq!(
-        embed_debt(&conn, &ids, std::slice::from_ref(&HASH_STAMP.to_string())),
-        ids.len()
-    );
-    conn.close().expect("close");
-    let _ = fs::remove_dir_all(&dir);
-}
-
-/// A backend nothing recognizes owes the stamps the reindex dropped.
-#[test]
-fn an_unrecognized_backend_owes_the_dropped_stamps() {
-    let (dir, db) = built_workspace("debt-unknown-backend");
-    embed_with_hash(&dir, &db);
-    let ids = rows(&db, "SELECT id FROM symbols ORDER BY id");
-    let mut conn = open_initialized(&db).expect("open store");
-    let dropped_stamp = HASH_STAMP.to_string();
-    let dropped = std::slice::from_ref(&dropped_stamp);
-    let _env = EmbedEnv::unknown_backend();
-    assert_eq!(
-        embed_debt(&conn, &ids, dropped),
-        0,
-        "every symbol keeps its dropped-stamp row"
-    );
-    conn.execute("DELETE FROM embeddings WHERE symbol_id = ?1", [&ids[0]])
-        .expect("drop a row");
-    assert_eq!(embed_debt(&conn, &ids, dropped), 1);
-    assert_eq!(
-        embed_debt(&conn, &ids, &[]),
-        0,
-        "nothing names a stamp and nothing was dropped"
-    );
-
-    // The same fallback carries an update that cannot name its backend.
-    write(&dir.join("a.py"), A_PY_EDITED);
-    let drifted = detect_changed(&conn, &ws(&dir));
-    let result = reindex_with_embeddings(&mut conn, &ws(&dir), &drifted);
-    assert!(
-        result.errors.is_empty() && result.fatal.is_empty(),
-        "{result:?}"
-    );
-    assert_eq!(result.symbols_awaiting_embed, SYMBOLS_IN_A);
-    conn.close().expect("close");
+    assert_eq!(server.requests(), requests_before);
+    assert_eq!(scalar(&db, DEBT_EVENTS), 0);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -540,19 +397,16 @@ fn a_refused_untracked_file_is_skipped_not_deleted() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// An unchanged file is not re-grafted: same symbol ids, embeddings intact.
+/// An unchanged file is not re-grafted: same symbol ids, and its rows stay.
 #[test]
-fn reindex_of_an_unchanged_file_keeps_ids_and_embeddings() {
+fn reindex_of_an_unchanged_file_keeps_ids_and_vectors() {
     let (dir, db) = built_workspace("unchanged");
-    embed_with_hash(&dir, &db);
+    seed_code_vectors(&db, HASH_STAMP);
     let ids_sql = "SELECT s.id FROM symbols s JOIN files f ON s.file_id = f.id \
                    WHERE f.path = 'a.py' ORDER BY s.id";
     let ids_before = rows(&db, ids_sql);
     assert_eq!(ids_before.len(), SYMBOLS_IN_A);
-    let vecs_before = scalar(
-        &db,
-        "SELECT COUNT(*) FROM embeddings WHERE model = 'hash-256-v1'",
-    );
+    let vecs_before = code_vectors_of(&db, "a.py");
 
     let mut conn = open_initialized(&db).expect("open store");
     let result = reindex_paths(&mut conn, &ws(&dir), &[path_of(&dir.join("a.py"))]);
@@ -561,17 +415,9 @@ fn reindex_of_an_unchanged_file_keeps_ids_and_embeddings() {
         "{result:?}"
     );
     assert_eq!((result.reindexed, result.deleted), (0, 0));
-    assert!(result.dropped_embedding_models.is_empty());
     conn.close().expect("close");
     assert_eq!(rows(&db, ids_sql), ids_before, "symbol ids are stable");
-    assert_eq!(
-        scalar(
-            &db,
-            "SELECT COUNT(*) FROM embeddings WHERE model = 'hash-256-v1'"
-        ),
-        vecs_before,
-        "an unchanged file keeps its vectors"
-    );
+    assert_eq!(code_vectors_of(&db, "a.py"), vecs_before);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -582,7 +428,7 @@ fn a_store_level_fault_is_fatal_not_a_per_file_error() {
     let (dir, db) = built_workspace("fatal");
     write(&dir.join("a.py"), A_PY_EDITED);
     let mut conn = open_initialized(&db).expect("open store");
-    // The delete leg reads the embeddings table; without it the store is broken.
+    // The delete leg writes the embeddings table; without it the store is broken.
     conn.execute_batch("DROP TABLE embeddings")
         .expect("break the store");
 
@@ -862,40 +708,27 @@ fn reindex_and_filtered_rebuild_flag_dataflow_stale() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A filtered rebuild drops the repository's vectors with the rest of its
-/// rows; the dropped rows are recorded as embed debt.
+/// A filtered rebuild drops the repository's vectors with the rest of its rows and records no
+/// debt.
 #[test]
-fn filtered_build_records_the_embed_debt_of_the_cleared_repo() {
-    let (dir, db) = built_workspace("repo-debt");
-    embed_with_hash(&dir, &db);
-    let vectors = scalar(
-        &db,
-        "SELECT COUNT(*) FROM embeddings WHERE model = 'hash-256-v1'",
-    );
-    assert!(vectors > 0, "fixture must embed");
+fn filtered_build_drops_the_cleared_repos_vectors_and_records_no_debt() {
+    let (dir, db) = built_workspace("repo-vectors");
+    seed_code_vectors(&db, HASH_STAMP);
     let repo: String = rows(&db, "SELECT repo_id FROM files LIMIT 1").remove(0);
 
     build_graph(&ws(&dir), db.to_str().expect("db"), Some(&repo), Some(1)).expect("filtered build");
     assert_eq!(
         scalar(
             &db,
-            "SELECT COUNT(*) FROM embeddings WHERE model = 'hash-256-v1'"
+            "SELECT (SELECT COUNT(*) FROM embeddings) + (SELECT COUNT(*) FROM embeddings_mv)"
         ),
-        0,
-        "the cleared repository's vectors are gone"
+        0
     );
-    let conn = open_initialized(&db).expect("open store");
-    assert_eq!(
-        recorded_embed_debt(&conn),
-        vectors as usize,
-        "the dropped rows are recorded as debt"
-    );
-    conn.close().expect("close");
+    assert_eq!(scalar(&db, DEBT_EVENTS), 0);
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// Id lists past SQLite's variable bound stay chunked: the imports pass and
-/// the re-embed selection and debt count survive them.
+/// Id lists past SQLite's variable bound stay chunked in the imports pass.
 #[test]
 fn id_lists_past_the_variable_bound_stay_chunked() {
     const OVER_BOUND: usize = 32_800;
@@ -923,7 +756,6 @@ fn id_lists_past_the_variable_bound_stay_chunked() {
         }
     }
     tx.commit().expect("commit");
-    let ids: Vec<String> = (0..OVER_BOUND).map(|i| format!("seed{i}")).collect();
 
     write(&dir.join("a.py"), A_PY_EDITED);
     let result = reindex_paths(&mut conn, &ws(&dir), &[path_of(&dir.join("a.py"))]);
@@ -932,105 +764,7 @@ fn id_lists_past_the_variable_bound_stay_chunked() {
         "the imports pass must not exceed the variable bound: {:?}",
         result.fatal
     );
-
-    // Hash leg: the debt counts every symbol past the bound.
-    let owed = {
-        let _env = EmbedEnv::hash();
-        embed_debt(&conn, &ids, std::slice::from_ref(&HASH_STAMP.to_string()))
-    };
-    assert_eq!(
-        owed, OVER_BOUND,
-        "the debt count is chunked with the id list"
-    );
-
-    // Server leg: the stale selection is chunked too, so every row re-embeds.
-    let server = spawn_embed_server(|body| vectors(inputs_of(body).len()));
-    let _env = EmbedEnv::server(&server.base);
-    assert_eq!(
-        reembed_updated_symbols(
-            &conn,
-            &ws(&dir),
-            &ids,
-            std::slice::from_ref(&HASH_STAMP.to_string())
-        ),
-        0
-    );
-    let served: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM embeddings WHERE model LIKE 'server/%'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("count");
-    assert_eq!(served, OVER_BOUND as i64, "the selection covers every id");
     conn.close().expect("close");
-    let _ = fs::remove_dir_all(&dir);
-}
-
-// --- embed passes against a rejecting server -------------------------------------------
-
-/// A failed multivector batch is counted and skipped after base rows are
-/// committed, so the pass still reports and the caller can rebuild the index.
-#[test]
-fn a_failed_multivector_batch_does_not_abort_the_embed_pass() {
-    let (dir, db) = built_workspace("mv-tolerant");
-    // Only the base chunks (they open with the file line) are accepted.
-    let server = spawn_embed_server(|body| {
-        let inputs = inputs_of(body);
-        if !inputs.is_empty() && inputs.iter().all(|t| t.starts_with("File: ")) {
-            vectors(inputs.len())
-        } else {
-            (
-                400,
-                serde_json::json!({ "error": { "message": "rejected" } }),
-            )
-        }
-    });
-    let _env = EmbedEnv::server(&server.base);
-    let (conn, pin) = StorePin::open(&db).expect("open pinned store");
-    let symbols = scalar(&db, "SELECT COUNT(*) FROM symbols WHERE kind IS NOT NULL");
-    let summary = embed_all(&conn, &ws(&dir), 64, None, true, true, &pin).expect("embed pass");
-    assert_eq!(
-        summary.embedded, symbols as usize,
-        "base rows are committed"
-    );
-    assert!(summary.failed_batches > 0, "{summary:?}");
-    assert_eq!(summary.mv_embedded, Some(0));
-    drop(conn);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-/// A symbol a concurrent reindex removed between selection and upsert is
-/// skipped; the pass neither fails nor writes an orphan.
-#[test]
-fn a_symbol_removed_mid_embed_is_skipped_not_fatal() {
-    let (dir, db) = built_workspace("vanished");
-    let victim: String = rows(
-        &db,
-        "SELECT s.id FROM symbols s JOIN files f ON s.file_id = f.id \
-         WHERE f.path = 'b.py' AND s.name = 'beta'",
-    )
-    .remove(0);
-    let victim_db = db.clone();
-    // The reindex lands while the embed request is in flight.
-    let server = spawn_embed_server(move |body| {
-        if let Ok(other) = rusqlite::Connection::open(&victim_db) {
-            let _ = other.execute(
-                "DELETE FROM edges WHERE target_id = ?1 OR source_id = ?1",
-                [&victim],
-            );
-            let _ = other.execute("DELETE FROM symbols WHERE id = ?1", [&victim]);
-        }
-        vectors(inputs_of(body).len())
-    });
-    let _env = EmbedEnv::server(&server.base);
-    let (conn, pin) = StorePin::open(&db).expect("open pinned store");
-    let summary = embed_all(&conn, &ws(&dir), 64, None, false, false, &pin)
-        .expect("the pass survives a symbol that vanished mid-flight");
-    drop(conn);
-    assert_eq!(summary.failed_batches, 0);
-    assert_eq!(summary.embedded, 4, "only the surviving symbols land rows");
-    assert_eq!(scalar(&db, "SELECT COUNT(*) FROM embeddings"), 4);
     let _ = fs::remove_dir_all(&dir);
 }
 

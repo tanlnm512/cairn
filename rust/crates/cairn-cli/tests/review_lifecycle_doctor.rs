@@ -235,7 +235,7 @@ fn report_out_fails_on_unwritable_path_and_writes_file() {
 }
 
 #[test]
-fn report_redacts_windows_spaced_paths_secrets_and_includes_embed_debt() {
+fn report_redacts_windows_spaced_paths_and_secrets_and_lists_no_embed_debt() {
     let root = temp_root("report-redact");
     let db = empty_store(&root, "store.kg");
     let token = "x".repeat(32);
@@ -245,10 +245,11 @@ fn report_redacts_windows_spaced_paths_secrets_and_includes_embed_debt() {
     {
         let conn = rusqlite::Connection::open(&db).expect("open");
         conn.execute(
-            "INSERT INTO events (ts, name, session_id, attrs) VALUES (?1, 'embed_debt', '', ?2)",
-            rusqlite::params!["2026-01-01T00:00:00Z", "4"],
+            "INSERT INTO events (ts, name, session_id, attrs) VALUES \
+             (?1, 'embed_debt', '', '4'), (?1, 'lock_contention', '', '1')",
+            rusqlite::params!["2026-01-01T00:00:00Z"],
         )
-        .expect("insert event");
+        .expect("insert events");
         conn.execute(
             "INSERT INTO tool_metrics (tool_name, session_id, invoked_at, duration_ms, status, error_message, source) \
              VALUES ('callers', 's1', 1760000000.0, 12.0, 'error', ?1, 'mcp')",
@@ -273,10 +274,11 @@ fn report_redacts_windows_spaced_paths_secrets_and_includes_embed_debt() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains("## Recent error events (1)"),
-        "embed_debt must appear in recent error events:\n{}",
+        "{}",
         run.stdout
     );
-    assert!(run.stdout.contains("embed_debt"), "{}", run.stdout);
+    assert!(run.stdout.contains("lock_contention"), "{}", run.stdout);
+    assert!(!run.stdout.contains("embed_debt"), "{}", run.stdout);
     assert!(!run.stdout.contains(r"C:\Users\alice"), "{}", run.stdout);
     assert!(!run.stdout.contains("My Projects"), "{}", run.stdout);
     assert!(!run.stdout.contains("dXNlcjpwYXNz"), "{}", run.stdout);
@@ -296,7 +298,7 @@ fn report_and_doctor_config_echo_reads_config_file_and_omits_log_level() {
     let db = empty_store(&root, "store.kg");
     std::fs::write(
         root.join("config.json"),
-        r#"{"CAIRN_ANN_BACKEND":"off","CAIRN_TELEMETRY":"off"}"#,
+        r#"{"CAIRN_ANN_BACKEND":"off","CAIRN_FUSION":"1","CAIRN_WORKERS":"3","CAIRN_TELEMETRY":"off"}"#,
     )
     .expect("config.json");
     let db_str = db.to_str().expect("utf8");
@@ -309,6 +311,8 @@ fn report_and_doctor_config_echo_reads_config_file_and_omits_log_level() {
     );
     cmd.env_remove("CAIRN_TELEMETRY");
     cmd.env_remove("CAIRN_ANN_BACKEND");
+    cmd.env_remove("CAIRN_FUSION");
+    cmd.env_remove("CAIRN_WORKERS");
     let out = cmd.output().expect("doctor");
     let stdout = String::from_utf8_lossy(&out.stdout);
     let parsed: Value =
@@ -319,8 +323,10 @@ fn report_and_doctor_config_echo_reads_config_file_and_omits_log_level() {
         .find(|c| c["name"] == "config")
         .expect("config check");
     let detail = config["detail"].as_str().unwrap_or("");
-    assert!(detail.contains("ann_backend=off (file)"), "{detail}");
+    assert!(detail.contains("workers=3 (file)"), "{detail}");
     assert!(detail.contains("telemetry=off (file)"), "{detail}");
+    assert!(!detail.contains("ann_backend"), "{detail}");
+    assert!(!detail.contains("fusion"), "{detail}");
     assert!(!detail.contains("log_level"), "{detail}");
 
     let mut rcmd = cairn_command(
@@ -331,10 +337,14 @@ fn report_and_doctor_config_echo_reads_config_file_and_omits_log_level() {
     );
     rcmd.env_remove("CAIRN_TELEMETRY");
     rcmd.env_remove("CAIRN_ANN_BACKEND");
+    rcmd.env_remove("CAIRN_FUSION");
+    rcmd.env_remove("CAIRN_WORKERS");
     let rout = rcmd.output().expect("report");
     let rstdout = String::from_utf8_lossy(&rout.stdout);
     let rparsed: Value = serde_json::from_str(&rstdout).expect("report json");
-    assert_eq!(rparsed["config"]["ann_backend"], json!("off (file)"));
+    assert_eq!(rparsed["config"]["workers"], json!("3 (file)"));
+    assert!(rparsed["config"].get("ann_backend").is_none());
+    assert!(rparsed["config"].get("fusion").is_none());
     assert_eq!(rparsed["config"]["telemetry"], json!("off (file)"));
     assert!(rparsed["config"].get("log_level").is_none());
 }
@@ -397,7 +407,9 @@ fn doctor_fails_foreign_db_warns_stale_model_and_honors_cairn_knowledge() {
              INSERT INTO files (id, repo_id, path, language) VALUES ('f', 'r', 'a.py', 'python');
              INSERT INTO symbols (id, file_id, name, kind) VALUES ('s', 'f', 'fn1', 'function');
              INSERT INTO embeddings (symbol_id, model, dim, vec, chunk) \
-                 VALUES ('s', 'server/127.0.0.1:8000/other-model', 2, X'0000803F00000000', 'fn1');",
+                 VALUES ('s', 'server/127.0.0.1:8000/other-model', 2, X'0000803F00000000', 'fn1');
+             INSERT INTO knowledge_embeddings (doc_id, chunk_index, model, dim, vec, chunk) \
+                 VALUES ('d', 0, 'server/127.0.0.1:8000/other-model', 2, X'0000803F00000000', 't');",
         )
         .expect("seed");
     }
@@ -424,11 +436,19 @@ fn doctor_fails_foreign_db_warns_stale_model_and_honors_cairn_knowledge() {
     assert!(run.ok(), "{}", run.report());
     let parsed: Value = serde_json::from_str(&run.stdout).expect("json");
     let checks = parsed["checks"].as_array().expect("checks");
-    let ann = checks.iter().find(|c| c["name"] == "ann").expect("ann");
-    assert_eq!(ann["status"], json!("WARN"), "{ann}");
-    assert!(
-        ann["detail"].as_str().unwrap_or("").contains("stale model"),
-        "{ann}"
+    assert!(checks.iter().all(|c| c["name"] != "ann"), "{checks:?}");
+    let embeddings = checks
+        .iter()
+        .find(|c| c["name"] == "embeddings")
+        .expect("embeddings");
+    assert_eq!(embeddings["status"], json!("WARN"), "{embeddings}");
+    assert_eq!(
+        embeddings["detail"],
+        json!(
+            "documents, knowledge or memories have vectors only for another model: \
+             server/127.0.0.1:8000/other-model; 1 stored code vectors are unused, \
+             `cairn index` drops them"
+        )
     );
     let mem = checks
         .iter()
@@ -1239,11 +1259,10 @@ fn uninstall_hooks_only_exits_nonzero_when_cairn_hook_cannot_be_removed() {
 }
 
 #[test]
-fn sync_records_embed_debt_when_embeddings_are_dropped() {
-    let fx = Fixture::new("sync-embed-debt");
+fn sync_drops_the_vectors_of_edited_symbols_and_records_no_debt() {
+    let fx = Fixture::new("sync-code-vectors");
     fx.build();
 
-    // Seed a hash-256-v1 embedding row for the indexed symbol so sync drops it on edit and records debt.
     {
         let conn = rusqlite::Connection::open(&fx.db).expect("open");
         let sym_id: String = conn
@@ -1277,18 +1296,15 @@ fn sync_records_embed_debt_when_embeddings_are_dropped() {
         None,
     );
     assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("awaiting embed"),
-        "sync must report embed debt when vectors are dropped: {}",
-        run.report()
-    );
+    assert!(!run.stdout.contains("awaiting embed"), "{}", run.report());
     let conn = rusqlite::Connection::open(&fx.db).expect("open");
-    let debt_events: i64 = conn
+    let left: (i64, i64) = conn
         .query_row(
-            "SELECT COUNT(*) FROM events WHERE name = 'embed_debt'",
+            "SELECT (SELECT COUNT(*) FROM embeddings),
+                    (SELECT COUNT(*) FROM events WHERE name = 'embed_debt')",
             [],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .expect("count debt");
-    assert!(debt_events > 0, "sync must write an embed_debt event");
+        .expect("count");
+    assert_eq!(left, (0, 0), "code vectors, embed_debt events");
 }

@@ -56,31 +56,6 @@
       <span class="badge badge-ok">model backend</span>
       {% endif %}
     {% endcall %}
-    {% call cards.card('Vector index') %}
-    <p class="card-value">{{ health.ann_configured }}{% if not health.ann_backend_enabled %} (unavailable){% endif %}</p>
-    <p class="muted">{{ health.ann_embedding_rows }} embeddings · model {{ health.ann_model }}</p>
-      {% if health.ann_index_exists is none %}
-      <p class="muted">no embeddings to index yet</p>
-      {% elif health.ann_index_exists %}
-      {#- index_row_count is defensive: a read failure (e.g. the vector
-          extension not loadable) returns None — report that honestly
-          instead of the literal "None rows". -#}
-      {% if health.ann_index_rows is none %}
-      <p class="muted">vec0 index present — row count unavailable</p>
-      {% else %}
-      <p class="muted">vec0 index: {{ health.ann_index_rows }} rows</p>
-      {% endif %}
-      {% else %}
-      <p class="muted">no vec0 index built</p>
-      {% endif %}
-    {% endcall %}
-    {% call cards.card('Reranker') %}
-      {% if health.reranker_available %}
-      <p class="card-value"><span class="badge badge-ok">available</span></p>
-      {% else %}
-      <p class="card-value"><span class="badge badge-warn">unavailable</span></p>
-      {% endif %}
-    {% endcall %}
   </div>
 </section>
 {% endblock %}

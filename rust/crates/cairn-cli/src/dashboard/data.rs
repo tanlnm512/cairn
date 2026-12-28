@@ -71,9 +71,7 @@ pub fn resolve_window(window: Option<&str>, now: f64) -> (String, Option<f64>) {
     }
 }
 
-/// Run a query and collect rows as JSON objects keyed by column name
-/// (BLOBs render as hex text; the only consumer that decodes them is the
-/// settings parity check).
+/// Run a query and collect rows as JSON objects keyed by column name (BLOBs render as hex text).
 pub(crate) fn query_rows(
     conn: &Connection,
     sql: &str,
@@ -133,7 +131,7 @@ fn bind(params: &[P]) -> Vec<&dyn rusqlite::ToSql> {
 
 // --- projects ---
 
-/// Project counts, freshness, and embedding status.
+/// Project counts and freshness.
 pub fn list_projects(conn: &Connection) -> Vec<Value> {
     let rows = query_rows(
         conn,
@@ -151,53 +149,8 @@ pub fn list_projects(conn: &Connection) -> Vec<Value> {
          ORDER BY r.name",
         &[],
     );
-    // Repo ids are TEXT; string keys throughout (never Value::to_string,
-    // which quotes strings).
-    let mut embedded_counts: std::collections::HashMap<String, i64> =
-        std::collections::HashMap::new();
-    for row in query_rows(
-        conn,
-        "SELECT f.repo_id AS repo_id, COUNT(DISTINCT e.symbol_id) AS embedded
-         FROM embeddings e
-         JOIN symbols s ON e.symbol_id = s.id
-         JOIN files f ON s.file_id = f.id
-         GROUP BY f.repo_id",
-        &[],
-    ) {
-        if let (Some(id), Some(count)) = (row["repo_id"].as_str(), row["embedded"].as_i64()) {
-            embedded_counts.insert(id.to_string(), count);
-        }
-    }
-    let mut models: std::collections::HashMap<String, Vec<Value>> =
-        std::collections::HashMap::new();
-    for row in query_rows(
-        conn,
-        "SELECT DISTINCT f.repo_id AS repo_id, e.model
-         FROM embeddings e
-         JOIN symbols s ON e.symbol_id = s.id
-         JOIN files f ON s.file_id = f.id
-         ORDER BY e.model",
-        &[],
-    ) {
-        if let Some(key) = row["repo_id"].as_str() {
-            models
-                .entry(key.to_string())
-                .or_default()
-                .push(row["model"].clone());
-        }
-    }
     let mut projects = Vec::new();
     for row in &rows {
-        let repo_key = row["id"].as_str().unwrap_or("").to_string();
-        let embedded = embedded_counts.get(&repo_key).copied().unwrap_or(0);
-        let symbol_count = row["symbol_count"].as_i64().unwrap_or(0);
-        let status = if embedded == 0 || symbol_count == 0 {
-            "not"
-        } else if embedded < symbol_count {
-            "partial"
-        } else {
-            "embedded"
-        };
         let last = if row["last_file_indexed"].is_null() {
             row["repo_indexed_at"].clone()
         } else {
@@ -212,8 +165,6 @@ pub fn list_projects(conn: &Connection) -> Vec<Value> {
             "symbol_count": row["symbol_count"],
             "edge_count": row["edge_count"],
             "last_indexed": last,
-            "embedding_status": status,
-            "embedding_models": models.get(&repo_key).cloned().unwrap_or_default(),
         }));
     }
     projects
@@ -420,20 +371,6 @@ pub fn current_model_stamp() -> Option<String> {
     }
 }
 
-fn vec0_table_name(model: &str) -> String {
-    let safe: String = model
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    format!("vec_{safe}")
-}
-
 /// Health display data while degrading unavailable reads to null/zero.
 pub fn get_health(conn: &Connection, db_path: &str) -> Value {
     let db_size_bytes = std::fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
@@ -453,34 +390,6 @@ pub fn get_health(conn: &Connection, db_path: &str) -> Value {
 
     let name = tools_search::backend_name();
     let hash_fallback = name == "local";
-    let ann_model = current_model_stamp();
-    let embedding_rows = ann_model
-        .as_deref()
-        .and_then(|model| {
-            scalar_i64(
-                conn,
-                "SELECT COUNT(*) FROM embeddings WHERE model = ?",
-                &[&model],
-            )
-        })
-        .unwrap_or(0);
-    let mut index_present: Option<bool> = None;
-    let mut index_rows: Option<i64> = None;
-    if embedding_rows > 0
-        && let Some(model) = &ann_model
-    {
-        let table = vec0_table_name(model);
-        let present = scalar_i64(
-            conn,
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
-            &[&table],
-        )
-        .unwrap_or(0);
-        index_present = Some(present > 0);
-        if present > 0 {
-            index_rows = scalar_i64(conn, &format!("SELECT COUNT(*) FROM \"{table}\""), &[]);
-        }
-    }
     let tool_metrics_rows = scalar_i64(conn, "SELECT COUNT(*) AS n FROM tool_metrics", &[]);
     let quality = crate::cmds_lifecycle::gather_quality(conn);
     let quality_empty_rate_pct = quality["empty_result_rate"]
@@ -492,15 +401,6 @@ pub fn get_health(conn: &Connection, db_path: &str) -> Value {
         "last_build_age": last_build_age.map(Value::from).unwrap_or(Value::Null),
         "embed_backend": name,
         "hash_fallback": hash_fallback,
-        "ann_configured": std::env::var("CAIRN_ANN_BACKEND")
-            .map(|v| v.trim().to_lowercase())
-            .unwrap_or_else(|_| "sqlite-vec".into()),
-        "ann_backend_enabled": tools_search::ann_backend_enabled(),
-        "ann_model": ann_model.map(Value::from).unwrap_or(Value::Null),
-        "ann_embedding_rows": embedding_rows,
-        "ann_index_exists": index_present.map(Value::from).unwrap_or(Value::Null),
-        "ann_index_rows": index_rows.map(Value::from).unwrap_or(Value::Null),
-        "reranker_available": tools_search::reranker_available(),
         "events_max_rows": retention_policy()["events_max_rows"].clone(),
         "build_runs_max_rows": retention_policy()["build_runs_max_rows"].clone(),
         "tool_metrics_max_rows": retention_policy()["tool_metrics_max_rows"].clone(),
@@ -1226,8 +1126,7 @@ mod tests {
                 target_id INTEGER, target_name TEXT, kind TEXT,
                 line INTEGER, resolution TEXT);
              CREATE TABLE repos (id INTEGER PRIMARY KEY, name TEXT, path TEXT,
-                language TEXT, indexed_at TEXT);
-             CREATE TABLE embeddings (symbol_id INTEGER, model TEXT, embedded_at TEXT);",
+                language TEXT, indexed_at TEXT);",
         )
         .unwrap();
         conn

@@ -284,7 +284,7 @@ pub(super) fn config(args: ConfigArgs) -> ExitCode {
     );
 
     // Embedding backend line: real backend vs the hash fallback.
-    let env = cairn_query::tools_search::semantic_env(None);
+    let env = cairn_query::tools_search::semantic_env();
     match env.backend {
         cairn_query::tools_search::EffectiveBackend::Unavailable => {
             println!("embed:      unusable backend (embedding backend unavailable)");
@@ -296,7 +296,7 @@ pub(super) fn config(args: ConfigArgs) -> ExitCode {
                     env.model
                 );
                 println!(
-                    "            for real vectors: CAIRN_EMBED_BACKEND=omlx | ollama | server (+ CAIRN_EMBED_BASE_URL)"
+                    "            for real vectors of documents, knowledge and memories: CAIRN_EMBED_BACKEND=omlx | ollama | server (+ CAIRN_EMBED_BASE_URL)"
                 );
             } else if backend == cairn_query::tools_search::EffectiveBackend::Hash {
                 println!("embed:      {}  (CAIRN_EMBED_BACKEND=hash)", env.model);

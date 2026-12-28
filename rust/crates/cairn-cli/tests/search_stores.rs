@@ -5,6 +5,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
+use cairn_query::tools_search::{HASH_MODEL, floats_to_blob, hash_vec};
 use common::{Run, run_cairn};
 use serde_json::{Value, json};
 
@@ -36,16 +37,22 @@ impl Home {
         run
     }
 
-    /// A registered workspace holding `word`'s function, document and memory;
-    /// its symbols are embedded when `vectors`. Returns `(workspace, store)`.
+    /// A registered workspace holding `word`'s functions, document and memory,
+    /// with stored code vectors when `vectors`. Returns `(workspace, store)`.
     fn workspace(&self, name: &str, word: &str, vectors: bool) -> (String, PathBuf) {
+        let source =
+            format!("def {word}_post():\n    return 1\n\n\ndef {word}_{name}():\n    return 2\n");
+        let (workspace, db) = self.registered(name, &source, word);
+        if vectors {
+            store_code_vectors(&db, &format!("{word} post"));
+        }
+        (workspace, db)
+    }
+
+    fn registered(&self, name: &str, source: &str, word: &str) -> (String, PathBuf) {
         let root = self.dir.join(name);
         std::fs::create_dir_all(root.join("repo/.git")).expect("repo marker");
-        std::fs::write(
-            root.join(format!("repo/{name}.py")),
-            format!("def {word}_post():\n    return 1\n\n\ndef {word}_{name}():\n    return 2\n"),
-        )
-        .expect("source");
+        std::fs::write(root.join(format!("repo/{name}.py")), source).expect("source");
         std::fs::create_dir_all(root.join("docs")).expect("docs");
         std::fs::write(
             root.join("docs/guide.md"),
@@ -54,9 +61,6 @@ impl Home {
         .expect("document");
         let root_text = root.to_str().expect("utf8 root").to_string();
         self.ok(&root, &["build", "--workspace", &root_text]);
-        if vectors {
-            self.ok(&root, &["embed"]);
-        }
         self.ok(&root, &["wiki", "import", "docs"]);
         let config: Value =
             serde_json::from_str(&self.ok(&root, &["config", "--json"]).stdout).expect("config");
@@ -87,6 +91,20 @@ impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// Give every symbol of `db` the hash vector of `text`.
+fn store_code_vectors(db: &Path, text: &str) {
+    let vector: Vec<f32> = hash_vec(text).into_iter().map(|x| x as f32).collect();
+    let stored = rusqlite::Connection::open(db)
+        .expect("store")
+        .execute(
+            "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk) \
+             SELECT id, ?1, ?2, ?3, name FROM symbols",
+            rusqlite::params![HASH_MODEL, vector.len() as i64, floats_to_blob(&vector)],
+        )
+        .expect("code vectors");
+    assert!(stored > 0, "no symbol in {}", db.display());
 }
 
 fn json_of(run: &Run) -> Value {
@@ -171,6 +189,46 @@ fn all_stores_merges_code_hits_and_names_each_workspace() {
         .map(|hit| hit["workspace"].as_str().expect("workspace").to_string())
         .collect();
     assert_eq!(listed, shown);
+    assert_eq!(doc["errors"], json!({}));
+}
+
+#[test]
+fn all_stores_finds_several_words_in_each_store() {
+    let home = Home::new("stores-words");
+    let source = "def deleteArticle():\n    return 1\n";
+    let (alpha, alpha_db) = home.registered("alpha", source, "ledger");
+    let (beta, _) = home.registered("beta", source, "ledger");
+    store_code_vectors(&alpha_db, "delete article");
+
+    let run = home.search(&[
+        "delete article",
+        "--all-stores",
+        "--scope",
+        "code",
+        "--json",
+    ]);
+    assert_eq!(run.code, Some(0), "{}", run.report());
+    let doc = json_of(&run);
+    let mut found: Vec<(&str, &str, &Value)> = hits(&doc)
+        .iter()
+        .map(|hit| {
+            (
+                hit["workspace"].as_str().expect("workspace"),
+                hit["name"].as_str().expect("name"),
+                &hit["via"],
+            )
+        })
+        .collect();
+    found.sort_by_key(|(workspace, ..)| *workspace);
+    let keyword = json!(["keyword"]);
+    assert_eq!(
+        found,
+        [
+            (alpha.as_str(), "deleteArticle", &keyword),
+            (beta.as_str(), "deleteArticle", &keyword),
+        ],
+        "{doc}"
+    );
     assert_eq!(doc["errors"], json!({}));
 }
 

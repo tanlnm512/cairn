@@ -1,0 +1,5291 @@
+[
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "delete"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0238,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000a",
+          "title": "function delete_comment",
+          "location": "shop/articles.py:45  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comment",
+          "qualified_name": "delete_comment",
+          "file_path": "shop/articles.py",
+          "line": 45,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "delete"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0238,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000a",
+          "title": "function delete_comment",
+          "location": "shop/articles.py:45  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comment",
+          "qualified_name": "delete_comment",
+          "file_path": "shop/articles.py",
+          "line": 45,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "article",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0204,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000043",
+          "title": "interface article-client.ArticleSummary",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "interface",
+          "name": "ArticleSummary",
+          "qualified_name": "article-client.ArticleSummary",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000044",
+          "title": "type article-client.ArticleState",
+          "location": "web/article-client.ts:6  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "type",
+          "name": "ArticleState",
+          "qualified_name": "article-client.ArticleState",
+          "file_path": "web/article-client.ts",
+          "line": 6,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000045",
+          "title": "enum article-client.ArticleSort",
+          "location": "web/article-client.ts:8  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "enum",
+          "name": "ArticleSort",
+          "qualified_name": "article-client.ArticleSort",
+          "file_path": "web/article-client.ts",
+          "line": 8,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000048",
+          "title": "class article-client.ArticleClient",
+          "location": "web/article-client.ts:21  [repo]",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleClient",
+          "qualified_name": "article-client.ArticleClient",
+          "file_path": "web/article-client.ts",
+          "line": 21,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002d",
+          "title": "method ArticleStore.save_article",
+          "location": "shop/store.py:11  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "save_article",
+          "qualified_name": "ArticleStore.save_article",
+          "file_path": "shop/store.py",
+          "line": 11,
+          "repo": "repo"
+        },
+        {
+          "rank": 7,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002e",
+          "title": "method ArticleStore.load_article",
+          "location": "shop/store.py:14  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "load_article",
+          "qualified_name": "ArticleStore.load_article",
+          "file_path": "shop/store.py",
+          "line": 14,
+          "repo": "repo"
+        },
+        {
+          "rank": 8,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002f",
+          "title": "method ArticleStore.drop_article",
+          "location": "shop/store.py:17  [repo]",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_article",
+          "qualified_name": "ArticleStore.drop_article",
+          "file_path": "shop/store.py",
+          "line": 17,
+          "repo": "repo"
+        },
+        {
+          "rank": 9,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000b",
+          "title": "module shop.articles",
+          "location": "shop/articles.py:1  [repo]",
+          "score": 0.0147,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "articles",
+          "qualified_name": "shop.articles",
+          "file_path": "shop/articles.py",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 10,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0145,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 11,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000032",
+          "title": "function count_articles",
+          "location": "shop/store.py:29  [repo]",
+          "score": 0.0143,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "count_articles",
+          "qualified_name": "count_articles",
+          "file_path": "shop/store.py",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 12,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000046",
+          "title": "variable article-client.ARTICLE_PAGE_SIZE",
+          "location": "web/article-client.ts:13  [repo]",
+          "score": 0.0141,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "variable",
+          "name": "ARTICLE_PAGE_SIZE",
+          "qualified_name": "article-client.ARTICLE_PAGE_SIZE",
+          "file_path": "web/article-client.ts",
+          "line": 13,
+          "repo": "repo"
+        },
+        {
+          "rank": 13,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000004",
+          "title": "method ArticleService.create_article",
+          "location": "shop/articles.py:10  [repo]",
+          "score": 0.0139,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "create_article",
+          "qualified_name": "ArticleService.create_article",
+          "file_path": "shop/articles.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 14,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0137,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 15,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000006",
+          "title": "method ArticleService.find_article",
+          "location": "shop/articles.py:23  [repo]",
+          "score": 0.0135,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "find_article",
+          "qualified_name": "ArticleService.find_article",
+          "file_path": "shop/articles.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 16,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0133,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 17,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000049",
+          "title": "method article-client.ArticleClient.constructor",
+          "location": "web/article-client.ts:22  [repo]",
+          "score": 0.0132,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "constructor",
+          "qualified_name": "article-client.ArticleClient.constructor",
+          "file_path": "web/article-client.ts",
+          "line": 22,
+          "repo": "repo"
+        },
+        {
+          "rank": 18,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004a",
+          "title": "method article-client.ArticleClient.fetchArticles",
+          "location": "web/article-client.ts:25  [repo]",
+          "score": 0.013,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "fetchArticles",
+          "qualified_name": "article-client.ArticleClient.fetchArticles",
+          "file_path": "web/article-client.ts",
+          "line": 25,
+          "repo": "repo"
+        },
+        {
+          "rank": 19,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0128,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 20,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004c",
+          "title": "method article-client.ArticleClient.request",
+          "location": "web/article-client.ts:33  [repo]",
+          "score": 0.0127,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "request",
+          "qualified_name": "article-client.ArticleClient.request",
+          "file_path": "web/article-client.ts",
+          "line": 33,
+          "repo": "repo"
+        },
+        {
+          "rank": 21,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004e",
+          "title": "module web.article-client",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0125,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "article-client",
+          "qualified_name": "web.article-client",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 22,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002b",
+          "title": "class ArticleStore",
+          "location": "shop/store.py:4  [repo]",
+          "score": 0.0123,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleStore",
+          "qualified_name": "ArticleStore",
+          "file_path": "shop/store.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 23,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000003",
+          "title": "method ArticleService.__init__",
+          "location": "shop/articles.py:7  [repo]",
+          "score": 0.012,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleService.__init__",
+          "file_path": "shop/articles.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 24,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002c",
+          "title": "method ArticleStore.__init__",
+          "location": "shop/store.py:7  [repo]",
+          "score": 0.0119,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleStore.__init__",
+          "file_path": "shop/store.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 25,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000022",
+          "title": "function archive_old_articles",
+          "location": "shop/cleanup.py:10  [repo]",
+          "score": 0.0118,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "archive_old_articles",
+          "qualified_name": "archive_old_articles",
+          "file_path": "shop/cleanup.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 26,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0116,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 27,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004d",
+          "title": "function article-client.formatArticleTitle",
+          "location": "web/article-client.ts:40  [repo]",
+          "score": 0.0115,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "formatArticleTitle",
+          "qualified_name": "article-client.formatArticleTitle",
+          "file_path": "web/article-client.ts",
+          "line": 40,
+          "repo": "repo"
+        },
+        {
+          "rank": 28,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000030",
+          "title": "method ArticleStore.comments_of",
+          "location": "shop/store.py:20  [repo]",
+          "score": 0.0114,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "comments_of",
+          "qualified_name": "ArticleStore.comments_of",
+          "file_path": "shop/store.py",
+          "line": 20,
+          "repo": "repo"
+        },
+        {
+          "rank": 29,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000031",
+          "title": "method ArticleStore.drop_comment",
+          "location": "shop/store.py:23  [repo]",
+          "score": 0.0112,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_comment",
+          "qualified_name": "ArticleStore.drop_comment",
+          "file_path": "shop/store.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 30,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0111,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 31,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.011,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "article",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0204,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000043",
+          "title": "interface article-client.ArticleSummary",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "interface",
+          "name": "ArticleSummary",
+          "qualified_name": "article-client.ArticleSummary",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000044",
+          "title": "type article-client.ArticleState",
+          "location": "web/article-client.ts:6  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "type",
+          "name": "ArticleState",
+          "qualified_name": "article-client.ArticleState",
+          "file_path": "web/article-client.ts",
+          "line": 6,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000045",
+          "title": "enum article-client.ArticleSort",
+          "location": "web/article-client.ts:8  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "enum",
+          "name": "ArticleSort",
+          "qualified_name": "article-client.ArticleSort",
+          "file_path": "web/article-client.ts",
+          "line": 8,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000048",
+          "title": "class article-client.ArticleClient",
+          "location": "web/article-client.ts:21  [repo]",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleClient",
+          "qualified_name": "article-client.ArticleClient",
+          "file_path": "web/article-client.ts",
+          "line": 21,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002d",
+          "title": "method ArticleStore.save_article",
+          "location": "shop/store.py:11  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "save_article",
+          "qualified_name": "ArticleStore.save_article",
+          "file_path": "shop/store.py",
+          "line": 11,
+          "repo": "repo"
+        },
+        {
+          "rank": 7,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002e",
+          "title": "method ArticleStore.load_article",
+          "location": "shop/store.py:14  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "load_article",
+          "qualified_name": "ArticleStore.load_article",
+          "file_path": "shop/store.py",
+          "line": 14,
+          "repo": "repo"
+        },
+        {
+          "rank": 8,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002f",
+          "title": "method ArticleStore.drop_article",
+          "location": "shop/store.py:17  [repo]",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_article",
+          "qualified_name": "ArticleStore.drop_article",
+          "file_path": "shop/store.py",
+          "line": 17,
+          "repo": "repo"
+        },
+        {
+          "rank": 9,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000b",
+          "title": "module shop.articles",
+          "location": "shop/articles.py:1  [repo]",
+          "score": 0.0147,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "articles",
+          "qualified_name": "shop.articles",
+          "file_path": "shop/articles.py",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 10,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0145,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 11,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000032",
+          "title": "function count_articles",
+          "location": "shop/store.py:29  [repo]",
+          "score": 0.0143,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "count_articles",
+          "qualified_name": "count_articles",
+          "file_path": "shop/store.py",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 12,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000046",
+          "title": "variable article-client.ARTICLE_PAGE_SIZE",
+          "location": "web/article-client.ts:13  [repo]",
+          "score": 0.0141,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "variable",
+          "name": "ARTICLE_PAGE_SIZE",
+          "qualified_name": "article-client.ARTICLE_PAGE_SIZE",
+          "file_path": "web/article-client.ts",
+          "line": 13,
+          "repo": "repo"
+        },
+        {
+          "rank": 13,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000004",
+          "title": "method ArticleService.create_article",
+          "location": "shop/articles.py:10  [repo]",
+          "score": 0.0139,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "create_article",
+          "qualified_name": "ArticleService.create_article",
+          "file_path": "shop/articles.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 14,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0137,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 15,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000006",
+          "title": "method ArticleService.find_article",
+          "location": "shop/articles.py:23  [repo]",
+          "score": 0.0135,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "find_article",
+          "qualified_name": "ArticleService.find_article",
+          "file_path": "shop/articles.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 16,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0133,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 17,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000049",
+          "title": "method article-client.ArticleClient.constructor",
+          "location": "web/article-client.ts:22  [repo]",
+          "score": 0.0132,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "constructor",
+          "qualified_name": "article-client.ArticleClient.constructor",
+          "file_path": "web/article-client.ts",
+          "line": 22,
+          "repo": "repo"
+        },
+        {
+          "rank": 18,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004a",
+          "title": "method article-client.ArticleClient.fetchArticles",
+          "location": "web/article-client.ts:25  [repo]",
+          "score": 0.013,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "fetchArticles",
+          "qualified_name": "article-client.ArticleClient.fetchArticles",
+          "file_path": "web/article-client.ts",
+          "line": 25,
+          "repo": "repo"
+        },
+        {
+          "rank": 19,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0128,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 20,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004c",
+          "title": "method article-client.ArticleClient.request",
+          "location": "web/article-client.ts:33  [repo]",
+          "score": 0.0127,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "request",
+          "qualified_name": "article-client.ArticleClient.request",
+          "file_path": "web/article-client.ts",
+          "line": 33,
+          "repo": "repo"
+        },
+        {
+          "rank": 21,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004e",
+          "title": "module web.article-client",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0125,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "article-client",
+          "qualified_name": "web.article-client",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 22,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002b",
+          "title": "class ArticleStore",
+          "location": "shop/store.py:4  [repo]",
+          "score": 0.0123,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleStore",
+          "qualified_name": "ArticleStore",
+          "file_path": "shop/store.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 23,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000003",
+          "title": "method ArticleService.__init__",
+          "location": "shop/articles.py:7  [repo]",
+          "score": 0.012,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleService.__init__",
+          "file_path": "shop/articles.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 24,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002c",
+          "title": "method ArticleStore.__init__",
+          "location": "shop/store.py:7  [repo]",
+          "score": 0.0119,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleStore.__init__",
+          "file_path": "shop/store.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 25,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000022",
+          "title": "function archive_old_articles",
+          "location": "shop/cleanup.py:10  [repo]",
+          "score": 0.0118,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "archive_old_articles",
+          "qualified_name": "archive_old_articles",
+          "file_path": "shop/cleanup.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 26,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0116,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 27,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004d",
+          "title": "function article-client.formatArticleTitle",
+          "location": "web/article-client.ts:40  [repo]",
+          "score": 0.0115,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "formatArticleTitle",
+          "qualified_name": "article-client.formatArticleTitle",
+          "file_path": "web/article-client.ts",
+          "line": 40,
+          "repo": "repo"
+        },
+        {
+          "rank": 28,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000030",
+          "title": "method ArticleStore.comments_of",
+          "location": "shop/store.py:20  [repo]",
+          "score": 0.0114,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "comments_of",
+          "qualified_name": "ArticleStore.comments_of",
+          "file_path": "shop/store.py",
+          "line": 20,
+          "repo": "repo"
+        },
+        {
+          "rank": 29,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000031",
+          "title": "method ArticleStore.drop_comment",
+          "location": "shop/store.py:23  [repo]",
+          "score": 0.0112,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_comment",
+          "qualified_name": "ArticleStore.drop_comment",
+          "file_path": "shop/store.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 30,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0111,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 31,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.011,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "publish"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "publish",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "publish"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "publish",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "deleteArticle"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "deleteArticle",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "deleteArticle"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "deleteArticle",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "delete_article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete_article",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0243,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "delete_article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete_article",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0243,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "parseHTTPRequest"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "parseHTTPRequest",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "parseHTTPRequest"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "parseHTTPRequest",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0328,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "ArticleService.delete_article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "ArticleService.delete_article",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "ArticleService.delete_article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "ArticleService.delete_article",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "ArticleClient.deleteArticle"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "ArticleClient.deleteArticle",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "ArticleClient.deleteArticle"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "ArticleClient.deleteArticle",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0328,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000048",
+          "title": "class article-client.ArticleClient",
+          "location": "web/article-client.ts:21  [repo]",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleClient",
+          "qualified_name": "article-client.ArticleClient",
+          "file_path": "web/article-client.ts",
+          "line": 21,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "delete*"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete*",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0238,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000a",
+          "title": "function delete_comment",
+          "location": "shop/articles.py:45  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comment",
+          "qualified_name": "delete_comment",
+          "file_path": "shop/articles.py",
+          "line": 45,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "delete*"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete*",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0238,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000a",
+          "title": "function delete_comment",
+          "location": "shop/articles.py:45  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comment",
+          "qualified_name": "delete_comment",
+          "file_path": "shop/articles.py",
+          "line": 45,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "*Article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "*Article",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0204,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000043",
+          "title": "interface article-client.ArticleSummary",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "interface",
+          "name": "ArticleSummary",
+          "qualified_name": "article-client.ArticleSummary",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000044",
+          "title": "type article-client.ArticleState",
+          "location": "web/article-client.ts:6  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "type",
+          "name": "ArticleState",
+          "qualified_name": "article-client.ArticleState",
+          "file_path": "web/article-client.ts",
+          "line": 6,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000045",
+          "title": "enum article-client.ArticleSort",
+          "location": "web/article-client.ts:8  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "enum",
+          "name": "ArticleSort",
+          "qualified_name": "article-client.ArticleSort",
+          "file_path": "web/article-client.ts",
+          "line": 8,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000048",
+          "title": "class article-client.ArticleClient",
+          "location": "web/article-client.ts:21  [repo]",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleClient",
+          "qualified_name": "article-client.ArticleClient",
+          "file_path": "web/article-client.ts",
+          "line": 21,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002d",
+          "title": "method ArticleStore.save_article",
+          "location": "shop/store.py:11  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "save_article",
+          "qualified_name": "ArticleStore.save_article",
+          "file_path": "shop/store.py",
+          "line": 11,
+          "repo": "repo"
+        },
+        {
+          "rank": 7,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002e",
+          "title": "method ArticleStore.load_article",
+          "location": "shop/store.py:14  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "load_article",
+          "qualified_name": "ArticleStore.load_article",
+          "file_path": "shop/store.py",
+          "line": 14,
+          "repo": "repo"
+        },
+        {
+          "rank": 8,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002f",
+          "title": "method ArticleStore.drop_article",
+          "location": "shop/store.py:17  [repo]",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_article",
+          "qualified_name": "ArticleStore.drop_article",
+          "file_path": "shop/store.py",
+          "line": 17,
+          "repo": "repo"
+        },
+        {
+          "rank": 9,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000b",
+          "title": "module shop.articles",
+          "location": "shop/articles.py:1  [repo]",
+          "score": 0.0147,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "articles",
+          "qualified_name": "shop.articles",
+          "file_path": "shop/articles.py",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 10,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0145,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 11,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000032",
+          "title": "function count_articles",
+          "location": "shop/store.py:29  [repo]",
+          "score": 0.0143,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "count_articles",
+          "qualified_name": "count_articles",
+          "file_path": "shop/store.py",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 12,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000046",
+          "title": "variable article-client.ARTICLE_PAGE_SIZE",
+          "location": "web/article-client.ts:13  [repo]",
+          "score": 0.0141,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "variable",
+          "name": "ARTICLE_PAGE_SIZE",
+          "qualified_name": "article-client.ARTICLE_PAGE_SIZE",
+          "file_path": "web/article-client.ts",
+          "line": 13,
+          "repo": "repo"
+        },
+        {
+          "rank": 13,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000004",
+          "title": "method ArticleService.create_article",
+          "location": "shop/articles.py:10  [repo]",
+          "score": 0.0139,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "create_article",
+          "qualified_name": "ArticleService.create_article",
+          "file_path": "shop/articles.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 14,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0137,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 15,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000006",
+          "title": "method ArticleService.find_article",
+          "location": "shop/articles.py:23  [repo]",
+          "score": 0.0135,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "find_article",
+          "qualified_name": "ArticleService.find_article",
+          "file_path": "shop/articles.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 16,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0133,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 17,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000049",
+          "title": "method article-client.ArticleClient.constructor",
+          "location": "web/article-client.ts:22  [repo]",
+          "score": 0.0132,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "constructor",
+          "qualified_name": "article-client.ArticleClient.constructor",
+          "file_path": "web/article-client.ts",
+          "line": 22,
+          "repo": "repo"
+        },
+        {
+          "rank": 18,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004a",
+          "title": "method article-client.ArticleClient.fetchArticles",
+          "location": "web/article-client.ts:25  [repo]",
+          "score": 0.013,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "fetchArticles",
+          "qualified_name": "article-client.ArticleClient.fetchArticles",
+          "file_path": "web/article-client.ts",
+          "line": 25,
+          "repo": "repo"
+        },
+        {
+          "rank": 19,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0128,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 20,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004c",
+          "title": "method article-client.ArticleClient.request",
+          "location": "web/article-client.ts:33  [repo]",
+          "score": 0.0127,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "request",
+          "qualified_name": "article-client.ArticleClient.request",
+          "file_path": "web/article-client.ts",
+          "line": 33,
+          "repo": "repo"
+        },
+        {
+          "rank": 21,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004e",
+          "title": "module web.article-client",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0125,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "article-client",
+          "qualified_name": "web.article-client",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 22,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002b",
+          "title": "class ArticleStore",
+          "location": "shop/store.py:4  [repo]",
+          "score": 0.0123,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleStore",
+          "qualified_name": "ArticleStore",
+          "file_path": "shop/store.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 23,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000003",
+          "title": "method ArticleService.__init__",
+          "location": "shop/articles.py:7  [repo]",
+          "score": 0.012,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleService.__init__",
+          "file_path": "shop/articles.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 24,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002c",
+          "title": "method ArticleStore.__init__",
+          "location": "shop/store.py:7  [repo]",
+          "score": 0.0119,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleStore.__init__",
+          "file_path": "shop/store.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 25,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000022",
+          "title": "function archive_old_articles",
+          "location": "shop/cleanup.py:10  [repo]",
+          "score": 0.0118,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "archive_old_articles",
+          "qualified_name": "archive_old_articles",
+          "file_path": "shop/cleanup.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 26,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0116,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 27,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004d",
+          "title": "function article-client.formatArticleTitle",
+          "location": "web/article-client.ts:40  [repo]",
+          "score": 0.0115,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "formatArticleTitle",
+          "qualified_name": "article-client.formatArticleTitle",
+          "file_path": "web/article-client.ts",
+          "line": 40,
+          "repo": "repo"
+        },
+        {
+          "rank": 28,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000030",
+          "title": "method ArticleStore.comments_of",
+          "location": "shop/store.py:20  [repo]",
+          "score": 0.0114,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "comments_of",
+          "qualified_name": "ArticleStore.comments_of",
+          "file_path": "shop/store.py",
+          "line": 20,
+          "repo": "repo"
+        },
+        {
+          "rank": 29,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000031",
+          "title": "method ArticleStore.drop_comment",
+          "location": "shop/store.py:23  [repo]",
+          "score": 0.0112,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_comment",
+          "qualified_name": "ArticleStore.drop_comment",
+          "file_path": "shop/store.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 30,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0111,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 31,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.011,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "*Article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "*Article",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0204,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000043",
+          "title": "interface article-client.ArticleSummary",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "interface",
+          "name": "ArticleSummary",
+          "qualified_name": "article-client.ArticleSummary",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000044",
+          "title": "type article-client.ArticleState",
+          "location": "web/article-client.ts:6  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "type",
+          "name": "ArticleState",
+          "qualified_name": "article-client.ArticleState",
+          "file_path": "web/article-client.ts",
+          "line": 6,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000045",
+          "title": "enum article-client.ArticleSort",
+          "location": "web/article-client.ts:8  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "enum",
+          "name": "ArticleSort",
+          "qualified_name": "article-client.ArticleSort",
+          "file_path": "web/article-client.ts",
+          "line": 8,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000048",
+          "title": "class article-client.ArticleClient",
+          "location": "web/article-client.ts:21  [repo]",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleClient",
+          "qualified_name": "article-client.ArticleClient",
+          "file_path": "web/article-client.ts",
+          "line": 21,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002d",
+          "title": "method ArticleStore.save_article",
+          "location": "shop/store.py:11  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "save_article",
+          "qualified_name": "ArticleStore.save_article",
+          "file_path": "shop/store.py",
+          "line": 11,
+          "repo": "repo"
+        },
+        {
+          "rank": 7,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002e",
+          "title": "method ArticleStore.load_article",
+          "location": "shop/store.py:14  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "load_article",
+          "qualified_name": "ArticleStore.load_article",
+          "file_path": "shop/store.py",
+          "line": 14,
+          "repo": "repo"
+        },
+        {
+          "rank": 8,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002f",
+          "title": "method ArticleStore.drop_article",
+          "location": "shop/store.py:17  [repo]",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_article",
+          "qualified_name": "ArticleStore.drop_article",
+          "file_path": "shop/store.py",
+          "line": 17,
+          "repo": "repo"
+        },
+        {
+          "rank": 9,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000b",
+          "title": "module shop.articles",
+          "location": "shop/articles.py:1  [repo]",
+          "score": 0.0147,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "articles",
+          "qualified_name": "shop.articles",
+          "file_path": "shop/articles.py",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 10,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0145,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 11,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000032",
+          "title": "function count_articles",
+          "location": "shop/store.py:29  [repo]",
+          "score": 0.0143,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "count_articles",
+          "qualified_name": "count_articles",
+          "file_path": "shop/store.py",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 12,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000046",
+          "title": "variable article-client.ARTICLE_PAGE_SIZE",
+          "location": "web/article-client.ts:13  [repo]",
+          "score": 0.0141,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "variable",
+          "name": "ARTICLE_PAGE_SIZE",
+          "qualified_name": "article-client.ARTICLE_PAGE_SIZE",
+          "file_path": "web/article-client.ts",
+          "line": 13,
+          "repo": "repo"
+        },
+        {
+          "rank": 13,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000004",
+          "title": "method ArticleService.create_article",
+          "location": "shop/articles.py:10  [repo]",
+          "score": 0.0139,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "create_article",
+          "qualified_name": "ArticleService.create_article",
+          "file_path": "shop/articles.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 14,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0137,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 15,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000006",
+          "title": "method ArticleService.find_article",
+          "location": "shop/articles.py:23  [repo]",
+          "score": 0.0135,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "find_article",
+          "qualified_name": "ArticleService.find_article",
+          "file_path": "shop/articles.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 16,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0133,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 17,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000049",
+          "title": "method article-client.ArticleClient.constructor",
+          "location": "web/article-client.ts:22  [repo]",
+          "score": 0.0132,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "constructor",
+          "qualified_name": "article-client.ArticleClient.constructor",
+          "file_path": "web/article-client.ts",
+          "line": 22,
+          "repo": "repo"
+        },
+        {
+          "rank": 18,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004a",
+          "title": "method article-client.ArticleClient.fetchArticles",
+          "location": "web/article-client.ts:25  [repo]",
+          "score": 0.013,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "fetchArticles",
+          "qualified_name": "article-client.ArticleClient.fetchArticles",
+          "file_path": "web/article-client.ts",
+          "line": 25,
+          "repo": "repo"
+        },
+        {
+          "rank": 19,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0128,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 20,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004c",
+          "title": "method article-client.ArticleClient.request",
+          "location": "web/article-client.ts:33  [repo]",
+          "score": 0.0127,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "request",
+          "qualified_name": "article-client.ArticleClient.request",
+          "file_path": "web/article-client.ts",
+          "line": 33,
+          "repo": "repo"
+        },
+        {
+          "rank": 21,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004e",
+          "title": "module web.article-client",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0125,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "article-client",
+          "qualified_name": "web.article-client",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 22,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002b",
+          "title": "class ArticleStore",
+          "location": "shop/store.py:4  [repo]",
+          "score": 0.0123,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleStore",
+          "qualified_name": "ArticleStore",
+          "file_path": "shop/store.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 23,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000003",
+          "title": "method ArticleService.__init__",
+          "location": "shop/articles.py:7  [repo]",
+          "score": 0.012,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleService.__init__",
+          "file_path": "shop/articles.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 24,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002c",
+          "title": "method ArticleStore.__init__",
+          "location": "shop/store.py:7  [repo]",
+          "score": 0.0119,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleStore.__init__",
+          "file_path": "shop/store.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 25,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000022",
+          "title": "function archive_old_articles",
+          "location": "shop/cleanup.py:10  [repo]",
+          "score": 0.0118,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "archive_old_articles",
+          "qualified_name": "archive_old_articles",
+          "file_path": "shop/cleanup.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 26,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0116,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 27,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004d",
+          "title": "function article-client.formatArticleTitle",
+          "location": "web/article-client.ts:40  [repo]",
+          "score": 0.0115,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "formatArticleTitle",
+          "qualified_name": "article-client.formatArticleTitle",
+          "file_path": "web/article-client.ts",
+          "line": 40,
+          "repo": "repo"
+        },
+        {
+          "rank": 28,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000030",
+          "title": "method ArticleStore.comments_of",
+          "location": "shop/store.py:20  [repo]",
+          "score": 0.0114,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "comments_of",
+          "qualified_name": "ArticleStore.comments_of",
+          "file_path": "shop/store.py",
+          "line": 20,
+          "repo": "repo"
+        },
+        {
+          "rank": 29,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000031",
+          "title": "method ArticleStore.drop_comment",
+          "location": "shop/store.py:23  [repo]",
+          "score": 0.0112,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_comment",
+          "qualified_name": "ArticleStore.drop_comment",
+          "file_path": "shop/store.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 30,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0111,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 31,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.011,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "*_article*"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "*_article*",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0204,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000043",
+          "title": "interface article-client.ArticleSummary",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "interface",
+          "name": "ArticleSummary",
+          "qualified_name": "article-client.ArticleSummary",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000044",
+          "title": "type article-client.ArticleState",
+          "location": "web/article-client.ts:6  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "type",
+          "name": "ArticleState",
+          "qualified_name": "article-client.ArticleState",
+          "file_path": "web/article-client.ts",
+          "line": 6,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000045",
+          "title": "enum article-client.ArticleSort",
+          "location": "web/article-client.ts:8  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "enum",
+          "name": "ArticleSort",
+          "qualified_name": "article-client.ArticleSort",
+          "file_path": "web/article-client.ts",
+          "line": 8,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000048",
+          "title": "class article-client.ArticleClient",
+          "location": "web/article-client.ts:21  [repo]",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleClient",
+          "qualified_name": "article-client.ArticleClient",
+          "file_path": "web/article-client.ts",
+          "line": 21,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002d",
+          "title": "method ArticleStore.save_article",
+          "location": "shop/store.py:11  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "save_article",
+          "qualified_name": "ArticleStore.save_article",
+          "file_path": "shop/store.py",
+          "line": 11,
+          "repo": "repo"
+        },
+        {
+          "rank": 7,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002e",
+          "title": "method ArticleStore.load_article",
+          "location": "shop/store.py:14  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "load_article",
+          "qualified_name": "ArticleStore.load_article",
+          "file_path": "shop/store.py",
+          "line": 14,
+          "repo": "repo"
+        },
+        {
+          "rank": 8,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002f",
+          "title": "method ArticleStore.drop_article",
+          "location": "shop/store.py:17  [repo]",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_article",
+          "qualified_name": "ArticleStore.drop_article",
+          "file_path": "shop/store.py",
+          "line": 17,
+          "repo": "repo"
+        },
+        {
+          "rank": 9,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000b",
+          "title": "module shop.articles",
+          "location": "shop/articles.py:1  [repo]",
+          "score": 0.0147,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "articles",
+          "qualified_name": "shop.articles",
+          "file_path": "shop/articles.py",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 10,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0145,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 11,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000032",
+          "title": "function count_articles",
+          "location": "shop/store.py:29  [repo]",
+          "score": 0.0143,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "count_articles",
+          "qualified_name": "count_articles",
+          "file_path": "shop/store.py",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 12,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000046",
+          "title": "variable article-client.ARTICLE_PAGE_SIZE",
+          "location": "web/article-client.ts:13  [repo]",
+          "score": 0.0141,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "variable",
+          "name": "ARTICLE_PAGE_SIZE",
+          "qualified_name": "article-client.ARTICLE_PAGE_SIZE",
+          "file_path": "web/article-client.ts",
+          "line": 13,
+          "repo": "repo"
+        },
+        {
+          "rank": 13,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000004",
+          "title": "method ArticleService.create_article",
+          "location": "shop/articles.py:10  [repo]",
+          "score": 0.0139,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "create_article",
+          "qualified_name": "ArticleService.create_article",
+          "file_path": "shop/articles.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 14,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0137,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 15,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000006",
+          "title": "method ArticleService.find_article",
+          "location": "shop/articles.py:23  [repo]",
+          "score": 0.0135,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "find_article",
+          "qualified_name": "ArticleService.find_article",
+          "file_path": "shop/articles.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 16,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0133,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 17,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000049",
+          "title": "method article-client.ArticleClient.constructor",
+          "location": "web/article-client.ts:22  [repo]",
+          "score": 0.0132,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "constructor",
+          "qualified_name": "article-client.ArticleClient.constructor",
+          "file_path": "web/article-client.ts",
+          "line": 22,
+          "repo": "repo"
+        },
+        {
+          "rank": 18,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004a",
+          "title": "method article-client.ArticleClient.fetchArticles",
+          "location": "web/article-client.ts:25  [repo]",
+          "score": 0.013,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "fetchArticles",
+          "qualified_name": "article-client.ArticleClient.fetchArticles",
+          "file_path": "web/article-client.ts",
+          "line": 25,
+          "repo": "repo"
+        },
+        {
+          "rank": 19,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0128,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 20,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004c",
+          "title": "method article-client.ArticleClient.request",
+          "location": "web/article-client.ts:33  [repo]",
+          "score": 0.0127,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "request",
+          "qualified_name": "article-client.ArticleClient.request",
+          "file_path": "web/article-client.ts",
+          "line": 33,
+          "repo": "repo"
+        },
+        {
+          "rank": 21,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004e",
+          "title": "module web.article-client",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0125,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "article-client",
+          "qualified_name": "web.article-client",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 22,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002b",
+          "title": "class ArticleStore",
+          "location": "shop/store.py:4  [repo]",
+          "score": 0.0123,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleStore",
+          "qualified_name": "ArticleStore",
+          "file_path": "shop/store.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 23,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000003",
+          "title": "method ArticleService.__init__",
+          "location": "shop/articles.py:7  [repo]",
+          "score": 0.012,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleService.__init__",
+          "file_path": "shop/articles.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 24,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002c",
+          "title": "method ArticleStore.__init__",
+          "location": "shop/store.py:7  [repo]",
+          "score": 0.0119,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleStore.__init__",
+          "file_path": "shop/store.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 25,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000022",
+          "title": "function archive_old_articles",
+          "location": "shop/cleanup.py:10  [repo]",
+          "score": 0.0118,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "archive_old_articles",
+          "qualified_name": "archive_old_articles",
+          "file_path": "shop/cleanup.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 26,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0116,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 27,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004d",
+          "title": "function article-client.formatArticleTitle",
+          "location": "web/article-client.ts:40  [repo]",
+          "score": 0.0115,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "formatArticleTitle",
+          "qualified_name": "article-client.formatArticleTitle",
+          "file_path": "web/article-client.ts",
+          "line": 40,
+          "repo": "repo"
+        },
+        {
+          "rank": 28,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000030",
+          "title": "method ArticleStore.comments_of",
+          "location": "shop/store.py:20  [repo]",
+          "score": 0.0114,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "comments_of",
+          "qualified_name": "ArticleStore.comments_of",
+          "file_path": "shop/store.py",
+          "line": 20,
+          "repo": "repo"
+        },
+        {
+          "rank": 29,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000031",
+          "title": "method ArticleStore.drop_comment",
+          "location": "shop/store.py:23  [repo]",
+          "score": 0.0112,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_comment",
+          "qualified_name": "ArticleStore.drop_comment",
+          "file_path": "shop/store.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 30,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0111,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 31,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.011,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "*_article*"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "*_article*",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0204,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000043",
+          "title": "interface article-client.ArticleSummary",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "interface",
+          "name": "ArticleSummary",
+          "qualified_name": "article-client.ArticleSummary",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 3,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000044",
+          "title": "type article-client.ArticleState",
+          "location": "web/article-client.ts:6  [repo]",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "type",
+          "name": "ArticleState",
+          "qualified_name": "article-client.ArticleState",
+          "file_path": "web/article-client.ts",
+          "line": 6,
+          "repo": "repo"
+        },
+        {
+          "rank": 4,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000045",
+          "title": "enum article-client.ArticleSort",
+          "location": "web/article-client.ts:8  [repo]",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "enum",
+          "name": "ArticleSort",
+          "qualified_name": "article-client.ArticleSort",
+          "file_path": "web/article-client.ts",
+          "line": 8,
+          "repo": "repo"
+        },
+        {
+          "rank": 5,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000048",
+          "title": "class article-client.ArticleClient",
+          "location": "web/article-client.ts:21  [repo]",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleClient",
+          "qualified_name": "article-client.ArticleClient",
+          "file_path": "web/article-client.ts",
+          "line": 21,
+          "repo": "repo"
+        },
+        {
+          "rank": 6,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002d",
+          "title": "method ArticleStore.save_article",
+          "location": "shop/store.py:11  [repo]",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "save_article",
+          "qualified_name": "ArticleStore.save_article",
+          "file_path": "shop/store.py",
+          "line": 11,
+          "repo": "repo"
+        },
+        {
+          "rank": 7,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002e",
+          "title": "method ArticleStore.load_article",
+          "location": "shop/store.py:14  [repo]",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "load_article",
+          "qualified_name": "ArticleStore.load_article",
+          "file_path": "shop/store.py",
+          "line": 14,
+          "repo": "repo"
+        },
+        {
+          "rank": 8,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002f",
+          "title": "method ArticleStore.drop_article",
+          "location": "shop/store.py:17  [repo]",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_article",
+          "qualified_name": "ArticleStore.drop_article",
+          "file_path": "shop/store.py",
+          "line": 17,
+          "repo": "repo"
+        },
+        {
+          "rank": 9,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000000b",
+          "title": "module shop.articles",
+          "location": "shop/articles.py:1  [repo]",
+          "score": 0.0147,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "articles",
+          "qualified_name": "shop.articles",
+          "file_path": "shop/articles.py",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 10,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000002",
+          "title": "class ArticleService",
+          "location": "shop/articles.py:4  [repo]",
+          "score": 0.0145,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleService",
+          "qualified_name": "ArticleService",
+          "file_path": "shop/articles.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 11,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000032",
+          "title": "function count_articles",
+          "location": "shop/store.py:29  [repo]",
+          "score": 0.0143,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "count_articles",
+          "qualified_name": "count_articles",
+          "file_path": "shop/store.py",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 12,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000046",
+          "title": "variable article-client.ARTICLE_PAGE_SIZE",
+          "location": "web/article-client.ts:13  [repo]",
+          "score": 0.0141,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "variable",
+          "name": "ARTICLE_PAGE_SIZE",
+          "qualified_name": "article-client.ARTICLE_PAGE_SIZE",
+          "file_path": "web/article-client.ts",
+          "line": 13,
+          "repo": "repo"
+        },
+        {
+          "rank": 13,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000004",
+          "title": "method ArticleService.create_article",
+          "location": "shop/articles.py:10  [repo]",
+          "score": 0.0139,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "create_article",
+          "qualified_name": "ArticleService.create_article",
+          "file_path": "shop/articles.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 14,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000005",
+          "title": "method ArticleService.publish_article",
+          "location": "shop/articles.py:16  [repo]",
+          "score": 0.0137,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "publish_article",
+          "qualified_name": "ArticleService.publish_article",
+          "file_path": "shop/articles.py",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 15,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000006",
+          "title": "method ArticleService.find_article",
+          "location": "shop/articles.py:23  [repo]",
+          "score": 0.0135,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "find_article",
+          "qualified_name": "ArticleService.find_article",
+          "file_path": "shop/articles.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 16,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0133,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        },
+        {
+          "rank": 17,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000049",
+          "title": "method article-client.ArticleClient.constructor",
+          "location": "web/article-client.ts:22  [repo]",
+          "score": 0.0132,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "constructor",
+          "qualified_name": "article-client.ArticleClient.constructor",
+          "file_path": "web/article-client.ts",
+          "line": 22,
+          "repo": "repo"
+        },
+        {
+          "rank": 18,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004a",
+          "title": "method article-client.ArticleClient.fetchArticles",
+          "location": "web/article-client.ts:25  [repo]",
+          "score": 0.013,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "fetchArticles",
+          "qualified_name": "article-client.ArticleClient.fetchArticles",
+          "file_path": "web/article-client.ts",
+          "line": 25,
+          "repo": "repo"
+        },
+        {
+          "rank": 19,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004b",
+          "title": "method article-client.ArticleClient.deleteArticle",
+          "location": "web/article-client.ts:29  [repo]",
+          "score": 0.0128,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "deleteArticle",
+          "qualified_name": "article-client.ArticleClient.deleteArticle",
+          "file_path": "web/article-client.ts",
+          "line": 29,
+          "repo": "repo"
+        },
+        {
+          "rank": 20,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004c",
+          "title": "method article-client.ArticleClient.request",
+          "location": "web/article-client.ts:33  [repo]",
+          "score": 0.0127,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "request",
+          "qualified_name": "article-client.ArticleClient.request",
+          "file_path": "web/article-client.ts",
+          "line": 33,
+          "repo": "repo"
+        },
+        {
+          "rank": 21,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004e",
+          "title": "module web.article-client",
+          "location": "web/article-client.ts:1  [repo]",
+          "score": 0.0125,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "module",
+          "name": "article-client",
+          "qualified_name": "web.article-client",
+          "file_path": "web/article-client.ts",
+          "line": 1,
+          "repo": "repo"
+        },
+        {
+          "rank": 22,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002b",
+          "title": "class ArticleStore",
+          "location": "shop/store.py:4  [repo]",
+          "score": 0.0123,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "class",
+          "name": "ArticleStore",
+          "qualified_name": "ArticleStore",
+          "file_path": "shop/store.py",
+          "line": 4,
+          "repo": "repo"
+        },
+        {
+          "rank": 23,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000003",
+          "title": "method ArticleService.__init__",
+          "location": "shop/articles.py:7  [repo]",
+          "score": 0.012,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleService.__init__",
+          "file_path": "shop/articles.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 24,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000002c",
+          "title": "method ArticleStore.__init__",
+          "location": "shop/store.py:7  [repo]",
+          "score": 0.0119,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "__init__",
+          "qualified_name": "ArticleStore.__init__",
+          "file_path": "shop/store.py",
+          "line": 7,
+          "repo": "repo"
+        },
+        {
+          "rank": 25,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000022",
+          "title": "function archive_old_articles",
+          "location": "shop/cleanup.py:10  [repo]",
+          "score": 0.0118,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "archive_old_articles",
+          "qualified_name": "archive_old_articles",
+          "file_path": "shop/cleanup.py",
+          "line": 10,
+          "repo": "repo"
+        },
+        {
+          "rank": 26,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000047",
+          "title": "function article-client.parseHTTPRequest",
+          "location": "web/article-client.ts:16  [repo]",
+          "score": 0.0116,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "parseHTTPRequest",
+          "qualified_name": "article-client.parseHTTPRequest",
+          "file_path": "web/article-client.ts",
+          "line": 16,
+          "repo": "repo"
+        },
+        {
+          "rank": 27,
+          "layer": "code",
+          "id": "sym:0000000000000000000000000000004d",
+          "title": "function article-client.formatArticleTitle",
+          "location": "web/article-client.ts:40  [repo]",
+          "score": 0.0115,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "formatArticleTitle",
+          "qualified_name": "article-client.formatArticleTitle",
+          "file_path": "web/article-client.ts",
+          "line": 40,
+          "repo": "repo"
+        },
+        {
+          "rank": 28,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000030",
+          "title": "method ArticleStore.comments_of",
+          "location": "shop/store.py:20  [repo]",
+          "score": 0.0114,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "comments_of",
+          "qualified_name": "ArticleStore.comments_of",
+          "file_path": "shop/store.py",
+          "line": 20,
+          "repo": "repo"
+        },
+        {
+          "rank": 29,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000031",
+          "title": "method ArticleStore.drop_comment",
+          "location": "shop/store.py:23  [repo]",
+          "score": 0.0112,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "drop_comment",
+          "qualified_name": "ArticleStore.drop_comment",
+          "file_path": "shop/store.py",
+          "line": 23,
+          "repo": "repo"
+        },
+        {
+          "rank": 30,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000009",
+          "title": "function delete_comments_of",
+          "location": "shop/articles.py:39  [repo]",
+          "score": 0.0111,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_comments_of",
+          "qualified_name": "delete_comments_of",
+          "file_path": "shop/articles.py",
+          "line": 39,
+          "repo": "repo"
+        },
+        {
+          "rank": 31,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000021",
+          "title": "function remove_expired_drafts",
+          "location": "shop/cleanup.py:4  [repo]",
+          "score": 0.011,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "remove_expired_drafts",
+          "qualified_name": "remove_expired_drafts",
+          "file_path": "shop/cleanup.py",
+          "line": 4,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "delete article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete article",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0243,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "delete article"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "delete article",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000008",
+          "title": "function delete_article_cache",
+          "location": "shop/articles.py:34  [repo]",
+          "score": 0.0243,
+          "via": [
+            "keyword",
+            "memory"
+          ],
+          "boosted_by": [
+            {
+              "id": "mem:memory/tribal/purge-the-cached-page-on-delete",
+              "title": "Purge the cached page on delete",
+              "stance": null
+            }
+          ],
+          "excerpt": null,
+          "kind": "function",
+          "name": "delete_article_cache",
+          "qualified_name": "delete_article_cache",
+          "file_path": "shop/articles.py",
+          "line": 34,
+          "repo": "repo"
+        },
+        {
+          "rank": 2,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000007",
+          "title": "method ArticleService.delete_article",
+          "location": "shop/articles.py:27  [repo]",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "method",
+          "name": "delete_article",
+          "qualified_name": "ArticleService.delete_article",
+          "file_path": "shop/articles.py",
+          "line": 27,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "parse http request"
+    ],
+    "exit": 1,
+    "json": {
+      "query": "parse http request",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [],
+      "notes": []
+    },
+    "stderr": "No results for 'parse http request'.\n"
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "parse http request"
+    ],
+    "exit": 1,
+    "json": {
+      "query": "parse http request",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": "No results for 'parse http request'.\n"
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "keyword",
+      "--limit",
+      "100",
+      "--json",
+      "удалить черновик"
+    ],
+    "exit": 1,
+    "json": {
+      "query": "удалить черновик",
+      "scope": "code",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [],
+      "notes": []
+    },
+    "stderr": "No results for 'удалить черновик'.\n"
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "code",
+      "--mode",
+      "hybrid",
+      "--limit",
+      "100",
+      "--json",
+      "удалить черновик"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "удалить черновик",
+      "scope": "code",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "code",
+          "id": "sym:00000000000000000000000000000023",
+          "title": "function удалить_черновик",
+          "location": "shop/cleanup.py:17  [repo]",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": null,
+          "kind": "function",
+          "name": "удалить_черновик",
+          "qualified_name": "удалить_черновик",
+          "file_path": "shop/cleanup.py",
+          "line": 17,
+          "repo": "repo"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  }
+]

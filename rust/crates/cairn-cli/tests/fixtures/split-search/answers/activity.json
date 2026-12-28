@@ -1,0 +1,139 @@
+{
+  "cases": [
+    {
+      "args": [
+        "metrics",
+        "--db",
+        "<DIR>/index.kg",
+        "--quality",
+        "--json"
+      ],
+      "exit": 0,
+      "json": {
+        "empty_results": 1,
+        "empty_by_kind": {
+          "search": 1
+        },
+        "searches": 5,
+        "empty_searches": 1,
+        "semantic_total": 4,
+        "empty_result_rate": 0.2,
+        "truncations": 0,
+        "truncations_by_tool": {},
+        "backend_mix": {
+          "hash": 4
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "args": [
+        "metrics",
+        "--db",
+        "<DIR>/index.kg",
+        "--builds",
+        "--json"
+      ],
+      "exit": 0,
+      "json": [
+        {
+          "kind": "embed",
+          "started_at": "<TIME>",
+          "duration_s": "<SECONDS>",
+          "repos": null,
+          "files": null,
+          "symbols": 9,
+          "edges": null,
+          "resolution_exact": null,
+          "resolution_ambiguous": null,
+          "resolution_unresolved": null,
+          "parse_errors": null,
+          "skipped": 26,
+          "workers": null
+        },
+        {
+          "kind": "build",
+          "started_at": "<TIME>",
+          "duration_s": "<SECONDS>",
+          "repos": 1,
+          "files": 4,
+          "symbols": 35,
+          "edges": 56,
+          "resolution_exact": 14,
+          "resolution_ambiguous": 0,
+          "resolution_unresolved": 11,
+          "parse_errors": 0,
+          "skipped": 0,
+          "workers": null
+        },
+        {
+          "kind": "sync",
+          "started_at": "<TIME>",
+          "duration_s": "<SECONDS>",
+          "repos": null,
+          "files": 1,
+          "symbols": null,
+          "edges": null,
+          "resolution_exact": null,
+          "resolution_ambiguous": null,
+          "resolution_unresolved": null,
+          "parse_errors": 0,
+          "skipped": 0,
+          "workers": null
+        },
+        {
+          "kind": "embed",
+          "started_at": "<TIME>",
+          "duration_s": "<SECONDS>",
+          "repos": null,
+          "files": null,
+          "symbols": 35,
+          "edges": null,
+          "resolution_exact": null,
+          "resolution_ambiguous": null,
+          "resolution_unresolved": null,
+          "parse_errors": null,
+          "skipped": 0,
+          "workers": null
+        },
+        {
+          "kind": "build",
+          "started_at": "<TIME>",
+          "duration_s": "<SECONDS>",
+          "repos": 1,
+          "files": 4,
+          "symbols": 35,
+          "edges": 56,
+          "resolution_exact": 14,
+          "resolution_ambiguous": 0,
+          "resolution_unresolved": 11,
+          "parse_errors": 0,
+          "skipped": 0,
+          "workers": null
+        }
+      ],
+      "stderr": ""
+    }
+  ],
+  "events": [
+    {
+      "name": "embed_debt",
+      "count": 1
+    },
+    {
+      "name": "empty_result",
+      "count": 1
+    },
+    {
+      "name": "semantic_backend",
+      "count": 4
+    }
+  ],
+  "vectors": {
+    "code": 35,
+    "code_multi": 48,
+    "knowledge": 10,
+    "memory": 11,
+    "documents": 7
+  }
+}

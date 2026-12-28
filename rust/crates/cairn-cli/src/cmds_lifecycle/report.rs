@@ -22,12 +22,7 @@ pub struct ReportArgs {
 }
 
 const REPORT_LIMIT: i64 = 20;
-const ERROR_EVENTS: [&str; 4] = [
-    "ann_fallback",
-    "hash_fallback",
-    "lock_contention",
-    "embed_debt",
-];
+const ERROR_EVENTS: [&str; 3] = ["ann_fallback", "hash_fallback", "lock_contention"];
 
 pub fn run_report(args: ReportArgs) -> ExitCode {
     let db = db_arg(&args.db);
@@ -290,11 +285,6 @@ fn report_config() -> Map<String, Value> {
     let mut config = Map::new();
     config.insert("workers".into(), knob("CAIRN_WORKERS", "<unset>"));
     config.insert("read_only".into(), knob("CAIRN_READ_ONLY", "<unset>"));
-    config.insert("fusion".into(), knob("CAIRN_FUSION", "<unset>"));
-    config.insert(
-        "ann_backend".into(),
-        knob("CAIRN_ANN_BACKEND", "sqlite-vec"),
-    );
     config.insert("embed_backend".into(), knob("CAIRN_EMBED_BACKEND", "local"));
     config.insert("telemetry".into(), knob("CAIRN_TELEMETRY", "on"));
     scrub_strings(config)

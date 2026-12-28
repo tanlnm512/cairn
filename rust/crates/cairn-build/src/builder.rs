@@ -678,23 +678,27 @@ pub fn store_file_holds_graph(db: &Path) -> bool {
             .is_ok_and(|count| count > 0)
 }
 
+/// Delete the code vectors of the symbols that `symbols` selects for `param`.
+pub(crate) fn delete_code_vectors(
+    conn: &Connection,
+    symbols: &str,
+    param: &str,
+) -> rusqlite::Result<()> {
+    // Literal table names keep these writes visible to the module map.
+    for sql in [
+        format!("DELETE FROM embeddings WHERE symbol_id IN ({symbols})"),
+        format!("DELETE FROM embeddings_mv WHERE symbol_id IN ({symbols})"),
+    ] {
+        conn.prepare_cached(&sql)?.execute([param])?;
+    }
+    Ok(())
+}
+
 /// Delete one repo's graph rows, demoting incoming edges to unresolved names.
 fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
     const REPO_SYMBOLS: &str =
         "SELECT s.id FROM symbols s JOIN files f ON s.file_id = f.id WHERE f.repo_id = ?1";
     const REPO_FILES: &str = "SELECT id FROM files WHERE repo_id = ?1";
-
-    let doomed_vec_rows: Vec<(String, i64)> = {
-        let mut stmt = conn
-            .prepare(&format!(
-                "SELECT model, rowid FROM embeddings WHERE symbol_id IN ({REPO_SYMBOLS})"
-            ))
-            .map_err(rusqlite_err)?;
-        stmt.query_map([repo], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(rusqlite_err)?
-            .collect::<Result<_, _>>()
-            .map_err(rusqlite_err)?
-    };
 
     let statements = [
         "DELETE FROM parse_errors WHERE repo_id = ?1".to_string(),
@@ -712,26 +716,14 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
         ),
         format!("DELETE FROM imports WHERE file_id IN ({REPO_FILES})"),
         format!("DELETE FROM rationale WHERE file_id IN ({REPO_FILES})"),
-        format!("DELETE FROM embeddings WHERE symbol_id IN ({REPO_SYMBOLS})"),
-        format!("DELETE FROM embeddings_mv WHERE symbol_id IN ({REPO_SYMBOLS})"),
         format!("DELETE FROM symbols WHERE file_id IN ({REPO_FILES})"),
         "DELETE FROM files WHERE repo_id = ?1".to_string(),
     ];
+    delete_code_vectors(conn, REPO_SYMBOLS, repo).map_err(rusqlite_err)?;
     for sql in &statements {
         conn.execute(sql, [repo]).map_err(rusqlite_err)?;
     }
 
-    // Stale vec0 rows would pair a reused embeddings rowid with an unrelated vector.
-    let mut by_model: HashMap<&str, Vec<i64>> = HashMap::new();
-    for (model, rowid) in &doomed_vec_rows {
-        by_model.entry(model).or_default().push(*rowid);
-    }
-    for (model, rowids) in by_model {
-        cairn_store::vec0::delete_index_rows(conn, model, &rowids).map_err(rusqlite_err)?;
-    }
-    if !doomed_vec_rows.is_empty() {
-        crate::incremental::record_embed_debt(conn, doomed_vec_rows.len());
-    }
     crate::state::mark_closure_stale(conn);
     crate::state::mark_derived_stale(conn);
     Ok(())

@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{HitDetail, Neighbor, SearchHit, SearchResponse, Surface};
+use super::{CODE_NOT_SEARCHED, HitDetail, Neighbor, SearchHit, SearchResponse, Surface};
 use crate::tools_flow::Provenance;
 use crate::tools_km::round3;
 
@@ -36,7 +36,7 @@ pub fn render_text(response: &SearchResponse, surface: Surface) -> String {
 }
 
 /// The no-hit reply: the CLI's stderr line, or the MCP result suggesting a
-/// wider search.
+/// wider search. Of the notes only the one about unsearched code is shown.
 pub fn empty_text(response: &SearchResponse, surface: Surface) -> String {
     let empty = match surface {
         Surface::Cli => format!("No results for '{}'.", response.query),
@@ -47,10 +47,16 @@ pub fn empty_text(response: &SearchResponse, surface: Surface) -> String {
             response.mode.as_str()
         ),
     };
-    match &response.term_hint {
-        Some(hint) => format!("{empty}\n{hint}"),
-        None => empty,
-    }
+    let code_note = response
+        .notes
+        .iter()
+        .filter(|note| note.starts_with(CODE_NOT_SEARCHED))
+        .map(|note| format!("Note: {note}"));
+    std::iter::once(empty)
+        .chain(response.term_hint.clone())
+        .chain(code_note)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn all_notes(response: &SearchResponse) -> impl Iterator<Item = &String> {
@@ -276,6 +282,7 @@ mod tests {
             scope: Scope::All,
             mode: Mode::Hybrid,
             backend: Some("hash".into()),
+            ranked_by_vectors: true,
             cached: Some(Provenance {
                 memory: "memory/paths/post".into(),
                 tool: "search".into(),

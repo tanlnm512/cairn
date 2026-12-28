@@ -10,6 +10,8 @@ use yaml_rust2::Yaml;
 use super::story_text::{TermUse, Vocabulary, concepts, phrase_stems, query_words};
 use crate::graph::find_definition;
 use crate::tools_km::{Bundle, Concept, ToolError, slugify, ys};
+use crate::tools_search::SymbolRow;
+use crate::word_search::word_symbols_of_each;
 
 const TERM_TYPE: &str = "Business Term";
 const TERMS_PREFIX: &str = "terms/";
@@ -188,6 +190,31 @@ impl Translation {
     }
 }
 
+/// Fewer rows per pattern would leave the coverage sort too little to choose from.
+const PATTERN_POOL: usize = 50;
+
+/// Word search for the query and for what its business terms make of it.
+pub fn code_symbols(
+    conn: &Connection,
+    query: &str,
+    translation: Option<&Translation>,
+    kind: Option<&str>,
+    limit: usize,
+) -> rusqlite::Result<Vec<SymbolRow>> {
+    let mut patterns = translation.map(Translation::patterns).unwrap_or_default();
+    patterns.push(query.to_string());
+    let mut seen = HashSet::new();
+    let mut rows = Vec::new();
+    for matched in word_symbols_of_each(conn, &patterns, kind, limit.max(PATTERN_POOL))? {
+        rows.extend(matched.into_iter().filter(|r| seen.insert(r.id.clone())));
+    }
+    if let Some(translation) = translation {
+        rows.sort_by_key(|row| std::cmp::Reverse(translation.coverage(&row.name)));
+    }
+    rows.truncate(limit);
+    Ok(rows)
+}
+
 pub(crate) fn terms_line(used: &[TermUse]) -> String {
     let pairs: Vec<String> = used
         .iter()
@@ -354,6 +381,37 @@ mod tests {
         let story = parse_story("Delete a bulletin", &lexicon);
         assert_eq!(story.word("articl"), "bulletin");
         assert_eq!(story.terms_used().len(), 1);
+    }
+
+    #[test]
+    fn code_symbols_rank_the_reworded_query_first() {
+        let dir = tempfile::tempdir().expect("dir");
+        let conn = cairn_store::schema::open_initialized(&dir.path().join("store.kg")).expect("db");
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.');
+             INSERT INTO files (id, repo_id, path, language) VALUES
+               ('f', 'r', 'a.py', 'python'),
+               ('g', 'r', 'delete/article.py', 'python');
+             INSERT INTO symbols (id, file_id, name, kind, line_start) VALUES
+               ('s1', 'f', 'delete_user', 'function', 1),
+               ('s2', 'f', 'deleteArticle', 'function', 2),
+               ('s3', 'f', 'show_article', 'function', 3),
+               ('s4', 'g', 'run', 'function', 1);",
+        )
+        .expect("symbols");
+        let lexicon = Lexicon::new(&[term("Bulletin", "article", &[])]);
+        let translation = lexicon.reword("delete bulletin");
+        let found = |translation: Option<&Translation>, limit| {
+            let rows = code_symbols(&conn, "delete bulletin", translation, None, limit);
+            let names: Vec<String> = rows.expect("search").into_iter().map(|r| r.name).collect();
+            names
+        };
+        assert_eq!(found(None, 5), ["delete_user", "deleteArticle", "run"]);
+        assert_eq!(
+            found(translation.as_ref(), 5),
+            ["deleteArticle", "delete_user", "show_article", "run"]
+        );
+        assert_eq!(found(translation.as_ref(), 1), ["deleteArticle"]);
     }
 
     #[test]

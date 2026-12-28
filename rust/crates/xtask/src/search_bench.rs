@@ -1,6 +1,6 @@
-//! `search-bench`: unified-search recall@10 and top-3 hit rate, memory re-ranking on and off, per
-//! query class over the frozen conduit-mini fixture, gated with the release-build p95 latency bound
-//! (exit 1 names each failed condition); with `--repo PATH` it only reports.
+//! `search-bench`: search quality over the frozen conduit-mini fixture, per query class and for
+//! code alone, gated with the release-build p95 latency bound (exit 1 names each failed condition);
+//! with `--repo PATH` it only reports.
 
 mod corpus;
 mod fixture;
@@ -25,7 +25,12 @@ use crate::flow_bench::build_cairn;
 use crate::flow_bench::corpus::bench_root;
 use crate::parity::{Halt, exit_code, make_scratch};
 use corpus::{Query, QuerySet, Strictness};
+use latency::Latency;
 use metrics::{Class, ClassMetrics, Scored};
+
+const CODE_LIMIT: i64 = 10;
+const CODE_FIRST_3_FLOOR: usize = 9;
+const CODE_FIRST_10_FLOOR: usize = 14;
 
 const OFF: Tuning = Tuning {
     memory_vote_weight: 0.0,
@@ -39,7 +44,7 @@ fn note(msg: &str) {
 #[command(
     name = "search-bench",
     about = "Unified-search benchmark: recall@10 and top-3 hit rate with memory re-ranking on and off, \
-             the quality gate and the p95 latency bound."
+             the code-scope figures, the quality gate and the p95 latency bound."
 )]
 struct Args {
     /// Rebuild rust/golden/bench/search/fixture/ from conduit-mini and the seeded corpus.
@@ -57,7 +62,7 @@ struct Args {
     /// Labelled query file (default: queries.json, or cairn-queries.json with --repo).
     #[arg(long)]
     queries: Option<PathBuf>,
-    /// Check the quality gate only, without the latency bound.
+    /// Leave out the timing and its latency bound.
     #[arg(long)]
     no_latency: bool,
 }
@@ -73,22 +78,44 @@ fn fixture_dir() -> PathBuf {
 /// The hash embedder pinned explicitly, so the fixture run never reads process configuration.
 fn hash_env() -> SemanticEnv {
     SemanticEnv {
-        fusion_enabled: true,
         backend: EffectiveBackend::Hash,
         hash_fallback: false,
         native_cold: false,
         model: HASH_MODEL.to_string(),
-        rerank_on: false,
-        rerank_override: None,
-        reranker_available: false,
-        ann_enabled: true,
-        min_margin: 0.45,
         server_base_url: None,
         server_api_key: None,
     }
 }
 
-/// One search with the defaults (hybrid, every layer) and the route cache left out.
+/// The defaults (hybrid, every layer) with the route cache left out.
+fn defaults(query: &str) -> RawRequest {
+    RawRequest {
+        query: query.to_string(),
+        no_cache: true,
+        ..RawRequest::default()
+    }
+}
+
+fn code_only(query: &str) -> RawRequest {
+    RawRequest {
+        scope: Some("code".to_string()),
+        ..defaults(query)
+    }
+}
+
+fn run_request(
+    conn: &Connection,
+    bundle: &Bundle,
+    env: &SemanticEnv,
+    raw: RawRequest,
+    tuning: Tuning,
+) -> Result<SearchResponse, String> {
+    let query = raw.query.clone();
+    let failed = |message: &str| format!("query {query:?}: {message}");
+    let request = raw.validate().map_err(|err| failed(err.message()))?;
+    run_with(conn, bundle, &request, None, env, tuning).map_err(|err| failed(err.message()))
+}
+
 fn search(
     conn: &Connection,
     bundle: &Bundle,
@@ -96,15 +123,111 @@ fn search(
     query: &str,
     tuning: Tuning,
 ) -> Result<SearchResponse, String> {
-    let request = RawRequest {
-        query: query.to_string(),
-        no_cache: true,
-        ..RawRequest::default()
+    run_request(conn, bundle, env, defaults(query), tuning)
+}
+
+fn is_code_query(query: &Query) -> bool {
+    query.labels.iter().all(|label| label.starts_with("code:"))
+}
+
+/// How many code queries have their labelled symbol among the first code-scope hits.
+struct CodeFigures {
+    queries: usize,
+    first_3: usize,
+    first_10: usize,
+}
+
+impl CodeFigures {
+    fn failures(&self) -> Vec<String> {
+        [
+            (3, self.first_3, CODE_FIRST_3_FLOOR),
+            (10, self.first_10, CODE_FIRST_10_FLOOR),
+        ]
+        .into_iter()
+        .filter(|(_, found, floor)| found < floor)
+        .map(|(depth, found, floor)| {
+            format!(
+                "code scope first {depth}: {found} of {}, at least {floor} required",
+                self.queries
+            )
+        })
+        .collect()
     }
-    .validate()
-    .map_err(|err| format!("query {query:?}: {}", err.message()))?;
-    run_with(conn, bundle, &request, None, env, tuning)
-        .map_err(|err| format!("query {query:?}: {}", err.message()))
+}
+
+fn code_figures(
+    conn: &Connection,
+    bundle: &Bundle,
+    env: &SemanticEnv,
+    set: &QuerySet,
+    strictness: Strictness,
+) -> Result<CodeFigures, String> {
+    let mut figures = CodeFigures {
+        queries: 0,
+        first_3: 0,
+        first_10: 0,
+    };
+    for query in set.queries.iter().filter(|query| is_code_query(query)) {
+        let resolved = corpus::resolve(conn, bundle, query, strictness)?;
+        let request = RawRequest {
+            limit: Some(CODE_LIMIT),
+            ..code_only(&query.text)
+        };
+        let found = run_request(conn, bundle, env, request, Tuning::default())?;
+        let scored = metrics::score(&hit_ids(&found), &resolved.relevant);
+        figures.queries += 1;
+        figures.first_3 += usize::from(scored.top_hit);
+        figures.first_10 += usize::from(scored.first_rank.is_some());
+    }
+    println!(
+        "code scope: first 3 {} of {total}, first 10 {} of {total}",
+        figures.first_3,
+        figures.first_10,
+        total = figures.queries
+    );
+    Ok(figures)
+}
+
+fn time_searches(
+    conn: &Connection,
+    bundle: &Bundle,
+    env: &SemanticEnv,
+    set: &QuerySet,
+) -> Vec<Latency> {
+    let all: Vec<&str> = set.queries.iter().map(|q| q.text.as_str()).collect();
+    let code: Vec<&str> = set
+        .queries
+        .iter()
+        .filter(|query| is_code_query(query))
+        .map(|query| query.text.as_str())
+        .collect();
+    let hits = |raw: RawRequest| {
+        run_request(conn, bundle, env, raw, Tuning::default()).map(|found| found.hits.len())
+    };
+    println!(
+        "latency: {} warm-up and {} timed rounds per set",
+        latency::WARMUPS,
+        latency::ROUNDS
+    );
+    let timed = vec![
+        latency::measure("default search", &all, |query| hits(defaults(query))),
+        latency::measure("code queries, default search", &code, |query| {
+            hits(defaults(query))
+        }),
+        latency::measure("code queries, code scope", &code, |query| {
+            hits(code_only(query))
+        }),
+    ];
+    for set in &timed {
+        println!("{}", set.line());
+    }
+    if !latency::BOUND_CHECKED {
+        println!(
+            "latency bound: not checked, debug build \
+             (run `cargo run --release -p xtask -- search-bench` to check it)"
+        );
+    }
+    timed
 }
 
 struct Row<'a> {
@@ -270,36 +393,16 @@ fn fixture_run(args: &Args, scratch: &Path) -> Result<u8, Halt> {
     let env = hash_env();
     let report = measure(&conn, &bundle, &env, &set, Strictness::Exact)?;
     print_report(&set, &report);
+    let code = code_figures(&conn, &bundle, &env, &set, Strictness::Exact)?;
     let mut failed = class_disagreements(&report);
     failed.extend(metrics::gate(
         &report.class(Class::Touched),
         &report.class(Class::Untouched),
     ));
+    failed.extend(code.failures());
     if !args.no_latency {
-        let texts: Vec<&str> = set.queries.iter().map(|q| q.text.as_str()).collect();
-        let timed = latency::measure(&conn, &bundle, &env, &texts)?;
-        println!(
-            "latency p95 over {} samples ({} warm-up, {} runs per query): search {:.2} ms, \
-             bound {} ms; symbol hybrid {:.2} ms, ratio {:.1}x (information only)",
-            timed.samples,
-            latency::WARMUPS,
-            latency::RUNS,
-            timed.search_ms,
-            latency::BOUND_MS,
-            timed.symbols_ms,
-            timed.ratio()
-        );
-        if !latency::BOUND_CHECKED {
-            println!(
-                "latency bound: not checked, debug build \
-                 (run `cargo run --release -p xtask -- search-bench` to check it)"
-            );
-        } else if !timed.within_bound() {
-            failed.push(format!(
-                "latency: search p95 {:.2} ms is above the {} ms bound",
-                timed.search_ms,
-                latency::BOUND_MS
-            ));
+        for timed in time_searches(&conn, &bundle, &env, &set) {
+            failed.extend(timed.failures());
         }
     }
     failed.extend(terms::check(&conn, &bundle, &env, &bench_root())?);
@@ -331,18 +434,17 @@ fn repo_run(args: &Args, repo: &Path) -> Result<u8, Halt> {
         })?;
     let conn = open(&store.db)?;
     let bundle = Bundle::new(store.home.join(".knowledge"));
-    let report = measure(
-        &conn,
-        &bundle,
-        &semantic_env(None),
-        &set,
-        Strictness::Lenient,
-    )?;
+    let env = semantic_env();
+    let report = measure(&conn, &bundle, &env, &set, Strictness::Lenient)?;
     print_report(&set, &report);
     for row in &report.rows {
         if !row.unresolved.is_empty() {
             println!("{} unresolved: {}", row.query.id, row.unresolved.join(", "));
         }
+    }
+    code_figures(&conn, &bundle, &env, &set, Strictness::Lenient)?;
+    if !args.no_latency {
+        time_searches(&conn, &bundle, &env, &set);
     }
     println!("gate: not checked, a repository run only reports");
     Ok(0)

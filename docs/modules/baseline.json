@@ -13,18 +13,6 @@
       "table": "edges"
     },
     {
-      "module": "build.graph",
-      "table": "embeddings"
-    },
-    {
-      "module": "build.graph",
-      "table": "embeddings_mv"
-    },
-    {
-      "module": "build.incremental",
-      "table": "events"
-    },
-    {
       "module": "build.incremental",
       "table": "files"
     },
@@ -70,14 +58,6 @@
     }
   ],
   "illegal_imports": [
-    {
-      "from": "build.graph",
-      "to": "build.incremental"
-    },
-    {
-      "from": "build.incremental",
-      "to": "build.embed"
-    },
     {
       "from": "build.incremental",
       "to": "build.resolver"
@@ -217,10 +197,6 @@
     {
       "from": "query.graph",
       "to": "query.nav"
-    },
-    {
-      "from": "query.graph",
-      "to": "query.search"
     },
     {
       "from": "query.km",

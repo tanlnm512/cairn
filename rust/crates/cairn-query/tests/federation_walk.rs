@@ -112,13 +112,14 @@ fn all_stores_walks_every_canonical_registry_entry() {
 
     // Only alpha's corpus defines `recurse`; the non-canonical key never walks.
     let recurse = search_all_stores("recurse", "keyword", None).expect("answer");
-    assert!(!recurse.hits.is_empty(), "{recurse:?}");
-    assert!(
-        hit_workspaces(&recurse)
-            .iter()
-            .all(|ws| ws == "/wsgen/alpha"),
-        "{recurse:?}"
-    );
+    let named: Vec<&str> = recurse
+        .hits
+        .iter()
+        .zip(hit_workspaces(&recurse))
+        .filter(|(hit, _)| hit.title.ends_with(" recurse"))
+        .map(|(_, workspace)| workspace.as_str())
+        .collect();
+    assert_eq!(named, ["/wsgen/alpha"], "{recurse:?}");
     assert_eq!(
         unsearched(&recurse),
         ["/wsgen/empty", "/wsgen/gone", "/wsgen/legacy"]
@@ -144,7 +145,7 @@ fn all_stores_walks_every_canonical_registry_entry() {
 }
 
 #[test]
-fn unavailable_server_still_searches_embeddingless_stores_and_probes_once() {
+fn all_stores_searches_by_words_and_never_contacts_the_server() {
     let dir = std::env::temp_dir().join(format!(
         "cairn-fed-probe-{}-{}",
         std::process::id(),
@@ -223,5 +224,6 @@ fn unavailable_server_still_searches_embeddingless_stores_and_probes_once() {
     let res = res.expect("all-stores answer");
     assert_eq!(res.hits.len(), 2, "{res:?}");
     assert!(unsearched(&res).is_empty(), "{res:?}");
-    assert_eq!(probe_count, 1, "backend must be probed once per run");
+    assert_eq!(res.backend, None);
+    assert_eq!(probe_count, 0, "code search must not contact the server");
 }

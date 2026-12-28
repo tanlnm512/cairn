@@ -35,7 +35,7 @@ flowchart LR
     end
 
     subgraph state["Local state — nothing leaves the machine"]
-        KG[(".kg<br/>graph · FTS5 · vec0 · telemetry")]
+        KG[(".kg<br/>graph · FTS5 · doc and memory vectors · telemetry")]
         OKF[(".knowledge/<br/>docs · compass · wiki · memory")]
         HOME[("~/.cairn<br/>workspaces.json · config.json")]
     end
@@ -56,12 +56,12 @@ flowchart LR
     MCP --> KG
     MCP --> OKF
     MCP -- "source spans" --> SRC
-    MCP -- "query embedding" --> EMB
+    MCP -- "query embedding (docs, memory)" --> EMB
     CLI --> KG
     CLI --> OKF
     CLI --> HOME
     CLI -- "scan · parse · git diff" --> SRC
-    CLI -- "embed batches" --> EMB
+    CLI -- "embed docs · knowledge · memories" --> EMB
     CLI -- "generate index" --> SCIP
     DASH --> KG
     DASH --> OKF
@@ -79,12 +79,12 @@ Source: `docs/architecture.md`, `docs/mcp-tools.md`, `rust/crates/cairn-cli/src/
 flowchart TB
     CLI["cairn-cli — bin + lib<br/>clap command tree · dashboard · agent install · hooks"]
     DAEMON["cairn-daemon — lib<br/>Streamable-HTTP MCP server · auth · /healthz · lifecycle"]
-    BUILD["cairn-build — lib<br/>scanner · builder · resolver · incremental · closure · embeddings · SCIP"]
+    BUILD["cairn-build — lib<br/>scanner · builder · resolver · incremental · closure · knowledge and memory embedding · SCIP"]
     QUERY["cairn-query — lib<br/>search · navigation · graph traversal · knowledge · memory · wiki · tasks"]
     PARSE["cairn-parse — lib<br/>15 tree-sitter grammars → ParsedFile"]
     EMBED["cairn-embed — lib<br/>embedding backends: hash · server · in-process model"]
     UTIL["cairn-util — lib<br/>JSON rendering helpers"]
-    STORE["cairn-store — lib<br/>.kg schema · connections · vec0 · staged swap · canonical dump"]
+    STORE["cairn-store — lib<br/>.kg schema · connections · staged swap · canonical dump"]
     XTASK["xtask — bin, dev only<br/>repo gates · replay oracles · bump"]
     VEND[("vendored<br/>tree-sitter-dart · sqlite-vec")]
 
@@ -113,7 +113,7 @@ flowchart TB
 Arrows read "depends on". Three things to notice:
 
 - **`cairn-store` is the floor** and depends on no workspace crate; everything above it opens the store through it.
-- **`cairn-build` and `cairn-query` sit side by side**: neither depends on the other. Both embed through `cairn-embed`, so the index build and the query path agree on the backend and model stamp. What the build needs from the query side (concept text for the knowledge and memory passes, the caller traversal for the dataflow index) reaches it as a trait `cairn-cli` implements (`ConceptSource`, `ImpactSource`).
+- **`cairn-build` and `cairn-query` sit side by side**: neither depends on the other. Both embed through `cairn-embed`, so embedding and the query path agree on the backend and model stamp. What the build needs from the query side (concept text for the knowledge and memory passes, the caller traversal for the dataflow index) reaches it as a trait `cairn-cli` implements (`ConceptSource`, `ImpactSource`).
 - **The daemon is a library with no binary of its own**: `cairn-cli` links it and `cairn serve` / `cairn connect` are what actually start it. The CLI and the MCP server therefore share one query core; every MCP tool is a thin dispatch arm over a `cairn-query` function.
 
 Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crates/cairn-build/src/{embeddings,dataflow}.rs`, `rust/crates/cairn-cli/src/concept_source.rs`.
@@ -123,15 +123,15 @@ Source: `Cargo.toml`, `rust/crates/*/Cargo.toml` (path dependencies), `rust/crat
 ```
 Cargo.toml                     workspace manifest at the repo root; crates live under rust/
 rust/crates/
-  cairn-store/                 schema.rs · conn.rs · vec0.rs · swap.rs · dump.rs · paths.rs
+  cairn-store/                 schema.rs · conn.rs · swap.rs · dump.rs · paths.rs
   cairn-util/                  json_compat.rs
-  cairn-embed/                 lib.rs · http.rs · embed_native.rs · rerank_native.rs
+  cairn-embed/                 lib.rs · http.rs · embed_native.rs
   cairn-parse/                 registry.rs · model.rs · parser_{script,jvm,apple,web,sys}.rs · generic.rs
-  cairn-query/                 tools_{nav,search,flow,repo,federation,km,wiki}.rs · graph.rs · blast.rs
+  cairn-query/                 tools_{nav,search,flow,repo,federation,km,wiki}.rs · word_search.rs · graph.rs · blast.rs
                                tasks.rs · ingest.rs · review.rs · skillgen.rs
                                (graph, tasks, ingest and tools_km keep their code in <name>/)
   cairn-build/                 scanner.rs · builder.rs · resolver.rs · incremental.rs · closure.rs
-                               embeddings.rs · dataflow.rs · scip/
+                               embeddings.rs · embed_pass.rs · dataflow.rs · scip/
   cairn-daemon/                server.rs · tools.rs · lifecycle.rs · auth.rs · conn_pool.rs · healthz.rs
   cairn-cli/                   cli.rs · help.rs · cmds_{core,knowledge,system,lifecycle,doctor,serve,connect,agents,dashboard}.rs
                                dashboard/ · agent_install.rs · agent_hooks.rs · pack.rs
@@ -154,7 +154,7 @@ Roughly 108 000 lines of Rust; `cairn-cli` (35 k), `cairn-query` (31 k) and `cai
 |---|---|---|---|---|
 | F1 | Graph indexing / build | CLI `index` `census` `build` `update` `import-scip` `sync` | `cairn-build` (scanner, builder, resolver, incremental, closure, scip), `cairn-parse` | `.kg` core tables, staged swap |
 | F2 | Graph query & navigation | MCP nav/flow tools + ~19 CLI commands | `cairn-query` (`tools_nav`, `tools_flow`, `graph`, `blast`, `review`) | `symbols`, `edges`, `transitive_edges`, `dataflow` |
-| F3 | Search & embeddings | MCP `search` + CLI `search` `embed` | `search` (one ranking path over every layer), `tools_search`, `cairn-build::embeddings`, `cairn-store::vec0` | `embeddings`, vec0 tables |
+| F3 | Search & embeddings | MCP `search` + CLI `search` `embed` | `search` (one ranking path over every layer), `word_search`, `tools_documents`, `cairn-build::embed_pass` | `symbols` (code, by words); `document_embeddings`, `knowledge_embeddings`, `memory_embeddings` |
 | F4 | Knowledge & compass | MCP `knowledge_*` `get_compass` + CLI `knowledge` `compass` | `tools_km`, `ingest`, `skillgen` | `.knowledge/` + `knowledge_*` tables |
 | F5 | Wiki via LLM task queue | CLI `wiki` `task` | `tools_wiki`, `tasks` | `.knowledge/_tasks/`, `.knowledge/wiki/` |
 | F6 | Memory lifecycle | MCP `record_memory` + `search` scope memory + CLI `memory *` | `tools_km` (memory), `agent_hooks` | `.knowledge/memory/{raw,drafts,tribal,archived}` |
@@ -235,7 +235,7 @@ flowchart TD
     H --> I["Pass 4 · resolve<br/>resolver.rs per repo → exact · ambiguous · unresolved<br/>then calls with a declared type"]
     I --> J["Pass 5 · derive (one transaction)<br/>imports edges → SCIP overlay (best-effort) → inferred_links (at most 200,000)"]
     J --> K["--staging only: before-swap hook<br/>closure with --with-closure · checkpoint · refuse an empty build"]
-    K --> L["install_staged — swap.rs<br/>carry telemetry + embeddings by stable identity<br/>checkpoint the old store · atomic rename  .kg.tmp → .kg"]
+    K --> L["install_staged — swap.rs<br/>carry telemetry + document, knowledge and memory vectors<br/>checkpoint the old store · atomic rename  .kg.tmp → .kg"]
     L --> M["Record a build_runs row"]
 ```
 
@@ -301,17 +301,14 @@ flowchart TD
     D --> D1["git diff --name-only HEAD<br/>+ git ls-files --others --exclude-standard<br/>(or --diff-ref A..B)"]
     D --> D2["stat drift: size or mtime (0.5 s tolerance),<br/>then confirm with a content hash<br/>(hash unchanged → only refresh the stored stat)"]
     D1 & D2 --> G["Graft each changed file in one transaction"]
-    G --> G1["snapshot the old symbol names, then delete<br/>edges · imports · rationale · embeddings · symbols · files row"]
+    G --> G1["snapshot the old symbol names, then delete<br/>edges · imports · rationale · any code vectors · symbols · files row"]
     G1 --> G2["re-parse and re-insert if the file still exists<br/>a parse failure becomes a parse_errors row, never an abort"]
     G2 --> R["After all files<br/>re-run the resolver per repo<br/>repair incoming edges in other files that pointed at removed symbols<br/>re-materialize cross-repo imports edges<br/>recompute calls with a declared type and inferred_links"]
-    R --> S["closure_state.stale = 1 · vec0 mirror rows deleted"]
-    S --> E{"Embedding backend"}
-    E -- "server or native" --> E1["re-embed the affected symbols now"]
-    E -- "hash (default)" --> E2["record an embed_debt event<br/>doctor reports “N symbols awaiting embed — run cairn embed”"]
-    E1 & E2 --> M["cairn update only: memory decay pass<br/>skip with --no-decay"]
+    R --> S["closure_state.stale = 1"]
+    S --> M["cairn update only: memory decay pass<br/>skip with --no-decay"]
 ```
 
-Freshness is **pull-style**: nothing watches the filesystem. Reads repair drift before answering; a repair deferred because a build holds the lock leaves the read on a staleness banner, and the next read retries. A run that was stopped leaves the unfinished files in `closure_state`; the next run that covers the same repositories finishes them.
+Freshness is **pull-style**: nothing watches the filesystem. Reads repair drift before answering; a repair deferred because a build holds the lock leaves the read on a staleness banner, and the next read retries. A run that was stopped leaves the unfinished files in `closure_state`; the next run that covers the same repositories finishes them. None of these paths creates a vector or contacts an embedding server.
 
 Source: `rust/crates/cairn-build/src/incremental.rs`, `docs/indexing.md`, `docs/architecture.md`.
 
@@ -375,9 +372,6 @@ erDiagram
     FILES ||--o{ RATIONALE : file_id
     SYMBOLS |o--o{ RATIONALE : symbol_id
     SYMBOLS ||--o| SYMBOLS_FTS : rowid
-    SYMBOLS ||--o{ EMBEDDINGS : symbol_id
-    SYMBOLS ||--o{ EMBEDDINGS_MV : symbol_id
-    EMBEDDINGS ||--o| VEC_MODEL : rowid
     SYMBOLS ||--o{ TRANSITIVE_EDGES : source_id
     SYMBOLS ||--o{ DATAFLOW : symbol
     SYMBOLS ||--o{ TYPE_FACTS : source_id
@@ -457,19 +451,11 @@ erDiagram
         text type_id FK
         text impl_id FK
     }
-    EMBEDDINGS {
-        text symbol_id PK
-        text model PK
-        int dim
-        blob vec
-        text chunk
-        text content_hash
-    }
 ```
 
-`SYMBOLS_FTS` is an FTS5 external-content table over `symbols(name, qualified_name, docstring)`, kept in sync by insert / update / delete triggers. `VEC_MODEL` stands for the per-model sqlite-vec virtual tables `vec_<model>` and `vecmv_<model>`, whose rowids mirror `EMBEDDINGS` / `EMBEDDINGS_MV`. Only a build into an empty store, such as every full build, creates `TYPE_FACTS`, `ROUTES` and `INFERRED_LINKS`; a store without them is an older index.
+`SYMBOLS_FTS` is an FTS5 external-content table over `symbols(name, qualified_name, docstring)`, kept in sync by insert / update / delete triggers. Code has no vectors: it is found by [word search](#45-code-search--word_symbols). The schema still holds `embeddings`, `embeddings_mv` and `term_df`, which a full build leaves empty. Only a build into an empty store, such as every full build, creates `TYPE_FACTS`, `ROUTES` and `INFERRED_LINKS`; a store without them is an older index.
 
-Source: `rust/crates/cairn-store/src/{schema,vec0}.rs`.
+Source: `rust/crates/cairn-store/src/schema.rs`.
 
 ### 3.2 Entity relationship — knowledge, memory, derived and operational tables
 
@@ -525,11 +511,11 @@ erDiagram
     }
     EVENTS {
         int id PK
-        text name "ann_fallback hash_fallback lock_contention embed_debt"
+        text name "lock_contention semantic_backend empty_result truncate_result"
     }
 ```
 
-Not drawn as entities because they are single-row or standalone bookkeeping: `SCHEMA_META` (applied migrations, mirrored in `PRAGMA user_version`), `CLOSURE_STATE` (`stale` and `depth` markers for the derived indexes), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`), `TERM_DF` (BM25 document frequencies).
+Not drawn as entities because they are single-row or standalone bookkeeping: `SCHEMA_META` (applied migrations, mirrored in `PRAGMA user_version`), `CLOSURE_STATE` (`stale` and `depth` markers for the derived indexes), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`).
 
 A rule that explains several of these: **the frontmatter is the durable record, the `knowledge_*` and memory tables are rebuildable indexes**. `cairn knowledge rebuild` regenerates them from the bundle; `memory_refs` and `tool_metrics` / `events` / `build_runs` are local, best-effort telemetry that survives a rebuild's atomic swap.
 
@@ -541,8 +527,9 @@ Source: `rust/crates/cairn-store/src/schema.rs`, `docs/architecture.md`.
 |---|---|---|
 | Core graph | `repos` `files` `symbols` `edges` `imports` | the symbol / call graph; `edges.resolution` plus the three resolver signal columns |
 | Type links | `type_facts` `routes` `inferred_links` | TypeScript and JavaScript: declared types per file, NestJS routes, calls through an interface or abstract class |
-| Search | `symbols_fts` `term_df` | FTS5 over symbols (trigger-synced); IDF stats |
-| Vectors | `embeddings` `embeddings_mv` `knowledge_embeddings` `memory_embeddings` + vec0 tables | dense vectors; ANN mirrors live in `vec_*` / `vecmv_*` |
+| Search | `symbols_fts` | FTS5 over symbols (trigger-synced) |
+| Vectors | `document_embeddings` `knowledge_embeddings` `memory_embeddings` | dense vectors of documents, knowledge and memories |
+| Unused | `embeddings` `embeddings_mv` `term_df` | kept in the schema; empty after a full build |
 | Derived | `transitive_edges` `dataflow` `rationale` | closure, precomputed impact, marker-comment records |
 | Knowledge links | `knowledge_edges` `knowledge_doc_refs` | doc ↔ doc and doc → code, rebuilt from frontmatter |
 | Memory bookkeeping | `memory_refs` `memory_validity` `memory_failure_signatures` | per-session reference credit, bi-temporal validity, failure signatures |
@@ -557,7 +544,7 @@ Source: `rust/crates/cairn-store/src/schema.rs`.
   workspaces.json                 workspace absolute path → store key  (sha256(path)[:16])
   config.json                     persisted knobs — written by the dashboard Settings page
   <store-key>/
-    .kg                           SQLite: graph + FTS5 + vec0 + telemetry   (one store per workspace)
+    .kg                           SQLite: graph + FTS5 + doc vectors + telemetry   (one store per workspace)
     .kg.tmp                       staging store while a full build runs
     .kg.build.lock                flock — one writer at a time
     .kg.probe                     freshness-probe debounce stamp (2 s)
@@ -591,10 +578,10 @@ sequenceDiagram
     CLI->>T: before_swap — closure rebuild + WAL checkpoint (--staging)
     S->>L: ATTACH the old store as srcdb
     S->>T: copy build_runs, events, tool_metrics
-    S->>T: carry embeddings by stable identity (repo, path, hash, qualified name, line, model)
+    S->>T: carry document, knowledge and memory vectors (code vectors stay behind)
     S->>L: wal_checkpoint(TRUNCATE), drop -wal / -shm
     S->>L: rename .kg.tmp over .kg — atomic on unix
-    Note over L: an unchanged workspace rebuilds with its whole embedding index intact
+    Note over L: document, knowledge and memory vectors survive a rebuild
 ```
 
 Source: `rust/crates/cairn-store/src/swap.rs`, `rust/crates/cairn-build/src/builder.rs`.
@@ -629,7 +616,7 @@ flowchart LR
         NAV["tools_nav.rs<br/>find_definition · get_callers<br/>get_callees · impact_analysis"]
         FLOW["tools_flow.rs<br/>explore · trace_flow · path<br/>cross_repo_deps · visualize_graph"]
         UNI["search.rs + search/<br/>search — code · docs · memory<br/>one fused list"]
-        SRCH["tools_search.rs<br/>keyword_symbols · dense_symbols<br/>hybrid_symbols"]
+        SRCH["word_search.rs<br/>word_symbols — code ranking<br/>keyword_symbols for names and wildcards"]
         REPO["tools_repo.rs<br/>repo_map · file_api"]
         FED["tools_federation.rs<br/>registry walk · store classification"]
         KM["tools_documents/ · tools_km/<br/>passages · knowledge docs · memories"]
@@ -646,7 +633,7 @@ flowchart LR
         VIZ["viz builders<br/>symbol · impact · module · repo · deps"]
     end
 
-    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · embeddings · routes · inferred_links")]
+    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · routes · inferred_links")]
 
     MCP & CLI --> NAV & FLOW & UNI & REPO
     CLI --> BLAST & GREP
@@ -668,55 +655,53 @@ flowchart LR
 
 `impact_analysis` is the one that changes shape with the store: with precise, structural-only traversal whose depth is under the closure's *recorded* built depth (a closure recording no depth counts as built to the default) and a fresh `closure_state` marker it answers from `transitive_edges` in O(1) per hop; otherwise it walks callers depth-first with memoization, marking cycles, then appends cross-repo dependents. `cairn blast` seeds the same radius from a `git diff` (deleted files → all their symbols; hunks → the smallest enclosing symbol) at depth 10.
 
-Source: `rust/crates/cairn-query/src/{search,tools_nav,tools_flow,tools_search,tools_repo,tools_federation,blast,grep,graph}.rs`, `rust/crates/cairn-query/src/search/`.
+Source: `rust/crates/cairn-query/src/{search,tools_nav,tools_flow,word_search,tools_search,tools_repo,tools_federation,blast,grep,graph}.rs`, `rust/crates/cairn-query/src/search/`.
 
 #### `explore` — what the recommended first call aggregates
 
 ```mermaid
 flowchart TD
-    Q["explore(query)"] --> S1["1 · lexical seeds — top 20 over symbols_fts"]
-    S1 --> S2["2 · semantic expansion when fusion is on,<br/>or fewer than 3 seeds came back and embeddings exist"]
-    S2 --> S3["3 · one-hop callers and callees per seed<br/>precise edges, 20 per direction, deduped<br/>then inferred links in their own block"]
-    S3 --> S4["4 · verbatim source spans<br/>up to 400 lines, read from the workspace"]
-    S4 --> S5["5 · blast radius per seed<br/>impact to depth 2 — top 5 callers and the repos they live in"]
-    S5 --> S6["6 · dispatch<br/>ambiguous-resolution edges"]
-    S6 --> S7["7 · tribal memory — top 3<br/>plus rationale markers on the seeds"]
+    Q["explore(query)"] --> S1["1 · word seeds — the first 20 word-search hits<br/>an accepted path answers first"]
+    S1 --> S3["2 · one-hop callers and callees per seed<br/>precise edges, 20 per direction, deduped<br/>then inferred links in their own block"]
+    S3 --> S4["3 · verbatim source spans<br/>up to 400 lines, read from the workspace"]
+    S4 --> S5["4 · blast radius per seed<br/>impact to depth 2 — top 5 callers and the repos they live in"]
+    S5 --> S6["5 · dispatch<br/>ambiguous-resolution edges"]
+    S6 --> S7["6 · tribal memory — top 3<br/>plus rationale markers on the seeds"]
     S7 --> OUT["one text answer<br/>+ memory_refs credit when the store is writable"]
 ```
 
-Its limits are deliberate, and each one names the tool to escalate to: depth-2 blast radius → `impact_analysis`; unordered neighbourhood → `trace_flow`; pure L1 structure with no "why" → `search` with `scope=memory` or `scope=docs`; token-based seeds → `search`.
+Its limits are deliberate, and each one names the tool to escalate to: depth-2 blast radius → `impact_analysis`; unordered neighbourhood → `trace_flow`; pure L1 structure with no "why" → `search` with `scope=memory` or `scope=docs`; word-based seeds → `search`.
 
-Source: `rust/crates/cairn-query/src/tools_flow.rs`.
+Source: `rust/crates/cairn-query/src/{tools_flow,word_search}.rs`.
 
 ### 4.2 Retrieval pipeline — `search`
 
 ```mermaid
 flowchart TD
-    Q["search(query, mode, scope, limit, threshold)<br/>CLI cairn search · MCP search"] --> V{"Valid?<br/>mode · scope · limit 1–1000 · threshold 0.0–1.0"}
+    Q["search(query, mode, scope, limit, threshold)<br/>CLI cairn search · MCP search"] --> V{"Valid?<br/>mode · scope · limit 1–1000 · threshold 0.0–1.0<br/>no semantic mode with scope code"}
     V -- no --> U["usage error naming the flag<br/>CLI exit 2 · MCP error result"]
-    V -- yes --> RC{"scope code, mode hybrid or semantic,<br/>cache on, an accepted path matches?"}
-    RC -- yes --> CH["the path's symbols are the hits<br/>Cached: line naming the memory"]
-    RC -- no --> EM{"mode keyword?"}
-    EM -- yes --> L
-    EM -- no --> E1["embed the query once<br/>hash 256-d · server POST /embeddings · native bge-m3"]
+    V -- yes --> RC{"scope code or all, mode hybrid,<br/>cache on, an accepted path matches?"}
+    RC -- "yes, scope code" --> CH["the path's symbols are the hits<br/>Cached: line naming the memory"]
+    RC -- "no, or scope all" --> EM{"may use vectors?<br/>no in keyword mode, for scope code, or in a<br/>default search without documents,<br/>knowledge and memories"}
+    EM -- no --> L
+    EM -- yes --> E1["embed the query once<br/>hash 256-d · server POST /embeddings · native bge-m3"]
     E1 -- "embedded" --> L
     E1 -. "backend unavailable · embed error · no vectors" .-> FB{"mode"}
     FB -- hybrid --> NOTE["note naming the backend and reason<br/>keyword lists only"] --> L
     FB -- semantic --> FAIL["error naming the backend and reason<br/>CLI exit 1 · MCP error result"]
-    L["Rank each layer in scope — top max(50, limit) per list"] --> LC["code · keyword_symbols (BM25, * wildcards, --kind)<br/>+ dense_symbols: vec0 ANN or brute cosine,<br/>dropped below the threshold"]
+    L["Rank each layer in scope — top max(50, limit) per list"] --> LC["code · word_symbols (--kind, * wildcards)<br/>left out in semantic mode, with a note"]
     L --> LD["docs · passages and knowledge documents (keyword + vector)<br/>generated pages: keyword only"]
     L --> LM["memory · lexical + vector legs<br/>tier · as_of · superseded filters"]
     LM --> MV["memory vote list (scope with code)<br/>verified tribal memories vote for the code<br/>candidates they reference · weight 0.5"]
     LC & LD & LM & MV --> F["weighted RRF, k = 60<br/>score(id) = Σ weight / (60 + rank)<br/>ties by id ascending"]
-    F --> RR["scope code with a query vector:<br/>optional cross-encoder rerank"]
-    RR --> PIN["scope all: accepted-path hits pinned first"]
-    PIN --> T["truncate to limit · neighbors with include_callers<br/>each hit: layer · prefixed id · via · boosted_by"]
+    F --> EX["scope code: exact names first<br/>scope all: accepted-path hits pinned first"]
+    EX --> T["truncate to limit · neighbors with include_callers<br/>each hit: layer · prefixed id · via · boosted_by"]
     T --> R["render text (CLI or MCP spelling) or JSON<br/>no hit → No results for 'QUERY'."]
 ```
 
-One ranking path serves both surfaces: `cairn search` and the MCP `search` tool build the same `SearchRequest`, and only the flag spelling in notes differs. Every hit carries a prefixed id — `sym:`, `doc:PAGE#N`, `know:`, `wiki:`, `mem:` — and `via` names the lists that held it (`keyword`, `vector`, `memory`, `cache`). `score` is the fused RRF number (or a sigmoid probability after a rerank): compare ranks, not absolute values. With the hash backend, `semantic` and `hybrid` results add a note that its vectors reflect token overlap only. `explore` and `cairn pack` keep the symbol pipeline (`hybrid_symbols`) for their seeds.
+One ranking path serves both surfaces: `cairn search` and the MCP `search` tool build the same `SearchRequest`, and only the flag spelling in notes differs. Every hit carries a prefixed id — `sym:`, `doc:PAGE#N`, `know:`, `wiki:`, `mem:` — and `via` names the lists that held it (`keyword`, `vector`, `memory`, `cache`); a code hit never shows `vector`. `score` is the fused RRF number: compare ranks, not absolute values. In the default search of a workspace without documents, knowledge and memories nothing is embedded and no note speaks of vectors. With the hash backend, results ranked by vectors add a note that its vectors reflect token overlap only. `explore` and `cairn pack` take their seeds from word search.
 
-Source: `rust/crates/cairn-query/src/search.rs`, `rust/crates/cairn-query/src/search/{request,code,docs,pages,memory,votes,fuse,cache,render}.rs`, `rust/crates/cairn-query/src/tools_search.rs` (`keyword_symbols`, `dense_symbols`, `rerank_symbols`).
+Source: `rust/crates/cairn-query/src/search.rs`, `rust/crates/cairn-query/src/search/{request,code,docs,pages,memory,votes,fuse,cache,render}.rs`, `rust/crates/cairn-query/src/word_search.rs` (`word_symbols`).
 
 ### 4.3 Embedding backend resolution
 
@@ -734,45 +719,45 @@ flowchart LR
     W -- "no, or feature off" --> H
 ```
 
-The default backend needs nothing installed, which is why a fresh `cairn build` + `cairn embed` works offline — and why `cairn doctor` reports the hash backend as a WARN: real semantic quality starts when an embeddings server is configured.
+Only documents, knowledge and memories are embedded; code never is. The default backend needs nothing installed, which is why `cairn embed` works offline — and why `cairn doctor` reports the hash backend as a WARN: real semantic quality starts when an embeddings server is configured.
 
-Source: `rust/crates/cairn-query/src/tools_search.rs` (`resolve_backend`, `probe_server`), `rust/crates/cairn-query/src/embed_native.rs`.
+Source: `rust/crates/cairn-embed/src/lib.rs` (`resolve_backend`, `probe_server`), `rust/crates/cairn-embed/src/embed_native.rs`.
 
-### 4.4 Embedding index build — `cairn embed`
-
-```mermaid
-flowchart LR
-    S["cairn embed"] --> ENV["resolve_embed_env<br/>backend + model stamp"]
-    ENV --> SEL["select_stale_symbols<br/>chunk each symbol (2 048-char cap) · sha256 vs stored content_hash"]
-    SEL -- "stale chunks only" --> BATCH["embed per batch (default 32 texts)<br/>hash · server (3 retries, backoff) · native"]
-    BATCH --> UPS["upsert embeddings<br/>PK (symbol_id, model) · dim · vec blob · content_hash<br/>re-taking the build lock per write"]
-    UPS --> MV["embeddings_mv — name / docstring multi-vectors"]
-    MV --> REAP["reap orphaned rows whose symbol is gone"]
-    REAP --> DF["rebuild term_df from fts5vocab over symbols_fts"]
-    DF --> VEC["vec0 rebuild_index per model<br/>vec_&lt;model&gt; · vecmv_&lt;model&gt;<br/>drop, create float[dim] cosine table, insert by rowid"]
-    S -.-> K["embed_knowledge → knowledge_embeddings<br/>embed_memory → memory_embeddings"]
-```
-
-Only chunks whose text changed are re-sent to the backend; vectors are matched back onto rebuilt symbols by a stable identity, so a rebuild of an unchanged workspace re-embeds nothing.
-
-Source: `rust/crates/cairn-build/src/embeddings.rs`, `rust/crates/cairn-store/src/vec0.rs`.
-
-### 4.5 Lexical search ladder — `keyword_symbols`
+### 4.4 Embedding documents, knowledge and memories — `cairn embed`
 
 ```mermaid
 flowchart LR
-    P["keyword_symbols(pattern, kind, limit)"] --> Q1{"Pure prefix token?<br/>e.g. Api*"}
-    Q1 -- yes --> F1["FTS5 MATCH  Api*<br/>ranked by bm25()"]
-    Q1 -- no --> Q2{"empty, or<br/>contains * or %?"}
-    Q2 -- yes --> L["LIKE scan over symbols.name<br/>segments joined with %"]
-    Q2 -- "no" --> F2["split on non-alphanumerics →<br/>FTS5 phrase query  tok1 tok2*"]
-    F1 & F2 --> MERGE["FTS error → full LIKE fallback<br/>non-prefix → merge deduped LIKE rows"]
-    MERGE --> R["the code keyword list<br/>top max(50, limit) rows, --kind filtered"]
+    S["cairn embed"] --> REAP["remove vectors of deleted files<br/>kept with --no-reap"]
+    REAP --> ANY{"any documents, knowledge<br/>or memories in the bundle?"}
+    ANY -- no --> NONE["Nothing to embed · exit 0"]
+    ANY -- yes --> ENV["resolve the backend<br/>backend + model stamp"]
+    ENV --> SEL["collect texts without a current vector<br/>passages · knowledge documents · memories"]
+    SEL --> BATCH["embed per batch (default 64 texts)<br/>no lock while waiting for the backend"]
+    BATCH --> UPS["store the batch in one transaction<br/>under the build lock"]
+    UPS --> SUM["per corpus: embedded · up to date · failed · removed"]
 ```
 
-This is the code layer's keyword ranking in `search` (every mode but `semantic`), and the lexical leg of `hybrid_symbols` that `explore` and `cairn pack` seed from.
+Only missing or outdated texts are sent, so a second run embeds nothing. A text that the backend rejects counts as failed and the run goes on; a backend that stops ends the run with exit 1, keeps the finished vectors and says how many texts are left. Imported documents are read from their stored pages. `cairn wiki import`, `knowledge embed` and `memory embed` store the same vectors for their own corpus.
 
-Source: `rust/crates/cairn-query/src/tools_search.rs` (`keyword_symbols`, `pattern_to_fts`, `fts_rows`, `like_rows`), `rust/crates/cairn-query/src/search/code.rs`.
+Source: `rust/crates/cairn-build/src/{embed_pass,embeddings}.rs`, `rust/crates/cairn-query/src/tools_documents/import.rs`, `rust/crates/cairn-cli/src/cmds_core/semantic_embed.rs`.
+
+### 4.5 Code search — `word_symbols`
+
+```mermaid
+flowchart LR
+    P["word_symbols(query, kind, limit)"] --> Q1{"one name with *?"}
+    Q1 -- yes --> KW["keyword_symbols<br/>wildcard match on names"]
+    Q1 -- no --> W["query words<br/>split · drop common words · stem"]
+    W --> Q2{"a word left?"}
+    Q2 -- "no" --> E["one name: keyword_symbols<br/>several: the empty answer"]
+    Q2 -- yes --> SC["score every symbol that holds a word<br/>name · path · qualified name · doc comment<br/>rare words count more · modules count less"]
+    SC --> O["exact names, then score, then location<br/>cut to limit"]
+    O --> R["code ranking<br/>one name below the limit also gets<br/>the keyword_symbols rows"]
+```
+
+A word is a run of letters or digits; upper and lower case are equal, and a name is also split at `_` and where its case changes, so "delete article" finds `deleteArticle`. There is no table for this: every query reads the symbol and file rows once, so an index of any age answers alike. This one ranking answers `search`, `explore` and `cairn pack`; in `search` and `explore` the workspace's business terms add rewordings of the query. `keyword_symbols` matches names over FTS5 (BM25) with a `LIKE` fallback.
+
+Source: `rust/crates/cairn-query/src/word_search.rs` (`word_symbols`), `rust/crates/cairn-query/src/tools_search.rs` (`keyword_symbols`), `rust/crates/cairn-query/src/tools_flow/terms.rs` (`code_symbols`).
 
 ### 4.6 Federation — `search --all-stores`
 
@@ -782,17 +767,15 @@ flowchart TD
     R -- "none registered" --> X1["error: No stores are registered."]
     R --> C{"Classify and open each store read-only"}
     C -- "missing · unindexed · schema mismatch · locked" --> DROP["a note and an errors entry — never fatal"]
-    C -- ok --> E{"mode keyword?"}
-    E -- yes --> KW["keyword_symbols in that store"]
-    E -- no --> V["embed the query once<br/>dense_symbols where the store holds vectors<br/>+ keyword_symbols unless mode semantic<br/>semantic: a store without vectors is named not searched<br/>(no vectors for model MODEL)"]
-    KW & V --> F["Fuse every store's code lists — weighted RRF, k = 60<br/>optional rerank with a query vector<br/>each hit tagged with its owning workspace"]
+    C -- ok --> KW["word_symbols in that store"]
+    KW --> F["Fuse every store's code lists — weighted RRF, k = 60<br/>each hit tagged with its owning workspace"]
     DROP -. "no store searchable" .-> X2["error: No store could be searched."]
     F --> OUT["Truncate to limit<br/>+ the errors of unsearched stores"]
 ```
 
-`--all-stores` searches the code layer only: no route cache, no memory votes. The CLI `cairn search --all-stores` and MCP `search` with `all_stores=true` run the very same walk (`run_all_stores`), so the two fronts cannot drift. `cross_repo_deps` is the structural cousin: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. `CAIRN_REPO_NAMESPACES` overrides the namespace table wherever one is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools.
+`--all-stores` searches the code layer only: no vectors, no route cache, no memory votes; `semantic` mode is refused, as for every code-only search. The CLI `cairn search --all-stores` and MCP `search` with `all_stores=true` run the very same walk (`run_all_stores`), so the two fronts cannot drift. `cross_repo_deps` is the structural cousin: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. `CAIRN_REPO_NAMESPACES` overrides the namespace table wherever one is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools.
 
-Source: `rust/crates/cairn-query/src/search/stores.rs`, `rust/crates/cairn-query/src/tools_federation.rs` (`registered_stores`, `classify_store`), `rust/crates/cairn-query/src/graph/cross_repo.rs` (`resolve_namespaces`), `rust/crates/cairn-store/src/paths.rs`, `docs/flows/business-flows.md` (F7).
+Source: `rust/crates/cairn-query/src/search/stores.rs`, `rust/crates/cairn-query/src/word_search.rs`, `rust/crates/cairn-query/src/tools_federation.rs` (`registered_stores`, `classify_store`), `rust/crates/cairn-query/src/graph/cross_repo.rs` (`resolve_namespaces`), `rust/crates/cairn-store/src/paths.rs`, `docs/flows/business-flows.md` (F7).
 
 ---
 
@@ -1007,9 +990,9 @@ Source: `rust/crates/cairn-cli/src/cmds_dashboard.rs`, `rust/crates/cairn-cli/sr
 
 ```mermaid
 flowchart LR
-    T["cairn pack --task T --budget N"] --> S["1 · seeds (at most 10)<br/>semantic top-5 when embeddings exist<br/>+ lexical term hits"]
+    T["cairn pack --task T --budget N"] --> S["1 · seeds (at most 10)<br/>the first word-search hits for the task"]
     S --> X["2 · expand<br/>precise 1-hop callers and callees (at most 8 each)"]
-    X --> R["3 · rank<br/>seeds first, then centrality<br/>(transitive_edges in-degree)"]
+    X --> R["3 · rank<br/>seeds first in search order, then<br/>neighbors by transitive_edges in-degree"]
     R --> E["4 · enrich each symbol<br/>source (40-line cap) · blast radius to depth 2<br/>+ 1 compass excerpt · top-3 memories"]
     E --> FIT["5 · fit the budget (chars / 4 per token)<br/>compass and memories first, then source by rank<br/>the first item that does not fit stops admission"]
     FIT --> OUT["render — header lists task · budget · kept · dropped<br/>--json for the structure"]
@@ -1121,7 +1104,7 @@ flowchart TD
     D --> DW["generated pages, wiki/pages/ and compass/ — wiki:<br/>keyword ranking only; semantic mode skips them with a note"]
     M --> MR["memories — mem:<br/>lexical + vector legs · tier · as_of · superseded"]
     MR -- "verified tribal voters, scope with code" --> MV["memory vote list<br/>lifts the code hits a memory references · weight 0.5"]
-    C --> CL["symbols — sym:"]
+    C --> CL["symbols — sym:<br/>word search; none in semantic mode"]
     DP & DK & DW & MR & MV & CL --> F["one fused list, weighted RRF (k = 60)<br/>each hit names its layer; boosted_by names the voting memories"]
     F --> NEXT["drill down: wiki_read opens a doc: hit by page id and heading path<br/>get_compass · explore · find_definition for the rest"]
 ```
@@ -1227,25 +1210,24 @@ Source: `rust/crates/cairn-query/src/{review,skillgen,ingest}.rs` (module header
 
 ### 7.1 `cairn doctor` — the check catalog
 
-Fourteen checks run in a fixed order (a fifteenth, `flow_skills`, is added only while a confirmed flow's skill is stale) against a read-only connection; each yields PASS, WARN or FAIL with a detail and a hint. The exit code is 0 unless any row is FAIL.
+Thirteen checks run in a fixed order (a fourteenth, `flow_skills`, is added only while a confirmed flow's skill is stale) against a read-only connection; each yields PASS, WARN or FAIL with a detail and a hint. The exit code is 0 unless any row is FAIL.
 
 | # | Check | Inspects | Status rule |
 |---|---|---|---|
 | 1 | `schema` | `PRAGMA quick_check` | ok → PASS, anything else → FAIL |
-| 2 | `embeddings` | the configured backend | hash backend, or a native model not cached → WARN |
-| 3 | `ann` | embed debt, vec0 index existence, row-count parity with `embeddings` | never FAIL |
-| 4 | `embed_server` | `GET /models`, a 16-chunk parity sample (mean cosine ≥ 0.98), a `POST /embeddings` ping | unreachable, model missing or POST failing → FAIL |
-| 5 | `freshness` | repos stuck in `building`, last build older than 7 days | |
-| 6 | `parse_errors` | the count and the 5 newest rows | |
-| 7 | `edge_signals` | the three resolver signal columns; signal-less reference edges | |
-| 8 | `concurrency` | `lock_contention` and `stray_swept` events over 7 days | |
-| 9 | `tool_health` | per-tool error rate > 10 % or p95 > 5 s over 7 days (`tool_metrics`) | |
-| 10 | `memory_staleness` | tribal memory files with no lookup in 30 days (`memory_refs`) | |
-| 11 | `config` | 13 `CAIRN_*` knobs; the embedding and key ones with their source (env, file, default) | PASS only |
-| 12 | `daemon` | remembered bind + `/healthz` | PASS both when absent and when serving |
-| 13 | `environment` | agent-client registrations and hook configs | stale SSE / stdio registration or broken hooks → FAIL |
-| 14 | `agent_files` | the workspace and global install manifests | older than the binary, from before manifests, or hand-edited → WARN |
-| 15 | `flow_skills` | `cairn-flow-*` skills of confirmed flows (listed only when one is stale) | a flow that can no longer be re-derived → WARN |
+| 2 | `embeddings` | the configured backend and the vectors of documents, knowledge and memories | vectors only for another model, the hash backend, or a native model not cached → WARN; stored code vectors are named as unused without changing the status |
+| 3 | `embed_server` | `GET /models`, a parity sample of up to 16 stored knowledge and memory texts (mean cosine ≥ 0.98), a `POST /embeddings` ping | unreachable, model missing or POST failing → FAIL |
+| 4 | `freshness` | repos stuck in `building`, last build older than 7 days | |
+| 5 | `parse_errors` | the count and the 5 newest rows | |
+| 6 | `edge_signals` | the three resolver signal columns; signal-less reference edges | |
+| 7 | `concurrency` | `lock_contention` and `stray_swept` events over 7 days | |
+| 8 | `tool_health` | per-tool error rate > 10 % or p95 > 5 s over 7 days (`tool_metrics`) | |
+| 9 | `memory_staleness` | tribal memory files with no lookup in 30 days (`memory_refs`) | |
+| 10 | `config` | 10 `CAIRN_*` knobs; the embedding and key ones with their source (env, file, default) | PASS only |
+| 11 | `daemon` | remembered bind + `/healthz` | PASS both when absent and when serving |
+| 12 | `environment` | agent-client registrations and hook configs | stale SSE / stdio registration or broken hooks → FAIL |
+| 13 | `agent_files` | the workspace and global install manifests | older than the binary, from before manifests, or hand-edited → WARN |
+| 14 | `flow_skills` | `cairn-flow-*` skills of confirmed flows (listed only when one is stale) | a flow that can no longer be re-derived → WARN |
 
 A missing or unopenable store short-circuits to `schema` FAIL plus WARN rows for everything else. `--fix` rewrites stale **user-owned** registrations and hook configs (a `.bak` first; it refuses a file modified in the last 60 s and never touches workspace-owned configs), then re-runs the environment check. Doctor never spawns a process and never repairs the store itself.
 
@@ -1342,15 +1324,11 @@ flowchart LR
 | `CAIRN_READ_ONLY` | unset | open read-only, skip freshness refresh, refuse the dashboard settings save |
 | `CAIRN_NO_REFRESH` | unset | `=1` skips the freshness repair before a CLI read |
 | `CAIRN_WORKERS` | CPU count (clamped 1–256) | parse pool size |
-| `CAIRN_EMBED_BACKEND` | `local` (hash) | `local`/`hash` · `server` · `omlx` · `ollama` · `native` |
+| `CAIRN_EMBED_BACKEND` | `local` (hash) | the embedder for documents, knowledge and memories: `local`/`hash` · `server` · `omlx` · `ollama` · `native` |
 | `CAIRN_EMBED_BASE_URL` · `CAIRN_EMBED_SERVER_MODEL` | preset per backend · `bge-m3` | the OpenAI-compatible embeddings server |
 | `CAIRN_EMBED_API_KEY` · `CAIRN_EMBED_TIMEOUT` · `CAIRN_EMBED_SERVER_BATCH` | none · 30 s · 32 | server auth, timeout, batch size |
 | `CAIRN_EMBED_ALLOW_REMOTE_HTTP` | unset | `=1` permits cleartext HTTP off loopback |
-| `CAIRN_EMBED_MODEL_STAMP` | `server/<host>/<model>` | model stamp of the resolved embeddings server; vector table names derive from it |
-| `CAIRN_CHUNK_VARIANT` | `B` | chunking variant for symbol embeddings |
-| `CAIRN_FUSION` | on | `0` disables RRF fusion |
-| `CAIRN_RERANK` · `CAIRN_RERANK_MIN_MARGIN` | off · 0.45 | the optional rerank stage and its confidence gate |
-| `CAIRN_ANN_BACKEND` | `sqlite-vec` | any other value forces the brute-force scan |
+| `CAIRN_EMBED_MODEL_STAMP` | `server/<host>/<model>` | model stamp of new and searched vectors from the embeddings server |
 | `CAIRN_SCIP_COMMANDS` | unset | non-empty lets `index`, `build` and `init` start SCIP indexers: the known ones and repo-committed `scip.commands` argv; unset, only existing index files are used |
 | `CAIRN_DATAFLOW_MAX_SYMBOLS` | 2000 | cap on the precomputed impact index |
 | `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path |
@@ -1364,6 +1342,7 @@ flowchart LR
 | `HF_HOME` · `FASTEMBED_CACHE_DIR` | `<CAIRN_HOME>/fastembed-cache` | cache root of the native bge-m3 weights; `HF_HOME` wins over `FASTEMBED_CACHE_DIR` |
 
 The README's environment table carries the same knobs with fuller effect text.
+`CAIRN_RERANK`, `CAIRN_RERANK_MIN_MARGIN`, `CAIRN_FUSION`, `CAIRN_ANN_BACKEND`, `CAIRN_CHUNK_VARIANT` and a `rerank_enabled` file in `CAIRN_HOME` have no effect; they are ignored without an error.
 
 Source: `README.md` (env table), `rust/crates/cairn-query/src/tools_search.rs`, `rust/crates/cairn-build/src/{builder,dataflow,embeddings,scip/indexers}.rs`, `rust/crates/cairn-cli/src/{cmds_core,cmds_knowledge}/`, `rust/crates/cairn-daemon/src/auth.rs`.
 
@@ -1403,7 +1382,7 @@ The design principle behind this layout: **golden tests pin order-invariant fact
 | Crate | Integration tests | What they guard |
 |---|---|---|
 | `cairn-parse` | `parser_golden` | per-language symbol / edge / import extraction against committed fixtures |
-| `cairn-build` | `builder_parity` `resolver_semantics` `closure_semantics` `incremental_detect` `incremental_graft` `scip_import` `builder_scip_overlay` `embeddings_parity` | pool-size independence, resolver tiers and arity, closure distances, a grafted update equaling a full rebuild, SCIP overlay authority, swap carrying embeddings |
+| `cairn-build` | `builder_parity` `resolver_semantics` `closure_semantics` `incremental_detect` `incremental_graft` `scip_import` `builder_scip_overlay` `embeddings_parity` | pool-size independence, resolver tiers and arity, closure distances, a grafted update equaling a full rebuild, SCIP overlay authority, a full build dropping code vectors and keeping the knowledge side |
 | `cairn-query` | `nav_golden` `flow_golden` `golden_search` `km_golden` `federation_walk` `wiki_plan` `native_embed` | byte parity of the nav and flow tools, the plan-to-queue contract, the federation walk |
 | `cairn-daemon` | `daemon_tools` `auth_lifecycle` `tool_metrics` | the 19-tool catalog, bearer and healthz matrix, keyless write refusals, metrics retention |
 | `cairn-cli` | `dashboard_parity` `impact_guard` `update_file` `import_scip_output` `init_hooks` `cli_tool_metrics` `config_display` | route parity over a synthetic store, the impact collision guard, hook installation |

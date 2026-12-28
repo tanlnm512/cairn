@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use rusqlite::Connection;
 
 use super::terms::Lexicon;
+use crate::word_search::{split_words, stem};
 
 /// Region weights for story concepts: the title names the feature, the "I want" clause its action.
 const TITLE_WEIGHT: f64 = 3.0;
@@ -342,49 +343,6 @@ impl ParsedStory {
             .get(concept)
             .is_some_and(|w| *w >= TITLE_WEIGHT)
     }
-}
-
-fn split_words(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut words = Vec::new();
-    let mut current = String::new();
-    for (i, &ch) in chars.iter().enumerate() {
-        if !ch.is_alphanumeric() {
-            if !current.is_empty() {
-                words.push(std::mem::take(&mut current).to_lowercase());
-            }
-            continue;
-        }
-        let prev = if i > 0 { chars[i - 1] } else { ' ' };
-        let next_lower = chars.get(i + 1).is_some_and(|c| c.is_lowercase());
-        let camel = ch.is_uppercase()
-            && (prev.is_lowercase()
-                || prev.is_ascii_digit()
-                || (prev.is_uppercase() && next_lower));
-        if camel && !current.is_empty() {
-            words.push(std::mem::take(&mut current).to_lowercase());
-        }
-        current.push(ch);
-    }
-    if !current.is_empty() {
-        words.push(current.to_lowercase());
-    }
-    words
-}
-
-fn stem(word: &str) -> String {
-    let mut stemmed = word.to_string();
-    for suffix in ["ing", "ed", "es", "s"] {
-        if stemmed.len() > suffix.len() + 2 && stemmed.ends_with(suffix) && !stemmed.ends_with("ss")
-        {
-            stemmed.truncate(stemmed.len() - suffix.len());
-            break;
-        }
-    }
-    if stemmed.len() > 3 && stemmed.ends_with('e') {
-        stemmed.pop();
-    }
-    stemmed
 }
 
 /// True for a concept the phrase and synonym tables define: one cairn knows how code spells.

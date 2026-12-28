@@ -67,7 +67,7 @@ pub fn search_passages(
     limit: usize,
     threshold: f64,
 ) -> Result<SearchOutcome, ToolError> {
-    let env = semantic_env(None);
+    let env = semantic_env();
     let mut backend_available = env.backend != EffectiveBackend::Unavailable;
     let query_vec = if backend_available && passage_vectors_exist(conn, &env) {
         match embed_query(&env, query) {

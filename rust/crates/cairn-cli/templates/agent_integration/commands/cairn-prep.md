@@ -9,8 +9,8 @@ Before editing: $ARGUMENTS
 
 1. `explore(query="<symbol>")` -- source, callers and callees, call paths
    and a depth-2 blast radius in one call. For a file, pass the main symbol
-   it defines or the one you will change; `explore` matches symbol names,
-   not paths or sentences.
+   it defines or the one you will change; `explore` matches the words of
+   names, paths and doc comments.
 2. Only if the edit changes a public signature or contract (parameters,
    return type, thrown errors, a route, a payload, a stored format) and the
    blast radius counts more callers than it names:

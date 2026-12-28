@@ -541,7 +541,7 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
             Ok(opened) => opened,
             Err(e) => return command_error(&e),
         };
-        let result = cairn_build::incremental::reindex_with_embeddings(
+        let result = cairn_build::incremental::reindex_paths(
             &mut conn,
             &workspace,
             &[abs.to_string_lossy().into_owned()],
@@ -552,7 +552,6 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
             }
             return ExitCode::FAILURE;
         }
-        let awaiting = result.symbols_awaiting_embed;
         if !result.skipped_excluded.is_empty() {
             display::warning(&format!("Skipped (excluded) {rel_path} in repo {repo}"));
         } else if result.reindexed == 0 && result.deleted > 0 {
@@ -563,11 +562,6 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
             ));
         } else {
             display::success(&format!("Reindexed {rel_path} in repo {repo}"));
-        }
-        if awaiting > 0 {
-            display::warning(&format!(
-                "{awaiting} symbol(s) awaiting embed — run `cairn embed`"
-            ));
         }
         if let Some(note) = result.links.missing_links_note() {
             eprintln!("{note}");
@@ -677,12 +671,6 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
         display::success(&format!(
             "Updated: reindexed {} files{deleted_part} across {} repos",
             summary.files_reindexed, summary.repos_scanned
-        ));
-    }
-    if summary.symbols_awaiting_embed > 0 {
-        display::warning(&format!(
-            "{} symbol(s) awaiting embed — run `cairn embed`",
-            summary.symbols_awaiting_embed
         ));
     }
     if let Some(note) = summary.links.missing_links_note() {

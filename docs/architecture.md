@@ -21,9 +21,10 @@ opens from a checkout.
 Cairn is a local codebase-intelligence system for AI coding agents, shipped
 as one static `cairn` binary (PyPI `cairn-intel`, `scripts/install.sh`,
 `cargo binstall`, `cargo install`, or a release tarball). It parses a workspace
-into a SQLite symbol/call graph, layers
-hybrid retrieval on top, and keeps durable knowledge (documents, memories,
-compass/wiki guides) in an Open Knowledge Format (OKF) bundle. Everything is
+into a SQLite symbol/call graph, searches code
+by words, and keeps durable knowledge (documents, memories,
+compass/wiki guides) in an Open Knowledge Format (OKF) bundle that is also
+searched by meaning. Everything is
 local; no LLM is called in-process — LLM-quality synthesis runs through a
 decoupled task queue. The platform direction is recorded in
 [ADR 0001](adr/0001-ai-platform-architecture.md).
@@ -43,7 +44,7 @@ decoupled task queue. The platform direction is recorded in
 | Engine | Crates | Job |
 |---|---|---|
 | Graph engine | `cairn-store` (schema + connection factory), `cairn-build` (scanner, rayon builder, resolver, incremental/graft, streaming closure, SCIP import), `cairn-parse` (per-language tree-sitter extraction) | scan → parse → resolve → persist the symbol/call graph; see [indexing.md](indexing.md) |
-| Retrieval | `cairn-query` (`search.rs`, `search/`: the one search behind `cairn search` and MCP `search` — per-layer keyword and vector rankings of code, documents and memories fused by RRF into one list, with memory votes and the route cache; `tools_search.rs`: the symbol FTS5/BM25 and dense rankings over `vec0` ANN tables; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, pack; `tools_flow/story*.rs`: story → entry → flow → per-criterion gap report; `tools_flow/path_cache.rs`, `tools_flow/confirmed.rs`: confirmed flows and accepted answers reused until their symbols change, with the stored story rechecked by `cairn story --recheck`) | the hybrid query path; dense vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference or reranker; native embedding and in-process rerank live behind the `local-embed` feature |
+| Retrieval | `cairn-query` (`search.rs`, `search/`: the one search behind `cairn search` and MCP `search` — word search over code, and keyword and vector rankings of documents and memories, fused by RRF into one list, with memory votes and the route cache; `word_search.rs`: the code ranking, also behind `explore` and `pack`; `tools_search.rs`: symbol name and wildcard matching over FTS5, vector scan and fusion helpers; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, pack; `tools_flow/story*.rs`: story → entry → flow → per-criterion gap report; `tools_flow/path_cache.rs`, `tools_flow/confirmed.rs`: confirmed flows and accepted answers reused until their symbols change, with the stored story rechecked by `cairn story --recheck`) | the query path; code is matched by words and has no vectors, while document, knowledge and memory vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference; in-process embedding lives behind the `local-embed` feature |
 | Knowledge & memory | `cairn-query` (`tools_km/`, `ingest/`, `tasks/`), dispatched by `cairn-cli` `cmds_knowledge/` | OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity (session-captured drafts wait in a `pending` tier until reviewed), the LLM task queue |
 | Compass & wiki | `cairn-query` (`tools_wiki.rs`, `tools_flow.rs`, `skillgen.rs`) | navigation guides, architecture pages, generated skills; LLM work runs via the task queue, fact-checked by a deterministic critic |
 
@@ -68,7 +69,7 @@ decoupled task queue. The platform direction is recorded in
   workspaces.json                workspace abs path → store key registry
   config.json                    persisted knobs (embedding backend, written by the dashboard Settings page)
   <sha256(path)[:16]>/           one store per workspace
-    .kg                          SQLite: graph + FTS5 + embeddings + telemetry
+    .kg                          SQLite: graph + FTS5 + knowledge-side vectors + telemetry
     .knowledge/                  OKF bundle: concepts as frontmatter markdown
 ```
 
@@ -88,12 +89,12 @@ drift. How to read it and where the layering is headed:
 
 | Crate | Purpose |
 |---|---|
-| `cairn-store` | `.kg` schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), vec0 helpers, the build lock and staged-swap primitives, canonical dump for parity diffs (`conn.rs`, `schema.rs`, `vec0.rs`, `swap.rs`, `dump.rs`) |
-| `cairn-query` | read path: the unified search over code, documents and memories (`search.rs`, `search/`), FTS5 symbol search, definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`); the imported-document library (`tools_documents/`: split, import, keyword tokenizer, passage search, read) |
-| `cairn-embed` | embedding backends shared by the index build and the query path: the hash embedder, the OpenAI-compatible server transport, the in-process model behind the `local-embed` feature, and the reranker |
+| `cairn-store` | `.kg` schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), the build lock and staged-swap primitives, canonical dump for parity diffs (`conn.rs`, `schema.rs`, `swap.rs`, `dump.rs`) |
+| `cairn-query` | read path: the unified search over code, documents and memories (`search.rs`, `search/`), word search over symbols (`word_search.rs`), definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`); the imported-document library (`tools_documents/`: split, import, keyword tokenizer, passage search, read) |
+| `cairn-embed` | embedding backends for documents, knowledge and memories, shared by embedding and the query path: the hash embedder, the OpenAI-compatible server transport, and the in-process model behind the `local-embed` feature |
 | `cairn-util` | `json.dumps`-compatible JSON rendering shared by the build and query crates |
 | `cairn-parse` | per-language tree-sitter symbol/edge extraction (15 languages; the Dart grammar is vendored and Kotlin is pinned to an upstream commit) |
-| `cairn-build` | scanner, rayon builder, resolver, incremental/graft, streaming closure, embeddings build, SCIP import |
+| `cairn-build` | scanner, rayon builder, resolver, incremental/graft, streaming closure, knowledge and memory embedding, SCIP import |
 | `cairn-daemon` | streamable-HTTP MCP server, bearer auth, `/healthz`, the launchd/reuse lifecycle (`server.rs`, `auth.rs`, `healthz.rs`, `lifecycle.rs`) |
 | `cairn-cli` | the `cairn` binary: clap command tree (`cmds_*.rs`), dashboard server, versioned agent-install templates (manifest, refresh, flow-skill rendering) and hook runner |
 
@@ -111,13 +112,13 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   `type_facts` (declared types per file), `routes` (NestJS routes),
   `inferred_links` (calls through an interface or abstract class; never part
   of `edges`).
-- **Search**: `symbols_fts` (FTS5 over symbols, trigger-synced), `term_df`
-  (IDF stats for query enrichment).
-- **Vectors**: `embeddings`, `embeddings_mv` (multi-vector), plus
-  `knowledge_embeddings`, `memory_embeddings`, `document_embeddings`
-  (one row per imported-document passage). ANN lives in `vec0` virtual
-  tables (`vec_*`, `vecmv_*`) via the statically linked `sqlite-vec`
-  extension, same file.
+- **Search**: `symbols_fts` (FTS5 over symbols, trigger-synced). Word search
+  needs no table of its own: it reads `symbols` and `files`.
+- **Vectors**: `knowledge_embeddings`, `memory_embeddings`,
+  `document_embeddings` (one row per imported-document passage).
+- **Unused**: `embeddings`, `embeddings_mv` and `term_df` stay in the schema;
+  a full build leaves them empty. The statically linked `sqlite-vec` extension
+  stays registered so that a store with `vec_*` tables still opens.
 - **Derived**: `dataflow` (precomputed impact), `transitive_edges` (O(1)
   multi-hop calls), `closure_state` (closure staleness flag, and the files
   that a later sync must finish), `rationale` (marker-comment records).
@@ -146,11 +147,8 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   the `build_lock` (flock, non-blocking); a full build writes to a fresh
   `<db>.tmp` and atomically swaps it in under that lock (`--staging` adds
   the before-swap hook: empty-build refusal, closure, checkpoint), carrying
-  the telemetry tables and the embeddings across (vectors survive a rebuild
-  by their stable identity — repo, file path, file hash, qualified name,
-  line, model; `memory_embeddings` is doc-keyed and carries wholesale, and
-  so does `document_embeddings` by doc and passage index; vec0
-  ANN mirrors are rowid-bound and rebuild on the next embed pass).
+  the telemetry tables and the vectors of documents, knowledge and memories
+  across; code vectors of an older index are not carried.
 - Freshness: CLI read commands refresh drifted files before answering and
   defer with a stale-graph banner while a build holds the lock; `cairn
   update` (git-diff driven, also run by the git and agent hooks) is the

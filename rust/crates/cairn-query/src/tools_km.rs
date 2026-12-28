@@ -67,11 +67,11 @@ pub use memory_lifecycle::{
     consolidate_memories, draft_id, evolve_memory, expire_drafts, pending_drafts, purge_archived,
     reflect_store, review_drafts,
 };
-pub(crate) use memory_search::record_internal_reference;
 pub use memory_search::{
     MemoryFilter, MemoryRankings, configured_embed_model, memory_is_current, memory_vectors_exist,
     rank_memories, record_references_batch, search_memory, unembedded_memory_hint,
 };
+pub(crate) use memory_search::{recall_for_code, record_internal_reference};
 pub use refs::{
     FILE_EXTENSIONS, extract_file_refs, extract_symbol_refs, file_exists, path_match_params,
     symbol_exists,

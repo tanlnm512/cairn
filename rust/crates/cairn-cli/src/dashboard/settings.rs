@@ -264,7 +264,7 @@ pub(crate) fn fallback_rung_for(probe: Option<bool>) -> Value {
         Some(false) => json!({
             "rung": 3,
             "reason": "server_down",
-            "detail": "embedding server unreachable; dense leg off, queries ride the bm25/fts5 hybrid; check server health and CAIRN_EMBED_BASE_URL (cairn doctor probes it)",
+            "detail": "embedding server unreachable; documents, knowledge and memories are searched by words only; check server health and CAIRN_EMBED_BASE_URL (cairn doctor probes it)",
         }),
         _ => Value::Null,
     }
@@ -293,23 +293,22 @@ pub fn embed_banner() -> String {
 /// Per-corpus embedding rows, degrading unreadable state to unknown.
 pub fn embeddings_rows(conn: &rusqlite::Connection) -> Vec<Value> {
     let corpora = [
-        ("code", "embeddings"),
-        ("knowledge", "knowledge_embeddings"),
-        ("memory", "memory_embeddings"),
+        ("documents", "document_embeddings", ""),
+        ("knowledge", "knowledge_embeddings", ""),
+        ("memory", "memory_embeddings", " AND chunk_index = 0"),
     ];
     let stamp = super::data::current_model_stamp();
     corpora
         .iter()
-        .map(|(corpus, table)| {
+        .map(|(corpus, table, first_row_only)| {
             let count = stamp.as_deref().and_then(|model| {
-                let sql = match *corpus {
-                    "knowledge" => "SELECT COUNT(*) FROM knowledge_embeddings WHERE model = ?",
-                    "memory" => {
-                        "SELECT COUNT(*) FROM memory_embeddings WHERE model = ? AND chunk_index = 0"
-                    }
-                    _ => "SELECT COUNT(*) FROM embeddings WHERE model = ?",
-                };
-                rusqlite::Connection::query_row(conn, sql, [model], |row| row.get::<_, i64>(0)).ok()
+                rusqlite::Connection::query_row(
+                    conn,
+                    &format!("SELECT COUNT(*) FROM {table} WHERE model = ?{first_row_only}"),
+                    [model],
+                    |row| row.get::<_, i64>(0),
+                )
+                .ok()
             });
             let last = stamp.as_deref().and_then(|model| {
                 rusqlite::Connection::query_row(
@@ -331,27 +330,23 @@ pub fn embeddings_rows(conn: &rusqlite::Connection) -> Vec<Value> {
         .collect()
 }
 
-/// Sample stored chunks under `stamp` and parity-check them against the
+/// Sample stored knowledge and memory texts under `stamp` and parity-check them against the
 /// server (embed_ladder.check_parity port; embed_fn is always the server).
 pub fn check_parity(conn: &rusqlite::Connection, stamp: &str) -> Value {
     let sampled = 16usize;
-    let rows = super::data::query_rows(
-        conn,
-        "SELECT chunk, vec FROM embeddings WHERE model = ? ORDER BY rowid LIMIT ?",
-        &[&stamp, &(sampled as i64)],
-    );
+    let rows = match crate::parity::stored_texts(conn, stamp, sampled) {
+        Ok(rows) => rows,
+        Err(err) => {
+            return json!({
+                "passed": false, "mean": "\u{2014}", "sampled": null,
+                "reason": format!("store_read_failed: {err}"),
+            });
+        }
+    };
     if rows.is_empty() {
         return json!({"passed": true, "mean": "\u{2014}", "sampled": 0, "reason": "vacuous_no_stored_rows"});
     }
-    let texts: Vec<String> = rows
-        .iter()
-        .map(|row| {
-            row.get("chunk")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string()
-        })
-        .collect();
+    let (texts, vectors): (Vec<String>, Vec<Vec<u8>>) = rows.into_iter().unzip();
     let embedded = (|| {
         let name = tools_search::backend_name();
         let base = tools_search::server_base_url(&name)?;
@@ -368,22 +363,16 @@ pub fn check_parity(conn: &rusqlite::Connection, stamp: &str) -> Value {
             });
         }
     };
-    if blobs.len() != rows.len() {
+    if blobs.len() != texts.len() {
         return json!({
-            "passed": false, "mean": "\u{2014}", "sampled": rows.len(),
-            "reason": format!("embed_count_mismatch texts={} blobs={}", rows.len(), blobs.len()),
+            "passed": false, "mean": "\u{2014}", "sampled": texts.len(),
+            "reason": format!("embed_count_mismatch texts={} blobs={}", texts.len(), blobs.len()),
         });
     }
-    let mut stored: Vec<Vec<f32>> = Vec::with_capacity(rows.len());
-    for row in &rows {
-        let Some(hex) = row.get("vec").and_then(Value::as_str) else {
-            return json!({
-                "passed": false, "mean": "\u{2014}", "sampled": rows.len(),
-                "reason": "vec_decode_failed",
-            });
-        };
-        stored.push(hex_to_f32s(hex));
-    }
+    let stored: Vec<Vec<f32>> = vectors
+        .iter()
+        .map(|blob| crate::parity::decode_f32(blob))
+        .collect();
     let served: Vec<Vec<f32>> = blobs
         .iter()
         .map(|blob| crate::parity::decode_f32(blob))
@@ -392,28 +381,20 @@ pub fn check_parity(conn: &rusqlite::Connection, stamp: &str) -> Value {
         Ok(mean) => mean,
         Err(reason) => {
             return json!({
-                "passed": false, "mean": "\u{2014}", "sampled": rows.len(),
+                "passed": false, "mean": "\u{2014}", "sampled": texts.len(),
                 "reason": reason,
             });
         }
     };
     // Parity gate 0.98 — the shared constant (embed_ladder.PARITY_GATE).
     if mean >= 0.98 {
-        json!({"passed": true, "mean": format!("{mean:.4}"), "sampled": rows.len(), "reason": "parity_ok"})
+        json!({"passed": true, "mean": format!("{mean:.4}"), "sampled": texts.len(), "reason": "parity_ok"})
     } else {
         json!({
-            "passed": false, "mean": format!("{mean:.4}"), "sampled": rows.len(),
+            "passed": false, "mean": format!("{mean:.4}"), "sampled": texts.len(),
             "reason": format!("mean_cosine {mean:.4} below gate 0.98"),
         })
     }
-}
-
-/// BLOB vecs reach rusqlite as hex text through the shared row reader.
-fn hex_to_f32s(hex: &str) -> Vec<f32> {
-    let bytes = (0..hex.len() / 2)
-        .filter_map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok())
-        .collect::<Vec<u8>>();
-    crate::parity::decode_f32(&bytes)
 }
 
 #[cfg(test)]

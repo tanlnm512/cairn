@@ -6,7 +6,7 @@ use std::path::Path;
 use rusqlite::Connection;
 
 use super::code::{self, Symbol};
-use super::{HitDetail, Layer, ListName, Scope, SearchHit, SearchRequest};
+use super::{HitDetail, Layer, ListName, Mode, Scope, SearchHit, SearchRequest};
 use crate::tools_flow::{CachedAnswer, count_cached_reuse, lookup_cached_answer};
 use crate::tools_km::Bundle;
 
@@ -18,8 +18,8 @@ pub struct RouteCache<'a> {
     pub writable: bool,
 }
 
-/// The accepted path answering the request; only vector modes over code or
-/// every layer, in one store with the cache on, consult it.
+/// The accepted path answering the request; only hybrid mode over code or
+/// every layer, in one store with the cache on, consults it.
 pub(super) fn consult(
     conn: &Connection,
     bundle: &Bundle,
@@ -28,7 +28,7 @@ pub(super) fn consult(
 ) -> Option<CachedAnswer> {
     let route = route?;
     let consulted = request.cache
-        && request.mode.uses_vectors()
+        && request.mode == Mode::Hybrid
         && !request.all_stores
         && matches!(request.scope, Scope::Code | Scope::All)
         && bundle.root.is_dir();
@@ -53,12 +53,7 @@ pub(super) fn count_reuse(conn: &Connection, route: Option<RouteCache<'_>>, answ
 
 /// The cached symbols, only those of `kind` when one is asked for, as code
 /// hits in path order, scored by the path's match.
-pub(super) fn hits(
-    conn: &Connection,
-    answer: &CachedAnswer,
-    kind: Option<&str>,
-    limit: usize,
-) -> Vec<SearchHit> {
+pub(super) fn hits(answer: &CachedAnswer, kind: Option<&str>, limit: usize) -> Vec<SearchHit> {
     answer
         .symbols
         .iter()
@@ -73,10 +68,9 @@ pub(super) fn hits(
                 file_path: row.file_path.clone(),
                 line: row.line_start,
                 repo: row.repo.clone(),
-                chunk: String::new(),
             };
             let id = code::hit_id(&symbol.id);
-            let (title, location, hit) = code::finish(conn, symbol);
+            let (title, location, hit) = code::finish(symbol);
             SearchHit {
                 layer: Layer::Code,
                 id,

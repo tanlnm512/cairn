@@ -69,7 +69,7 @@ impl Ws {
         self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);
     }
 
-    /// Build the store and embed its symbols through `env`'s backend.
+    /// Build the store, then run `cairn embed` through `env`'s backend.
     fn index(&self, env: &Env) {
         self.build();
         self.ok(env, &["embed", "--db", &self.db]);
@@ -199,6 +199,16 @@ fn stand_in(query: &'static str, near: &[(&'static str, f64, usize)]) -> FakeSer
     })
 }
 
+/// Build `ws` with one embedded memory about `ledger`.
+fn ledger_memory(ws: &Ws) {
+    ws.note(
+        "memory/tribal/nightly.md",
+        &memory("Nightly", "", "The ledger posts nightly."),
+    );
+    ws.build();
+    ws.embed_memories(HASH);
+}
+
 fn memory(title: &str, extra: &str, body: &str) -> String {
     format!(
         "---\ntype: tribal-decision\ntitle: {title}\nmemory_tier: tribal\nmemory_type: decision\n{extra}---\n{body}\n"
@@ -252,8 +262,6 @@ fn mcp(ws: &Ws, env: &Env, tool: &str, args: Value) -> Result<String, String> {
 
 #[test]
 fn keyword_mode_ranks_by_keyword_alone_and_ignores_the_threshold() {
-    let server = stand_in("parse_*", &[("function zap_handler", 0.95, 2)]);
-    let env = server.env();
     let ws = Ws::new("rank-keyword");
     ws.write(
         "repo/mod.py",
@@ -264,15 +272,15 @@ fn keyword_mode_ranks_by_keyword_alone_and_ignores_the_threshold() {
             "zap_handler",
         ]),
     );
-    ws.index(&env);
+    ws.build();
 
     let args = ["parse_*", "--mode", "keyword", "--scope", "code"];
-    let first = ws.search(&env, &args);
+    let first = ws.search(HASH, &args);
     assert_eq!(first.code, Some(0), "{}", first.report());
-    let strict = ws.search(&env, &[&args[..], &["--threshold", "1.0"]].concat());
+    let strict = ws.search(HASH, &[&args[..], &["--threshold", "1.0"]].concat());
     assert_eq!(first.stdout, strict.stdout);
 
-    let doc = ws.found(&env, &args);
+    let doc = ws.found(HASH, &args);
     let mut found = names(&doc);
     found.sort();
     assert_eq!(found, ["parse_invoice", "parse_order"], "{doc}");
@@ -287,25 +295,37 @@ fn semantic_mode_ranks_by_vectors_alone_and_applies_the_threshold() {
     let server = stand_in(
         "refund money",
         &[
-            ("function issue_credit", 0.9, 2),
-            ("function audit_trail", 0.25, 3),
-            ("function refund_money", 0.0, 4),
+            ("Credit is issued", 0.9, 2),
+            ("Audit trail kept", 0.25, 3),
+            ("Refund money here", 0.0, 4),
         ],
     );
     let env = server.env();
     let ws = Ws::new("rank-semantic");
+    ws.write("repo/mod.py", &functions(&["refund_money"]));
     ws.write(
-        "repo/mod.py",
-        &functions(&["issue_credit", "audit_trail", "refund_money"]),
+        "docs/credit.md",
+        "# Credit\n\n## Rule\n\nCredit is issued.\n",
     );
-    ws.index(&env);
-    let base = ["refund money", "--mode", "semantic", "--scope", "code"];
+    ws.write("docs/audit.md", "# Audit\n\n## Rule\n\nAudit trail kept.\n");
+    ws.write(
+        "docs/refund.md",
+        "# Other\n\n## Rule\n\nRefund money here.\n",
+    );
+    ws.build();
+    ws.import(&env);
+    let base = ["refund money", "--mode", "semantic", "--scope", "docs"];
 
+    let credit = "doc:wiki/documents/credit#0";
     let default = ws.found(&env, &base);
-    assert_eq!(names(&default), ["issue_credit"], "{default}");
+    assert_eq!(ids(&default), [credit], "{default}");
     assert_eq!(ranked(&default)[0].2, via(&["vector"]));
     let loose = ws.found(&env, &[&base[..], &["--threshold", "0.2"]].concat());
-    assert_eq!(names(&loose), ["issue_credit", "audit_trail"], "{loose}");
+    assert_eq!(
+        ids(&loose),
+        [credit, "doc:wiki/documents/audit#0"],
+        "{loose}"
+    );
 }
 
 #[test]
@@ -313,35 +333,45 @@ fn hybrid_mode_fuses_keyword_and_vector_rankings_with_k_sixty() {
     let server = stand_in(
         "ledger",
         &[
-            ("function fund_transfer", 1.0, 2),
-            ("function ledger_post", 0.8, 3),
-            ("function ledger_lock", 0.2, 4),
+            ("Move funds", 1.0, 2),
+            ("posts into", 0.8, 3),
+            ("Lock the", 0.0, 4),
         ],
     );
     let env = server.env();
     let ws = Ws::new("rank-hybrid");
-    ws.write(
-        "repo/mod.py",
-        &functions(&["ledger_post", "ledger_lock", "fund_transfer"]),
+    ws.write("repo/mod.py", &functions(&["post_entry"]));
+    ws.note(
+        "memory/tribal/post.md",
+        &memory("Post", "", "The ledger posts into the ledger."),
     );
-    ws.index(&env);
+    ws.note(
+        "memory/tribal/lock.md",
+        &memory("Lock", "", "Lock the ledger nightly."),
+    );
+    ws.note(
+        "memory/tribal/transfer.md",
+        &memory("Transfer", "", "Move funds between accounts."),
+    );
+    ws.build();
+    ws.embed_memories(&env);
 
-    let doc = ws.found(&env, &["ledger", "--scope", "code"]);
+    let doc = ws.found(&env, &["ledger", "--scope", "memory"]);
     assert_eq!(
         ranked(&doc),
         [
             (
-                "ledger_post".to_string(),
+                "mem:memory/tribal/post".to_string(),
                 "0.0325".to_string(),
                 via(&["keyword", "vector"])
             ),
             (
-                "fund_transfer".to_string(),
+                "mem:memory/tribal/transfer".to_string(),
                 "0.0164".to_string(),
                 via(&["vector"])
             ),
             (
-                "ledger_lock".to_string(),
+                "mem:memory/tribal/lock".to_string(),
                 "0.0161".to_string(),
                 via(&["keyword"])
             ),
@@ -370,14 +400,7 @@ fn a_limit_above_fifty_widens_each_ranking() {
 
 #[test]
 fn memories_keep_their_own_cutoff_whatever_the_threshold() {
-    let server = stand_in(
-        "quokka harbor",
-        &[
-            ("function dock_ops", 0.2, 2),
-            ("pelican", 0.2, 3),
-            ("walrus", 0.05, 4),
-        ],
-    );
+    let server = stand_in("quokka harbor", &[("pelican", 0.2, 3), ("walrus", 0.05, 4)]);
     let env = server.env();
     let ws = Ws::new("rank-memcut");
     ws.write("repo/mod.py", &functions(&["dock_ops"]));
@@ -401,7 +424,7 @@ fn memories_keep_their_own_cutoff_whatever_the_threshold() {
         found.contains(&"mem:memory/tribal/pelican".to_string()),
         "{open}"
     );
-    assert!(names(&open).contains(&"dock_ops".to_string()), "{open}");
+    assert!(names(&open).is_empty(), "no code hit: {open}");
     assert!(
         !found.contains(&"mem:memory/tribal/walrus".to_string()),
         "{open}"
@@ -507,27 +530,15 @@ fn generated_pages_rank_by_keyword_and_are_skipped_in_semantic_mode() {
             run.stdout
         );
     }
-    let code = ws.search(
-        HASH,
-        &[
-            query,
-            "--scope",
-            "code",
-            "--mode",
-            "semantic",
-            "--threshold",
-            "0",
-        ],
-    );
-    assert_eq!(code.code, Some(0), "{}", code.report());
-    assert!(!code.stdout.contains(note), "{}", code.stdout);
+    let code = ws.search(HASH, &[query, "--scope", "code", "--mode", "semantic"]);
+    assert_eq!(code.code, Some(2), "{}", code.report());
 }
 
 #[test]
 fn hybrid_falls_back_to_keyword_when_the_query_cannot_be_embedded() {
     let ws = Ws::new("rank-fallback");
     ws.write("repo/mod.py", &functions(&["post_ledger", "ledger_close"]));
-    ws.index(HASH);
+    ledger_memory(&ws);
     let env: Vec<(&'static str, String)> = no_backend_env()
         .into_iter()
         .map(|(key, value)| (key, value.to_string()))
@@ -560,6 +571,10 @@ fn hybrid_falls_back_to_keyword_when_the_query_cannot_be_embedded() {
             .contains(&json!(note)),
         "{doc}"
     );
+
+    let code = ws.found(&env, &["ledger", "--scope", "code"]);
+    assert_eq!(code["notes"], json!([]), "{code}");
+    assert_eq!(code["backend"], Value::Null, "{code}");
 }
 
 #[test]
@@ -570,12 +585,12 @@ fn semantic_mode_fails_when_the_query_cannot_be_embedded() {
         .collect();
     let first = Ws::new("rank-semfail-down");
     first.write("repo/mod.py", &functions(&["post_ledger"]));
-    first.index(HASH);
+    ledger_memory(&first);
     let server = FakeServer::spawn();
     let other_model = server.env();
     let second = Ws::new("rank-semfail-model");
     second.write("repo/mod.py", &functions(&["post_ledger"]));
-    second.index(HASH);
+    ledger_memory(&second);
 
     let head = "semantic mode needs query vectors: backend server: ";
     let tail = "; use --mode hybrid or keyword, or run cairn doctor";
@@ -628,19 +643,26 @@ fn semantic_mode_fails_when_the_query_cannot_be_embedded() {
 fn hash_backend_results_carry_the_token_overlap_note() {
     let ws = Ws::new("rank-hashnote");
     ws.write("repo/mod.py", &functions(&["post_ledger"]));
-    ws.index(HASH);
+    ledger_memory(&ws);
     let note = "the hash embedder's vectors reflect token overlap only; configure an embedding \
                 backend for meaning search (see cairn doctor).";
-    for (mode, noted) in [("semantic", true), ("hybrid", true), ("keyword", false)] {
-        let args = ["ledger", "--scope", "code", "--mode", mode];
+    for (scope, mode, noted) in [
+        ("memory", "semantic", true),
+        ("memory", "hybrid", true),
+        ("memory", "keyword", false),
+        ("all", "hybrid", true),
+        ("code", "hybrid", false),
+        ("code", "keyword", false),
+    ] {
+        let args = ["ledger", "--scope", scope, "--mode", mode];
         let text = ws.search(HASH, &args);
-        assert_eq!(text.code, Some(0), "{mode}: {}", text.report());
+        assert_eq!(text.code, Some(0), "{scope} {mode}: {}", text.report());
         assert_eq!(
             text.stdout
                 .lines()
                 .any(|line| line == format!("Note: {note}")),
             noted,
-            "{mode}: {}",
+            "{scope} {mode}: {}",
             text.stdout
         );
         let doc = ws.found(HASH, &args);
@@ -648,9 +670,9 @@ fn hash_backend_results_carry_the_token_overlap_note() {
             .as_array()
             .expect("notes")
             .contains(&json!(note));
-        assert_eq!(listed, noted, "{mode}: {doc}");
+        assert_eq!(listed, noted, "{scope} {mode}: {doc}");
         let backend = if noted { json!("hash") } else { Value::Null };
-        assert_eq!(doc["backend"], backend, "{mode}");
+        assert_eq!(doc["backend"], backend, "{scope} {mode}");
     }
 }
 
@@ -658,12 +680,7 @@ fn hash_backend_results_carry_the_token_overlap_note() {
 fn hits_from_every_layer_form_one_list_capped_by_the_limit() {
     let server = stand_in(
         "quillon",
-        &[
-            ("quillon guard", 0.95, 2),
-            ("function blade_forge", 0.9, 3),
-            ("function quillon_make", 0.8, 4),
-            ("Sabre lore", 0.9, 5),
-        ],
+        &[("quillon guard", 0.95, 2), ("Sabre lore", 0.9, 5)],
     );
     let env = server.env();
     let ws = Ws::new("rank-onelist");
@@ -704,11 +721,11 @@ fn hits_from_every_layer_form_one_list_capped_by_the_limit() {
     let sabre = entry("mem:memory/tribal/sabre");
     assert_eq!(passage.1, "0.0328", "{doc}");
     assert_eq!(passage.2, via(&["keyword", "vector"]), "{doc}");
-    assert_eq!(function.1, "0.0325", "{doc}");
-    assert_eq!(function.2, via(&["keyword", "vector"]), "{doc}");
+    assert_eq!(function.1, "0.0164", "{doc}");
+    assert_eq!(function.2, via(&["keyword"]), "{doc}");
     assert_eq!(sabre.1, "0.0164", "{doc}");
     assert_eq!(sabre.2, via(&["vector"]), "{doc}");
-    assert!(passage.0 < function.0 && function.0 < sabre.0, "{doc}");
+    assert!(passage.0 < sabre.0 && sabre.0 < function.0, "{doc}");
 
     let capped = ws.found(&env, &["quillon", "--limit", "2"]);
     assert_eq!(hits(&capped).len(), 2, "{capped}");
@@ -716,7 +733,7 @@ fn hits_from_every_layer_form_one_list_capped_by_the_limit() {
         ids(&capped)[0].starts_with("doc:wiki/documents/guard#"),
         "{capped}"
     );
-    assert_eq!(hits(&capped)[1]["name"], "quillon_make", "{capped}");
+    assert_eq!(ids(&capped)[1], "mem:memory/tribal/sabre", "{capped}");
 }
 
 #[test]

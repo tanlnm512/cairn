@@ -14,7 +14,7 @@ cite. Open a file only to confirm a cited line.
 | Question | Call | Escalate only when |
 |----------|------|--------------------|
 | How does X work, what breaks if I change X, before an edit | `explore("X")`: source, callers, depth-2 blast radius | it counts more callers than it names: `get_callers(names=[...])`; several repos indexed: `cross_repo_deps(repo)` |
-| Where is the business rule for X | `explore("<one code word>")`, e.g. `explore("refund")` | thin: `search("<the rule in words>", scope="code")` |
+| Where is the business rule for X | `explore("<code words>")`, e.g. `explore("approve refund")` | thin: `search("<the rule in words>", scope="code")` |
 | A story, requirement or acceptance criteria | `trace_flow(story="<text>")` | wrong entry: re-run with `entry_id` from the candidates |
 | What runs, in order, from an entry point | `trace_flow(entry="X")` | |
 | Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: `fuzzy=true` |
@@ -22,8 +22,8 @@ cite. Open a file only to confirm a cited line.
 
 Known business terms are read as code words (`Terms used`); add a new one with
 `cairn term add` only after the user confirms it.
-`explore` matches symbol names, not sentences: pass a symbol or one code
-word. Before an edit, one `explore` is enough unless the edit changes a
+`explore` matches the words of names, paths and doc comments, not their
+meaning: pass a symbol or a few code words. Before an edit, one `explore` is enough unless the edit changes a
 public signature or contract; then widen with `get_callers(names=[...])`.
 `impact_analysis` reports counts per depth and affected tests; it names only the
 symbols in its `Inferred` section.

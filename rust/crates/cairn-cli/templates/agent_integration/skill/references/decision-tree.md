@@ -15,7 +15,7 @@ one call is enough:
 explore(query)  →  done
 ```
 
-`explore` aggregates FTS5 seeds (+ optional semantic expansion), 1-hop
+`explore` aggregates word-search seeds, 1-hop
 callers/callees, verbatim source spans, depth-2 blast radius, and ambiguous
 dispatch hops into a single answer. See Rule 2 in `golden-rules.md`.
 
@@ -30,7 +30,7 @@ escalation tool:
 | Neighborhood is **unordered** | Execution order (what runs when) | `trace_flow(entry)` |
 | Results are **pure L1 structural** | Why/decisions/wiki/tribal knowledge | `search(query, scope="memory")` or `search(query, scope="docs")` |
 | Seeds are symbols, not a **feature** | The flow a story or requirement describes, checked against its criteria | `trace_flow(story=...)` |
-| FTS5 seeds are **token-based** | Meaning-based match (synonyms, paraphrases) | `search(query, scope="code")` |
+| Code is matched **by words**, not by meaning | A synonym or paraphrase of what the code says | `search(query)`: documents and memories also match by meaning and may name the code's words |
 
 These are additive — call them *after* `explore` to go deeper, not instead
 of it. `explore` already gave you the seed names and file locations the
@@ -58,8 +58,8 @@ What's your question?
 │    │    └→ search(query, scope="memory")  or  search(query, scope="docs")
 │    │
 │    └─ explore returned thin?
-│         ├→ search(pattern, scope="code", mode="keyword")  [lexical, broader]  [Rule 3]
-│         └→ search(query)                                  [meaning-based, every layer]
+│         ├→ search(pattern, scope="code")                  [more code hits]    [Rule 3]
+│         └→ search(query)                  [every layer; docs and memory by meaning too]
 │
 ├─ "Where is X defined" (exact or partial name)
 │    └→ find_definition(name)
@@ -92,8 +92,8 @@ What's your question?
 │         └→ wiki_read(page, section) on a passage hit       [page id + heading path]
 │
 ├─ "Where is the business rule for X?"
-│    └→ explore("<one code word from the rule>")   (symbol names, not sentences)
-│         └─ no hit holds the check? search(query, scope="code"), then read the cited line
+│    └→ explore("<code words from the rule>")      (words, not the whole question)
+│         └─ no hit holds the check? search(other words, scope="code"), then read the cited line
 │
 └─ Business change, PO view ("what does story Y touch", "impact of changing X")
      ├─ Story text in hand → trace_flow(story=...)

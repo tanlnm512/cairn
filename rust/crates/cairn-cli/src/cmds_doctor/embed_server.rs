@@ -5,11 +5,11 @@ use std::time::Duration;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::store_checks::other_embedding_models;
-use super::{CheckResult, FAIL, PASS, WARN, query_i64, result};
+use super::store_checks::vectors_of_other_models_only;
+use super::{CheckResult, FAIL, PASS, WARN, result};
 
 const PARITY_GATE: f64 = 0.98;
-const PARITY_SAMPLE_LIMIT: i64 = 16;
+const PARITY_SAMPLE_LIMIT: usize = 16;
 const SERVER_FAMILY: [&str; 3] = ["server", "omlx", "ollama"];
 
 pub(super) fn check_embed_server(conn: &Connection) -> Vec<CheckResult> {
@@ -74,28 +74,22 @@ pub(super) fn check_embed_server(conn: &Connection) -> Vec<CheckResult> {
         return results;
     }
 
-    // Parity: sample stored chunks under the stamp and compare against the
+    // Parity: sample stored texts under the stamp and compare against the
     // server's fresh vectors.
-    let stamp = tools_search::semantic_env(None).model;
-    let mut parity_note = "parity vacuous (no stored rows under this stamp)".to_string();
+    let stamp = tools_search::semantic_env().model;
+    let mut parity_note =
+        "parity vacuous (no stored knowledge or memory texts under this stamp)".to_string();
     match check_parity(conn, &stamp, &base, &model) {
-        Ok(ParityOutcome::Passed(mean)) => {
-            parity_note = format!("parity {mean:.4} over {PARITY_SAMPLE_LIMIT} stored chunk(s)");
+        Ok(ParityOutcome::Passed(mean, sampled)) => {
+            parity_note = format!("parity {mean:.4} over {sampled} stored chunk(s)");
         }
         Ok(ParityOutcome::Vacuous) => {
-            let other_emb_n = query_i64(
-                conn,
-                "SELECT COUNT(*) FROM embeddings WHERE model != ?1",
-                &[&stamp],
-                0,
-            );
-            if other_emb_n > 0 {
-                let stamps = other_embedding_models(conn, &stamp);
+            if let Some((rows, stamps)) = vectors_of_other_models_only(conn, &stamp) {
                 results.push(result(
                     "embed_server",
                     WARN,
                     format!(
-                        "no stored embeddings under configured stamp '{stamp}', but {other_emb_n} \
+                        "no stored embeddings under configured stamp '{stamp}', but {rows} \
                          row(s) exist under stale model stamp(s): {}",
                         stamps.join(", ")
                     ),
@@ -104,11 +98,11 @@ pub(super) fn check_embed_server(conn: &Connection) -> Vec<CheckResult> {
                 return results;
             }
         }
-        Ok(ParityOutcome::Failed(reason)) => {
+        Ok(ParityOutcome::Failed(reason, sampled)) => {
             results.push(result(
                 "embed_server",
                 WARN,
-                format!("parity sample failed ({PARITY_SAMPLE_LIMIT} chunk(s) sampled): {reason}"),
+                format!("parity sample failed ({sampled} chunk(s) sampled): {reason}"),
                 Some("re-embed with `cairn embed` to realign stored vectors".to_string()),
             ));
             return results;
@@ -297,33 +291,23 @@ fn ms_bucket(ms: f64) -> String {
 
 enum ParityOutcome {
     Vacuous,
-    Passed(f64),
-    Failed(String),
+    Passed(f64, usize),
+    Failed(String, usize),
 }
 
-/// Parity-check sampled stored chunks; Err = the sample could not run.
+/// Parity-check sampled stored texts; Err = the sample could not run.
 fn check_parity(
     conn: &Connection,
     stamp: &str,
     base: &str,
     model: &str,
 ) -> Result<ParityOutcome, String> {
-    let rows: Vec<(String, Vec<u8>)> = {
-        let mut stmt = conn
-            .prepare("SELECT chunk, vec FROM embeddings WHERE model = ?1 ORDER BY rowid LIMIT ?2")
-            .map_err(|e| e.to_string())?;
-        let mapped = stmt
-            .query_map(rusqlite::params![stamp, PARITY_SAMPLE_LIMIT], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
-            })
-            .map_err(|e| e.to_string())?;
-        mapped
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?
-    };
+    let rows =
+        crate::parity::stored_texts(conn, stamp, PARITY_SAMPLE_LIMIT).map_err(|e| e.to_string())?;
     if rows.is_empty() {
         return Ok(ParityOutcome::Vacuous);
     }
+    let sampled = rows.len();
     let chunks: Vec<String> = rows.iter().map(|(chunk, _)| chunk.clone()).collect();
     let vectors = embed_vectors(base, model, &chunks)?;
     let stored: Vec<Vec<f32>> = rows
@@ -332,13 +316,14 @@ fn check_parity(
         .collect();
     let mean = match crate::parity::mean_cosine(&stored, &vectors) {
         Ok(mean) => mean,
-        Err(reason) => return Ok(ParityOutcome::Failed(reason)),
+        Err(reason) => return Ok(ParityOutcome::Failed(reason, sampled)),
     };
     if mean >= PARITY_GATE {
-        Ok(ParityOutcome::Passed(mean))
+        Ok(ParityOutcome::Passed(mean, sampled))
     } else {
-        Ok(ParityOutcome::Failed(format!(
-            "mean_cosine {mean:.4} below gate {PARITY_GATE}"
-        )))
+        Ok(ParityOutcome::Failed(
+            format!("mean_cosine {mean:.4} below gate {PARITY_GATE}"),
+            sampled,
+        ))
     }
 }

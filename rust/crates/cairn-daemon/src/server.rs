@@ -67,7 +67,7 @@ impl DaemonConfig {
 const ROUTING_INSTRUCTIONS: &str = "\
 Tool routing:
 - exact name: find_definition; partial or wildcard name (mode keyword): search
-- meaning across code, docs and memories: search
+- code by words; docs and memories by words and meaning: search
 - how X works: explore
 - a business word the code names differently (known terms are read as code words): search, explore
 - before an edit: search, file_api
@@ -117,8 +117,6 @@ impl ServerHandler for CairnServer {
             .arguments
             .map(Value::Object)
             .unwrap_or_else(|| json!({}));
-        let vector_search =
-            tool_name == "search" && args.get("mode").and_then(Value::as_str) != Some("keyword");
         let req_chars = args.to_string().chars().count();
         let args_summary: String = {
             let raw = args.to_string();
@@ -126,12 +124,16 @@ impl ServerHandler for CairnServer {
         };
         let ctx = self.ctx.clone();
         let started = std::time::Instant::now();
-        let outcome = tokio::task::spawn_blocking(move || tools::dispatch(&ctx, &name, &args))
-            .await
-            .map_err(|e| ErrorData::internal_error(format!("tool task failed: {e}"), None))?;
+        let outcome =
+            tokio::task::spawn_blocking(move || tools::dispatch_output(&ctx, &name, &args))
+                .await
+                .map_err(|e| ErrorData::internal_error(format!("tool task failed: {e}"), None))?;
         let duration_ms = started.elapsed().as_secs_f64() * 1000.0;
         let text = match outcome {
-            Ok(text) => {
+            Ok(tools::ToolOutput {
+                text,
+                vector_search,
+            }) => {
                 let empty_result = is_empty_tool_result(&tool_name, &text);
                 let (text, truncated) = truncate_result(&tool_name, text);
                 let resp_chars = text.chars().count();

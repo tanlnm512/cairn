@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, HashMap};
 use rusqlite::Connection;
 
 use crate::tools_federation::try_registered_stores;
-use crate::tools_flow::{Provenance, Translation, translate, unknown_word_hint};
-use crate::tools_km::Bundle;
+use crate::tools_flow::{Provenance, translate, unknown_word_hint};
+use crate::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX};
 use crate::tools_search::{
     EffectiveBackend, SemanticEnv, backend_name, embed_query, offline_semantic_env, semantic_env,
 };
@@ -41,6 +41,9 @@ const HASH_NOTE: &str = "the hash embedder's vectors reflect token overlap only;
                          embedding backend for meaning search (see cairn doctor).";
 const PAGES_SEMANTIC_NOTE: &str =
     "generated pages have no vectors and were not searched in semantic mode.";
+const CODE_NOT_SEARCHED: &str = "code has no semantic search and was not searched";
+/// Bundle folders whose texts can hold vectors.
+const VECTOR_PREFIXES: [&str; 3] = [DOCUMENT_PAGES_PREFIX, "knowledge/", "memory/"];
 
 /// Why a search did not answer: a usage error (exit 2) or a failure (exit 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,8 +178,10 @@ pub struct SearchResponse {
     pub query: String,
     pub scope: Scope,
     pub mode: Mode,
-    /// The configured embedding backend name; `None` in keyword mode.
+    /// The configured embedding backend name; `None` when the search may not use vectors.
     pub backend: Option<String>,
+    /// Whether the query was embedded.
+    pub ranked_by_vectors: bool,
     /// The accepted path that answered (scope code) or was pinned first (scope all).
     pub cached: Option<Provenance>,
     pub hits: Vec<SearchHit>,
@@ -250,48 +255,64 @@ struct LayerCtx<'a> {
     env: &'a SemanticEnv,
     query_vec: Option<(&'a [u8], usize)>,
     pool: usize,
-    translation: Option<&'a Translation>,
 }
 
-/// Run a search with the configured embedding backend; keyword mode resolves
-/// it without any network probe because it never embeds. `None` for `route`
-/// leaves the route cache out.
+/// Run a search with the configured embedding backend, which is probed only
+/// when the search may use vectors. `None` for `route` leaves the route cache out.
 pub fn run(
     conn: &Connection,
     bundle: &Bundle,
     request: &SearchRequest,
     route: Option<RouteCache<'_>>,
 ) -> Result<SearchResponse, SearchError> {
-    run_with(
-        conn,
-        bundle,
-        request,
-        route,
-        &env_for(request.mode),
-        Tuning::default(),
-    )
+    let vectors_allowed = may_use_vectors(request, bundle);
+    let env = if vectors_allowed {
+        semantic_env()
+    } else {
+        offline_semantic_env()
+    };
+    let ranking = Ranking {
+        env: &env,
+        tuning: Tuning::default(),
+        vectors_allowed,
+    };
+    ranked(conn, bundle, request, route, &ranking)
 }
 
 /// Search the code layer of every registered workspace store, as
 /// `--all-stores` does, without opening a local store.
 pub fn run_all_stores(request: &SearchRequest) -> Result<SearchResponse, SearchError> {
-    search_registered(request, &env_for(request.mode))
+    search_registered(request)
 }
 
-fn search_registered(
-    request: &SearchRequest,
-    env: &SemanticEnv,
-) -> Result<SearchResponse, SearchError> {
+fn search_registered(request: &SearchRequest) -> Result<SearchResponse, SearchError> {
     let registered = try_registered_stores().map_err(SearchError::Failed)?;
-    stores::search(request, env, registered)
+    stores::search(request, registered)
 }
 
-fn env_for(mode: Mode) -> SemanticEnv {
-    if mode.uses_vectors() {
-        semantic_env(None)
-    } else {
-        offline_semantic_env(None)
+/// Code is ranked by words only, so only documents, knowledge and memories can ask for vectors.
+fn may_use_vectors(request: &SearchRequest, bundle: &Bundle) -> bool {
+    if !request.mode.uses_vectors() {
+        return false;
     }
+    match request.scope {
+        Scope::Code => false,
+        Scope::Docs | Scope::Memory => true,
+        Scope::All => {
+            request.mode == Mode::Semantic
+                || bundle
+                    .list_concepts(None)
+                    .iter()
+                    .any(|id| VECTOR_PREFIXES.iter().any(|prefix| id.starts_with(prefix)))
+        }
+    }
+}
+
+fn code_not_searched_note(surface: Surface) -> String {
+    format!(
+        "{CODE_NOT_SEARCHED}; use {} to include it.",
+        surface.flag_value("mode", "hybrid")
+    )
 }
 
 /// Run a search under an explicit embedding env and tuning.
@@ -303,16 +324,47 @@ pub fn run_with(
     env: &SemanticEnv,
     tuning: Tuning,
 ) -> Result<SearchResponse, SearchError> {
+    let ranking = Ranking {
+        env,
+        tuning,
+        vectors_allowed: may_use_vectors(request, bundle),
+    };
+    ranked(conn, bundle, request, route, &ranking)
+}
+
+struct Ranking<'a> {
+    env: &'a SemanticEnv,
+    tuning: Tuning,
+    vectors_allowed: bool,
+}
+
+fn ranked(
+    conn: &Connection,
+    bundle: &Bundle,
+    request: &SearchRequest,
+    route: Option<RouteCache<'_>>,
+    ranking: &Ranking<'_>,
+) -> Result<SearchResponse, SearchError> {
+    let &Ranking {
+        env,
+        tuning,
+        vectors_allowed,
+    } = ranking;
     if request.all_stores {
-        return search_registered(request, env);
+        return search_registered(request);
     }
-    let layers: Vec<Layer> = Layer::ALL
+    let mut layers: Vec<Layer> = Layer::ALL
         .into_iter()
         .filter(|layer| request.scope.includes(*layer))
         .collect();
+    let mut notes = Vec::new();
+    if request.mode == Mode::Semantic && layers.contains(&Layer::Code) {
+        layers.retain(|layer| *layer != Layer::Code);
+        notes.push(code_not_searched_note(request.surface));
+    }
     let bundle_ok = bundle.root.is_dir();
     let searchable = |layer: Layer| layer == Layer::Code || bundle_ok;
-    let backend = request.mode.uses_vectors().then(backend_name);
+    let backend = vectors_allowed.then(backend_name);
     let hash_note =
         (backend.is_some() && env.backend == EffectiveBackend::Hash).then(|| HASH_NOTE.to_string());
     let kind = request.kind.as_deref();
@@ -320,7 +372,7 @@ pub fn run_with(
     if request.scope == Scope::Code
         && let Some(answer) = consult_cache()
     {
-        let hits: Vec<SearchHit> = cache::hits(conn, &answer, kind, request.limit)
+        let hits: Vec<SearchHit> = cache::hits(&answer, kind, request.limit)
             .into_iter()
             .map(|hit| with_neighbors(conn, request, hit))
             .collect();
@@ -332,30 +384,26 @@ pub fn run_with(
                 scope: request.scope,
                 mode: request.mode,
                 backend,
+                ranked_by_vectors: false,
                 cached: Some(answer.provenance),
                 hits,
-                notes: hash_note.into_iter().collect(),
+                notes,
                 term_hint: None,
                 stores: None,
             });
         }
     }
 
-    let mut notes = Vec::new();
     let mut without_vectors: Vec<Layer> = Vec::new();
     let mut query_vec: Option<(Vec<u8>, usize)> = None;
-    if request.mode.uses_vectors() {
+    if vectors_allowed {
         let embedder = backend_label(env);
-        let with_vectors: Vec<Layer> = layers
+        let (with_vectors, without): (Vec<Layer>, Vec<Layer>) = layers
             .iter()
             .copied()
-            .filter(|layer| searchable(*layer) && layer_vectors_exist(conn, env, *layer))
-            .collect();
-        without_vectors = layers
-            .iter()
-            .copied()
-            .filter(|layer| searchable(*layer) && !with_vectors.contains(layer))
-            .collect();
+            .filter(|layer| *layer != Layer::Code && searchable(*layer))
+            .partition(|layer| layer_vectors_exist(conn, env, *layer));
+        without_vectors = without;
         match embed_for(env, &request.query, !with_vectors.is_empty()) {
             Ok(vector) => query_vec = Some(vector),
             Err(reason) if request.mode == Mode::Semantic => {
@@ -375,7 +423,7 @@ pub fn run_with(
     }
     let pinned = pinned_answer
         .as_ref()
-        .map(|answer| cache::hits(conn, answer, kind, request.limit))
+        .map(|answer| cache::hits(answer, kind, request.limit))
         .unwrap_or_default();
 
     let names_searched = request.mode.uses_keyword() && request.scope.includes(Layer::Code);
@@ -392,7 +440,6 @@ pub fn run_with(
             .as_ref()
             .map(|(blob, dim)| (blob.as_slice(), *dim)),
         pool,
-        translation: translation.as_ref(),
     };
     let mut gathered = Gathered::default();
     for layer in layers {
@@ -408,7 +455,7 @@ pub fn run_with(
             );
         } else {
             match layer {
-                Layer::Code => code::gather(&ctx, &mut gathered),
+                Layer::Code => code::gather(conn, request, translation.as_ref(), &mut gathered),
                 Layer::Docs => docs::gather(&ctx, &mut gathered),
                 Layer::Memory => memory::gather(&ctx, &mut gathered),
             }
@@ -444,8 +491,8 @@ pub fn run_with(
 
     let mut fused = fuse(&gathered.lists);
     let mut boosts = votes::apply(&mut fused, ballots, tuning.memory_vote_weight);
-    if request.scope == Scope::Code && ctx.query_vec.is_some() {
-        fused = code::rerank(&request.query, fused, &gathered.items, request.limit, env);
+    if request.scope == Scope::Code {
+        code::exact_names_first(&request.query, &mut fused, &gathered.items);
     }
     fused.retain(|entry| !pinned.iter().any(|hit| hit.id == entry.key));
     fused.truncate(request.limit - pinned.len());
@@ -471,6 +518,7 @@ pub fn run_with(
         scope: request.scope,
         mode: request.mode,
         backend,
+        ranked_by_vectors: query_vec.is_some(),
         cached: pinned_answer.map(|answer| answer.provenance),
         hits,
         notes,
@@ -524,7 +572,7 @@ fn embed_for(
 
 fn layer_vectors_exist(conn: &Connection, env: &SemanticEnv, layer: Layer) -> bool {
     match layer {
-        Layer::Code => code::vectors_exist(conn, env),
+        Layer::Code => false,
         Layer::Docs => docs::vectors_exist(conn, env),
         Layer::Memory => crate::tools_km::memory_vectors_exist(conn, env),
     }
@@ -538,7 +586,7 @@ fn finish(
 ) -> SearchHit {
     let (layer, title, location, excerpt, detail) = match item {
         Item::Symbol(symbol) => {
-            let (title, location, hit) = code::finish(conn, symbol);
+            let (title, location, hit) = code::finish(symbol);
             (Layer::Code, title, location, None, HitDetail::Code(hit))
         }
         Item::Passage(passage) => {
@@ -608,16 +656,10 @@ mod tests {
 
     fn hash_env() -> SemanticEnv {
         SemanticEnv {
-            fusion_enabled: true,
             backend: EffectiveBackend::Hash,
             hash_fallback: false,
             native_cold: false,
             model: HASH_MODEL.to_string(),
-            rerank_on: false,
-            rerank_override: None,
-            reranker_available: false,
-            ann_enabled: false,
-            min_margin: 0.45,
             server_base_url: None,
             server_api_key: None,
         }
@@ -788,57 +830,84 @@ mod tests {
         );
     }
 
-    #[test]
-    fn hybrid_fuses_the_keyword_and_vector_rank_of_one_symbol() {
-        let (_dir, conn, bundle) = workspace();
-        let floats: Vec<f32> = crate::tools_search::hash_vec("post ledger")
+    fn hash_blob(text: &str) -> (i64, Vec<u8>) {
+        let floats: Vec<f32> = crate::tools_search::hash_vec(text)
             .iter()
             .map(|v| *v as f32)
             .collect();
+        (
+            floats.len() as i64,
+            crate::tools_search::floats_to_blob(&floats),
+        )
+    }
+
+    fn add_code_vector(conn: &Connection) {
+        let (dim, vec) = hash_blob("post ledger");
         conn.execute(
             "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk) VALUES ('s1', ?1, ?2, ?3, 'post ledger')",
-            rusqlite::params![
-                HASH_MODEL,
-                floats.len() as i64,
-                crate::tools_search::floats_to_blob(&floats)
-            ],
+            rusqlite::params![HASH_MODEL, dim, vec],
         )
         .expect("embedding");
-        let response = run_with(
-            &conn,
-            &bundle,
-            &request("ledger", "hybrid", "code"),
-            None,
-            &hash_env(),
-            VOTES_OFF,
+    }
+
+    fn add_knowledge_vector(conn: &Connection) {
+        let (dim, vec) = hash_blob("ledger policy");
+        conn.execute(
+            "INSERT INTO knowledge_embeddings (doc_id, model, dim, vec, chunk)
+             VALUES ('knowledge/decision/ledger-policy', ?1, ?2, ?3, 'ledger policy')",
+            rusqlite::params![HASH_MODEL, dim, vec],
         )
-        .expect("answer");
-        assert_eq!(ids(&response), [("code", "sym:s1")]);
-        let hit = &response.hits[0];
-        assert_eq!(hit.via, [ListName::Keyword, ListName::Vector]);
-        assert_eq!(format!("{:.4}", hit.score), "0.0328");
-        assert_eq!(response.notes, [HASH_NOTE]);
+        .expect("embedding");
+    }
+
+    fn hash_search(
+        conn: &Connection,
+        bundle: &Bundle,
+        request: &SearchRequest,
+    ) -> Result<SearchResponse, SearchError> {
+        run_with(conn, bundle, request, None, &hash_env(), VOTES_OFF)
+    }
+
+    #[test]
+    fn code_is_ranked_by_the_words_of_the_query_and_never_by_stored_vectors() {
+        let (_dir, conn, bundle) = workspace();
+        add_code_vector(&conn);
+        for mode in ["hybrid", "keyword"] {
+            let response = hash_search(&conn, &bundle, &request("posting ledger", mode, "code"))
+                .expect("answer");
+            assert_eq!(ids(&response), [("code", "sym:s1")], "{mode}");
+            let hit = &response.hits[0];
+            assert_eq!(hit.via, [ListName::Keyword]);
+            assert_eq!(format!("{:.4}", hit.score), "0.0164");
+            assert_eq!(response.backend, None);
+            assert!(!response.ranked_by_vectors);
+            assert!(response.notes.is_empty(), "{:?}", response.notes);
+        }
     }
 
     #[test]
     fn without_query_vectors_hybrid_falls_back_and_semantic_fails() {
         let (_dir, conn, bundle) = workspace();
+        add_code_vector(&conn);
         let env = hash_env();
-        let hybrid = with_env(&[("CAIRN_EMBED_BACKEND", OsStr::new("local"))], || {
-            run_with(
-                &conn,
-                &bundle,
-                &request("ledger", "hybrid", "code"),
-                None,
-                &env,
-                Tuning::default(),
-            )
-        })
-        .expect("answer");
-        assert_eq!(ids(&hybrid), [("code", "sym:s1")]);
-        assert_eq!(hybrid.backend.as_deref(), Some("local"));
+        let hybrid = |scope: &str| {
+            with_env(&[("CAIRN_EMBED_BACKEND", OsStr::new("local"))], || {
+                run_with(
+                    &conn,
+                    &bundle,
+                    &request("ledger", "hybrid", scope),
+                    None,
+                    &env,
+                    Tuning::default(),
+                )
+            })
+            .expect("answer")
+        };
+        let all = hybrid("all");
+        assert_eq!(all.backend.as_deref(), Some("local"));
+        assert!(!all.ranked_by_vectors);
         assert_eq!(
-            hybrid.notes,
+            all.notes,
             [
                 format!(
                     "vector ranking unavailable (backend hash: no vectors for model {HASH_MODEL}); results are keyword only."
@@ -846,20 +915,115 @@ mod tests {
                 HASH_NOTE.to_string(),
             ]
         );
-        let semantic = run_with(
+        let code = hybrid("code");
+        assert_eq!(ids(&code), [("code", "sym:s1")]);
+        assert_eq!(code.backend, None);
+        assert!(code.notes.is_empty(), "{:?}", code.notes);
+        for scope in ["docs", "all"] {
+            let semantic = hash_search(&conn, &bundle, &request("ledger", "semantic", scope));
+            assert_eq!(
+                semantic.map(|r| r.hits.len()),
+                Err(SearchError::Failed(format!(
+                    "semantic mode needs query vectors: backend hash: no vectors for model {HASH_MODEL}; use --mode hybrid or keyword, or run cairn doctor"
+                ))),
+                "{scope}"
+            );
+        }
+    }
+
+    #[test]
+    fn semantic_mode_over_every_layer_leaves_code_out_and_says_so_first() {
+        let (dir, conn, bundle) = workspace();
+        add_knowledge_vector(&conn);
+        crate::tools_flow::record_answer_text(
             &conn,
             &bundle,
-            &request("ledger", "semantic", "docs"),
-            None,
-            &env,
-            Tuning::default(),
+            "search",
+            "ledger policy",
+            "`post_ledger`",
+        )
+        .expect("recorded");
+        let route = RouteCache {
+            workspace: dir.path(),
+            writable: true,
+        };
+        let mut asked = request("ledger policy", "semantic", "all");
+        for (surface, hybrid) in [
+            (Surface::Cli, "--mode hybrid"),
+            (Surface::Mcp, "mode=hybrid"),
+        ] {
+            asked.surface = surface;
+            let note = format!(
+                "code has no semantic search and was not searched; use {hybrid} to include it."
+            );
+            let response = run_with(&conn, &bundle, &asked, Some(route), &hash_env(), VOTES_OFF)
+                .expect("answer");
+            assert_eq!(
+                ids(&response),
+                [("docs", "know:knowledge/decision/ledger-policy")]
+            );
+            assert!(response.cached.is_none());
+            assert!(response.ranked_by_vectors);
+            assert_eq!(response.notes.first(), Some(&note));
+
+            let mut unmatched = request("unrelated words", "semantic", "all");
+            unmatched.surface = surface;
+            unmatched.threshold = 1.0;
+            let nothing = hash_search(&conn, &bundle, &unmatched).expect("answer");
+            assert!(nothing.hits.is_empty(), "{:?}", nothing.hits);
+            let empty = empty_text(&nothing, surface);
+            assert_eq!(
+                empty.split_once('\n').map(|(_, notes)| notes),
+                Some(format!("Note: {note}").as_str()),
+                "{empty}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_embedding_backend_is_used_only_for_documents_knowledge_and_memories() {
+        use std::io::{Read, Write};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base = format!("http://{}/v1", listener.local_addr().expect("addr"));
+        let contacts = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&contacts);
+        std::thread::spawn(move || {
+            while let Ok((mut stream, _)) = listener.accept() {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.read(&mut [0u8; 512]);
+                let _ = stream.write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n");
+            }
+        });
+        let (dir, conn, bundle) = workspace();
+        let pages_only = Bundle::new(dir.path().join("pages-only"));
+        write(
+            &pages_only.root,
+            "wiki/pages/ledger-overview.md",
+            "---\ntype: Wiki\ntitle: Ledger overview\n---\nThe ledger module.\n",
         );
-        assert_eq!(
-            semantic.map(|r| r.hits.len()),
-            Err(SearchError::Failed(format!(
-                "semantic mode needs query vectors: backend hash: no vectors for model {HASH_MODEL}; use --mode hybrid or keyword, or run cairn doctor"
-            )))
-        );
+        let env = [
+            ("CAIRN_EMBED_BACKEND", OsStr::new("server")),
+            ("CAIRN_EMBED_BASE_URL", OsStr::new(&base)),
+        ];
+        with_env(&env, || {
+            for (bundle, mode, scope) in [
+                (&bundle, "hybrid", "code"),
+                (&bundle, "keyword", "all"),
+                (&pages_only, "hybrid", "all"),
+            ] {
+                let response =
+                    run(&conn, bundle, &request("ledger", mode, scope), None).expect("answer");
+                assert_eq!(response.backend, None, "{mode} {scope}");
+                assert!(response.notes.is_empty(), "{:?}", response.notes);
+            }
+            let knowledge =
+                run(&conn, &bundle, &request("ledger", "hybrid", "all"), None).expect("answer");
+            assert_eq!(knowledge.backend.as_deref(), Some("server"));
+            assert!(contacts.load(Ordering::SeqCst) > 0);
+        });
     }
 
     #[test]
@@ -898,13 +1062,13 @@ mod tests {
 
         let first = search("hybrid", "code", true);
         assert_eq!(ids(&first), [("code", "sym:s1")]);
-        assert_eq!(first.notes, [HASH_NOTE]);
+        assert!(first.notes.is_empty(), "{:?}", first.notes);
         let cached = first.cached.expect("cached");
         assert_eq!(
             (cached.tool.as_str(), cached.intent.as_str()),
             ("search", "ledger")
         );
-        let again = search("semantic", "code", true).cached.expect("cached");
+        let again = search("hybrid", "code", true).cached.expect("cached");
         assert_eq!(again.reuses, cached.reuses + 1);
 
         let all = search("hybrid", "all", true);
@@ -1000,10 +1164,10 @@ mod tests {
                  ('fa', 'app', 'src/open.rs', 'rust'),
                  ('fb', 'app', 'src/close.rs', 'rust'),
                  ('fc', 'app', 'src/audit.rs', 'rust');
-             INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start) VALUES
-                 ('a', 'fa', 'ledger_open', 'books.ledger_open', 'function', 1),
-                 ('b', 'fb', 'ledger_close', 'books.ledger_close', 'function', 1),
-                 ('c', 'fc', 'audit_trail', 'books.audit_trail', 'function', 1);",
+             INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start, docstring) VALUES
+                 ('a', 'fa', 'ledger_open', 'books.ledger_open', 'function', 1, 'Opens the ledger.'),
+                 ('b', 'fb', 'ledger_close', 'books.ledger_close', 'function', 1, NULL),
+                 ('c', 'fc', 'audit_trail', 'books.audit_trail', 'function', 1, NULL);",
         )
         .expect("seed");
         (dir, conn, Bundle::new(root))
@@ -1077,6 +1241,44 @@ mod tests {
     }
 
     #[test]
+    fn equal_votes_follow_the_file_order_of_their_candidates() {
+        let text = memory("tribal", "", "Use `ledger_open` then `ledger_close`.");
+        let (_dir, conn, bundle) = vote_store(&[("memory/tribal/both-rule.md", &text)]);
+        assert_eq!(
+            ranked(&code_search(&bundle, &conn, Tuning::default())),
+            [
+                ("sym:a", "0.0245".to_string(), 1),
+                ("sym:b", "0.0243".to_string(), 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hit_named_as_the_query_leads_whatever_memories_vote() {
+        let text = memory(
+            "tribal",
+            "",
+            "Instead of ledger_open, close through `ledger_close`.",
+        );
+        let (_dir, conn, bundle) = vote_store(&[("memory/tribal/close-rule.md", &text)]);
+        let response = hash_search(&conn, &bundle, &request("Ledger_Open", "keyword", "code"))
+            .expect("answer");
+        assert_eq!(ids(&response), [("code", "sym:a"), ("code", "sym:b")]);
+        let voted = run_with(
+            &conn,
+            &bundle,
+            &request("Ledger_Open", "keyword", "code"),
+            None,
+            &hash_env(),
+            Tuning::default(),
+        )
+        .expect("answer");
+        assert_eq!(ids(&voted), [("code", "sym:a"), ("code", "sym:b")]);
+        assert_eq!(voted.hits[1].boosted_by.len(), 1);
+        assert!(voted.hits[1].score > voted.hits[0].score);
+    }
+
+    #[test]
     fn memories_that_may_not_vote_leave_the_ranking_untouched() {
         let names_close = "Close through `ledger_close`.";
         let cases = [
@@ -1136,7 +1338,7 @@ mod tests {
         }
     }
 
-    /// Alpha holds `post_ledger` with a hash vector, beta `ledger_close`
+    /// Alpha holds `post_ledger` with a code vector, beta `ledger_close`
     /// under the same symbol id and no vector, gamma a corrupt database and
     /// delta no database at all.
     fn registered(dir: &std::path::Path) -> Vec<RegisteredStore> {
@@ -1149,21 +1351,7 @@ mod tests {
             )
         };
         let alpha = store_with(dir, "aaaaaaaaaaaaaaaa", "/ws/alpha", &symbol("post_ledger"));
-        let floats: Vec<f32> = crate::tools_search::hash_vec("post ledger")
-            .iter()
-            .map(|v| *v as f32)
-            .collect();
-        Connection::open(&alpha.db)
-            .expect("alpha")
-            .execute(
-                "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk) VALUES ('s1', ?1, ?2, ?3, 'post ledger')",
-                rusqlite::params![
-                    HASH_MODEL,
-                    floats.len() as i64,
-                    crate::tools_search::floats_to_blob(&floats)
-                ],
-            )
-            .expect("embedding");
+        add_code_vector(&Connection::open(&alpha.db).expect("alpha"));
         let beta = store_with(dir, "bbbbbbbbbbbbbbbb", "/ws/beta", &symbol("ledger_close"));
         let gamma = store_with(dir, "cccccccccccccccc", "/ws/gamma", "");
         std::fs::write(&gamma.db, b"not a sqlite database").expect("corrupt");
@@ -1171,8 +1359,8 @@ mod tests {
         vec![gamma, beta, delta, alpha]
     }
 
-    fn all_stores(mode: &str) -> SearchRequest {
-        let mut request = request("ledger", mode, "code");
+    fn all_stores(query: &str, mode: &str) -> SearchRequest {
+        let mut request = request(query, mode, "code");
         request.all_stores = true;
         request
     }
@@ -1203,7 +1391,7 @@ mod tests {
             registered(&dir.path().join(homes.get().to_string()))
         };
         let search = |mode: &str, stores: Vec<RegisteredStore>| {
-            stores::search(&all_stores(mode), &hash_env(), stores)
+            stores::search(&all_stores("ledger", mode), stores)
         };
         let stores = stores_of();
         let delta_db = stores[2].db.display().to_string();
@@ -1252,49 +1440,17 @@ mod tests {
             "{notes:?}"
         );
 
-        let hybrid = with_env(&[("CAIRN_EMBED_BACKEND", OsStr::new("local"))], || {
-            search("hybrid", stores_of())
-        })
-        .expect("answer");
-        assert_eq!(hybrid.backend.as_deref(), Some("local"));
-        assert_eq!(
-            attributed(&hybrid),
-            [
-                (
-                    "sym:s1",
-                    "/ws/alpha",
-                    "0.0328".to_string(),
-                    vec![ListName::Keyword, ListName::Vector]
-                ),
-                (
-                    "sym:s1",
-                    "/ws/beta",
-                    "0.0164".to_string(),
-                    vec![ListName::Keyword]
-                ),
-            ]
-        );
-        assert_eq!(hybrid.notes.last().map(String::as_str), Some(HASH_NOTE));
-        assert!(
-            !hybrid
-                .notes
-                .iter()
-                .any(|note| note.starts_with("vector ranking"))
-        );
+        let hybrid = search("hybrid", stores_of()).expect("answer");
+        assert_eq!(attributed(&hybrid), attributed(&keyword));
+        assert_eq!(hybrid.backend, None);
+        assert_eq!(hybrid.notes.len(), 2, "{:?}", hybrid.notes);
 
-        let semantic = search("semantic", stores_of()).expect("answer");
+        let exact =
+            stores::search(&all_stores("ledger_close", "hybrid"), stores_of()).expect("answer");
+        assert_eq!(exact.hits[0].title, "function books.ledger_close");
         assert_eq!(
-            attributed(&semantic),
-            [(
-                "sym:s1",
-                "/ws/alpha",
-                "0.0164".to_string(),
-                vec![ListName::Vector]
-            )]
-        );
-        assert_eq!(
-            unsearched(&semantic)[0],
-            format!("store /ws/beta not searched: no vectors for model {HASH_MODEL}.")
+            exact.stores.as_ref().expect("report").workspaces[0],
+            "/ws/beta"
         );
 
         assert_eq!(
@@ -1317,7 +1473,7 @@ mod tests {
         let registry = dir.path().join("workspaces.json");
         std::fs::write(&registry, "not a registry").expect("registry");
         let error = with_env(&[("CAIRN_HOME", dir.path().as_os_str())], || {
-            run_all_stores(&all_stores("keyword"))
+            run_all_stores(&all_stores("ledger", "keyword"))
         })
         .expect_err("unparseable registry");
         let named = "workspaces.json is not a parseable workspace registry (";

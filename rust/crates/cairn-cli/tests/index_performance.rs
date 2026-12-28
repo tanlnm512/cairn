@@ -1,18 +1,23 @@
-//! `cairn build` and `cairn index` take at most the agreed multiple of the Baseline build's time.
+//! Index time and index file size stay within the agreed limits of earlier versions.
 
 mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use common::{Fixture, cairn_command};
 use rusqlite::Connection;
 
-const BASELINE_COMMIT: &str = "3822d162893103ee5e1057b3c853333a96085a65";
-/// Files of this repository that the Baseline version indexes at the Baseline commit.
-const REPOSITORY_FILES: i64 = 368;
+/// The last version without `cairn index`.
+const BEFORE_INDEX_COMMAND: &str = "3822d162893103ee5e1057b3c853333a96085a65";
+const BEFORE_INDEX_COMMAND_FILES: i64 = 368;
+/// The last version that stores code vectors.
+const WITH_CODE_VECTORS: &str = "426c61108cb445779646e0a32182eff5d6d85a14";
+const WITH_CODE_VECTORS_FILES: i64 = 451;
 const REPOSITORY_LIMIT: f64 = 1.2;
+const INDEX_FILE_LIMIT_BYTES: u64 = 46_000_000;
 
 const MODULES: usize = 500;
 const FILES_PER_MODULE: usize = 3;
@@ -50,6 +55,7 @@ struct Stored {
     links: i64,
     routes: i64,
     inferred: i64,
+    code_vectors: i64,
 }
 
 impl Stored {
@@ -78,6 +84,7 @@ impl Stored {
             links: count("edges"),
             routes: count("routes"),
             inferred: count("inferred_links"),
+            code_vectors: count("embeddings"),
         }
     }
 }
@@ -92,8 +99,7 @@ impl Series<'_> {
             "--db",
             self.db.to_str().expect("utf8"),
         ];
-        let env: [(&str, &str); 0] = [];
-        let mut command = with_binary(self.binary, &cairn_command(home, Some(home), &env, &args));
+        let mut command = version_command(home, self.binary, &args);
         let started = Instant::now();
         let output = command.output().expect("run cairn");
         let seconds = started.elapsed().as_secs_f64();
@@ -126,8 +132,10 @@ impl Series<'_> {
     }
 }
 
-/// The same arguments and environment for another cairn binary.
-fn with_binary(binary: &Path, pinned: &Command) -> Command {
+/// A cairn command of the given version, in the pinned test environment.
+fn version_command(home: &Path, binary: &Path, args: &[&str]) -> Command {
+    let env: [(&str, &str); 0] = [];
+    let pinned = cairn_command(home, Some(home), &env, args);
     let mut command = Command::new(binary);
     command.args(pinned.get_args());
     if let Some(folder) = pinned.get_current_dir() {
@@ -147,8 +155,8 @@ fn succeed(command: &mut Command) {
     assert!(status.success(), "{command:?}: {status}");
 }
 
-/// A clone of this repository with the Baseline commit checked out.
-fn clone_baseline(target: &Path) {
+/// A clone of this repository with `commit` checked out.
+fn clone_at(target: &Path, commit: &str) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let git = || {
         let mut git = Command::new("git");
@@ -165,17 +173,15 @@ fn clone_baseline(target: &Path) {
         git()
             .arg("-C")
             .arg(target)
-            .args(["checkout", "--quiet", "--detach", BASELINE_COMMIT]),
+            .args(["checkout", "--quiet", "--detach", commit]),
     );
 }
 
-/// The release binary of the Baseline commit, built from `source` once and then kept.
-fn baseline_binary(source: &Path) -> PathBuf {
+/// The release binary of `commit`, built from its checkout `source` once and then kept.
+fn baseline_binary(source: &Path, commit: &str) -> PathBuf {
     const PROFILE: &str = "baseline";
-    let kept = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "cairn-{BASELINE_COMMIT}{}",
-        std::env::consts::EXE_SUFFIX
-    ));
+    let kept = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("cairn-{commit}{}", std::env::consts::EXE_SUFFIX));
     if kept.is_file() {
         return kept;
     }
@@ -307,22 +313,21 @@ export class InMemoryModule{n}Repo implements Module{n}Repo {{
     )
 }
 
-/// Measures one workload, prints the figures and returns every broken condition.
-fn measure(home: &Path, workload: &Workload, baseline: &Path, new: &Path) -> Vec<String> {
-    let mut series = [
-        ("baseline build", baseline, "build"),
-        ("new build", new, "build"),
-        ("new index", new, "index"),
-    ]
-    .map(|(name, binary, command)| Series {
-        label: format!("{} | {name}", workload.name),
-        binary,
-        command,
-        db: home.join(format!("{}-{name}.kg", workload.name).replace(' ', "-")),
-        seconds: Vec::new(),
-        failures: 0,
-        stored: Stored::default(),
-    });
+/// Measures each (name, binary, command) on one workload against the first one, prints the figures
+/// and returns every broken condition.
+fn measure(home: &Path, workload: &Workload, commands: &[(&str, &Path, &str)]) -> Vec<String> {
+    let mut series: Vec<Series> = commands
+        .iter()
+        .map(|&(name, binary, command)| Series {
+            label: format!("{} | {name}", workload.name),
+            binary,
+            command,
+            db: home.join(format!("{}-{name}.kg", workload.name).replace(' ', "-")),
+            seconds: Vec::new(),
+            failures: 0,
+            stored: Stored::default(),
+        })
+        .collect();
     for one in &mut series {
         one.run(home, workload);
     }
@@ -391,18 +396,29 @@ fn measure(home: &Path, workload: &Workload, baseline: &Path, new: &Path) -> Vec
     broken
 }
 
-#[test]
-#[ignore = "builds the Baseline version and measures wall time on a quiet machine"]
-fn build_and_index_stay_within_baseline_limits() {
+/// Held by every test here, so that no other one's work is inside a measured time.
+fn quiet_machine() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn require_release() {
     if cfg!(debug_assertions) {
         panic!("run with --release: the limits compare release builds");
     }
+}
+
+#[test]
+#[ignore = "builds the Baseline version and measures wall time on a quiet machine"]
+fn build_and_index_stay_within_baseline_limits() {
+    require_release();
+    let _quiet = quiet_machine();
     let fixture = Fixture::new("index-performance");
     let repository = fixture.home.join("repository");
     let generated = fixture.home.join("generated");
-    clone_baseline(&repository);
+    clone_at(&repository, BEFORE_INDEX_COMMAND);
     generate_nest_project(&generated);
-    let baseline = baseline_binary(&repository);
+    let baseline = baseline_binary(&repository, BEFORE_INDEX_COMMAND);
     let new = Path::new(env!("CARGO_BIN_EXE_cairn"));
 
     let workloads = [
@@ -410,7 +426,7 @@ fn build_and_index_stay_within_baseline_limits() {
             name: "this repository",
             workspace: repository,
             limit: REPOSITORY_LIMIT,
-            files: REPOSITORY_FILES,
+            files: BEFORE_INDEX_COMMAND_FILES,
             routes_and_inferred: None,
         },
         Workload {
@@ -424,9 +440,99 @@ fn build_and_index_stay_within_baseline_limits() {
             )),
         },
     ];
+    let commands: [(&str, &Path, &str); 3] = [
+        ("baseline build", &baseline, "build"),
+        ("new build", new, "build"),
+        ("new index", new, "index"),
+    ];
     let broken: Vec<String> = workloads
         .iter()
-        .flat_map(|workload| measure(&fixture.home, workload, &baseline, new))
+        .flat_map(|workload| measure(&fixture.home, workload, &commands))
         .collect();
+    assert!(broken.is_empty(), "{broken:#?}");
+}
+
+#[test]
+#[ignore = "builds the Baseline version and measures wall time on a quiet machine"]
+fn index_time_stays_within_the_baseline_limit() {
+    require_release();
+    let _quiet = quiet_machine();
+    let fixture = Fixture::new("index-time");
+    let repository = fixture.home.join("repository");
+    clone_at(&repository, WITH_CODE_VECTORS);
+    let baseline = baseline_binary(&repository, WITH_CODE_VECTORS);
+    let new = Path::new(env!("CARGO_BIN_EXE_cairn"));
+
+    let workload = Workload {
+        name: "this repository",
+        workspace: repository,
+        limit: REPOSITORY_LIMIT,
+        files: WITH_CODE_VECTORS_FILES,
+        routes_and_inferred: None,
+    };
+    let broken = measure(
+        &fixture.home,
+        &workload,
+        &[
+            ("baseline index", &baseline, "index"),
+            ("new index", new, "index"),
+        ],
+    );
+    assert!(broken.is_empty(), "{broken:#?}");
+}
+
+#[test]
+#[ignore = "builds the Baseline version of this repository"]
+fn index_file_stays_within_its_size_limit() {
+    let _quiet = quiet_machine();
+    let fixture = Fixture::new("index-size");
+    let repository = fixture.home.join("repository");
+    clone_at(&repository, WITH_CODE_VECTORS);
+    let baseline = baseline_binary(&repository, WITH_CODE_VECTORS);
+    let new = Path::new(env!("CARGO_BIN_EXE_cairn"));
+    let workspace = repository.to_str().expect("utf8");
+    let fresh = fixture.home.join("fresh.kg");
+    let upgraded = fixture.home.join("upgraded.kg");
+    let run = |binary: &Path, args: &[&str], db: &Path| {
+        let mut command = version_command(&fixture.home, binary, args);
+        succeed(command.arg("--db").arg(db));
+    };
+    let index = ["index", "--workspace", workspace];
+    // Counting closes the store, which folds its write-ahead log into the measured file.
+    let measured = |name: &str, db: &Path| {
+        let stored = Stored::read(db);
+        let bytes = std::fs::metadata(db).expect("index file").len();
+        println!(
+            "{name}: {bytes} bytes (limit {INDEX_FILE_LIMIT_BYTES}), {} files, {} symbols, {} parse errors, {} code vectors",
+            stored.files, stored.symbols, stored.parse_errors, stored.code_vectors
+        );
+        (stored, bytes)
+    };
+
+    run(&baseline, &index, &upgraded);
+    run(&baseline, &["embed"], &upgraded);
+    let (old, old_bytes) = measured("baseline index with code vectors", &upgraded);
+    assert!(old.code_vectors > 0, "the old index holds no code vectors");
+    assert!(
+        old_bytes > INDEX_FILE_LIMIT_BYTES,
+        "the old index is not over the limit: {old_bytes} bytes"
+    );
+
+    let mut broken = Vec::new();
+    for (name, db) in [
+        ("new index, none before", &fresh),
+        ("new index over the old one", &upgraded),
+    ] {
+        run(new, &index, db);
+        let (stored, bytes) = measured(name, db);
+        if stored.files != WITH_CODE_VECTORS_FILES || stored.parse_errors != 0 {
+            broken.push(format!(
+                "{name}: did not read {WITH_CODE_VECTORS_FILES} files without errors"
+            ));
+        }
+        if bytes > INDEX_FILE_LIMIT_BYTES {
+            broken.push(format!("{name}: {bytes} bytes is over the limit"));
+        }
+    }
     assert!(broken.is_empty(), "{broken:#?}");
 }

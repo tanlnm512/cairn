@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 728" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="kg-store-title kg-store-desc" id="kg-store-root">
         <title id="kg-store-title">Inside the .kg store — core graph data model</title>
-        <desc id="kg-store-desc">Entity-relationship diagram of the tables inside the cairn .kg SQLite store: repos, files and symbols feed graph edges, imports, an FTS index, and vector embeddings mirrored into a rowid-aligned ANN table. For TypeScript and JavaScript, symbols also feed routes, type_facts and inferred_links.</desc>
+        <desc id="kg-store-desc">Entity-relationship diagram of the tables inside the cairn .kg SQLite store: repos, files and symbols feed graph edges, imports and an FTS index. Code has no vectors. For TypeScript and JavaScript, symbols also feed routes, type_facts and inferred_links.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #kg-store-root { --color-paper:   #f5f5f5;
@@ -36,11 +36,6 @@
         <line x1="348" y1="224" x2="348" y2="312" stroke="#4f5d75" stroke-width="1.2"/>
         <!-- symbols 1—1 symbols_fts (rowid) -->
         <line x1="564" y1="244" x2="564" y2="312" stroke="#4f5d75" stroke-width="1.2"/>
-        <!-- symbols 1—N embeddings -->
-        <path d="M 628,244 V 256 Q 628,264 636,264 H 816 Q 824,264 824,272 V 284" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
-        <!-- embeddings 1—1 vec_<model> (rowid) -->
-        <line x1="824" y1="412" x2="824" y2="448" stroke="#4f5d75" stroke-width="1.2"/>
-
         <!-- symbols 1—N routes · type_facts · inferred_links -->
         <path d="M 496,216 H 480 Q 472,216 472,224 V 484 Q 472,492 464,492 H 128 Q 120,492 120,500 V 520" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
         <path d="M 472,484 Q 472,492 480,492 H 588 Q 596,492 596,500 V 520" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
@@ -77,15 +72,7 @@
         <rect x="546" y="294" width="12" height="12" rx="2" fill="#f5f5f5"/>
         <text x="552" y="304" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
 
-        <rect x="610" y="246" width="12" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="616" y="256" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
-        <rect x="806" y="268" width="12" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="812" y="278" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">N</text>
 
-        <rect x="806" y="418" width="12" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="812" y="428" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
-        <rect x="806" y="432" width="12" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="812" y="442" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
 
         <rect x="478" y="222" width="12" height="12" rx="2" fill="#f5f5f5"/>
         <text x="484" y="232" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">1</text>
@@ -103,8 +90,6 @@
         <text x="720" y="213" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TARGET</text>
         <rect x="570" y="246" width="40" height="12" rx="2" fill="#f5f5f5"/>
         <text x="590" y="255" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ROWID</text>
-        <rect x="830" y="424" width="40" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="850" y="433" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ROWID</text>
 
         <!-- ===== callout 1 · near edges (top-right margin) ===== -->
         <text x="920" y="56" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">resolution is exact, ambiguous</text>
@@ -207,31 +192,10 @@
         <text x="508" y="392" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">qualified_name</text>
         <text x="508" y="412" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">docstring</text>
 
-        <!-- ===== entity: embeddings ===== -->
-        <rect x="744" y="284" width="160" height="128" rx="6" fill="#f5f5f5"/>
-        <rect x="744" y="284" width="160" height="128" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <rect x="744" y="284" width="160" height="40" rx="6" fill="#2d3142" fill-opacity="0.06"/>
-        <rect x="744" y="316" width="160" height="8" fill="#2d3142" fill-opacity="0.06"/>
-        <line x1="744" y1="324" x2="904" y2="324" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
-        <rect x="756" y="290" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="776" y="299" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">VECTOR</text>
-        <text x="756" y="319" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif">embeddings</text>
-        <text x="756" y="344" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">→symbol_id</text>
-        <text x="756" y="364" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">model</text>
-        <text x="756" y="384" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">dim</text>
-        <text x="756" y="404" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">vec</text>
-
-        <!-- ===== entity: vec_<model> ===== -->
-        <rect x="744" y="448" width="160" height="88" rx="6" fill="#f5f5f5"/>
-        <rect x="744" y="448" width="160" height="88" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <rect x="744" y="448" width="160" height="40" rx="6" fill="#2d3142" fill-opacity="0.06"/>
-        <rect x="744" y="480" width="160" height="8" fill="#2d3142" fill-opacity="0.06"/>
-        <line x1="744" y1="488" x2="904" y2="488" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
-        <rect x="756" y="454" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="776" y="463" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">VECTOR</text>
-        <text x="756" y="483" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif">vec_&lt;model&gt;</text>
-        <text x="756" y="508" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">vec0 ANN mirror</text>
-        <text x="756" y="528" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">rowid-aligned</text>
+        <!-- ===== callout · near symbols_fts (right margin) ===== -->
+        <text x="920" y="360" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">Code is searched by</text>
+        <text x="920" y="378" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">words; it has no</text>
+        <text x="920" y="396" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">vectors.</text>
 
         <!-- ===== entity: routes ===== -->
         <rect x="40" y="520" width="160" height="128" rx="6" fill="#f5f5f5"/>
@@ -290,7 +254,7 @@
         <rect x="184" y="697" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <text x="206" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">table</text>
         <rect x="268" y="697" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <text x="290" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fts · vector</text>
+        <text x="290" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">fts</text>
         <text x="392" y="706" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">#</text>
         <text x="404" y="706" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">pk</text>
         <text x="440" y="706" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">→</text>

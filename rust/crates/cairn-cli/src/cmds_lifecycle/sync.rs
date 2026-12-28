@@ -46,7 +46,7 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
     let progress_timer = Instant::now();
     let description = format!("Syncing {} files", changed.len());
     plain_progress_draw(&description, 0, changed.len(), 0.0, "files");
-    let result = cairn_build::incremental::reindex_with_embeddings(&mut conn, &workspace, &changed);
+    let result = cairn_build::incremental::reindex_paths(&mut conn, &workspace, &changed);
     plain_progress_draw(
         &description,
         changed.len(),
@@ -94,12 +94,6 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
         if errors.len() > 5 {
             display::dim(&format!("  ... and {} more", errors.len() - 5));
         }
-    }
-    if result.symbols_awaiting_embed > 0 {
-        display::warning(&format!(
-            "{} symbol(s) awaiting embed — run `cairn embed`",
-            result.symbols_awaiting_embed
-        ));
     }
     if let Some(note) = note {
         eprintln!("{note}");

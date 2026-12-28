@@ -9,7 +9,7 @@ use super::fix::{
     FIX_TRADEOFF, REPAIRED_HOOKS, REPOINTED, WriteOutcome, apply_doctor_fixes, backup_and_write,
     changed_within_a_minute, file_mtime, fix_summary_lines,
 };
-use super::store_checks::{check_freshness, check_parse_errors, percentile};
+use super::store_checks::{check_embeddings, check_freshness, check_parse_errors, percentile};
 use super::{CheckResult, FAIL, PASS, WARN, result, run_doctor};
 
 #[test]
@@ -97,7 +97,6 @@ fn fresh_temp_store_doctor_is_fail_free() {
     for expected in [
         "schema",
         "embeddings",
-        "ann",
         "freshness",
         "parse_errors",
         "edge_signals",
@@ -113,6 +112,7 @@ fn fresh_temp_store_doctor_is_fail_free() {
             "missing check {expected}: {names:?}"
         );
     }
+    assert!(!names.contains(&"ann"), "{names:?}");
     let schema = results
         .iter()
         .find(|r| r.name == "schema")
@@ -446,7 +446,7 @@ fn keyed_server() -> (
 }
 
 #[test]
-fn embed_server_check_sends_the_configured_api_key() {
+fn embed_server_check_sends_the_api_key_and_compares_knowledge_texts() {
     let _env = crate::test_env::EnvScope::new("embed-server-auth");
     let (base, addr, seen) = keyed_server();
     let keys = [
@@ -465,6 +465,19 @@ fn embed_server_check_sends_the_configured_api_key() {
     std::fs::create_dir_all(&dir).expect("dir");
     let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("store");
 
+    let stamp = cairn_query::tools_km::configured_embed_model();
+    // The server answers [0, 1]: the knowledge text matches it, the code text does not.
+    conn.execute_batch(&format!(
+        "INSERT INTO repos (id, name, path) VALUES ('r', 'r', '.');
+         INSERT INTO files (id, repo_id, path, language) VALUES ('f', 'r', 'a.py', 'python');
+         INSERT INTO symbols (id, file_id, name, kind) VALUES ('s', 'f', 'one', 'function');
+         INSERT INTO embeddings (symbol_id, model, dim, vec, chunk)
+             VALUES ('s', '{stamp}', 2, X'0000803F00000000', 'code');
+         INSERT INTO knowledge_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
+             VALUES ('d', 0, '{stamp}', 2, X'000000000000803F', 'knowledge');"
+    ))
+    .expect("seed");
+
     // A peer that disconnects before sending a request must not end the server.
     drop(std::net::TcpStream::connect(addr).expect("stray connect"));
 
@@ -482,6 +495,10 @@ fn embed_server_check_sends_the_configured_api_key() {
         }
     }
     assert!(checks.iter().all(|c| c.status == PASS), "{checks:?}");
+    assert!(
+        checks[0].detail.contains("parity 1.0000 over 1 stored"),
+        "{checks:?}"
+    );
     let auths = seen.lock().expect("log").clone();
     assert!(!auths.is_empty());
     assert!(
@@ -489,6 +506,43 @@ fn embed_server_check_sends_the_configured_api_key() {
             .iter()
             .all(|a| a.eq_ignore_ascii_case("Bearer secret-key")),
         "{auths:?}"
+    );
+}
+
+#[test]
+fn embeddings_check_names_the_corpora_left_on_another_model() {
+    let _env = crate::test_env::EnvScope::new("doctor-stale-corpus");
+    let dir = std::env::temp_dir().join(format!("cairn-doctor-stale-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let conn = cairn_store::schema::open_initialized(&dir.join("store.kg")).expect("store");
+    let current = cairn_query::tools_km::configured_embed_model();
+    conn.execute_batch(&format!(
+        "INSERT INTO memory_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
+             VALUES ('m', 0, '{current}', 1, X'00000000', 't');
+         INSERT INTO document_embeddings
+             (doc_id, passage_index, model, dim, vec, split_ver, embedded_at)
+             VALUES ('d', 0, 'earlier', 1, X'00000000', 1, 'now');"
+    ))
+    .expect("seed");
+
+    let one = check_embeddings(&conn);
+    conn.execute_batch(
+        "INSERT INTO knowledge_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
+             VALUES ('k', 0, 'earlier', 1, X'00000000', 't');",
+    )
+    .expect("seed");
+    let two = check_embeddings(&conn);
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!((one.status, two.status), (WARN, WARN));
+    assert_eq!(
+        one.detail,
+        "documents have vectors only for another model: earlier"
+    );
+    assert_eq!(
+        two.detail,
+        "documents and knowledge have vectors only for another model: earlier"
     );
 }
 

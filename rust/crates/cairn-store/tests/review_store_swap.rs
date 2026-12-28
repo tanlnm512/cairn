@@ -75,6 +75,57 @@ fn staged_swap_keeps_user_authored_state_and_marks_dataflow_stale() {
 }
 
 #[test]
+fn staged_swap_drops_code_vectors_and_keeps_the_knowledge_side_vectors() {
+    let dir = temp_dir("vectors");
+    let db = dir.join("store.kg");
+    let staged = staging_path(&db);
+    let same_code = "INSERT INTO repos (id, name, path) VALUES ('repo', 'repo', '.');
+        INSERT INTO files (id, repo_id, path, language, hash)
+            VALUES ('f', 'repo', 'a.js', 'javascript', 'h');
+        INSERT INTO symbols (id, file_id, name, kind, line_start)
+            VALUES ('s', 'f', 'n', 'function', 1);";
+    {
+        let live = open_initialized(&db).expect("live store");
+        live.execute_batch(same_code).expect("live code");
+        live.execute_batch(
+            "INSERT INTO embeddings (symbol_id, model, dim, vec, chunk)
+                 VALUES ('s', 'm', 2, x'0000803f0000003f', 'n');
+             INSERT INTO embeddings_mv (symbol_id, model, vector_kind, dim, vec, chunk)
+                 VALUES ('s', 'm', 'name', 2, x'0000803f0000003f', 'n');
+             INSERT INTO knowledge_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
+                 VALUES ('doc-1', 0, 'm', 2, x'0000803f0000003f', 'text');
+             INSERT INTO document_embeddings (doc_id, passage_index, model, dim, vec, split_ver)
+                 VALUES ('wiki/documents/doc-1', 0, 'm', 2, x'0000803f0000003f', 1);
+             INSERT INTO memory_embeddings (doc_id, chunk_index, model, dim, vec, chunk)
+                 VALUES ('memory/tribal/a', 0, 'm', 2, x'0000803f0000003f', 'text');",
+        )
+        .expect("vectors");
+    }
+    open_initialized(&staged)
+        .expect("staged store")
+        .execute_batch(same_code)
+        .expect("staged code");
+
+    install_staged(&staged, &db).expect("install the staged store");
+
+    let live = open_existing(&db).expect("swapped store");
+    for (table, expected) in [
+        ("embeddings", 0),
+        ("embeddings_mv", 0),
+        ("knowledge_embeddings", 1),
+        ("document_embeddings", 1),
+        ("memory_embeddings", 1),
+    ] {
+        let held: i64 = live
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+            .expect("row count");
+        assert_eq!(held, expected, "{table} rows after the full build");
+    }
+    drop(live);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_file_that_is_no_store_is_refused_and_left_untouched() {
     let dir = temp_dir("foreign");
     let foreign = dir.join("foreign.sqlite");

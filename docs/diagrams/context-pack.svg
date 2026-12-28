@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="context-pack-title context-pack-desc" id="context-pack-root">
         <title id="context-pack-title">cairn pack — a token-budgeted context block</title>
-        <desc id="context-pack-desc">Pipeline of cairn pack: seeds from semantic and lexical search are expanded one precise hop, ranked seeds-first by centrality, enriched with capped source, blast radius, a compass excerpt and top memories, fitted to the token budget in that rank order, and rendered as one context block.</desc>
+        <desc id="context-pack-desc">Pipeline of cairn pack: seeds from word search are expanded one precise hop, ranked seeds-first in search order with neighbors by centrality, enriched with capped source, blast radius, a compass excerpt and top memories, fitted to the token budget in that rank order, and rendered as one context block.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #context-pack-root { --color-paper:   #f5f5f5;
@@ -46,8 +46,8 @@
         <rect x="272" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="286" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">1</text>
         <text x="364" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Seeds</text>
-        <text x="364" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">semantic top-5 when embeddings</text>
-        <text x="364" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">exist + lexical hits · ≤10</text>
+        <text x="364" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">first word-search hits for</text>
+        <text x="364" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">the task, in order · ≤10</text>
 
         <!-- 2 expand -->
         <rect x="496" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
@@ -64,8 +64,8 @@
         <rect x="736" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="750" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">3</text>
         <text x="828" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Rank</text>
-        <text x="828" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">seeds first, then centrality</text>
-        <text x="828" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">(transitive_edges in-degree)</text>
+        <text x="828" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">seeds in search order, then</text>
+        <text x="828" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">neighbors by in-degree</text>
 
         <!-- ============ NODES · ROW TWO (right to left) ============ -->
         <!-- 4 enrich -->

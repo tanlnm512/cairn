@@ -41,14 +41,14 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 
 | Tool | Purpose |
 |---|---|
-| `search` | code, documents and memories in one ranked list: `mode` picks hybrid, semantic or keyword ranking, `scope` narrows the layers, and every hit names its layer and a prefixed id; a docs hit names the page id and heading path to open with `wiki_read` |
+| `search` | code, documents and memories in one ranked list: code is found by words, documents and memories by words and meaning; `mode` picks hybrid, semantic or keyword ranking, `scope` narrows the layers, and every hit names its layer and a prefixed id; a docs hit names the page id and heading path to open with `wiki_read` |
 
 **L1 — Graph** (`cairn-query` `tools_nav.rs`, `tools_repo.rs`,
 `tools_flow.rs`; 10):
 
 | Tool | Purpose |
 |---|---|
-| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; seeds from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it); [inferred links](#inferred-links) stand in their own block after the call paths |
+| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; starts from the [word search](cli-reference.md#word-search) hits for the query, or from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it); [inferred links](#inferred-links) stand in their own block after the call paths |
 | `find_definition` | locate a symbol's definition; `find_definition`, `get_callers`, `get_callees` and `impact_analysis` take `name` (one symbol or a comma-separated list) or `names` (a JSON array) for batch lookup |
 | `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates; `get_callers` takes `strict=true` to leave out callers pinned on name uniqueness alone); `get_callers` ends with an [Inferred section](#inferred-links) when a call goes through an interface or abstract class |
 | `impact_analysis` | recursive blast radius (precise, then an [Inferred section](#inferred-links); `strict=true` skips edges pinned on name uniqueness alone; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
@@ -151,7 +151,7 @@ line. `trace_flow` with `story` (story paths only), `explore` and
 concepts match the query (idf-weighted cosine of at least 0.8, a small bonus
 per confirmation and reuse) and whose symbols all still resolve answers
 directly, with a `Cached:` line naming the memory, the match, the counts and
-the date. `search` consults the cache only in `hybrid` or `semantic` mode,
+the date. `search` consults the cache only in `hybrid` mode,
 over `scope=code` (the cached symbols are the answer) or `scope=all` (they
 are pinned first and the other layers are still searched), and never with
 `all_stores=true`. Paths accepted under the earlier symbol-search tool name
@@ -186,12 +186,12 @@ and limits. Parameters, in catalog order:
 | Parameter | Type and default | Meaning |
 |---|---|---|
 | `query` | string, required | symbol name, keywords or a question; must not be empty |
-| `mode` | `hybrid` (default), `semantic` or `keyword` | `hybrid` fuses each layer's keyword (BM25 / FTS5) and vector rankings by reciprocal rank fusion (k = 60); `semantic` uses vectors only; `keyword` uses keyword ranking only, with `*` wildcards on code names |
+| `mode` | `hybrid` (default), `semantic` or `keyword` | `hybrid`: code by [word search](cli-reference.md#word-search); documents and memories by words and meaning, their keyword (BM25 / FTS5) and vector rankings fused by reciprocal rank fusion (k = 60). `semantic`: documents and memories by meaning; code has no semantic search. `keyword`: words only, with `*` wildcards on code names |
 | `scope` | `all` (default), `code`, `docs` or `memory` | the layers searched: `code` the store's symbols; `docs` imported document passages, knowledge documents, and wiki and compass pages; `memory` memories; `all` every layer |
-| `all_stores` | boolean, default `false` | search the code of every registered workspace store as one list, each hit naming its workspace; only with `scope=code` |
+| `all_stores` | boolean, default `false` | word search over the code of every registered workspace store as one list, each hit naming its workspace; only with `scope=code` |
 | `limit` | integer 1–1000, default 20 | most hits in the whole list |
-| `threshold` | number 0.0–1.0, default 0.3 | similarity a code or docs vector hit must reach; no effect in `keyword` mode, and memories keep their own cutoff |
-| `cache` | boolean, default `true` | answer from an accepted path ([path cache](#path-cache)) in `hybrid` or `semantic` mode over `scope=code` or `all`; `false` searches afresh |
+| `threshold` | number 0.0–1.0, default 0.3 | similarity a docs vector hit must reach; accepted and without effect on code and in `keyword` mode, and memories keep their own cutoff |
+| `cache` | boolean, default `true` | answer from an accepted path ([path cache](#path-cache)) in `hybrid` mode over `scope=code` or `all`; `false` searches afresh |
 | `include_callers` | boolean, default `false` | attach each code hit's own callers and callees (precise edges, at most 5 each); only with `scope=code` |
 | `kind` | string | keep only code hits of this symbol kind (`function`, `class`, `method`, …); only with `scope=code` |
 | `tier` | `raw`, `drafts`, `tribal`, `archived` or `pending` | keep only memories of this tier; auto-captured drafts awaiting `cairn memory review` appear only for `tier=pending`; only with `scope=memory` |
@@ -207,20 +207,28 @@ and limits. Parameters, in catalog order:
   compass page), `know:` (knowledge document), `mem:` (memory). A memory
   hit shows its tier, refs-verified fraction and stance; docs and memory
   hits add an excerpt. Notes follow the hits, each line starting `Note: `.
+- **Code and meaning.** `mode=semantic` with `scope=code` returns an error
+  result (`mode=semantic does not work with scope=code: code has no semantic
+  search; use mode=hybrid or mode=keyword`). `all_stores`, `include_callers`
+  and `kind` need `scope=code`, so semantic mode cannot go with them. With `scope=all` code is not searched, and a
+  note says so, also when nothing is found. A search over `scope=code`, or a
+  default one in a workspace without documents, knowledge and memories, contacts
+  no embedding server.
 - **Memory re-ranking.** With code in scope (and `all_stores=false`), the
   latest revision of each `tribal` memory that matches the query and whose
   every file and symbol reference still resolves votes for the code hits
   it references, as one more fused list at half weight (a `tentative`
   memory's vote counts half; `contested`, superseded and non-tribal
-  memories never vote). Votes only re-order hits the keyword and vector
-  lists already found, and a lifted hit names each memory behind it on a
-  `boosted by` line.
-- **Fallbacks.** When the query cannot be embedded, `hybrid` answers from
-  the keyword rankings with a note naming the backend and the reason, and
-  `semantic` returns an error result. Under the hash embedder a note says
-  its vectors reflect token overlap only. Wiki and compass pages have no
-  vectors, so `semantic` mode skips them and says so. A layer that cannot
-  be searched is named in a note while the other layers still answer.
+  memories never vote). With `scope=code` a memory matches the query by words
+  only. Votes only re-order hits the search already found, and a lifted hit
+  names each memory behind it on a `boosted by` line.
+- **Fallbacks.** When the query cannot be embedded, `hybrid` answers
+  documents and memories from the keyword rankings with a note naming the
+  backend and the reason, and `semantic` returns an error result. Under the
+  hash embedder a note says its vectors reflect token overlap only. Wiki and
+  compass pages have no vectors, so `semantic` mode skips them and says so. A
+  layer that cannot be searched is named in a note while the other layers
+  still answer.
 - **Errors and empty results.** A bad value or combination returns an error
   result naming the parameter and its allowed values (`limit must be an
   integer from 1 to 1000, got VALUE`); it is never clamped or ignored. No
@@ -271,8 +279,10 @@ is no MCP tool for it:
 `explore` first for almost any "how does X work" question; escalate only
 along its known limits (recursive callers → `impact_analysis`; execution
 order → `trace_flow`; why/decisions → `search` with `scope=memory`;
-documents → `search` with `scope=docs`; synonyms → `search`, exact names →
-`search` with `mode=keyword`). The full decision tree ships inside the
+documents → `search` with `scope=docs`; exact names → `search` with
+`mode=keyword`). Code is matched by words, not by meaning: for a synonym, call
+`search` over every layer, where documents and memories match by meaning and
+may name the code's words. The full decision tree ships inside the
 installed skill
 (`rust/crates/cairn-cli/templates/agent_integration/skill/references/decision-tree.md`,
 written by `cairn install-agents`).

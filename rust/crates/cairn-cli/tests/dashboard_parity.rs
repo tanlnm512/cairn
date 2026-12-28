@@ -11,6 +11,8 @@ use tower::ServiceExt;
 use cairn_cli::dashboard::{AppState, router};
 use cairn_store::schema;
 
+mod common;
+
 fn env_lock() -> MutexGuard<'static, ()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
@@ -261,10 +263,7 @@ async fn core_routes_serve_the_shell() {
 
     let (status, body, _) = server.get("/projects").await;
     assert_eq!(status, StatusCode::OK, "projects: {body}");
-    assert!(
-        body.contains("yarl") && body.contains("badge-not"),
-        "{body}"
-    );
+    assert!(body.contains("yarl"), "{body}");
 
     let (status, body, _) = server.get("/health").await;
     assert_eq!(status, StatusCode::OK, "health");
@@ -809,5 +808,253 @@ async fn foreign_host_headers_are_rejected_on_every_route() {
             StatusCode::FORBIDDEN,
             "{uri} must reject a foreign Host"
         );
+    }
+}
+
+/// `cairn dashboard` in its own process: it probes the embedding server once per process.
+struct Dashboard {
+    child: std::process::Child,
+    address: String,
+    _stdout: std::io::BufReader<std::process::ChildStdout>,
+}
+
+impl Dashboard {
+    fn spawn(home: &Path, env: &[(&str, &str)], db: &str) -> Dashboard {
+        use std::io::BufRead as _;
+        let mut child = common::cairn_command(
+            home,
+            Some(home),
+            env,
+            &["dashboard", "--db", db, "--port", "0"],
+        )
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn dashboard");
+        let mut stdout = std::io::BufReader::new(child.stdout.take().expect("stdout"));
+        let mut banner = String::new();
+        stdout.read_line(&mut banner).expect("banner");
+        let address = banner
+            .split_once("http://")
+            .and_then(|(_, rest)| rest.split_whitespace().next())
+            .unwrap_or_else(|| panic!("no address in {banner:?}"))
+            .to_string();
+        Dashboard {
+            child,
+            address,
+            _stdout: stdout,
+        }
+    }
+
+    fn request(&self, method: &str, path: &str) -> String {
+        use std::io::{Read as _, Write as _};
+        let mut stream = std::net::TcpStream::connect(&self.address).expect("connect");
+        write!(
+            stream,
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\nSec-Fetch-Site: same-origin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            self.address
+        )
+        .expect("send");
+        let mut response = String::new();
+        stream.read_to_string(&mut response).expect("response");
+        assert!(
+            response.starts_with("HTTP/1.1 200"),
+            "{method} {path}: {response}"
+        );
+        response
+    }
+
+    fn get(&self, path: &str) -> String {
+        self.request("GET", path)
+    }
+}
+
+impl Drop for Dashboard {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// The text of every `<tag …>` element, inner markup dropped and whitespace collapsed.
+fn texts(html: &str, tag: &str) -> Vec<String> {
+    let close = format!("</{tag}>");
+    html.split(&format!("<{tag}"))
+        .skip(1)
+        .filter(|rest| rest.starts_with(['>', ' ']))
+        .map(|rest| {
+            let element = rest.split(&close).next().unwrap();
+            let mut text = String::new();
+            let mut in_tag = true;
+            for c in element.chars() {
+                match c {
+                    '<' => in_tag = true,
+                    '>' => in_tag = false,
+                    _ if !in_tag => text.push(c),
+                    _ => {}
+                }
+            }
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .collect()
+}
+
+#[test]
+fn dashboard_shows_embeddings_of_the_knowledge_side_only() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/split-search");
+    let workspace = common::DocFixture::new("dash-knowledge-side");
+    let dir = &workspace.ws;
+    copy_tree(&fixtures.join("project"), &dir.join("repo"));
+    std::fs::create_dir_all(dir.join("repo/.git")).unwrap();
+    copy_tree(&fixtures.join("docs"), &workspace.docs);
+    let knowledge = dir.join(".knowledge");
+    for corpus in ["knowledge", "memory"] {
+        copy_tree(
+            &fixtures.join("bundle").join(corpus),
+            &knowledge.join(corpus),
+        );
+    }
+    let db = dir.join("index.kg").to_str().unwrap().to_string();
+
+    let server = common::FakeServer::spawn();
+    let mut env = server.env();
+    env.push(("CAIRN_KNOWLEDGE", knowledge.to_str().unwrap().to_string()));
+    // The default stamp names the server's address, and the server that is down has another one.
+    env.push(("CAIRN_EMBED_MODEL_STAMP", "stand-in".to_string()));
+    let env = common::borrowed(&env);
+    let dir_arg = dir.to_str().unwrap();
+    let docs_arg = workspace.docs.to_str().unwrap();
+    for args in [
+        &["index", "--workspace", dir_arg][..],
+        &["wiki", "import", docs_arg],
+        &["knowledge", "embed"],
+        &["memory", "embed"],
+    ] {
+        let run = workspace.run(&env, &[args, &["--db", &db]].concat());
+        assert!(run.ok(), "{args:?}: {}", run.report());
+    }
+    let stored: Vec<String> = {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT chunk FROM knowledge_embeddings UNION ALL SELECT chunk FROM memory_embeddings")
+            .unwrap();
+        stmt.query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
+
+    let mut down = env.clone();
+    down.push(("CAIRN_EMBED_BASE_URL", "http://127.0.0.1:9"));
+    for (env, server_is_up) in [(&env, true), (&down, false)] {
+        let dashboard = Dashboard::spawn(&workspace.home, env, &db);
+
+        let embeddings = dashboard.get("/embeddings");
+        let corpora = embeddings.split_once("<h2>Corpora</h2>").unwrap().1;
+        let corpora = corpora.split("</table>").next().unwrap();
+        let counts: Vec<(String, String)> = corpora
+            .split("<tr>")
+            .map(|row| texts(row, "td"))
+            .filter(|cells| !cells.is_empty())
+            .map(|cells| (cells[0].clone(), cells[2].clone()))
+            .collect();
+        let expected = [("documents", "7"), ("knowledge", "10"), ("memory", "11")]
+            .map(|(corpus, count)| (corpus.to_string(), count.to_string()));
+        assert_eq!(counts, expected);
+
+        let projects = dashboard.get("/projects");
+        assert_eq!(
+            texts(&projects, "th"),
+            [
+                "Project",
+                "Language",
+                "Path",
+                "Files",
+                "Symbols",
+                "Edges",
+                "Last indexed"
+            ]
+        );
+        let row = projects.split_once("<tbody>").unwrap().1;
+        let row = row.split("</tbody>").next().unwrap();
+        assert_eq!(texts(row, "td").len(), 7, "{row}");
+
+        let health = dashboard.get("/health");
+        assert_eq!(
+            texts(&health, "h2"),
+            [
+                "Database",
+                "Retention",
+                "Retrieval quality",
+                "Index freshness",
+                "Embedding backend"
+            ]
+        );
+
+        let database = dashboard.get("/database");
+        let schema = database.split_once("id=\"db-graph-data\"").unwrap().1;
+        let schema = schema.split_once('>').unwrap().1;
+        let schema = schema.split("</script>").next().unwrap();
+        let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
+        for table in ["embeddings", "embeddings_mv"] {
+            let listed = schema["tables"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["name"] == table)
+                .unwrap_or_else(|| panic!("{table} is not listed: {schema}"));
+            assert_eq!(listed["rows"], 0, "{table}");
+        }
+
+        let start = dashboard.get("/");
+        assert!(start.contains(">Indexed repos</span>"), "{start}");
+
+        let settings = texts(&dashboard.get("/settings"), "p").join("\n");
+        assert!(
+            settings.contains(
+                "Re-embeds a sample of stored knowledge and memory texts through the configured backend"
+            ),
+            "{settings}"
+        );
+        let sent_before = server.recorded().len();
+        let checked = dashboard.request("POST", "/settings/parity-check");
+        let verdict = texts(&checked, "p")
+            .into_iter()
+            .find(|p| p.starts_with("Verdict:"))
+            .expect("verdict");
+        let sent = &server.recorded()[sent_before..];
+        if server_is_up {
+            assert!(
+                verdict.starts_with("Verdict: pass")
+                    && verdict.contains("sampled 16 texts")
+                    && verdict.ends_with("parity_ok"),
+                "{verdict}"
+            );
+            assert_eq!(sent.len(), 16);
+            assert!(sent.iter().all(|text| stored.contains(text)), "{sent:?}");
+        } else {
+            assert!(verdict.starts_with("Verdict: fail"), "{verdict}");
+            assert!(sent.is_empty(), "{sent:?}");
+        }
+
+        let banner = "Embedding backend degraded -- rung 3 (server_down): embedding server \
+                      unreachable; documents, knowledge and memories are searched by words only; \
+                      check server health and CAIRN_EMBED_BASE_URL (cairn doctor probes it)";
+        for page in [&embeddings, &projects, &health, &database, &start] {
+            assert_eq!(page.contains(banner), !server_is_up, "{page}");
+            assert_eq!(page.contains("Embedding backend degraded"), !server_is_up);
+        }
     }
 }

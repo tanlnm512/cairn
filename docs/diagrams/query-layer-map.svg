@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="query-layer-map-title query-layer-map-desc" id="query-layer-map-root">
   <title id="query-layer-map-title">Query layer map — one core, three fronts</title>
-  <desc id="query-layer-map-desc">Map of the cairn query layer: MCP tools, CLI commands and the dashboard are three fronts onto one core; a shared bus feeds the cairn-query tool modules, the unified search module ranks the code layer through tools_search.rs, the modules call the graph.rs traversal core, and everything reads the same .kg tables.</desc>
+  <desc id="query-layer-map-desc">Map of the cairn query layer: MCP tools, CLI commands and the dashboard are three fronts onto one core; a shared bus feeds the cairn-query tool modules, the unified search module ranks the code layer through word_search.rs, the modules call the graph.rs traversal core, and everything reads the same .kg tables.</desc>
   <defs>
     <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
     #query-layer-map-root { --color-paper:   #f5f5f5;
@@ -114,8 +114,8 @@
   <!-- node: SRCH -->
   <rect x="292" y="212" width="196" height="44" rx="6" fill="#f5f5f5"/>
   <rect x="292" y="212" width="196" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-  <text x="304" y="230" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">tools_search.rs</text>
-  <text x="304" y="244" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">keyword · dense · hybrid_symbols</text>
+  <text x="304" y="230" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">word_search.rs</text>
+  <text x="304" y="244" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">word_symbols · code ranking</text>
 
   <!-- node: UNI -->
   <rect x="292" y="264" width="196" height="44" rx="6" fill="#f5f5f5"/>
@@ -184,7 +184,7 @@
   <text x="322" y="507" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
   <text x="560" y="528" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">.kg tables</text>
   <text x="560" y="546" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">symbols · files · edges · imports · transitive_edges</text>
-  <text x="560" y="558" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">dataflow · embeddings · routes · inferred_links</text>
+  <text x="560" y="558" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">dataflow · routes · inferred_links</text>
 
   <!-- legend -->
   <line x1="48" y1="584" x2="912" y2="584" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>

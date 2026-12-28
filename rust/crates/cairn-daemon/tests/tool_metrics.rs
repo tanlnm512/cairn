@@ -10,7 +10,13 @@ use common::{McpClient, http_request, seeded_store_with};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn dispatched_calls_record_tool_metrics_rows() {
-    let temp = seeded_store_with("metrics", &[("CAIRN_TELEMETRY", None)]);
+    let temp = seeded_store_with(
+        "metrics",
+        &[
+            ("CAIRN_TELEMETRY", None),
+            ("CAIRN_ANN_BACKEND", Some("off")),
+        ],
+    );
     let db = temp.0.join("nav-store.kg");
     let mut config = DaemonConfig::for_store(db.clone());
     config.api_key = None;
@@ -20,6 +26,8 @@ async fn dispatched_calls_record_tool_metrics_rows() {
 
     let health = http_request(addr, "GET", "/healthz", &[], None).expect("healthz");
     assert_eq!(health.status(), 200);
+    let health: Value = serde_json::from_str(&health.body).expect("healthz json");
+    assert_eq!(health["degradations"], 0, "no code vector index: {health}");
 
     let mut client = McpClient::connect(addr).expect("connect");
     client.initialize();
@@ -136,8 +144,8 @@ async fn distinct_clients_get_distinct_session_ids_and_quality_events() {
         "empty_result event recorded: {event_names:?}"
     );
     assert!(
-        event_names.contains(&"semantic_backend".to_string()),
-        "semantic_backend event recorded: {event_names:?}"
+        !event_names.contains(&"semantic_backend".to_string()),
+        "a code-only workspace has no vector search: {event_names:?}"
     );
 }
 
