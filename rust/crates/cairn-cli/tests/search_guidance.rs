@@ -113,7 +113,7 @@ fn repository_texts() -> Vec<Text> {
 fn help_texts(fx: &Fixture, command: &[&str], texts: &mut Vec<Text>) {
     let subcommand = Regex::new(r"(?m)^  ([a-z][a-z-]*)(?:  |$)").expect("pattern");
     let args = [command, &["--help"]].concat();
-    let run = run_cairn(&fx.home, None, &[] as &[(&str, &str)], &args, None);
+    let run = run_cairn(&fx.home, None, &[("COLUMNS", "1000")], &args, None);
     assert!(run.ok(), "{args:?}: {}", run.report());
     let listed = run.stdout.split("\nExamples:").next().unwrap_or_default();
     for found in subcommand.captures_iter(listed) {
