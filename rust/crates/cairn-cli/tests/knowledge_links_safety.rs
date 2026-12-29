@@ -122,7 +122,7 @@ fn entry_files(fx: &DocFixture) -> BTreeMap<String, (String, SystemTime)> {
                 let id = path.strip_prefix(&root).expect("below").with_extension("");
                 let text = std::fs::read_to_string(&path).expect("entry");
                 let date = item.metadata().expect("meta").modified().expect("date");
-                files.insert(text_of(&id).to_string(), (text, date));
+                files.insert(text_of(&id).replace('\\', "/"), (text, date));
             }
         }
     }
@@ -322,8 +322,8 @@ fn answers(fx: &DocFixture, server: &mut Server) -> Vec<(String, String)> {
 fn same_files_give_the_same_links_order_and_pairs() {
     let first = tied_project("same-first", false);
     let second = tied_project("same-second", true);
-    let mut servers =
-        [&first, &second].map(|fx| Server::start(fx, &[], &fx.home.join("server.log")));
+    let serve = |fx: &DocFixture| Server::start(fx, &[], &fx.home.join("server.log"));
+    let mut servers = [&first, &second].map(serve);
 
     let expected = answers(&first, &mut servers[0]);
     let text: String = expected.iter().map(|(_, out)| out.as_str()).collect();
@@ -332,6 +332,8 @@ fn same_files_give_the_same_links_order_and_pairs() {
     }
     assert_eq!(answers(&second, &mut servers[1]), expected);
 
+    // Windows cannot replace a store that a server has mapped, as `index` does.
+    let mut servers = servers.map(|server| (!cfg!(windows)).then_some(server));
     for (fx, server) in [&first, &second].into_iter().zip(&mut servers) {
         let state = || {
             let edges = rows(&fx.db, "SELECT * FROM knowledge_edges ORDER BY 1, 2, 3, 4");
@@ -349,6 +351,7 @@ fn same_files_give_the_same_links_order_and_pairs() {
             stdout(fx, &["sync"]);
             assert_eq!(state(), before);
         }
+        let server = server.get_or_insert_with(|| serve(fx));
         assert_eq!(answers(fx, server), expected);
     }
 }

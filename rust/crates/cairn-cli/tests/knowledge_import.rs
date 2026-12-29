@@ -11,7 +11,7 @@ use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use common::{DocFixture, Run, cairn_command, run_cairn};
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde_json::{Value, json};
 
 fn baseline() -> PathBuf {
@@ -53,7 +53,7 @@ fn files(folder: &Path) -> BTreeMap<String, Vec<u8>> {
             } else {
                 let name = path.strip_prefix(folder).expect("below the folder");
                 let bytes = std::fs::read(&path).expect("read");
-                found.insert(name.to_string_lossy().into_owned(), bytes);
+                found.insert(name.to_string_lossy().replace('\\', "/"), bytes);
             }
         }
     }
@@ -119,7 +119,15 @@ impl Project {
 
     fn masked(&self, text: &str) -> String {
         let time = Regex::new(r"\d{4}-\d{2}-\d{2}T[0-9:.]+(Z|\+00:00)?").expect("pattern");
-        let text = text.replace(utf8(&self.fx.ws), "<DIR>");
+        let below_workspace = Regex::new(r#"<DIR>[^\s'"]*"#).expect("pattern");
+        let workspace = utf8(&self.fx.ws);
+        // A JSON file holds the separators of a Windows path doubled.
+        let text = text
+            .replace(&workspace.replace('\\', r"\\"), "<DIR>")
+            .replace(workspace, "<DIR>");
+        let text = below_workspace.replace_all(&text, |path: &Captures| {
+            path[0].replace(r"\\", "/").replace('\\', "/")
+        });
         time.replace_all(&text, "<TIME>").into_owned()
     }
 

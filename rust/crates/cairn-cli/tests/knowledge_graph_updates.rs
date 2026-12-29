@@ -410,7 +410,7 @@ fn files(root: &Path) -> Vec<(String, Vec<u8>)> {
         for item in std::fs::read_dir(folder).expect("folder") {
             let path = item.expect("folder item").path();
             let name = path.strip_prefix(root).expect("below root");
-            let name = name.to_str().expect("utf8 name").to_string();
+            let name = name.to_str().expect("utf8 name").replace('\\', "/");
             if path.is_dir() {
                 folders.push(path);
             } else if name != "log.md" && !name.ends_with(".lock") {
@@ -1064,12 +1064,16 @@ fn warned_once(stderr: &str) -> bool {
             .filter(|line| line.starts_with("Warning: could not read ") && line.contains(id));
         warnings.count() == 1
     };
-    once("knowledge/spec/broken") && once("knowledge/spec/redname") && !stderr.contains('\u{1b}')
+    once("knowledge/spec/broken")
+        && (cfg!(not(unix)) || once("knowledge/spec/redname"))
+        && !stderr.contains('\u{1b}')
 }
 
 fn break_entries(project: &Project) {
     let broken = project.entry_path("knowledge/spec/broken");
     write(&broken, b"\xff\xfe\x00 not text");
+    // Windows refuses a control character in a file name.
+    #[cfg(unix)]
     write(&project.entry_path("knowledge/spec/red\u{1b}name"), b"\xff");
 }
 
