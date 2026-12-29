@@ -1,0 +1,584 @@
+[
+  {
+    "args": [
+      "knowledge",
+      "list",
+      "--json"
+    ],
+    "exit": 0,
+    "keys": [
+      "[]",
+      "[].concept_id",
+      "[].doc_status",
+      "[].doc_type",
+      "[].title"
+    ]
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/refund-policy",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": [
+      "[]",
+      "[].created_at",
+      "[].direction",
+      "[].doc_id",
+      "[].kind",
+      "[].provenance",
+      "[].relation",
+      "[].title"
+    ]
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/cancel-window",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": [
+      "[]",
+      "[].concept_id",
+      "[].doc_status",
+      "[].relation",
+      "[].title"
+    ]
+  },
+  {
+    "args": [
+      "knowledge",
+      "islands",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": [
+      "[]",
+      "[].members",
+      "[].members.[]",
+      "[].task_id",
+      "[].task_status"
+    ]
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/no-such-document",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "impact",
+      "refund",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "rebuild",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "embed",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "impact",
+      "refund_card",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": [
+      "cycles",
+      "impacted",
+      "impacted.[]",
+      "impacted.[].depth",
+      "impacted.[].file",
+      "impacted.[].repo",
+      "impacted.[].symbol",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "args": [
+      "impact",
+      "refund_card",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "impact",
+      "no_such_symbol",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "keys": null
+  },
+  {
+    "args": [
+      "search",
+      "refund",
+      "--scope",
+      "docs",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].heading_path",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].page_id",
+      "hits.[].rank",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "args": [
+      "knowledge",
+      "add",
+      "--title",
+      "Shape note",
+      "--body",
+      "A note."
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "status",
+      "knowledge/spec/store-hours",
+      "archived"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "status",
+      "knowledge/spec/store-hours",
+      "wrong-status"
+    ],
+    "exit": 1,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "remove",
+      "knowledge/spec/store-hours",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "remove",
+      "knowledge/spec/store-hours",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "workflow",
+      "add",
+      "--title",
+      "Shape steps",
+      "--step",
+      "One::First"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "workflow",
+      "trace",
+      "Cancel an order",
+      "--json"
+    ],
+    "exit": 0,
+    "keys": [
+      "concept_id",
+      "doc_status",
+      "steps",
+      "steps.[]",
+      "steps.[].description",
+      "steps.[].file",
+      "steps.[].name",
+      "steps.[].symbol",
+      "title"
+    ]
+  },
+  {
+    "args": [
+      "knowledge",
+      "workflow",
+      "sync",
+      "--all",
+      "--dry-run",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "import"
+    ],
+    "exit": 2,
+    "keys": null
+  },
+  {
+    "args": [
+      "knowledge",
+      "export",
+      "--out",
+      "<DIR>/export"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "wiki",
+      "status"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "wiki",
+      "show",
+      "wiki/documents/returns",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "wiki",
+      "remove",
+      "wiki/documents/returns",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "wiki",
+      "remove",
+      "wiki/documents/returns",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "record",
+      "decision",
+      "Recorded here",
+      "--body",
+      "A note.",
+      "--resource",
+      "shop/stock.py",
+      "--confidence",
+      "0.95",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "list",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "stats"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "timeline",
+      "refund_card"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "digest",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "review",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "review",
+      "--keep",
+      "memory/pending/no-refund-before-the-release-2c7f31",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "batch-critic",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "promote",
+      "memory/tribal/order-numbers-are-never-reused-5d2e90",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "demote",
+      "memory/tribal/refunds-go-to-the-first-card-a01b77",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "evolve",
+      "memory/drafts/recorded-here-<ID>",
+      "--body",
+      "A longer note.",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "forget",
+      "memory/tribal/no-such-memory",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "purge",
+      "--dry-run",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "consolidate",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "memory",
+      "embed",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "validate"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "validate-paths",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "keys": null
+  },
+  {
+    "args": [
+      "verify",
+      "knowledge/spec/refund-policy",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "status",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "sync",
+      "--workspace",
+      "<DIR>",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "update",
+      "--file",
+      "repo/shop/stock.py",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  },
+  {
+    "args": [
+      "index",
+      "--workspace",
+      "<DIR>",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "keys": null
+  }
+]

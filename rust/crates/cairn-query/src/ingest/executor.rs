@@ -1,4 +1,4 @@
-//! Approved-run executor: write, rollback, embed, and dangling-pointer prediction.
+//! Approved-run executor: write, rollback, embed, link, and dangling-pointer prediction.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use yaml_rust2::Yaml;
 
+use crate::entry_links::update::{Computed, Mode, Obstacle, Unlinked, update};
 use crate::tasks::{
-    DanglingPointer, KnowledgeIndexReport, StagedPointerRow, dangling_manifest_pointers,
-    normalize_relationships, queue_doc_link_tasks, rebuild_knowledge_index,
+    DanglingPointer, StagedPointerRow, dangling_manifest_pointers, normalize_relationships,
 };
 use crate::tools_km::{
     self, Bundle, ToolError, check_bundle, extract_file_refs, extract_symbol_refs, file_exists,
@@ -194,8 +194,7 @@ fn rollback_writes(
 /// Roll back the write phase after `e`; a rollback that itself fails reports
 /// `e` with `(committed, total)` and the rollback errors.
 fn abort_write_phase(
-    conn: &Connection,
-    bundle: &Bundle,
+    relink: &dyn Fn(),
     backups: &[(PathBuf, Option<Vec<u8>>)],
     log_path: &Path,
     log_backup: &Option<Vec<u8>>,
@@ -206,7 +205,7 @@ fn abort_write_phase(
     if rb_errs.is_empty() {
         return e;
     }
-    let _ = rebuild_knowledge_index(conn, bundle);
+    relink();
     ToolError(format!(
         "{} (committed {} of {} document(s); rollback incomplete: {})",
         e.0,
@@ -216,11 +215,76 @@ fn abort_write_phase(
     ))
 }
 
-/// Write approved rows, embed when available, and refresh derived knowledge.
+/// A failed update leaves the written documents in place, so it warns instead of failing.
+fn update_links(conn: &Connection, bundle: &Bundle, workspace: &Path) -> Computed {
+    let updated = bundle
+        .lock()
+        .map_err(|e| e.to_string())
+        .and_then(|_lock| update(conn, bundle, workspace, Mode::Always));
+    let computed = updated
+        .map(Option::unwrap_or_default)
+        .unwrap_or_else(|reason| {
+            eprintln!(
+                "Warning: the entry is saved, but its links could not be updated: {reason}. \
+             `cairn sync` repairs them."
+            );
+            Computed::default()
+        });
+    computed.warn_unreadable();
+    computed
+}
+
+/// The names in `relates_to` of the knowledge documents that made no link.
+fn declared_dangling(bundle: &Bundle, unlinked: Vec<Unlinked>) -> Vec<DanglingPointer> {
+    let declared: Vec<Unlinked> = unlinked
+        .into_iter()
+        .filter(|u| u.declared && u.entry.starts_with("knowledge/"))
+        .collect();
+    // The links only count the fitting entries; the pointer check names them.
+    let ambiguous: Vec<(&str, Yaml)> = declared
+        .iter()
+        .filter(|u| matches!(u.why, Obstacle::Entries(_)))
+        .map(|u| (u.entry.as_str(), rel_entry(&u.name, "relates-to")))
+        .collect();
+    let rows: Vec<StagedPointerRow> = ambiguous
+        .iter()
+        .map(|(entry, pointer)| StagedPointerRow {
+            source_path: Some(entry),
+            concept_id: Some(entry),
+            relationships: std::slice::from_ref(pointer),
+        })
+        .collect();
+    let named = if rows.is_empty() {
+        Vec::new()
+    } else {
+        dangling_manifest_pointers(bundle, &rows)
+    };
+    declared
+        .into_iter()
+        .map(|u| {
+            let candidates = match u.why {
+                Obstacle::Entries(count) => named
+                    .iter()
+                    .find(|p| p.concept_id == u.name && p.candidates.is_some())
+                    .and_then(|p| p.candidates.clone())
+                    .or_else(|| Some(vec![format!("{count} entries")])),
+                _ => None,
+            };
+            DanglingPointer {
+                doc_id: u.entry,
+                concept_id: u.name,
+                candidates,
+            }
+        })
+        .collect()
+}
+
+/// Write approved rows, embed when available, and update the links of all entries.
 pub fn execute_manifest(
     manifest: &IngestManifest,
     conn: &Connection,
     bundle: &Bundle,
+    workspace: &Path,
     embed: Option<&EmbedPass>,
 ) -> Result<ExecutorReport, ToolError> {
     let accepted: Vec<&StagedRow> = manifest
@@ -271,6 +335,9 @@ pub fn execute_manifest(
         let log_backup = read_for_backup(&log_path).map_err(ToolError)?;
         let mut backups: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
         let mut backed_up_paths: HashSet<PathBuf> = HashSet::new();
+        let relink = || {
+            update_links(conn, bundle, workspace);
+        };
 
         for row in &sorted {
             let slug = staged_slug(&row.concept_id);
@@ -284,8 +351,7 @@ pub fn execute_manifest(
                 Ok(id) => id,
                 Err(e) => {
                     return Err(abort_write_phase(
-                        conn,
-                        bundle,
+                        &relink,
                         &backups,
                         &log_path,
                         &log_backup,
@@ -298,8 +364,7 @@ pub fn execute_manifest(
                 Ok(path) => path,
                 Err(e) => {
                     return Err(abort_write_phase(
-                        conn,
-                        bundle,
+                        &relink,
                         &backups,
                         &log_path,
                         &log_backup,
@@ -310,8 +375,7 @@ pub fn execute_manifest(
             };
             if let Err(e) = record_backup(&mut backups, &mut backed_up_paths, predicted_path) {
                 return Err(abort_write_phase(
-                    conn,
-                    bundle,
+                    &relink,
                     &backups,
                     &log_path,
                     &log_backup,
@@ -358,8 +422,7 @@ pub fn execute_manifest(
                 Ok(id) => id,
                 Err(e) => {
                     return Err(abort_write_phase(
-                        conn,
-                        bundle,
+                        &relink,
                         &backups,
                         &log_path,
                         &log_backup,
@@ -378,8 +441,7 @@ pub fn execute_manifest(
                 && let Err(e) = tools_km::update_status(bundle, &stored_id, &row.doc_status)
             {
                 return Err(abort_write_phase(
-                    conn,
-                    bundle,
+                    &relink,
                     &backups,
                     &log_path,
                     &log_backup,
@@ -404,9 +466,12 @@ pub fn execute_manifest(
         }
     }
 
-    let index: KnowledgeIndexReport = rebuild_knowledge_index(conn, bundle)?;
-    let doc_link_tasks = queue_doc_link_tasks(conn, bundle);
-    let mut dangling_pointers = index.dangling;
+    let links = update_links(conn, bundle, workspace);
+    let written_ids: HashSet<String> = written
+        .iter()
+        .map(|cid| normalize_doc_id(bundle, cid))
+        .collect();
+    let mut dangling_pointers = declared_dangling(bundle, links.unlinked);
     dangling_pointers.extend(unresolved_adr_pointers);
 
     let expected = pre_ids.len() + accepted.len() - overwritten;
@@ -433,10 +498,8 @@ pub fn execute_manifest(
             .is_some();
     }
 
-    let written_prefixes: HashSet<String> = written
-        .iter()
-        .map(|cid| format!("{}.md:", normalize_doc_id(bundle, cid)))
-        .collect();
+    let written_prefixes: HashSet<String> =
+        written_ids.iter().map(|cid| format!("{cid}.md:")).collect();
     let all_validate_errors = check_bundle(&bundle.root);
     let (mut validate_errors, unrelated_errors): (Vec<String>, Vec<String>) =
         if !bundle.root.is_dir() {
@@ -469,10 +532,10 @@ pub fn execute_manifest(
         embedded,
         accepted: accepted.len(),
         skipped: manifest.skipped,
-        index_edges: index.edges,
-        index_doc_refs: index.doc_refs,
+        index_edges: links.entry_links.len(),
+        index_doc_refs: links.code_links.len(),
         verified_refs: verified_refs_total,
-        doc_link_tasks,
+        doc_link_tasks: 0,
         dangling_pointers,
         embed_error,
         // Strict equality against the whole-store expectation.

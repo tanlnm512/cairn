@@ -2,6 +2,7 @@
 
 pub mod blast;
 pub mod convert;
+pub mod entry_links;
 pub mod graph;
 pub mod grep;
 pub mod ingest;

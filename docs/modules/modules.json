@@ -608,6 +608,7 @@
       "may_import": [
         "query.graph",
         "query.skillgen",
+        "query.entry_links",
         "query.util",
         "store.*"
       ],
@@ -774,9 +775,11 @@
         "rust/crates/cairn-query/src/tools_km/compass_module.rs",
         "rust/crates/cairn-query/src/tools_km/concept.rs",
         "rust/crates/cairn-query/src/tools_km/critic.rs",
+        "rust/crates/cairn-query/src/tools_km/entries.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_docs.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_index.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_rank.rs",
+        "rust/crates/cairn-query/src/tools_km/link_review.rs",
         "rust/crates/cairn-query/src/tools_km/memory.rs",
         "rust/crates/cairn-query/src/tools_km/memory_capture.rs",
         "rust/crates/cairn-query/src/tools_km/memory_lifecycle.rs",
@@ -799,8 +802,6 @@
         "cairn knowledge/memory/compass"
       ],
       "writes": [
-        "knowledge_doc_refs",
-        "knowledge_edges",
         "knowledge_embeddings",
         "memory_embeddings",
         "memory_refs",
@@ -826,8 +827,48 @@
       ]
     },
     {
+      "id": "query.entry_links",
+      "title": "Links of knowledge entries to each other and to code: compute, store, read, suggest",
+      "paths": [
+        "rust/crates/cairn-query/src/entry_links.rs",
+        "rust/crates/cairn-query/src/entry_links/mentions.rs",
+        "rust/crates/cairn-query/src/entry_links/read.rs",
+        "rust/crates/cairn-query/src/entry_links/resolve.rs",
+        "rust/crates/cairn-query/src/entry_links/suggest.rs",
+        "rust/crates/cairn-query/src/entry_links/update.rs"
+      ],
+      "flows": [
+        "F2",
+        "F4"
+      ],
+      "surfaces": [
+        "cairn knowledge related/suggest/review/rebuild",
+        "cairn impact",
+        "MCP explore/impact_analysis"
+      ],
+      "writes": [
+        "knowledge_code_links",
+        "knowledge_edges"
+      ],
+      "may_import": [
+        "query.km",
+        "query.util",
+        "store.*"
+      ],
+      "tests": [
+        "rust/crates/cairn-cli/tests/knowledge_graph_updates.rs",
+        "rust/crates/cairn-cli/tests/knowledge_links.rs",
+        "rust/crates/cairn-cli/tests/knowledge_links_compat.rs",
+        "rust/crates/cairn-cli/tests/knowledge_links_mcp.rs",
+        "rust/crates/cairn-cli/tests/knowledge_links_performance.rs",
+        "rust/crates/cairn-cli/tests/knowledge_links_safety.rs",
+        "rust/crates/cairn-cli/tests/knowledge_links_shown.rs",
+        "rust/crates/cairn-cli/tests/knowledge_suggest.rs"
+      ]
+    },
+    {
       "id": "query.tasks",
-      "title": "LLM task queue and knowledge-table rebuild",
+      "title": "LLM task queue and declared-relationship checks",
       "paths": [
         "rust/crates/cairn-query/src/tasks.rs",
         "rust/crates/cairn-query/src/tasks/complete.rs",
@@ -902,6 +943,7 @@
       "may_import": [
         "query.tasks",
         "query.km",
+        "query.entry_links",
         "query.util",
         "store.*"
       ],
@@ -1110,6 +1152,8 @@
       "paths": [
         "rust/crates/cairn-cli/src/cli_rows.rs",
         "rust/crates/cairn-cli/src/concept_source.rs",
+        "rust/crates/cairn-cli/src/env_vars.rs",
+        "rust/crates/cairn-cli/src/link_update.rs",
         "rust/crates/cairn-cli/src/parity.rs",
         "rust/crates/cairn-cli/src/store_paths.rs",
         "rust/crates/cairn-cli/src/targz.rs"
@@ -1241,6 +1285,8 @@
         "rust/crates/cairn-cli/src/cmds_knowledge/compass.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/docs.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/helpers.rs",
+        "rust/crates/cairn-cli/src/cmds_knowledge/import.rs",
+        "rust/crates/cairn-cli/src/cmds_knowledge/links.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/memory.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/run.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/skill.rs",
@@ -1271,6 +1317,8 @@
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/knowledge_guidance.rs",
+        "rust/crates/cairn-cli/tests/knowledge_import.rs",
         "rust/crates/cairn-cli/tests/review_knowledge_cli.rs",
         "rust/crates/cairn-cli/tests/review_knowledge_memory.rs"
       ]
@@ -1335,6 +1383,7 @@
       ],
       "tests": [
         "rust/crates/cairn-cli/tests/dashboard_parity.rs",
+        "rust/crates/cairn-cli/tests/knowledge_links_dashboard.rs",
         "rust/crates/cairn-cli/tests/wiki_documents_dashboard.rs"
       ]
     },

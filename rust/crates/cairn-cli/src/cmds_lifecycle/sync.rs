@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::cli_paths::db_arg;
 use crate::display;
+use crate::link_update::{self, Event};
 use crate::store_paths;
 
 pub struct SyncArgs {
@@ -40,6 +41,9 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
         if let Some(note) = older_index_note(&conn) {
             eprintln!("{note}");
         }
+        drop(conn);
+        drop(lock);
+        update_links(&args, &db);
         return ExitCode::SUCCESS;
     }
     let closure_built = table_has_rows(&conn, "transitive_edges");
@@ -113,11 +117,21 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
             ..Default::default()
         },
     );
+    update_links(&args, &db);
     if errors.is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     }
+}
+
+fn update_links(args: &SyncArgs, db: &str) {
+    link_update::after(
+        Event::CodeChanged,
+        Path::new(db),
+        &crate::store_paths::knowledge_default_for(args.db.as_deref()),
+        Path::new(&store_paths::conn_store_workspace(db)),
+    );
 }
 
 /// One non-TTY `_PlainTextProgress` draw: determinate when `total` > 0,

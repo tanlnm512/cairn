@@ -20,11 +20,12 @@ use super::compass_module::{
 };
 use super::concept::{Concept, str_of};
 use super::critic::{CriticResult, critic_concept, critic_concept_opts, splice_notes, split_notes};
+use super::entries::{accept_link, hash_str, normalize_relationships};
 use super::knowledge_docs::{
     add_document, delete_document, drop_doc_link_tasks_for_member, get_document,
     resolve_doc_concept_id,
 };
-use super::knowledge_index::doc_islands;
+use super::knowledge_index::{doc_islands, supersede_chain};
 use super::knowledge_rank::{
     keyword_knowledge_docs, knowledge_vectors_exist, search_knowledge_docs,
     search_knowledge_docs_with_threshold, vector_knowledge_docs,
@@ -1623,6 +1624,218 @@ fn strip_private_data_counted_counts_each_pass_once() {
 }
 
 #[test]
+fn strip_private_data_reaches_every_alternative_of_every_pattern() {
+    fn check(input: &str, expected: &str, private_blocks: usize, secrets: usize) {
+        let counts = RedactionCounts {
+            private_blocks,
+            secrets,
+        };
+        assert_eq!(
+            strip_private_data_counted(input),
+            (expected.to_string(), counts),
+            "{input}"
+        );
+    }
+    let x = |n: usize| "x".repeat(n);
+    let long = x(24);
+    // The inner `=` keeps the value too short for the plain keyword pattern.
+    let split = format!("{}={}", x(10), x(10));
+
+    for tag in ["private", "PRIVATE", "PriVate"] {
+        let closed = format!("before <{tag}>hidden</{tag}> after");
+        check(&closed, "before [REDACTED] after", 1, 0);
+        check(
+            &format!("before <{tag}>hidden after"),
+            "before [REDACTED]",
+            1,
+            0,
+        );
+    }
+
+    for scheme in [
+        "postgres",
+        "postgresql",
+        "mysql",
+        "mariadb",
+        "redis",
+        "rediss",
+        "mongodb",
+        "mongodb+srv",
+        "amqp",
+        "amqps",
+        "http",
+        "https",
+        "ftp",
+        "ftps",
+        "HTTPS",
+        "MySql",
+        "po\u{17f}tgres",
+    ] {
+        check(
+            &format!("before {scheme}://user:{}@host after", x(8)),
+            &format!("before {scheme}://[REDACTED_SECRET]@host after"),
+            0,
+            1,
+        );
+    }
+
+    let mut secrets = Vec::new();
+    for keyword in [
+        "api_key",
+        "api-key",
+        "apikey",
+        "secret",
+        "token",
+        "password",
+        "credential",
+        "auth",
+        "SECRET",
+        "Api-Key",
+        "\u{17f}ecret",
+        "to\u{212a}en",
+    ] {
+        secrets.push(format!("{keyword}: {long}"));
+    }
+    for keyword in ["secret", "token", "credential", "auth", "apikey"] {
+        secrets.push(format!("{keyword}={long}"));
+    }
+
+    for name in [
+        "my_key",
+        "my-key",
+        "My_Key",
+        "my_\u{212a}ey",
+        "my_passwd",
+        "my_pwd",
+        "DBKEY",
+        "DBPASSWD",
+        "DBPWD",
+    ] {
+        secrets.push(format!("{name}={long}"));
+    }
+    for name in [
+        "my_secret",
+        "my_token",
+        "my_password",
+        "MY_\u{17f}ECRET",
+        "DBSECRET",
+        "DBTOKEN",
+        "DBPASSWORD",
+    ] {
+        secrets.push(format!("{name}={split}"));
+    }
+
+    let short = x(8);
+    for keyword in [
+        "password",
+        "passwd",
+        "pwd",
+        "PWD",
+        "PassWord",
+        "pa\u{17f}\u{17f}wd",
+    ] {
+        secrets.push(format!("{keyword}={short}"));
+        secrets.push(format!("{keyword}=\"{short}\""));
+        secrets.push(format!("{keyword}='{short}'"));
+        secrets.push(format!("{keyword}: \"{short}\""));
+        secrets.push(format!("{keyword}: '{short}'"));
+    }
+
+    for header in ["authorization", "Proxy-Authorization", "AUTHORIZATION"] {
+        for scheme in ["Basic", "bearer", "DIGEST"] {
+            secrets.push(format!("{header}: {scheme} {short}"));
+            secrets.push(format!("{header}={scheme} {short}"));
+        }
+    }
+
+    for bearer in ["Bearer", "bearer", "BEARER"] {
+        secrets.push(format!("{bearer} {long}"));
+    }
+
+    // The `sk-` pattern also covers `sk-proj-` and `sk-ant-`, so no text isolates those two.
+    for prefix in [
+        "sk-",
+        "pk-",
+        "rk-",
+        "ak-",
+        "SK-",
+        "Pk-",
+        "\u{17f}k-",
+        "s\u{212a}-",
+        "sk-proj-",
+        "sk-ant-",
+    ] {
+        secrets.push(format!("{prefix}{long}"));
+    }
+
+    for (prefix, length) in [
+        ("ghp_", 36),
+        ("ghu_", 36),
+        ("ghs_", 36),
+        ("GHP_", 36),
+        ("gh\u{17f}_", 36),
+        ("github_pat_", 22),
+        ("xoxb-", 10),
+        ("XOXB-", 10),
+        ("AKIA", 16),
+        ("akia", 16),
+        ("A\u{212a}IA", 16),
+        ("AIza", 35),
+        ("aiza", 35),
+        ("npm_", 36),
+        ("NPM_", 36),
+        ("glpat-", 20),
+        ("GlPat-", 20),
+        ("dop_v1_", 64),
+        ("DOP_V1_", 64),
+    ] {
+        secrets.push(format!("{prefix}{}", x(length)));
+    }
+
+    let part = x(10);
+    for header in ["eyJ", "EYJ"] {
+        secrets.push(format!("{header}{part}.{part}.{part}"));
+    }
+
+    let dashes = "-".repeat(5);
+    for kind in ["PRIVATE KEY", "RSA PRIVATE KEY", "private key"] {
+        secrets.push(format!(
+            "{dashes}BEGIN {kind}{dashes}\n{long}\n{dashes}END {kind}{dashes}"
+        ));
+    }
+
+    for secret in &secrets {
+        check(
+            &format!("before {secret} after"),
+            "before [REDACTED_SECRET] after",
+            0,
+            1,
+        );
+    }
+
+    let unclosed = format!("before {dashes}BEGIN PRIVATE KEY{dashes}\n{long} after");
+    check(&unclosed, "before [REDACTED_SECRET]", 0, 1);
+
+    for (name, value) in [("my_key", &long), ("my_secret", &split)] {
+        for assign in [":", "="] {
+            check(
+                &format!("before \"{name}\"{assign} {value} after"),
+                "before \"[REDACTED_SECRET] after",
+                0,
+                1,
+            );
+        }
+    }
+
+    let harmless = format!(
+        "key: secret: token: password: passwd: pwd: credential: auth: authorization: none = \
+         bearer of news, http://host/a@b {dashes}begin, private key{dashes} sk-proj- sk-ant- \
+         sk- pk- rk- ak- ghp_ ghu_ ghs_ github_pat_ xoxb- akia aiza eyj. npm_ glpat- dop_v1_"
+    );
+    check(&harmless, &harmless, 0, 0);
+}
+
+#[test]
 fn search_scored_skips_document_pages_unless_the_prefix_asks() {
     let (_bundle_dir, bundle) = scratch_bundle("docs-guard");
     write_memory(&bundle, "notes/entry", "entry", "runway numbers", &[]);
@@ -2493,34 +2706,100 @@ fn lexical_knowledge_search_sorts_direct_and_expanded_hits_by_score() {
     let (_bundle_dir, bundle) = scratch_bundle("lex-exp-sort");
     add_test_doc(&bundle, "Alpha Beta Primary", "alpha beta details", "spec");
     add_test_doc(&bundle, "Alpha Secondary", "beta details", "spec");
-    add_test_doc(
-        &bundle,
+    for title in [
         "Unrelated Neighbor",
-        "linked companion doc",
-        "spec",
+        "Older Neighbor",
+        "Tag Neighbor",
+        "Accepted Neighbor",
+        "Named Neighbor",
+    ] {
+        add_test_doc(&bundle, title, "linked companion doc", "spec");
+    }
+    write_memory(
+        &bundle,
+        "memory/tribal/declared-neighbor",
+        "companion",
+        "companion\n",
+        &[("memory_tier", ys("tribal"))],
     );
 
     let conn = Connection::open_in_memory().expect("mem db");
     conn.execute_batch(
         "CREATE TABLE knowledge_edges (doc_id TEXT, related_id TEXT, relation TEXT, \
-                 kind TEXT, provenance TEXT, created_at REAL);
-             INSERT INTO knowledge_edges VALUES \
-                 ('knowledge/spec/alpha-beta-primary', 'knowledge/spec/unrelated-neighbor', \
-                  'relates-to', 'extracted', 'test', 1.0);",
+                 kind TEXT, provenance TEXT, created_at REAL);",
     )
-    .expect("edges");
+    .expect("schema");
+    for (related, kind, provenance) in [
+        ("knowledge/spec/unrelated-neighbor", "extracted", "declared"),
+        (
+            "knowledge/spec/older-neighbor",
+            "extracted",
+            "frontmatter:relates_to",
+        ),
+        ("knowledge/spec/tag-neighbor", "derived", "tag-overlap"),
+        ("knowledge/spec/accepted-neighbor", "inferred", "accepted"),
+        ("knowledge/spec/named-neighbor", "extracted", "entry id"),
+        ("memory/tribal/declared-neighbor", "extracted", "declared"),
+    ] {
+        conn.execute(
+            "INSERT INTO knowledge_edges VALUES \
+                 ('knowledge/spec/alpha-beta-primary', ?1, 'relates-to', ?2, ?3, 1.0)",
+            [related, kind, provenance],
+        )
+        .expect("edge");
+    }
 
-    let hits = search_knowledge_docs(&conn, &bundle, "alpha beta", 5).expect("search");
-    assert_eq!(hits.len(), 3, "{hits:?}");
+    let hits = search_knowledge_docs(&conn, &bundle, "alpha beta", 10).expect("search");
+    assert_eq!(hits.len(), 4, "{hits:?}");
     assert!(
-        hits[0].score >= hits[1].score && hits[1].score >= hits[2].score,
+        hits.windows(2).all(|pair| pair[0].score >= pair[1].score),
         "hits must be strictly score-descending: {:?}",
         hits.iter()
             .map(|h| (&h.concept_id, h.score))
             .collect::<Vec<_>>()
     );
     assert_eq!(hits[1].concept_id, "knowledge/spec/alpha-secondary");
-    assert_eq!(hits[2].concept_id, "knowledge/spec/unrelated-neighbor");
+    assert_eq!(hits[2].concept_id, "knowledge/spec/older-neighbor");
+    assert_eq!(hits[3].concept_id, "knowledge/spec/unrelated-neighbor");
+}
+
+#[test]
+fn adding_a_document_again_keeps_its_accepted_links() {
+    let (_bundle_dir, bundle) = scratch_bundle("readd-accepted");
+    let cid = add_test_doc(&bundle, "Refund Policy", "Old body.", "spec");
+    let mut old = bundle.read_concept(&cid).expect("read");
+    set_ext(
+        &mut old.extensions,
+        "relates_to",
+        Yaml::Array(vec![ys("knowledge/spec/declared-before")]),
+    );
+    accept_link(
+        &mut old,
+        "knowledge/spec/cancel-rules",
+        "relates-to",
+        "same money",
+    );
+    old.concept_id = cid.clone();
+    bundle.write_concept(&mut old).expect("write");
+
+    assert_eq!(
+        add_test_doc(&bundle, "Refund Policy", "New body.", "spec"),
+        cid
+    );
+
+    let new = bundle.read_concept(&cid).expect("read again");
+    assert_eq!(new.body.trim(), "New body.");
+    let links: Vec<[String; 3]> = normalize_relationships(new.ext("relates_to"))
+        .iter()
+        .map(|link| {
+            ["concept_id", "kind", "reason"]
+                .map(|key| hash_str(link, key).unwrap_or_default().to_string())
+        })
+        .collect();
+    assert_eq!(
+        links,
+        [["knowledge/spec/cancel-rules", "inferred", "same money"].map(str::to_string)]
+    );
 }
 
 #[test]
@@ -2597,7 +2876,7 @@ fn delete_document_removes_rows_before_unlink_and_drops_doc_link_tasks() {
         "SELECT COUNT(*) FROM knowledge_doc_refs",
         rusqlite::params![],
     );
-    assert_eq!((emb_left, edge_left, ref_left), (0, 0, 0));
+    assert_eq!((emb_left, edge_left, ref_left), (0, 1, 1));
     let task_after = bundle.read_concept("_tasks/dl-1").expect("task after");
     assert_eq!(task_after.status.as_deref(), Some("dropped"));
     assert!(!marker.exists(), "claim marker should be removed on drop");
@@ -2773,10 +3052,12 @@ fn doc_islands_pairs_consecutive_disconnected_components() {
         for name in docs {
             add_test_doc(&bundle, name, "body", "spec");
         }
-        for (from, to) in edges {
+        let shared_tag = (docs[0], docs[docs.len() - 1], "derived");
+        let linked = edges.iter().map(|(from, to)| (*from, *to, "extracted"));
+        for (from, to, kind) in linked.chain([shared_tag]) {
             conn.execute(
-                "INSERT INTO knowledge_edges VALUES (?1, ?2, 'relates-to', 'derived', 't', 1.0)",
-                rusqlite::params![id(from), id(to)],
+                "INSERT INTO knowledge_edges VALUES (?1, ?2, 'relates-to', ?3, 't', 1.0)",
+                rusqlite::params![id(from), id(to), kind],
             )
             .expect("edge");
         }
@@ -2787,6 +3068,34 @@ fn doc_islands_pairs_consecutive_disconnected_components() {
             .expect("clear edges");
         std::fs::remove_dir_all(&bundle.root).ok();
     }
+}
+
+#[test]
+fn supersede_chain_lists_knowledge_documents_only() {
+    let (_bundle_dir, bundle) = scratch_bundle("chain-knowledge-only");
+    let old = add_test_doc(&bundle, "Rules One", "body", "spec");
+    let new = add_test_doc(&bundle, "Rules Two", "body", "spec");
+    let memory = "memory/tribal/rules-note";
+    write_memory(&bundle, memory, "note", "note\n", &[]);
+    let conn = Connection::open_in_memory().expect("mem db");
+    conn.execute_batch(
+        "CREATE TABLE knowledge_edges (doc_id TEXT, related_id TEXT, relation TEXT, \
+                 kind TEXT, provenance TEXT, created_at REAL);",
+    )
+    .expect("schema");
+    for (newer, older) in [(new.as_str(), old.as_str()), (memory, new.as_str())] {
+        conn.execute(
+            "INSERT INTO knowledge_edges VALUES (?1, ?2, 'supersedes', 'extracted', 'declared', 1.0)",
+            [newer, older],
+        )
+        .expect("edge");
+    }
+
+    let chain = supersede_chain(&conn, &bundle, &old)
+        .expect("chain")
+        .expect("document");
+    let ids: Vec<&str> = chain.iter().map(|m| m.concept_id.as_str()).collect();
+    assert_eq!(ids, [old.as_str(), new.as_str()]);
 }
 
 #[test]
@@ -3140,6 +3449,22 @@ fn sync_workflow_rejects_ambiguous_or_substring_entry() {
         before,
         "preview must not write to disk"
     );
+
+    // A link accepted while the sync waits for the folder lock stays.
+    let held = bundle.lock().expect("lock");
+    let (root, id) = (bundle.root.clone(), ok_cid.clone());
+    let sync = std::thread::spawn(move || {
+        sync_workflow(&conn, &Bundle::new(root), &id, 10).map(|result| result.is_some())
+    });
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let mut current = bundle.read_concept(&ok_cid).expect("workflow");
+    crate::tools_km::accept_link(&mut current, "knowledge/spec/a", "relates-to", "same rule");
+    bundle.write_concept(&mut current).expect("accept");
+    drop(held);
+    assert!(sync.join().expect("thread").expect("sync"));
+    let synced = std::fs::read_to_string(&wf_path).expect("synced");
+    assert!(synced.contains("knowledge/spec/a"), "{synced}");
+    assert!(!synced.contains("Manual"), "{synced}");
 }
 
 #[test]

@@ -1,0 +1,357 @@
+{
+  "cases": [
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--dir",
+        "docs/typed"
+      ],
+      "exit": 0,
+      "stdout": "Staged 3 document(s), skipped 1.\n  staged: workspace/adr/0001-keep-parcels.md -> knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n    superseded-by: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (extracted)\n  staged: workspace/adr/0002-return-parcels.md -> knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n    supersedes: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (extracted)\n  skipped: workspace/adr/0003-lockers.md (status: draft)\n  staged: workspace/packing.md -> knowledge/spec/workspace-packing-md-packing\nOutbox: <DIR>/.cairn/ingest-outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--dir",
+        "docs/typed",
+        "--include-drafts"
+      ],
+      "exit": 0,
+      "stdout": "Staged 4 document(s), skipped 0.\n  staged: workspace/adr/0001-keep-parcels.md -> knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n    superseded-by: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (extracted)\n  staged: workspace/adr/0002-return-parcels.md -> knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n    supersedes: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (extracted)\n  staged: workspace/adr/0003-lockers.md -> knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers\n  staged: workspace/packing.md -> knowledge/spec/workspace-packing-md-packing\nOutbox: <DIR>/.cairn/ingest-outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--file",
+        "docs/typed/packing.md"
+      ],
+      "exit": 0,
+      "stdout": "Staged 1 document(s), skipped 0.\n  staged: workspace/docs/typed/packing.md -> knowledge/spec/workspace-docs-typed-packing-md-packing\nOutbox: <DIR>/.cairn/ingest-outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--repo",
+        "shelf"
+      ],
+      "exit": 0,
+      "stdout": "Staged 3 document(s), skipped 1.\n  staged: shelf/docs/adr/0001-keep-parcels.md -> knowledge/decision/shelf-docs-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n    superseded-by: knowledge/decision/shelf-docs-adr-0002-return-parcels-md-return-parcels-after-t (extracted)\n  staged: shelf/docs/adr/0002-return-parcels.md -> knowledge/decision/shelf-docs-adr-0002-return-parcels-md-return-parcels-after-t\n    supersedes: knowledge/decision/shelf-docs-adr-0001-keep-parcels-md-keep-parcels-for-a-week (extracted)\n  skipped: shelf/docs/adr/0003-lockers.md (status: draft)\n  staged: shelf/docs/packing.md -> knowledge/spec/shelf-docs-packing-md-packing\nOutbox: <DIR>/.cairn/ingest-outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--dir",
+        "docs/typed",
+        "--outbox",
+        "outbox"
+      ],
+      "exit": 0,
+      "stdout": "Staged 3 document(s), skipped 1.\n  staged: workspace/adr/0001-keep-parcels.md -> knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n    superseded-by: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (extracted)\n  staged: workspace/adr/0002-return-parcels.md -> knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n    supersedes: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (extracted)\n  skipped: workspace/adr/0003-lockers.md (status: draft)\n  staged: workspace/packing.md -> knowledge/spec/workspace-packing-md-packing\nOutbox: outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--dir",
+        "docs/typed",
+        "--ingest"
+      ],
+      "exit": 0,
+      "stdout": "Wrote 3 document(s) to the store, embedded 3.\n  index_edges: 6\n  index_doc_refs: 0\n  verified_refs: 0\n  doc_link_tasks: 0\n  store_count: 3\n  expected_count: 3\n  count_ok: True\n  smoke_search_hit: True\n  validate_ok: True\n  validate_errors: 0\n  validate_message: \nStaged 3 document(s), skipped 1.\n  staged: workspace/adr/0001-keep-parcels.md -> knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n    superseded-by: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (extracted)\n  staged: workspace/adr/0002-return-parcels.md -> knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n    supersedes: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (extracted)\n  skipped: workspace/adr/0003-lockers.md (status: draft)\n  staged: workspace/packing.md -> knowledge/spec/workspace-packing-md-packing\nOutbox: <DIR>/.cairn/ingest-outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--dir",
+        "docs/typed",
+        "--ingest"
+      ],
+      "exit": 0,
+      "stdout": "Wrote 3 document(s) to the store, embedded 0.\n  index_edges: 6\n  index_doc_refs: 0\n  verified_refs: 0\n  doc_link_tasks: 0\n  store_count: 3\n  expected_count: 3\n  count_ok: True\n  smoke_search_hit: True\n  validate_ok: True\n  validate_errors: 0\n  validate_message: \nStaged 3 document(s), skipped 1.\n  staged: workspace/adr/0001-keep-parcels.md -> knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n    superseded-by: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (extracted)\n  staged: workspace/adr/0002-return-parcels.md -> knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n    supersedes: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (extracted)\n  skipped: workspace/adr/0003-lockers.md (status: draft)\n  staged: workspace/packing.md -> knowledge/spec/workspace-packing-md-packing\nOutbox: <DIR>/.cairn/ingest-outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest",
+        "--dir",
+        "docs/typed",
+        "--ingest",
+        "--include-drafts"
+      ],
+      "exit": 0,
+      "stdout": "Wrote 4 document(s) to the store, embedded 4.\n  index_edges: 12\n  index_doc_refs: 0\n  verified_refs: 0\n  doc_link_tasks: 0\n  store_count: 4\n  expected_count: 4\n  count_ok: True\n  smoke_search_hit: True\n  validate_ok: True\n  validate_errors: 0\n  validate_message: \nStaged 4 document(s), skipped 0.\n  staged: workspace/adr/0001-keep-parcels.md -> knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n    superseded-by: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (extracted)\n  staged: workspace/adr/0002-return-parcels.md -> knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n    supersedes: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (extracted)\n  staged: workspace/adr/0003-lockers.md -> knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers\n  staged: workspace/packing.md -> knowledge/spec/workspace-packing-md-packing\nOutbox: <DIR>/.cairn/ingest-outbox\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "ingest"
+      ],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "Usage: cairn knowledge ingest [OPTIONS]\nTry 'cairn knowledge ingest [OPTIONS] --help' for help.\n\nError: --file, --dir, or --repo required.\n"
+    }
+  ],
+  "states": [
+    {
+      "after": "dir",
+      "files": [],
+      "document_embeddings": []
+    },
+    {
+      "after": "dir outbox",
+      "default_outbox": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        },
+        {
+          "path": "manifest.json",
+          "content": "{\n  \"version\": 1,\n  \"generated_at\": \"<TIME>\",\n  \"workspace\": \"<DIR>/.cairn/ingest-outbox\",\n  \"counts\": {\n    \"accepted\": 3,\n    \"skipped\": 1,\n    \"by_type\": {\n      \"decision\": 2,\n      \"spec\": 1\n    },\n    \"by_repo\": {\n      \"workspace\": 3\n    }\n  },\n  \"rows\": [\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n      \"title\": \"workspace-adr-0001-keep-parcels-md — Keep parcels for a week\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0001-keep-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Uncollected parcels wait seven days.\",\n      \"resource\": \"workspace/adr/0001-keep-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0001-keep-parcels.md\",\n      \"body\": \"# Keep parcels for a week\\n\\nUncollected parcels wait seven days.\\n\\nSource: workspace/adr/0001-keep-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n          \"relation\": \"superseded-by\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n      \"title\": \"workspace-adr-0002-return-parcels-md — Return parcels after th\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0002-return-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Supersedes ADR-0001. Uncollected parcels go back after three days.\",\n      \"resource\": \"workspace/adr/0002-return-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0002-return-parcels.md\",\n      \"body\": \"# Return parcels after three days\\n\\nSupersedes ADR-0001. Uncollected parcels go back after three days.\\n\\nSource: workspace/adr/0002-return-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n          \"relation\": \"supersedes\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"source_path\": \"workspace/adr/0003-lockers.md\",\n      \"skip\": \"status: draft\"\n    },\n    {\n      \"concept_id\": \"knowledge/spec/workspace-packing-md-packing\",\n      \"title\": \"workspace-packing-md — Packing\",\n      \"doc_type\": \"spec\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-packing-md\",\n        \"workspace\",\n        \"fed\"\n      ],\n      \"description\": \"Parcels are closed with paper tape.\",\n      \"resource\": \"workspace/packing.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/packing.md\",\n      \"body\": \"# Packing\\n\\nParcels are closed with paper tape.\\n\\nSource: workspace/packing.md\\n\",\n      \"staged_path\": \"knowledge/spec/workspace-packing-md-packing.md\"\n    }\n  ]\n}\n"
+        }
+      ],
+      "named_outbox": []
+    },
+    {
+      "after": "include-drafts",
+      "files": [],
+      "document_embeddings": []
+    },
+    {
+      "after": "include-drafts outbox",
+      "default_outbox": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0003-lockers-md — Parcel lockers\ndescription: Lockers may replace the counter.\nresource: workspace/adr/0003-lockers.md\ntags:\n- workspace-adr-0003-lockers-md\n- workspace\n- draft\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\n---\n\n# Parcel lockers\n\nLockers may replace the counter.\n\nSource: workspace/adr/0003-lockers.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        },
+        {
+          "path": "manifest.json",
+          "content": "{\n  \"version\": 1,\n  \"generated_at\": \"<TIME>\",\n  \"workspace\": \"<DIR>/.cairn/ingest-outbox\",\n  \"counts\": {\n    \"accepted\": 4,\n    \"skipped\": 0,\n    \"by_type\": {\n      \"decision\": 3,\n      \"spec\": 1\n    },\n    \"by_repo\": {\n      \"workspace\": 4\n    }\n  },\n  \"rows\": [\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n      \"title\": \"workspace-adr-0001-keep-parcels-md — Keep parcels for a week\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0001-keep-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Uncollected parcels wait seven days.\",\n      \"resource\": \"workspace/adr/0001-keep-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0001-keep-parcels.md\",\n      \"body\": \"# Keep parcels for a week\\n\\nUncollected parcels wait seven days.\\n\\nSource: workspace/adr/0001-keep-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n          \"relation\": \"superseded-by\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n      \"title\": \"workspace-adr-0002-return-parcels-md — Return parcels after th\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0002-return-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Supersedes ADR-0001. Uncollected parcels go back after three days.\",\n      \"resource\": \"workspace/adr/0002-return-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0002-return-parcels.md\",\n      \"body\": \"# Return parcels after three days\\n\\nSupersedes ADR-0001. Uncollected parcels go back after three days.\\n\\nSource: workspace/adr/0002-return-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n          \"relation\": \"supersedes\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers\",\n      \"title\": \"workspace-adr-0003-lockers-md — Parcel lockers\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0003-lockers-md\",\n        \"workspace\",\n        \"draft\"\n      ],\n      \"description\": \"Lockers may replace the counter.\",\n      \"resource\": \"workspace/adr/0003-lockers.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0003-lockers.md\",\n      \"body\": \"# Parcel lockers\\n\\nLockers may replace the counter.\\n\\nSource: workspace/adr/0003-lockers.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers.md\"\n    },\n    {\n      \"concept_id\": \"knowledge/spec/workspace-packing-md-packing\",\n      \"title\": \"workspace-packing-md — Packing\",\n      \"doc_type\": \"spec\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-packing-md\",\n        \"workspace\",\n        \"fed\"\n      ],\n      \"description\": \"Parcels are closed with paper tape.\",\n      \"resource\": \"workspace/packing.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/packing.md\",\n      \"body\": \"# Packing\\n\\nParcels are closed with paper tape.\\n\\nSource: workspace/packing.md\\n\",\n      \"staged_path\": \"knowledge/spec/workspace-packing-md-packing.md\"\n    }\n  ]\n}\n"
+        }
+      ],
+      "named_outbox": []
+    },
+    {
+      "after": "file",
+      "files": [],
+      "document_embeddings": []
+    },
+    {
+      "after": "file outbox",
+      "default_outbox": [
+        {
+          "path": "knowledge/spec/workspace-docs-typed-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-docs-typed-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/docs/typed/packing.md\ntags:\n- workspace-docs-typed-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- docs/typed\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/docs/typed/packing.md\n"
+        },
+        {
+          "path": "manifest.json",
+          "content": "{\n  \"version\": 1,\n  \"generated_at\": \"<TIME>\",\n  \"workspace\": \"<DIR>/.cairn/ingest-outbox\",\n  \"counts\": {\n    \"accepted\": 1,\n    \"skipped\": 0,\n    \"by_type\": {\n      \"spec\": 1\n    },\n    \"by_repo\": {\n      \"workspace\": 1\n    }\n  },\n  \"rows\": [\n    {\n      \"concept_id\": \"knowledge/spec/workspace-docs-typed-packing-md-packing\",\n      \"title\": \"workspace-docs-typed-packing-md — Packing\",\n      \"doc_type\": \"spec\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-docs-typed-packing-md\",\n        \"workspace\",\n        \"fed\"\n      ],\n      \"description\": \"Parcels are closed with paper tape.\",\n      \"resource\": \"workspace/docs/typed/packing.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"docs/typed\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/docs/typed/packing.md\",\n      \"body\": \"# Packing\\n\\nParcels are closed with paper tape.\\n\\nSource: workspace/docs/typed/packing.md\\n\",\n      \"staged_path\": \"knowledge/spec/workspace-docs-typed-packing-md-packing.md\"\n    }\n  ]\n}\n"
+        }
+      ],
+      "named_outbox": []
+    },
+    {
+      "after": "repo",
+      "files": [],
+      "document_embeddings": []
+    },
+    {
+      "after": "repo outbox",
+      "default_outbox": [
+        {
+          "path": "knowledge/decision/shelf-docs-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: shelf-docs-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: shelf/docs/adr/0001-keep-parcels.md\ntags:\n- shelf-docs-adr-0001-keep-parcels-md\n- shelf\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- docs/adr\naffects_repos:\n- shelf\nrelates_to:\n- concept_id: knowledge/decision/shelf-docs-adr-0002-return-parcels-md-return-parcels-after-t\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: shelf/docs/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/shelf-docs-adr-0002-return-parcels-md-return-parcels-after-t.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: shelf-docs-adr-0002-return-parcels-md — Return parcels after t\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: shelf/docs/adr/0002-return-parcels.md\ntags:\n- shelf-docs-adr-0002-return-parcels-md\n- shelf\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- docs/adr\naffects_repos:\n- shelf\nrelates_to:\n- concept_id: knowledge/decision/shelf-docs-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: shelf/docs/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/spec/shelf-docs-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: shelf-docs-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: shelf/docs/packing.md\ntags:\n- shelf-docs-packing-md\n- shelf\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- docs\naffects_repos:\n- shelf\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: shelf/docs/packing.md\n"
+        },
+        {
+          "path": "manifest.json",
+          "content": "{\n  \"version\": 1,\n  \"generated_at\": \"<TIME>\",\n  \"workspace\": \"<DIR>/.cairn/ingest-outbox\",\n  \"counts\": {\n    \"accepted\": 3,\n    \"skipped\": 1,\n    \"by_type\": {\n      \"decision\": 2,\n      \"spec\": 1\n    },\n    \"by_repo\": {\n      \"shelf\": 3\n    }\n  },\n  \"rows\": [\n    {\n      \"concept_id\": \"knowledge/decision/shelf-docs-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n      \"title\": \"shelf-docs-adr-0001-keep-parcels-md — Keep parcels for a week\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"shelf-docs-adr-0001-keep-parcels-md\",\n        \"shelf\"\n      ],\n      \"description\": \"Uncollected parcels wait seven days.\",\n      \"resource\": \"shelf/docs/adr/0001-keep-parcels.md\",\n      \"affects_repos\": [\n        \"shelf\"\n      ],\n      \"affects_modules\": [\n        \"docs/adr\"\n      ],\n      \"origin\": \"shelf\",\n      \"repo\": \"shelf\",\n      \"source_path\": \"shelf/docs/adr/0001-keep-parcels.md\",\n      \"body\": \"# Keep parcels for a week\\n\\nUncollected parcels wait seven days.\\n\\nSource: shelf/docs/adr/0001-keep-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/shelf-docs-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/shelf-docs-adr-0002-return-parcels-md-return-parcels-after-t\",\n          \"relation\": \"superseded-by\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/shelf-docs-adr-0002-return-parcels-md-return-parcels-after-t\",\n      \"title\": \"shelf-docs-adr-0002-return-parcels-md — Return parcels after t\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"shelf-docs-adr-0002-return-parcels-md\",\n        \"shelf\"\n      ],\n      \"description\": \"Supersedes ADR-0001. Uncollected parcels go back after three days.\",\n      \"resource\": \"shelf/docs/adr/0002-return-parcels.md\",\n      \"affects_repos\": [\n        \"shelf\"\n      ],\n      \"affects_modules\": [\n        \"docs/adr\"\n      ],\n      \"origin\": \"shelf\",\n      \"repo\": \"shelf\",\n      \"source_path\": \"shelf/docs/adr/0002-return-parcels.md\",\n      \"body\": \"# Return parcels after three days\\n\\nSupersedes ADR-0001. Uncollected parcels go back after three days.\\n\\nSource: shelf/docs/adr/0002-return-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/shelf-docs-adr-0002-return-parcels-md-return-parcels-after-t.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/shelf-docs-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n          \"relation\": \"supersedes\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"source_path\": \"shelf/docs/adr/0003-lockers.md\",\n      \"skip\": \"status: draft\"\n    },\n    {\n      \"concept_id\": \"knowledge/spec/shelf-docs-packing-md-packing\",\n      \"title\": \"shelf-docs-packing-md — Packing\",\n      \"doc_type\": \"spec\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"shelf-docs-packing-md\",\n        \"shelf\"\n      ],\n      \"description\": \"Parcels are closed with paper tape.\",\n      \"resource\": \"shelf/docs/packing.md\",\n      \"affects_repos\": [\n        \"shelf\"\n      ],\n      \"affects_modules\": [\n        \"docs\"\n      ],\n      \"origin\": \"shelf\",\n      \"repo\": \"shelf\",\n      \"source_path\": \"shelf/docs/packing.md\",\n      \"body\": \"# Packing\\n\\nParcels are closed with paper tape.\\n\\nSource: shelf/docs/packing.md\\n\",\n      \"staged_path\": \"knowledge/spec/shelf-docs-packing-md-packing.md\"\n    }\n  ]\n}\n"
+        }
+      ],
+      "named_outbox": []
+    },
+    {
+      "after": "outbox",
+      "files": [],
+      "document_embeddings": []
+    },
+    {
+      "after": "outbox outbox",
+      "default_outbox": [],
+      "named_outbox": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        },
+        {
+          "path": "manifest.json",
+          "content": "{\n  \"version\": 1,\n  \"generated_at\": \"<TIME>\",\n  \"workspace\": \"outbox\",\n  \"counts\": {\n    \"accepted\": 3,\n    \"skipped\": 1,\n    \"by_type\": {\n      \"decision\": 2,\n      \"spec\": 1\n    },\n    \"by_repo\": {\n      \"workspace\": 3\n    }\n  },\n  \"rows\": [\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n      \"title\": \"workspace-adr-0001-keep-parcels-md — Keep parcels for a week\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0001-keep-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Uncollected parcels wait seven days.\",\n      \"resource\": \"workspace/adr/0001-keep-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0001-keep-parcels.md\",\n      \"body\": \"# Keep parcels for a week\\n\\nUncollected parcels wait seven days.\\n\\nSource: workspace/adr/0001-keep-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n          \"relation\": \"superseded-by\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n      \"title\": \"workspace-adr-0002-return-parcels-md — Return parcels after th\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0002-return-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Supersedes ADR-0001. Uncollected parcels go back after three days.\",\n      \"resource\": \"workspace/adr/0002-return-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0002-return-parcels.md\",\n      \"body\": \"# Return parcels after three days\\n\\nSupersedes ADR-0001. Uncollected parcels go back after three days.\\n\\nSource: workspace/adr/0002-return-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n          \"relation\": \"supersedes\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"source_path\": \"workspace/adr/0003-lockers.md\",\n      \"skip\": \"status: draft\"\n    },\n    {\n      \"concept_id\": \"knowledge/spec/workspace-packing-md-packing\",\n      \"title\": \"workspace-packing-md — Packing\",\n      \"doc_type\": \"spec\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-packing-md\",\n        \"workspace\",\n        \"fed\"\n      ],\n      \"description\": \"Parcels are closed with paper tape.\",\n      \"resource\": \"workspace/packing.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/packing.md\",\n      \"body\": \"# Packing\\n\\nParcels are closed with paper tape.\\n\\nSource: workspace/packing.md\\n\",\n      \"staged_path\": \"knowledge/spec/workspace-packing-md-packing.md\"\n    }\n  ]\n}\n"
+        }
+      ]
+    },
+    {
+      "after": "ingest",
+      "files": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        }
+      ],
+      "document_embeddings": []
+    },
+    {
+      "after": "ingest outbox",
+      "default_outbox": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        },
+        {
+          "path": "manifest.json",
+          "content": "{\n  \"version\": 1,\n  \"generated_at\": \"<TIME>\",\n  \"workspace\": \"<DIR>/.cairn/ingest-outbox\",\n  \"counts\": {\n    \"accepted\": 3,\n    \"skipped\": 1,\n    \"by_type\": {\n      \"decision\": 2,\n      \"spec\": 1\n    },\n    \"by_repo\": {\n      \"workspace\": 3\n    }\n  },\n  \"rows\": [\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n      \"title\": \"workspace-adr-0001-keep-parcels-md — Keep parcels for a week\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0001-keep-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Uncollected parcels wait seven days.\",\n      \"resource\": \"workspace/adr/0001-keep-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0001-keep-parcels.md\",\n      \"body\": \"# Keep parcels for a week\\n\\nUncollected parcels wait seven days.\\n\\nSource: workspace/adr/0001-keep-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n          \"relation\": \"superseded-by\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n      \"title\": \"workspace-adr-0002-return-parcels-md — Return parcels after th\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0002-return-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Supersedes ADR-0001. Uncollected parcels go back after three days.\",\n      \"resource\": \"workspace/adr/0002-return-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0002-return-parcels.md\",\n      \"body\": \"# Return parcels after three days\\n\\nSupersedes ADR-0001. Uncollected parcels go back after three days.\\n\\nSource: workspace/adr/0002-return-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n          \"relation\": \"supersedes\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"source_path\": \"workspace/adr/0003-lockers.md\",\n      \"skip\": \"status: draft\"\n    },\n    {\n      \"concept_id\": \"knowledge/spec/workspace-packing-md-packing\",\n      \"title\": \"workspace-packing-md — Packing\",\n      \"doc_type\": \"spec\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-packing-md\",\n        \"workspace\",\n        \"fed\"\n      ],\n      \"description\": \"Parcels are closed with paper tape.\",\n      \"resource\": \"workspace/packing.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/packing.md\",\n      \"body\": \"# Packing\\n\\nParcels are closed with paper tape.\\n\\nSource: workspace/packing.md\\n\",\n      \"staged_path\": \"knowledge/spec/workspace-packing-md-packing.md\"\n    }\n  ]\n}\n"
+        }
+      ],
+      "named_outbox": []
+    },
+    {
+      "after": "ingest-again",
+      "files": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        }
+      ],
+      "document_embeddings": []
+    },
+    {
+      "after": "ingest-drafts",
+      "files": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0003-lockers-md — Parcel lockers\ndescription: Lockers may replace the counter.\nresource: workspace/adr/0003-lockers.md\ntags:\n- workspace-adr-0003-lockers-md\n- workspace\n- draft\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\n---\n\n# Parcel lockers\n\nLockers may replace the counter.\n\nSource: workspace/adr/0003-lockers.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        }
+      ],
+      "document_embeddings": []
+    },
+    {
+      "after": "ingest-drafts outbox",
+      "default_outbox": [
+        {
+          "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+        },
+        {
+          "path": "knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0003-lockers-md — Parcel lockers\ndescription: Lockers may replace the counter.\nresource: workspace/adr/0003-lockers.md\ntags:\n- workspace-adr-0003-lockers-md\n- workspace\n- draft\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules:\n- adr\naffects_repos:\n- workspace\n---\n\n# Parcel lockers\n\nLockers may replace the counter.\n\nSource: workspace/adr/0003-lockers.md\n"
+        },
+        {
+          "path": "knowledge/spec/workspace-packing-md-packing.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_source: imported\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+        },
+        {
+          "path": "manifest.json",
+          "content": "{\n  \"version\": 1,\n  \"generated_at\": \"<TIME>\",\n  \"workspace\": \"<DIR>/.cairn/ingest-outbox\",\n  \"counts\": {\n    \"accepted\": 4,\n    \"skipped\": 0,\n    \"by_type\": {\n      \"decision\": 3,\n      \"spec\": 1\n    },\n    \"by_repo\": {\n      \"workspace\": 4\n    }\n  },\n  \"rows\": [\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n      \"title\": \"workspace-adr-0001-keep-parcels-md — Keep parcels for a week\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0001-keep-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Uncollected parcels wait seven days.\",\n      \"resource\": \"workspace/adr/0001-keep-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0001-keep-parcels.md\",\n      \"body\": \"# Keep parcels for a week\\n\\nUncollected parcels wait seven days.\\n\\nSource: workspace/adr/0001-keep-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n          \"relation\": \"superseded-by\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\",\n      \"title\": \"workspace-adr-0002-return-parcels-md — Return parcels after th\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0002-return-parcels-md\",\n        \"workspace\"\n      ],\n      \"description\": \"Supersedes ADR-0001. Uncollected parcels go back after three days.\",\n      \"resource\": \"workspace/adr/0002-return-parcels.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0002-return-parcels.md\",\n      \"body\": \"# Return parcels after three days\\n\\nSupersedes ADR-0001. Uncollected parcels go back after three days.\\n\\nSource: workspace/adr/0002-return-parcels.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md\",\n      \"relationships\": [\n        {\n          \"concept_id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\",\n          \"relation\": \"supersedes\",\n          \"kind\": \"extracted\"\n        }\n      ]\n    },\n    {\n      \"concept_id\": \"knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers\",\n      \"title\": \"workspace-adr-0003-lockers-md — Parcel lockers\",\n      \"doc_type\": \"decision\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-adr-0003-lockers-md\",\n        \"workspace\",\n        \"draft\"\n      ],\n      \"description\": \"Lockers may replace the counter.\",\n      \"resource\": \"workspace/adr/0003-lockers.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [\n        \"adr\"\n      ],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/adr/0003-lockers.md\",\n      \"body\": \"# Parcel lockers\\n\\nLockers may replace the counter.\\n\\nSource: workspace/adr/0003-lockers.md\\n\",\n      \"staged_path\": \"knowledge/decision/workspace-adr-0003-lockers-md-parcel-lockers.md\"\n    },\n    {\n      \"concept_id\": \"knowledge/spec/workspace-packing-md-packing\",\n      \"title\": \"workspace-packing-md — Packing\",\n      \"doc_type\": \"spec\",\n      \"doc_status\": \"active\",\n      \"tags\": [\n        \"workspace-packing-md\",\n        \"workspace\",\n        \"fed\"\n      ],\n      \"description\": \"Parcels are closed with paper tape.\",\n      \"resource\": \"workspace/packing.md\",\n      \"affects_repos\": [\n        \"workspace\"\n      ],\n      \"affects_modules\": [],\n      \"origin\": \"fed\",\n      \"repo\": \"workspace\",\n      \"source_path\": \"workspace/packing.md\",\n      \"body\": \"# Packing\\n\\nParcels are closed with paper tape.\\n\\nSource: workspace/packing.md\\n\",\n      \"staged_path\": \"knowledge/spec/workspace-packing-md-packing.md\"\n    }\n  ]\n}\n"
+        }
+      ],
+      "named_outbox": []
+    },
+    {
+      "after": "nothing",
+      "files": [],
+      "document_embeddings": []
+    },
+    {
+      "after": "nothing outbox",
+      "default_outbox": [],
+      "named_outbox": []
+    }
+  ]
+}

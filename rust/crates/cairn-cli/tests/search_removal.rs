@@ -69,7 +69,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "impact --json search_symbols",
-        "55c0301aeeb945943cae8dd92f11c0cc3744961f89ffeb069a0ab35ed847f3c4",
+        "e2d31050c904ea247afa1258654d0b6b752a8100faadfb595ba69a1bfa76148a",
     ),
     (
         "deps --json cairn",
@@ -345,7 +345,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "knowledge rebuild",
-        "1696a51a82050881220f7fc31bad6125f04fb406bee5733b40bc4bb91dca3798",
+        "01c78090ff4d7d7fc31c04af7d56717332e2ab00a04d6bd356722dcb0762b71d",
     ),
     (
         "knowledge embed",
@@ -569,7 +569,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "knowledge ingest --dir <STORE_HOME>/fed --ingest",
-        "1703d01a3e5f4d3f9dc55d2baaf2a853ba2f6d8dca77bb14b29a8839265caabe",
+        "4bb5016081aac6f0e2933507024760574d8d6a8a15960247c645881fe62427fb",
     ),
     (
         "knowledge export --out <STORE_HOME>/export/bundle.tar.gz",
@@ -989,12 +989,17 @@ fn cli_case_findings(text: &str, removed: &Regex, corpus: &BTreeSet<&str>) -> Ve
             }
         }
     }
-    let header = payload
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(key, _)| *key != "cases");
-    for (key, value) in header {
+    let mut header = payload.as_object().cloned().unwrap_or_default();
+    header.remove("cases");
+    // Refresh stamps are keyed by case label, and each label is checked with its case above.
+    if let Some(stamps) = header
+        .get_mut("capture")
+        .and_then(|capture| capture.get_mut("refreshed"))
+        .and_then(Value::as_object_mut)
+    {
+        stamps.retain(|label, _| !is_kept_case(label));
+    }
+    for (key, value) in &header {
         for hit in removed.find_iter(&value.to_string()) {
             findings.push(format!(
                 "{CLI_GOLDEN_CASES} {key}: names {:?}",

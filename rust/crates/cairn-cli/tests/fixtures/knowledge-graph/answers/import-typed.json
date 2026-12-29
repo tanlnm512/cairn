@@ -1,0 +1,118 @@
+{
+  "cases": [
+    {
+      "args": [
+        "knowledge",
+        "import",
+        "<DIR>/docs/typed"
+      ],
+      "exit": 0,
+      "stdout": "Imported 4 document(s).\n  knowledge/spec/0001-keep-parcels-adr\n  knowledge/spec/0002-return-parcels-adr\n  knowledge/spec/0003-lockers-adr\n  knowledge/spec/packing-typed\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "import",
+        "<DIR>/docs/typed"
+      ],
+      "exit": 0,
+      "stdout": "Imported 4 document(s).\n  knowledge/spec/0001-keep-parcels-adr\n  knowledge/spec/0002-return-parcels-adr\n  knowledge/spec/0003-lockers-adr\n  knowledge/spec/packing-typed\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "knowledge",
+        "import",
+        "<DIR>/no-such-folder"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Error: Import directory does not exist: <DIR>/no-such-folder\n"
+    },
+    {
+      "args": [
+        "knowledge",
+        "import",
+        "<DIR>/docs/typed",
+        "--type",
+        "decision",
+        "--tags",
+        "parcels,counter",
+        "--affects",
+        "repo"
+      ],
+      "exit": 0,
+      "stdout": "Imported 4 document(s).\n  knowledge/decision/0001-keep-parcels-adr\n  knowledge/decision/0002-return-parcels-adr\n  knowledge/decision/0003-lockers-adr\n  knowledge/decision/packing-typed\n",
+      "stderr": ""
+    }
+  ],
+  "states": [
+    {
+      "after": "defaults",
+      "files": [
+        {
+          "path": "knowledge/spec/0001-keep-parcels-adr.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: 0001 Keep Parcels\ndescription: 0001 Keep Parcels\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n---\nstatus: accepted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n"
+        },
+        {
+          "path": "knowledge/spec/0002-return-parcels-adr.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: 0002 Return Parcels\ndescription: 0002 Return Parcels\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n---\nstatus: accepted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n"
+        },
+        {
+          "path": "knowledge/spec/0003-lockers-adr.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: 0003 Lockers\ndescription: 0003 Lockers\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n---\nstatus: draft\n---\n\n# Parcel lockers\n\nLockers may replace the counter.\n"
+        },
+        {
+          "path": "knowledge/spec/packing-typed.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: Packing\ndescription: Packing\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n# Packing\n\nParcels are closed with paper tape.\n"
+        }
+      ],
+      "document_embeddings": []
+    },
+    {
+      "after": "again",
+      "files": [
+        {
+          "path": "knowledge/spec/0001-keep-parcels-adr.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: 0001 Keep Parcels\ndescription: 0001 Keep Parcels\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n---\nstatus: accepted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n"
+        },
+        {
+          "path": "knowledge/spec/0002-return-parcels-adr.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: 0002 Return Parcels\ndescription: 0002 Return Parcels\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n---\nstatus: accepted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n"
+        },
+        {
+          "path": "knowledge/spec/0003-lockers-adr.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: 0003 Lockers\ndescription: 0003 Lockers\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n---\nstatus: draft\n---\n\n# Parcel lockers\n\nLockers may replace the counter.\n"
+        },
+        {
+          "path": "knowledge/spec/packing-typed.md",
+          "content": "---\ntype: Knowledge-spec\ntitle: Packing\ndescription: Packing\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\n# Packing\n\nParcels are closed with paper tape.\n"
+        }
+      ],
+      "document_embeddings": []
+    },
+    {
+      "after": "type-tags-affects",
+      "files": [
+        {
+          "path": "knowledge/decision/0001-keep-parcels-adr.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: 0001 Keep Parcels\ndescription: 0001 Keep Parcels\ntags:\n- parcels\n- counter\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- repo\n---\n\n---\nstatus: accepted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n"
+        },
+        {
+          "path": "knowledge/decision/0002-return-parcels-adr.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: 0002 Return Parcels\ndescription: 0002 Return Parcels\ntags:\n- parcels\n- counter\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- repo\n---\n\n---\nstatus: accepted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n"
+        },
+        {
+          "path": "knowledge/decision/0003-lockers-adr.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: 0003 Lockers\ndescription: 0003 Lockers\ntags:\n- parcels\n- counter\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- repo\n---\n\n---\nstatus: draft\n---\n\n# Parcel lockers\n\nLockers may replace the counter.\n"
+        },
+        {
+          "path": "knowledge/decision/packing-typed.md",
+          "content": "---\ntype: Knowledge-decision\ntitle: Packing\ndescription: Packing\ntags:\n- parcels\n- counter\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- repo\n---\n\n# Packing\n\nParcels are closed with paper tape.\n"
+        }
+      ],
+      "document_embeddings": []
+    }
+  ]
+}

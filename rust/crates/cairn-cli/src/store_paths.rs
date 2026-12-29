@@ -173,6 +173,44 @@ pub fn resolve_store(explicit: Option<&Path>) -> StorePaths {
     }
 }
 
+/// A db path's directory; the current directory for a bare relative name.
+pub(crate) fn db_dir(db: &Path) -> &Path {
+    db.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+/// The default knowledge bundle: `CAIRN_KNOWLEDGE`, else the `--db` sibling
+/// `.knowledge`, else the resolved store's bundle.
+pub(crate) fn knowledge_default_for(db: Option<&str>) -> PathBuf {
+    let store = resolve_store(None);
+    if std::env::var_os("CAIRN_KNOWLEDGE").is_some_and(|v| !v.is_empty()) {
+        return store.knowledge;
+    }
+    match db {
+        Some(db) => db_dir(Path::new(db)).join(".knowledge"),
+        None => store.knowledge,
+    }
+}
+
+/// Registered workspace whose canonical store backs this db.
+pub(crate) fn registered_store_workspace(db: &str) -> Option<String> {
+    let resolved = std::fs::canonicalize(db).ok()?;
+    let home = cairn_home()?;
+    load_registry()
+        .into_iter()
+        .find(|(_, key)| {
+            std::fs::canonicalize(home.join(key).join(".kg")).is_ok_and(|p| p == resolved)
+        })
+        .map(|(workspace, _)| workspace)
+}
+
+/// Registered workspace whose canonical store backs this db, else resolve_workspace.
+pub(crate) fn conn_store_workspace(db: &str) -> String {
+    registered_store_workspace(db)
+        .unwrap_or_else(|| resolve_workspace(None).to_string_lossy().into_owned())
+}
+
 /// Register a workspace (creates its store dirs + registry entry).
 pub fn register_workspace(workspace: &Path) -> std::io::Result<StorePaths> {
     let ws = resolve_path(workspace);

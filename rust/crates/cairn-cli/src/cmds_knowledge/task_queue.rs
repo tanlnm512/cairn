@@ -1,19 +1,13 @@
 //! `cairn knowledge task` queue commands.
 
-use super::helpers::{cli_err, open_db_existing, require_db_dir, resolve_bundle};
+use super::helpers::{cli_err, knowledge_bundle, open_db_existing, require_db_dir};
 use crate::store_paths::{current_cairn_home, load_registry, resolve_path, resolve_store};
 use cairn_query::tasks;
 use cairn_query::textfmt::os_error_text;
-use cairn_query::tools_km::Bundle;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const TASK_RESULT_MAX_BYTES: u64 = 1024 * 1024;
-
-/// The --knowledge default for the task group: the resolved store's bundle.
-fn task_bundle(knowledge: Option<&str>) -> Bundle {
-    resolve_bundle(&knowledge.map_or_else(|| resolve_store(None).knowledge, PathBuf::from))
-}
 
 pub(super) fn task_list(
     status: Option<&str>,
@@ -21,7 +15,7 @@ pub(super) fn task_list(
     kind_prefix: Option<&str>,
     knowledge: Option<&str>,
 ) -> ExitCode {
-    let bundle = task_bundle(knowledge);
+    let bundle = knowledge_bundle(knowledge, None);
     let tasks = match tasks::list_tasks(&bundle, status, kind, kind_prefix) {
         Ok(tasks) => tasks,
         Err(e) => return cli_err(&e.0),
@@ -40,7 +34,7 @@ pub(super) fn task_list(
 }
 
 pub(super) fn task_show(task_id: &str, knowledge: Option<&str>) -> ExitCode {
-    let bundle = task_bundle(knowledge);
+    let bundle = knowledge_bundle(knowledge, None);
     let task = match tasks::get_task(&bundle, task_id) {
         Ok(task) => task,
         Err(e) => return cli_err(&e.0),
@@ -97,7 +91,7 @@ pub(super) fn task_show(task_id: &str, knowledge: Option<&str>) -> ExitCode {
 }
 
 pub(super) fn task_claim(task_id: &str, assigned_to: &str, knowledge: Option<&str>) -> ExitCode {
-    let bundle = task_bundle(knowledge);
+    let bundle = knowledge_bundle(knowledge, None);
     match tasks::claim_task(&bundle, task_id, assigned_to) {
         Ok(Some(_)) => {
             println!("Claimed {task_id}. Write your result, then:");
@@ -196,7 +190,7 @@ pub(super) fn task_complete(
         claimer.to_string()
     };
     let claimer = claimer.as_str();
-    let bundle = task_bundle(knowledge);
+    let bundle = knowledge_bundle(knowledge, db);
     let result = if let Some(path) = result_file {
         match read_task_result(Path::new(path)) {
             Ok(text) => text,
@@ -258,6 +252,19 @@ pub(super) fn task_complete(
         println!("Quality score: {:.2}", outcome.quality);
     } else if outcome.promoted {
         println!("Task {task_id} completed and promoted.");
+        // Only a doc-link completion has pairs.
+        if outcome.pairs_to_review > 0 {
+            println!(
+                "{} pair(s) wait for review: cairn knowledge review",
+                outcome.pairs_to_review
+            );
+        }
+        if outcome.pairs_skipped > 0 {
+            println!(
+                "{} pair(s) skipped: linked already or dropped before.",
+                outcome.pairs_skipped
+            );
+        }
     } else if !outcome.errors.is_empty() {
         eprintln!(
             "Task {task_id} was not completed; it remains in-progress and can be completed again."
@@ -274,7 +281,7 @@ pub(super) fn task_complete(
 }
 
 pub(super) fn task_drop(task_id: &str, by: &str, force: bool, knowledge: Option<&str>) -> ExitCode {
-    let bundle = task_bundle(knowledge);
+    let bundle = knowledge_bundle(knowledge, None);
     let by = if by.is_empty() {
         default_task_identity()
     } else {

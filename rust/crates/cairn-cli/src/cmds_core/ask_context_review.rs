@@ -2,10 +2,11 @@
 
 use super::args::{ContextArgs, ReviewArgs};
 use super::shared::{
-    command_error, fresh_conn, negative_answer, read_or_exit, refresh_flag, refresh_with_banner,
-    remember_error,
+    command_error, conn_store_workspace, fresh_conn, negative_answer, read_or_exit, refresh_flag,
+    refresh_with_banner, remember_error,
 };
 use crate::cli_paths::db_arg;
+use crate::link_update::{self, Event};
 use crate::store_paths;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
@@ -328,6 +329,14 @@ fn review_capture_event(args: &ReviewArgs) -> ExitCode {
                 println!("Duplicate of the existing memory '{existing}'; nothing recorded.");
             } else {
                 println!("Comment is not resolved; nothing recorded.");
+            }
+            if outcome.recorded {
+                link_update::after(
+                    Event::EntrySaved,
+                    Path::new(&db),
+                    &bundle.root,
+                    Path::new(&conn_store_workspace(&db)),
+                );
             }
             ExitCode::SUCCESS
         }

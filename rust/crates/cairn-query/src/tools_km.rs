@@ -5,9 +5,11 @@ mod compass_flow;
 mod compass_module;
 mod concept;
 mod critic;
+mod entries;
 mod knowledge_docs;
 mod knowledge_index;
 mod knowledge_rank;
+mod link_review;
 mod memory;
 mod memory_capture;
 mod memory_lifecycle;
@@ -40,20 +42,25 @@ pub use critic::{
     CriticResult, critic_concept, critic_concept_opts, preserved_concept_notes, splice_notes,
     split_notes,
 };
+pub use entries::{
+    EntryKind, accept_link, entry_kind, is_current_entry, keep_accepted_links, kind_label,
+    mirror_relation, normalize_relationships,
+};
+pub(crate) use entries::{hash_str, inherit_accepted_links};
 pub use knowledge_docs::{
-    DOC_STATUSES, add_document, add_document_with_slug, delete_document, doc_concept_id,
-    doc_type_slug, get_document, list_documents, normalize_doc_id, resolve_doc_concept_id,
-    update_status,
+    DOC_STATUSES, add_document, add_document_with_slug, delete_doc_vectors, delete_document,
+    doc_concept_id, doc_type_slug, get_document, list_documents, normalize_doc_id,
+    resolve_doc_concept_id, update_status,
 };
 pub(crate) use knowledge_index::knowledge_doc_ids;
 pub use knowledge_index::{
-    ChainMember, RelatedDoc, doc_islands, doc_link_tasks, related_docs, resolve_knowledge_doc,
-    supersede_chain,
+    ChainMember, doc_islands, doc_link_tasks, resolve_knowledge_doc, supersede_chain,
 };
 pub use knowledge_rank::{
     KnowledgeHit, keyword_knowledge_docs, knowledge_vectors_exist, search_knowledge_docs,
     vector_knowledge_docs,
 };
+pub use link_review::{Added, LinkReview, Suggestion};
 pub use memory::{
     DEFAULT_CRITIC_SCORE, DRAFT_TTL_DAYS, STANCES, TIER_ORDER, TIERS, create_memory, decay,
     delete_memory, demote_memory, fmt_score, get_memory, is_pending, list_memories,

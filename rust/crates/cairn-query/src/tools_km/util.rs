@@ -1,5 +1,6 @@
 //! Shared helpers: tool errors, UTC time, unique ids, tokenizing, privacy scrub, failure signatures, slugs.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::OnceLock;
@@ -240,72 +241,157 @@ impl RedactionCounts {
 
 /// `strip_private_data` plus how many markers of each kind it wrote.
 pub fn strip_private_data_counted(text: &str) -> (String, RedactionCounts) {
-    static PRIVACY: OnceLock<Privacy> = OnceLock::new();
-    let p = PRIVACY.get_or_init(Privacy::new);
     let mut counts = RedactionCounts::default();
-    let out = p.private_tag.replace_all(text, |_: &Captures| {
+    let mut redaction = Redaction::new(text);
+    redaction.apply(&PRIVATE_TAG, |_| {
         counts.private_blocks += 1;
-        "[REDACTED]"
+        "[REDACTED]".to_string()
     });
-    let out = p.uri_cred.replace_all(&out, |caps: &Captures| {
+    redaction.apply(&URI_CRED, |caps| {
         counts.secrets += 1;
         let mut replacement = String::new();
         caps.expand("${1}://[REDACTED_SECRET]@", &mut replacement);
         replacement
     });
-    let mut out = out.into_owned();
-    for re in &p.secrets {
-        out = re
-            .replace_all(&out, |_: &Captures| {
-                counts.secrets += 1;
-                "[REDACTED_SECRET]"
-            })
-            .into_owned();
+    for pattern in &SECRETS {
+        redaction.apply(pattern, |_| {
+            counts.secrets += 1;
+            "[REDACTED_SECRET]".to_string()
+        });
     }
-    (out, counts)
+    (redaction.text, counts)
 }
 
-struct Privacy {
-    private_tag: Regex,
-    uri_cred: Regex,
-    secrets: Vec<Regex>,
+/// A regex that is compiled only for a text it could match: compiling all of them is slow.
+struct Pattern {
+    /// Every match holds one literal of each group, in lower case.
+    needs: &'static [&'static [&'static str]],
+    source: &'static str,
+    compiled: OnceLock<Regex>,
 }
 
-impl Privacy {
-    fn new() -> Self {
-        let secret_sources = [
-            r#"(?:api[_-]?key|secret|token|password|credential|auth)\\?["']?[\s]*[=:]\s*\\?["']?[A-Za-z0-9_\-/.+]{20,}\\?["']?"#,
-            r#"(?:\b[A-Za-z0-9_-]*[_-][A-Za-z0-9_-]*(?:key|secret|token|password|passwd|pwd)\b|(?-i:\b[A-Z0-9]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)\b))(?:\\?["'][\s]*[=:]|[\s]*=)\s*\\?["']?[A-Za-z0-9_\-/.+=]{20,}\\?["']?"#,
-            r#"\b(?:password|passwd|pwd)\\?["']?[\s]*(?:=\s*(?:\\?"[^"\r\n]{3,}\\?"|\\?'[^'\r\n]{3,}\\?'|[^\s"'\\,;]{3,})|:\s*(?:\\?"[^"\r\n]{1,}\\?"|\\?'[^'\r\n]{1,}\\?'))"#,
-            r#"(?:\b(?:proxy-)?authorization\\?["']?[\s]*[=:]\s*\\?["']?(?:basic|bearer|digest)\s+[A-Za-z0-9._\-+/=]{4,}\\?["']?)"#,
-            r"-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END[A-Z ]*PRIVATE KEY-----|\z)",
-            r"Bearer\s+[A-Za-z0-9._\-+/=]{20,}",
-            r"sk-proj-[A-Za-z0-9\-_]{20,}",
-            r"(?:sk|pk|rk|ak)-[A-Za-z0-9][A-Za-z0-9\-_]{19,}",
-            r"sk-ant-[A-Za-z0-9\-_]{20,}",
-            r"gh[pus]_[A-Za-z0-9]{36,}",
-            r"github_pat_[A-Za-z0-9_]{22,}",
-            r"xoxb-[A-Za-z0-9\-]+",
-            r"AKIA[0-9A-Z]{16}",
-            r"AIza[A-Za-z0-9\-_]{35}",
-            r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
-            r"npm_[A-Za-z0-9]{36}",
-            r"glpat-[A-Za-z0-9\-_]{20,}",
-            r"dop_v1_[A-Za-z0-9]{64}",
-        ];
+impl Pattern {
+    const fn new(needs: &'static [&'static [&'static str]], source: &'static str) -> Self {
         Self {
-            private_tag: Regex::new(r"(?is)<private>[\s\S]*?(?:</private>|\z)").expect("private tag regex"),
-            uri_cred: Regex::new(
-                r"(?i)\b(postgres(?:ql)?|mysql|mariadb|rediss?|mongodb(?:\+srv)?|amqps?|https?|ftps?)://[^/@\s:]*:[^/@\s]+@",
-            )
-            .expect("uri cred regex"),
-            secrets: secret_sources
-                .iter()
-                .map(|s| Regex::new(&format!("(?i){s}")).expect("secret regex"))
-                .collect(),
+            needs,
+            source,
+            compiled: OnceLock::new(),
         }
     }
+
+    fn regex_for(&self, folded: &str) -> Option<&Regex> {
+        let possible = self
+            .needs
+            .iter()
+            .all(|group| group.iter().any(|literal| folded.contains(literal)));
+        possible.then(|| {
+            self.compiled
+                .get_or_init(|| Regex::new(self.source).expect("privacy regex"))
+        })
+    }
 }
+
+struct Redaction {
+    text: String,
+    folded: String,
+}
+
+impl Redaction {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.to_string(),
+            folded: fold_case(text),
+        }
+    }
+
+    fn apply(&mut self, pattern: &Pattern, mut replace: impl FnMut(&Captures) -> String) {
+        let Some(regex) = pattern.regex_for(&self.folded) else {
+            return;
+        };
+        let replaced = match regex.replace_all(&self.text, |caps: &Captures| replace(caps)) {
+            Cow::Owned(replaced) => replaced,
+            Cow::Borrowed(_) => return,
+        };
+        *self = Self {
+            folded: fold_case(&replaced),
+            text: replaced,
+        };
+    }
+}
+
+/// Lower case as `(?i)` sees ASCII letters: the long s and the Kelvin sign match too.
+fn fold_case(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\u{17f}' => 's',
+            '\u{212a}' => 'k',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
+static PRIVATE_TAG: Pattern = Pattern::new(
+    &[&["<private>"]],
+    r"(?is)<private>[\s\S]*?(?:</private>|\z)",
+);
+
+static URI_CRED: Pattern = Pattern::new(
+    &[&["://"], &["@"]],
+    r"(?i)\b(postgres(?:ql)?|mysql|mariadb|rediss?|mongodb(?:\+srv)?|amqps?|https?|ftps?)://[^/@\s:]*:[^/@\s]+@",
+);
+
+const ASSIGNS: &[&str] = &["=", ":"];
+
+static SECRETS: [Pattern; 18] = [
+    Pattern::new(
+        &[
+            &["key", "secret", "token", "password", "credential", "auth"],
+            ASSIGNS,
+        ],
+        r#"(?i)(?:api[_-]?key|secret|token|password|credential|auth)\\?["']?[\s]*[=:]\s*\\?["']?[A-Za-z0-9_\-/.+]{20,}\\?["']?"#,
+    ),
+    Pattern::new(
+        &[
+            &["key", "secret", "token", "password", "passwd", "pwd"],
+            ASSIGNS,
+        ],
+        r#"(?i)(?:\b[A-Za-z0-9_-]*[_-][A-Za-z0-9_-]*(?:key|secret|token|password|passwd|pwd)\b|(?-i:\b[A-Z0-9]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)\b))(?:\\?["'][\s]*[=:]|[\s]*=)\s*\\?["']?[A-Za-z0-9_\-/.+=]{20,}\\?["']?"#,
+    ),
+    Pattern::new(
+        &[&["password", "passwd", "pwd"], ASSIGNS],
+        r#"(?i)\b(?:password|passwd|pwd)\\?["']?[\s]*(?:=\s*(?:\\?"[^"\r\n]{3,}\\?"|\\?'[^'\r\n]{3,}\\?'|[^\s"'\\,;]{3,})|:\s*(?:\\?"[^"\r\n]{1,}\\?"|\\?'[^'\r\n]{1,}\\?'))"#,
+    ),
+    Pattern::new(
+        &[&["authorization"], ASSIGNS],
+        r#"(?i)(?:\b(?:proxy-)?authorization\\?["']?[\s]*[=:]\s*\\?["']?(?:basic|bearer|digest)\s+[A-Za-z0-9._\-+/=]{4,}\\?["']?)"#,
+    ),
+    Pattern::new(
+        &[&["-----begin"], &["private key-----"]],
+        r"(?i)-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END[A-Z ]*PRIVATE KEY-----|\z)",
+    ),
+    Pattern::new(&[&["bearer"]], r"(?i)Bearer\s+[A-Za-z0-9._\-+/=]{20,}"),
+    Pattern::new(&[&["sk-proj-"]], r"(?i)sk-proj-[A-Za-z0-9\-_]{20,}"),
+    Pattern::new(
+        &[&["sk-", "pk-", "rk-", "ak-"]],
+        r"(?i)(?:sk|pk|rk|ak)-[A-Za-z0-9][A-Za-z0-9\-_]{19,}",
+    ),
+    Pattern::new(&[&["sk-ant-"]], r"(?i)sk-ant-[A-Za-z0-9\-_]{20,}"),
+    Pattern::new(
+        &[&["ghp_", "ghu_", "ghs_"]],
+        r"(?i)gh[pus]_[A-Za-z0-9]{36,}",
+    ),
+    Pattern::new(&[&["github_pat_"]], r"(?i)github_pat_[A-Za-z0-9_]{22,}"),
+    Pattern::new(&[&["xoxb-"]], r"(?i)xoxb-[A-Za-z0-9\-]+"),
+    Pattern::new(&[&["akia"]], r"(?i)AKIA[0-9A-Z]{16}"),
+    Pattern::new(&[&["aiza"]], r"(?i)AIza[A-Za-z0-9\-_]{35}"),
+    Pattern::new(
+        &[&["eyj"], &["."]],
+        r"(?i)eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+    ),
+    Pattern::new(&[&["npm_"]], r"(?i)npm_[A-Za-z0-9]{36}"),
+    Pattern::new(&[&["glpat-"]], r"(?i)glpat-[A-Za-z0-9\-_]{20,}"),
+    Pattern::new(&[&["dop_v1_"]], r"(?i)dop_v1_[A-Za-z0-9]{64}"),
+];
 
 // --- failure signature ----------------------------
 

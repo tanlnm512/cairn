@@ -1,0 +1,430 @@
+{
+  "with_links": {
+    "pages": [
+      {
+        "path": "/knowledge",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <h1>Knowledge</h1>\n  <p class=\"muted\">Ingested documents — decisions, specs, workflows, business rules — and their relationships.</p>\n  <p class=\"muted\"><a href=\"&#x2f;knowledge&#x2f;graph\">Open the relationship graph</a> — the same corpus as a canvas of doc nodes and typed edges.</p><form class=\"filter-bar\" method=\"get\" action=\"&#x2f;knowledge\" id=\"knowledge-filters\" hx-get=\"&#x2f;knowledge\" hx-target=\"#knowledge-results\" hx-swap=\"morph\" hx-sync=\"this:replace\" hx-trigger=\"input changed delay:300ms, change delay:300ms\">\n  \n  <label>Family\n    <select name=\"family\">\n      <option value=\"all\" selected>all</option>\n      <option value=\"business-rule\">business-rule</option>\n      <option value=\"business-rule\">business-rule</option>\n      <option value=\"decision\">decision</option>\n      <option value=\"decision\">decision</option>\n      <option value=\"spec\">spec</option>\n      <option value=\"spec\">spec</option>\n      <option value=\"workflow\">workflow</option>\n      <option value=\"workflow\">workflow</option>\n    </select>\n  </label>\n  <label>Status\n    <select name=\"status\">\n      <option value=\"all\" selected>all</option>\n      <option value=\"active\">active</option>\n      <option value=\"active\">active</option>\n      <option value=\"archived\">archived</option>\n      <option value=\"superseded\">superseded</option>\n      <option value=\"superseded\">superseded</option>\n    </select>\n  </label>\n  <label>Tag\n    <input type=\"text\" name=\"tag\" value=\"\" placeholder=\"tag\">\n  </label>\n  <button type=\"submit\">Apply</button>\n</form>\n  \n\n<div id=\"knowledge-results\" aria-live=\"polite\">\n  \n  <p class=\"muted\">10 of 10 documents shown.</p>\n  <table class=\"data-table\">\n  <thead>\n    <tr>\n      <th scope=\"col\">Title</th>\n      <th scope=\"col\">Family</th>\n      <th scope=\"col\">Status</th>\n      <th scope=\"col\">Links</th>\n      <th scope=\"col\">Tags</th>\n      <th scope=\"col\">Updated</th>\n    </tr>\n  </thead>\n  <tbody>\n\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Stock goes back first</a></td>\n        <td><span class=\"badge badge-business-rule\">business-rule</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">2</td>\n        <td> <code>orders</code></td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a></td>\n        <td><span class=\"badge badge-decision\">decision</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">2</td>\n        <td> <code>workspace-adr-0001-keep-parcels-md</code> <code>workspace</code></td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a></td>\n        <td><span class=\"badge badge-decision\">decision</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">2</td>\n        <td> <code>workspace-adr-0002-return-parcels-md</code> <code>workspace</code></td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">3</td>\n        <td> <code>orders</code></td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window-v1\">Cancel window, first version</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-superseded\">superseded</span></td>\n        <td class=\"num\">1</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;order-view\">Order view</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">0</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Refund policy</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">2</td>\n        <td> <code>orders</code></td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;store-hours\">Store hours</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">0</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">2</td>\n        <td> <code>workspace-packing-md</code> <code>workspace</code> <code>fed</code></td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;workflow&#x2f;cancel-an-order\">Cancel an order</a></td>\n        <td><span class=\"badge badge-workflow\">workflow</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">0</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n  \n  </tbody>\n</table>\n  \n</div>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Graph</span>\n  </nav>\n  <h1>Knowledge graph</h1>\n  <p class=\"muted\">\n    The knowledge layer as a canvas — ingested documents and memory items\n    as nodes, their stored relationships as directed edges. One edge per\n    indexed row, so a supersede pair reads as the two-way link\n    (\"supersedes\" on the newer item, \"superseded-by\" on the older) the\n    related CLI and the detail panels report. Inferred links render\n    dashed; extracted and derived links solid. Diamonds are memory items;\n    dots are documents.\n  </p>\n  <div class=\"graph-legend\" id=\"knowledge-graph-legend\" hidden></div>\n  <p class=\"muted\" id=\"knowledge-graph-counts\">22 items — 14 edges shown\n  </p>\n  <div class=\"graph-layout\">\n    <div class=\"graph-stage\">\n      <div id=\"knowledge-graph-canvas\" class=\"graph-canvas\"></div><div class=\"graph-overlay\">\n        <button type=\"button\" data-graph-action=\"zoom-in\" title=\"Zoom in\" aria-label=\"Zoom in\">\n          <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>\n        </button>\n        <button type=\"button\" data-graph-action=\"zoom-out\" title=\"Zoom out\" aria-label=\"Zoom out\">\n          <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg>\n        </button>\n        <button type=\"button\" data-graph-action=\"fit\" title=\"Fit view\" aria-label=\"Fit view\">\n          <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3\"/></svg>\n        </button>\n      </div>\n    </div><aside id=\"knowledge-graph-panel\" class=\"graph-panel\" aria-live=\"polite\" hidden></aside>\n  </div><script id=\"knowledge-graph-data\" type=\"application/json\">{\"edges\": [{\"kind\": \"derived\", \"relation\": \"relates-to\", \"source\": \"knowledge/business-rule/stock-first\", \"target\": \"knowledge/spec/cancel-window\"}, {\"kind\": \"extracted\", \"relation\": \"references\", \"source\": \"knowledge/business-rule/stock-first\", \"target\": \"knowledge/spec/refund-policy\"}, {\"kind\": \"extracted\", \"relation\": \"superseded-by\", \"source\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\", \"target\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\"}, {\"kind\": \"derived\", \"relation\": \"relates-to\", \"source\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\", \"target\": \"knowledge/spec/workspace-packing-md-packing\"}, {\"kind\": \"extracted\", \"relation\": \"supersedes\", \"source\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\", \"target\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\"}, {\"kind\": \"derived\", \"relation\": \"relates-to\", \"source\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\", \"target\": \"knowledge/spec/workspace-packing-md-packing\"}, {\"kind\": \"derived\", \"relation\": \"relates-to\", \"source\": \"knowledge/spec/cancel-window\", \"target\": \"knowledge/business-rule/stock-first\"}, {\"kind\": \"extracted\", \"relation\": \"supersedes\", \"source\": \"knowledge/spec/cancel-window\", \"target\": \"knowledge/spec/cancel-window-v1\"}, {\"kind\": \"inferred\", \"relation\": \"relates-to\", \"source\": \"knowledge/spec/cancel-window\", \"target\": \"knowledge/spec/refund-policy\"}, {\"kind\": \"inferred\", \"relation\": \"relates-to\", \"source\": \"knowledge/spec/refund-policy\", \"target\": \"knowledge/spec/cancel-window\"}, {\"kind\": \"derived\", \"relation\": \"relates-to\", \"source\": \"knowledge/spec/workspace-packing-md-packing\", \"target\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\"}, {\"kind\": \"derived\", \"relation\": \"relates-to\", \"source\": \"knowledge/spec/workspace-packing-md-packing\", \"target\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\"}, {\"kind\": \"extracted\", \"relation\": \"supersedes\", \"source\": \"memory/tribal/cancel-in-two-steps-c4d5e6\", \"target\": \"memory/tribal/cancel-in-one-step-77aa10\"}, {\"kind\": \"extracted\", \"relation\": \"superseded-by\", \"source\": \"memory/tribal/cancel-in-one-step-77aa10\", \"target\": \"memory/tribal/cancel-in-two-steps-c4d5e6\"}], \"metadata\": {\"edge_count\": 14, \"node_count\": 22}, \"nodes\": [{\"family\": \"business-rule\", \"id\": \"knowledge/business-rule/stock-first\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"Stock goes back first\"}, {\"family\": \"decision\", \"id\": \"knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"workspace-adr-0001-keep-parcels-md — Keep parcels for a week\"}, {\"family\": \"decision\", \"id\": \"knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"workspace-adr-0002-return-parcels-md — Return parcels after th\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/cancel-window\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"Cancel window\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/cancel-window-v1\", \"kind\": \"doc\", \"status\": \"superseded\", \"title\": \"Cancel window, first version\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/order-view\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"Order view\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/refund-policy\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"Refund policy\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/store-hours\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"Store hours\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/workspace-packing-md-packing\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"workspace-packing-md — Packing\"}, {\"family\": \"workflow\", \"id\": \"knowledge/workflow/cancel-an-order\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"Cancel an order\"}, {\"family\": \"archived\", \"id\": \"memory/archived/old-cancel-rules-77ab01\", \"kind\": \"memory\", \"status\": \"archived\", \"title\": \"Old cancel rules\"}, {\"family\": \"drafts\", \"id\": \"memory/drafts/refund-sent-twice-a68e96\", \"kind\": \"memory\", \"status\": \"draft\", \"title\": \"Refund sent twice\"}, {\"family\": \"pending\", \"id\": \"memory/pending/no-refund-before-the-release-2c7f31\", \"kind\": \"memory\", \"status\": \"pending\", \"title\": \"No refund before the release\"}, {\"family\": \"raw\", \"id\": \"memory/raw/2026-04-06-card-service-timeout-1a2b3c\", \"kind\": \"memory\", \"status\": \"raw\", \"title\": \"Card service timeout\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/cancel-in-one-step-77aa10\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Cancel in one step\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/cancel-in-two-steps-c4d5e6\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Cancel in two steps\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/holiday-refunds-are-slow-9b4c21\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Holiday refunds are slow\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/order-numbers-are-never-reused-5d2e90\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Order numbers are never reused\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/path-an-order-is-cancelled-619013\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Path: an order is cancelled\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/path-how-is-the-card-paid-back-1371ca\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Path: how is the card paid back\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/refunds-go-to-the-first-card-a01b77\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Refunds go to the first card\"}, {\"family\": \"tribal\", \"id\": \"memory/tribal/stock-goes-back-3f0c1a\", \"kind\": \"memory\", \"status\": \"tribal\", \"title\": \"Stock goes back before the refund\"}]}</script>\n  \n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/business-rule/stock-first",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Stock goes back first</span>\n  </nav>\n  <h1>Stock goes back first</h1>\n  <p>\n    <span class=\"badge badge-business-rule\">business-rule</span> \n    <span class=\"badge badge-active\">active</span>\n    <code>orders</code> \n  </p>\n  <div class=\"wiki-body\">\n    <p>Release the stock before the refund: <code>release_stock()</code> in <code>shop/stock.py</code>, then <code>save()</code>. When it is <code>done</code>, the order is closed.</p>\n  </div><section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n      \n      <div class=\"rel-group\" data-relation=\"references\">\n        <h3 class=\"rel-relation\">references</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Refund policy</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n      <div class=\"rel-group\" data-relation=\"relates-to\">\n        <h3 class=\"rel-relation\">relates-to</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <p class=\"muted\">No ingest provenance — this document was added directly to the store.</p>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/business-rule/stock-first",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">business-rule</span>\n  <span class=\"panel-title\">Stock goes back first</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;business-rule&#x2f;stock-first</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span> <code>orders</code>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (3)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"references\">\n      <h4 class=\"rel-relation\">references</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Refund policy</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> outgoing</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n    <div class=\"rel-group\" data-relation=\"relates-to\">\n      <h4 class=\"rel-relation\">relates-to</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>workspace-adr-0001-keep-parcels-md — Keep parcels for a week</span>\n  </nav>\n  <h1>workspace-adr-0001-keep-parcels-md — Keep parcels for a week</h1>\n  <p>\n    <span class=\"badge badge-decision\">decision</span> \n    <span class=\"badge badge-active\">active</span>\n    <code>workspace-adr-0001-keep-parcels-md</code> <code>workspace</code> \n  </p>\n  <div class=\"wiki-body\">\n    <h1 id=\"keep-parcels-for-a-week\">Keep parcels for a week</h1>\n<p>Uncollected parcels wait seven days.</p>\n<p>Source: workspace/adr/0001-keep-parcels.md</p>\n  </div>\n  <section class=\"doc-subpanel\" aria-labelledby=\"chain-heading\">\n    <h2 id=\"chain-heading\">Supersede chain</h2>\n    <ol class=\"supersede-chain\">\n      \n      <li class=\"chain-member chain-current\">\n        <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n        <span class=\"chain-id\">knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week</span>\n        \n        <span class=\"chain-hop\"><span class=\"chain-relation\">superseded-by</span><span class=\"chain-arrow\" aria-hidden=\"true\">→</span></span>\n        \n      </li>\n      \n      <li class=\"chain-member\">\n        <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n        <span class=\"chain-id\">knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th</span>\n        \n      </li>\n      \n    </ol>\n  </section>\n  <section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n      \n      <div class=\"rel-group\" data-relation=\"relates-to\">\n        <h3 class=\"rel-relation\">relates-to</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n      <div class=\"rel-group\" data-relation=\"superseded-by\">\n        <h3 class=\"rel-relation\">superseded-by</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n      <div class=\"rel-group\" data-relation=\"supersedes\">\n        <h3 class=\"rel-relation\">supersedes</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <dl class=\"prov-list\">\n      <div class=\"prov-item\">\n        <dt>Source repo</dt>\n        <dd>workspace</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Source path</dt>\n        <dd><code>workspace&#x2f;adr&#x2f;0001-keep-parcels.md</code></dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Channel</dt>\n        <dd>imported</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Staged manifest</dt>\n        <dd>\n          \n          not available\n          \n        </dd>\n      </div>\n    </dl>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">decision</span>\n  <span class=\"panel-title\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span> <code>workspace-adr-0001-keep-parcels-md</code> <code>workspace</code>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (4)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"relates-to\">\n      <h4 class=\"rel-relation\">relates-to</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n    <div class=\"rel-group\" data-relation=\"superseded-by\">\n      <h4 class=\"rel-relation\">superseded-by</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> outgoing</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n    <div class=\"rel-group\" data-relation=\"supersedes\">\n      <h4 class=\"rel-relation\">supersedes</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>workspace-adr-0002-return-parcels-md — Return parcels after th</span>\n  </nav>\n  <h1>workspace-adr-0002-return-parcels-md — Return parcels after th</h1>\n  <p>\n    <span class=\"badge badge-decision\">decision</span> \n    <span class=\"badge badge-active\">active</span>\n    <code>workspace-adr-0002-return-parcels-md</code> <code>workspace</code> \n  </p>\n  <div class=\"wiki-body\">\n    <h1 id=\"return-parcels-after-three-days\">Return parcels after three days</h1>\n<p>Supersedes ADR-0001. Uncollected parcels go back after three days.</p>\n<p>Source: workspace/adr/0002-return-parcels.md</p>\n  </div>\n  <section class=\"doc-subpanel\" aria-labelledby=\"chain-heading\">\n    <h2 id=\"chain-heading\">Supersede chain</h2>\n    <ol class=\"supersede-chain\">\n      \n      <li class=\"chain-member\">\n        <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n        <span class=\"chain-id\">knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week</span>\n        \n        <span class=\"chain-hop\"><span class=\"chain-relation\">superseded-by</span><span class=\"chain-arrow\" aria-hidden=\"true\">→</span></span>\n        \n      </li>\n      \n      <li class=\"chain-member chain-current\">\n        <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n        <span class=\"chain-id\">knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th</span>\n        \n      </li>\n      \n    </ol>\n  </section>\n  <section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n      \n      <div class=\"rel-group\" data-relation=\"relates-to\">\n        <h3 class=\"rel-relation\">relates-to</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n      <div class=\"rel-group\" data-relation=\"superseded-by\">\n        <h3 class=\"rel-relation\">superseded-by</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n      <div class=\"rel-group\" data-relation=\"supersedes\">\n        <h3 class=\"rel-relation\">supersedes</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <dl class=\"prov-list\">\n      <div class=\"prov-item\">\n        <dt>Source repo</dt>\n        <dd>workspace</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Source path</dt>\n        <dd><code>workspace&#x2f;adr&#x2f;0002-return-parcels.md</code></dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Channel</dt>\n        <dd>imported</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Staged manifest</dt>\n        <dd>\n          \n          not available\n          \n        </dd>\n      </div>\n    </dl>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">decision</span>\n  <span class=\"panel-title\">workspace-adr-0002-return-parcels-md — Return parcels after th</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span> <code>workspace-adr-0002-return-parcels-md</code> <code>workspace</code>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (4)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"relates-to\">\n      <h4 class=\"rel-relation\">relates-to</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">workspace-packing-md — Packing</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n    <div class=\"rel-group\" data-relation=\"superseded-by\">\n      <h4 class=\"rel-relation\">superseded-by</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n    <div class=\"rel-group\" data-relation=\"supersedes\">\n      <h4 class=\"rel-relation\">supersedes</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> outgoing</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/spec/cancel-window",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Cancel window</span>\n  </nav>\n  <h1>Cancel window</h1>\n  <p>\n    <span class=\"badge badge-spec\">spec</span> \n    <span class=\"badge badge-active\">active</span>\n    <code>orders</code> \n  </p>\n  <div class=\"wiki-body\">\n    <p>An order can be cancelled until it is packed. <code>OrderBook.cancel_order</code> does it.</p>\n  </div>\n  <section class=\"doc-subpanel\" aria-labelledby=\"chain-heading\">\n    <h2 id=\"chain-heading\">Supersede chain</h2>\n    <ol class=\"supersede-chain\">\n      \n      <li class=\"chain-member\">\n        <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window-v1\">Cancel window, first version</a>\n        <span class=\"chain-id\">knowledge&#x2f;spec&#x2f;cancel-window-v1</span>\n        \n        <span class=\"chain-hop\"><span class=\"chain-relation\">superseded-by</span><span class=\"chain-arrow\" aria-hidden=\"true\">→</span></span>\n        \n      </li>\n      \n      <li class=\"chain-member chain-current\">\n        <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n        <span class=\"chain-id\">knowledge&#x2f;spec&#x2f;cancel-window</span>\n        \n      </li>\n      \n    </ol>\n  </section>\n  <section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n      \n      <div class=\"rel-group\" data-relation=\"relates-to\">\n        <h3 class=\"rel-relation\">relates-to</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Stock goes back first</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Refund policy</a>\n            <span class=\"badge badge-kind-inferred\">inferred</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Stock goes back first</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Refund policy</a>\n            <span class=\"badge badge-kind-inferred\">inferred</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n      <div class=\"rel-group\" data-relation=\"supersedes\">\n        <h3 class=\"rel-relation\">supersedes</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window-v1\">Cancel window, first version</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <p class=\"muted\">No ingest provenance — this document was added directly to the store.</p>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/spec/cancel-window",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">spec</span>\n  <span class=\"panel-title\">Cancel window</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;spec&#x2f;cancel-window</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span> <code>orders</code>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (5)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"relates-to\">\n      <h4 class=\"rel-relation\">relates-to</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Stock goes back first</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Refund policy</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-inferred\">inferred</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Stock goes back first</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> incoming</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Refund policy</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-inferred\">inferred</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n    <div class=\"rel-group\" data-relation=\"supersedes\">\n      <h4 class=\"rel-relation\">supersedes</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window-v1\">Cancel window, first version</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> outgoing</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/spec/cancel-window-v1",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Cancel window, first version</span>\n  </nav>\n  <h1>Cancel window, first version</h1>\n  <p>\n    <span class=\"badge badge-spec\">spec</span> \n    <span class=\"badge badge-superseded\">superseded</span>\n    \n  </p>\n  <div class=\"wiki-body\">\n    <p>An order can be cancelled for one hour.</p>\n  </div>\n  <section class=\"doc-subpanel\" aria-labelledby=\"chain-heading\">\n    <h2 id=\"chain-heading\">Supersede chain</h2>\n    <ol class=\"supersede-chain\">\n      \n      <li class=\"chain-member chain-current\">\n        <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window-v1\">Cancel window, first version</a>\n        <span class=\"chain-id\">knowledge&#x2f;spec&#x2f;cancel-window-v1</span>\n        \n        <span class=\"chain-hop\"><span class=\"chain-relation\">superseded-by</span><span class=\"chain-arrow\" aria-hidden=\"true\">→</span></span>\n        \n      </li>\n      \n      <li class=\"chain-member\">\n        <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n        <span class=\"chain-id\">knowledge&#x2f;spec&#x2f;cancel-window</span>\n        \n      </li>\n      \n    </ol>\n  </section>\n  <section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n      \n      <div class=\"rel-group\" data-relation=\"supersedes\">\n        <h3 class=\"rel-relation\">supersedes</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <p class=\"muted\">No ingest provenance — this document was added directly to the store.</p>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/spec/cancel-window-v1",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">spec</span>\n  <span class=\"panel-title\">Cancel window, first version</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;spec&#x2f;cancel-window-v1</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-superseded\">superseded</span>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (1)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"supersedes\">\n      <h4 class=\"rel-relation\">supersedes</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window-v1\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/spec/order-view",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Order view</span>\n  </nav>\n  <h1>Order view</h1>\n  <p>\n    <span class=\"badge badge-spec\">spec</span> \n    <span class=\"badge badge-active\">active</span>\n    \n  </p>\n  <div class=\"wiki-body\">\n    <p>The web client reads <code>OrderView</code> and cancels with <code>OrderClient.cancelOrder</code>. Defaults live in <code>shop/config.py</code>, not in <code>config.py</code>.</p>\n  </div><section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n    <p class=\"empty-state\">No relationships — this document has no stored links to other documents. Declared <code>relates_to</code> frontmatter, supersede markers, and shared tags or modules index as relationships on the next rebuild.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <dl class=\"prov-list\">\n      <div class=\"prov-item\">\n        <dt>Source repo</dt>\n        <dd>OrderView</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Source path</dt>\n        <dd><code>OrderView</code></dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Channel</dt>\n        <dd>manual</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Staged manifest</dt>\n        <dd>\n          \n          not available\n          \n        </dd>\n      </div>\n    </dl>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/spec/order-view",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">spec</span>\n  <span class=\"panel-title\">Order view</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;spec&#x2f;order-view</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (0)</h3>\n  \n  <p class=\"panel-empty\">no stored relationships</p>\n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;order-view\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/spec/refund-policy",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Refund policy</span>\n  </nav>\n  <h1>Refund policy</h1>\n  <p>\n    <span class=\"badge badge-spec\">spec</span> \n    <span class=\"badge badge-active\">active</span>\n    <code>orders</code> \n  </p>\n  <div class=\"wiki-body\">\n    <p>A refund is paid within five days after the cancel. <code>refund_card</code> pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.</p>\n  </div><section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n      \n      <div class=\"rel-group\" data-relation=\"references\">\n        <h3 class=\"rel-relation\">references</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Stock goes back first</a>\n            <span class=\"badge badge-kind-extracted\">extracted</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n      <div class=\"rel-group\" data-relation=\"relates-to\">\n        <h3 class=\"rel-relation\">relates-to</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n            <span class=\"badge badge-kind-inferred\">inferred</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n            <span class=\"badge badge-kind-inferred\">inferred</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <p class=\"muted\">No ingest provenance — this document was added directly to the store.</p>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/spec/refund-policy",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">spec</span>\n  <span class=\"panel-title\">Refund policy</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;spec&#x2f;refund-policy</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span> <code>orders</code>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (3)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"references\">\n      <h4 class=\"rel-relation\">references</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;business-rule&#x2f;stock-first\">Stock goes back first</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n    <div class=\"rel-group\" data-relation=\"relates-to\">\n      <h4 class=\"rel-relation\">relates-to</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-inferred\">inferred</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;cancel-window\">Cancel window</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-inferred\">inferred</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;refund-policy\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/spec/store-hours",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Store hours</span>\n  </nav>\n  <h1>Store hours</h1>\n  <p>\n    <span class=\"badge badge-spec\">spec</span> \n    <span class=\"badge badge-active\">active</span>\n    \n  </p>\n  <div class=\"wiki-body\">\n    <p>The store answers from nine to five.</p>\n  </div><section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n    <p class=\"empty-state\">No relationships — this document has no stored links to other documents. Declared <code>relates_to</code> frontmatter, supersede markers, and shared tags or modules index as relationships on the next rebuild.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <p class=\"muted\">No ingest provenance — this document was added directly to the store.</p>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/spec/store-hours",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">spec</span>\n  <span class=\"panel-title\">Store hours</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;spec&#x2f;store-hours</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (0)</h3>\n  \n  <p class=\"panel-empty\">no stored relationships</p>\n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;store-hours\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/spec/workspace-packing-md-packing",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>workspace-packing-md — Packing</span>\n  </nav>\n  <h1>workspace-packing-md — Packing</h1>\n  <p>\n    <span class=\"badge badge-spec\">spec</span> \n    <span class=\"badge badge-active\">active</span>\n    <code>workspace-packing-md</code> <code>workspace</code> <code>fed</code> \n  </p>\n  <div class=\"wiki-body\">\n    <h1 id=\"packing\">Packing</h1>\n<p>Parcels are closed with paper tape.</p>\n<p>Source: workspace/packing.md</p>\n  </div><section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n      \n      <div class=\"rel-group\" data-relation=\"relates-to\">\n        <h3 class=\"rel-relation\">relates-to</h3>\n        <ul class=\"rel-list\">\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">outgoing</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n          <li>\n            <a href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n            <span class=\"badge badge-kind-derived\">derived</span>\n            <span class=\"rel-direction\">incoming</span>\n          </li>\n          \n        </ul>\n      </div>\n      \n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <dl class=\"prov-list\">\n      <div class=\"prov-item\">\n        <dt>Source repo</dt>\n        <dd>workspace</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Source path</dt>\n        <dd><code>workspace&#x2f;packing.md</code></dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Channel</dt>\n        <dd>imported</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Staged manifest</dt>\n        <dd>\n          \n          not available\n          \n        </dd>\n      </div>\n    </dl>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/spec/workspace-packing-md-packing",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">spec</span>\n  <span class=\"panel-title\">workspace-packing-md — Packing</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;spec&#x2f;workspace-packing-md-packing</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span> <code>workspace-packing-md</code> <code>workspace</code> <code>fed</code>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (4)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"relates-to\">\n      <h4 class=\"rel-relation\">relates-to</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> outgoing</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\">workspace-adr-0001-keep-parcels-md — Keep parcels for a week</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> incoming</span>\n        </li>\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;knowledge&#x2f;decision&#x2f;workspace-adr-0002-return-parcels-md-return-parcels-after-th\">workspace-adr-0002-return-parcels-md — Return parcels after th</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-derived\">derived</span> incoming</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;workspace-packing-md-packing\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/workflow/cancel-an-order",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Cancel an order</span>\n  </nav>\n  <h1>Cancel an order</h1>\n  <p>\n    <span class=\"badge badge-workflow\">workflow</span> \n    <span class=\"badge badge-active\">active</span>\n    \n  </p>\n  <div class=\"wiki-body\">\n    <h1 id=\"cancel-an-order\">Cancel an order</h1>\n<p>1. **Release stock** Put the lines back - symbol: <code>release_stock</code> - file: <code>shop/stock.py</code> 2. **Refund** Pay the card back - symbol: <code>refund_card</code> - file: <code>shop/payments.py</code></p>\n  </div><section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n    <p class=\"empty-state\">No relationships — this document has no stored links to other documents. Declared <code>relates_to</code> frontmatter, supersede markers, and shared tags or modules index as relationships on the next rebuild.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <dl class=\"prov-list\">\n      <div class=\"prov-item\">\n        <dt>Source repo</dt>\n        <dd>OrderBook.cancel_order</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Source path</dt>\n        <dd><code>OrderBook.cancel_order</code></dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Channel</dt>\n        <dd>manual</dd>\n      </div>\n      <div class=\"prov-item\">\n        <dt>Staged manifest</dt>\n        <dd>\n          \n          not available\n          \n        </dd>\n      </div>\n    </dl>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/workflow/cancel-an-order",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">workflow</span>\n  <span class=\"panel-title\">Cancel an order</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;workflow&#x2f;cancel-an-order</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (0)</h3>\n  \n  <p class=\"panel-empty\">no stored relationships</p>\n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;workflow&#x2f;cancel-an-order\">Open full detail →</a>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=memory/tribal/cancel-in-two-steps-c4d5e6",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">tribal</span>\n  <span class=\"panel-title\">Cancel in two steps</span>\n</div>\n<p class=\"panel-sub\">memory&#x2f;tribal&#x2f;cancel-in-two-steps-c4d5e6</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-tribal\">tribal</span> <code>decision</code>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (1)</h3>\n  \n    \n    <div class=\"rel-group\" data-relation=\"supersedes\">\n      <h4 class=\"rel-relation\">supersedes</h4>\n      <ul class=\"panel-list\">\n        \n        <li class=\"panel-row\">\n          <a class=\"panel-name\" href=\"&#x2f;memory&#x2f;tribal&#x2f;cancel-in-one-step-77aa10\">Cancel in one step</a>\n          <span class=\"panel-sub\"><span class=\"badge badge-kind-extracted\">extracted</span> outgoing</span>\n        </li>\n        \n      </ul>\n    </div>\n    \n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;memory&#x2f;tribal&#x2f;cancel-in-two-steps-c4d5e6\">Open full detail →</a>\n"
+      }
+    ],
+    "graph": {
+      "edges": [
+        {
+          "kind": "derived",
+          "relation": "relates-to",
+          "source": "knowledge/business-rule/stock-first",
+          "target": "knowledge/spec/cancel-window"
+        },
+        {
+          "kind": "extracted",
+          "relation": "references",
+          "source": "knowledge/business-rule/stock-first",
+          "target": "knowledge/spec/refund-policy"
+        },
+        {
+          "kind": "extracted",
+          "relation": "superseded-by",
+          "source": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "target": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th"
+        },
+        {
+          "kind": "derived",
+          "relation": "relates-to",
+          "source": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "target": "knowledge/spec/workspace-packing-md-packing"
+        },
+        {
+          "kind": "extracted",
+          "relation": "supersedes",
+          "source": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "target": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week"
+        },
+        {
+          "kind": "derived",
+          "relation": "relates-to",
+          "source": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "target": "knowledge/spec/workspace-packing-md-packing"
+        },
+        {
+          "kind": "derived",
+          "relation": "relates-to",
+          "source": "knowledge/spec/cancel-window",
+          "target": "knowledge/business-rule/stock-first"
+        },
+        {
+          "kind": "extracted",
+          "relation": "supersedes",
+          "source": "knowledge/spec/cancel-window",
+          "target": "knowledge/spec/cancel-window-v1"
+        },
+        {
+          "kind": "inferred",
+          "relation": "relates-to",
+          "source": "knowledge/spec/cancel-window",
+          "target": "knowledge/spec/refund-policy"
+        },
+        {
+          "kind": "inferred",
+          "relation": "relates-to",
+          "source": "knowledge/spec/refund-policy",
+          "target": "knowledge/spec/cancel-window"
+        },
+        {
+          "kind": "derived",
+          "relation": "relates-to",
+          "source": "knowledge/spec/workspace-packing-md-packing",
+          "target": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week"
+        },
+        {
+          "kind": "derived",
+          "relation": "relates-to",
+          "source": "knowledge/spec/workspace-packing-md-packing",
+          "target": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th"
+        },
+        {
+          "kind": "extracted",
+          "relation": "supersedes",
+          "source": "memory/tribal/cancel-in-two-steps-c4d5e6",
+          "target": "memory/tribal/cancel-in-one-step-77aa10"
+        },
+        {
+          "kind": "extracted",
+          "relation": "superseded-by",
+          "source": "memory/tribal/cancel-in-one-step-77aa10",
+          "target": "memory/tribal/cancel-in-two-steps-c4d5e6"
+        }
+      ],
+      "metadata": {
+        "edge_count": 14,
+        "node_count": 22
+      },
+      "nodes": [
+        {
+          "family": "business-rule",
+          "id": "knowledge/business-rule/stock-first",
+          "kind": "doc",
+          "status": "active",
+          "title": "Stock goes back first"
+        },
+        {
+          "family": "decision",
+          "id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "kind": "doc",
+          "status": "active",
+          "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week"
+        },
+        {
+          "family": "decision",
+          "id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "kind": "doc",
+          "status": "active",
+          "title": "workspace-adr-0002-return-parcels-md — Return parcels after th"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/cancel-window",
+          "kind": "doc",
+          "status": "active",
+          "title": "Cancel window"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/cancel-window-v1",
+          "kind": "doc",
+          "status": "superseded",
+          "title": "Cancel window, first version"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/order-view",
+          "kind": "doc",
+          "status": "active",
+          "title": "Order view"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/refund-policy",
+          "kind": "doc",
+          "status": "active",
+          "title": "Refund policy"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/store-hours",
+          "kind": "doc",
+          "status": "active",
+          "title": "Store hours"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/workspace-packing-md-packing",
+          "kind": "doc",
+          "status": "active",
+          "title": "workspace-packing-md — Packing"
+        },
+        {
+          "family": "workflow",
+          "id": "knowledge/workflow/cancel-an-order",
+          "kind": "doc",
+          "status": "active",
+          "title": "Cancel an order"
+        },
+        {
+          "family": "archived",
+          "id": "memory/archived/old-cancel-rules-77ab01",
+          "kind": "memory",
+          "status": "archived",
+          "title": "Old cancel rules"
+        },
+        {
+          "family": "drafts",
+          "id": "memory/drafts/refund-sent-twice-a68e96",
+          "kind": "memory",
+          "status": "draft",
+          "title": "Refund sent twice"
+        },
+        {
+          "family": "pending",
+          "id": "memory/pending/no-refund-before-the-release-2c7f31",
+          "kind": "memory",
+          "status": "pending",
+          "title": "No refund before the release"
+        },
+        {
+          "family": "raw",
+          "id": "memory/raw/2026-04-06-card-service-timeout-1a2b3c",
+          "kind": "memory",
+          "status": "raw",
+          "title": "Card service timeout"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/cancel-in-one-step-77aa10",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Cancel in one step"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/cancel-in-two-steps-c4d5e6",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Cancel in two steps"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/holiday-refunds-are-slow-9b4c21",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Holiday refunds are slow"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Order numbers are never reused"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/path-an-order-is-cancelled-619013",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Path: an order is cancelled"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Path: how is the card paid back"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Refunds go to the first card"
+        },
+        {
+          "family": "tribal",
+          "id": "memory/tribal/stock-goes-back-3f0c1a",
+          "kind": "memory",
+          "status": "tribal",
+          "title": "Stock goes back before the refund"
+        }
+      ]
+    }
+  },
+  "without_links": {
+    "pages": [
+      {
+        "path": "/knowledge",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <h1>Knowledge</h1>\n  <p class=\"muted\">Ingested documents — decisions, specs, workflows, business rules — and their relationships.</p>\n  <p class=\"muted\"><a href=\"&#x2f;knowledge&#x2f;graph\">Open the relationship graph</a> — the same corpus as a canvas of doc nodes and typed edges.</p><form class=\"filter-bar\" method=\"get\" action=\"&#x2f;knowledge\" id=\"knowledge-filters\" hx-get=\"&#x2f;knowledge\" hx-target=\"#knowledge-results\" hx-swap=\"morph\" hx-sync=\"this:replace\" hx-trigger=\"input changed delay:300ms, change delay:300ms\">\n  \n  <label>Family\n    <select name=\"family\">\n      <option value=\"all\" selected>all</option>\n      <option value=\"business-rule\">business-rule</option>\n      <option value=\"decision\">decision</option>\n      <option value=\"spec\">spec</option>\n      <option value=\"spec\">spec</option>\n      <option value=\"workflow\">workflow</option>\n    </select>\n  </label>\n  <label>Status\n    <select name=\"status\">\n      <option value=\"all\" selected>all</option>\n      <option value=\"active\">active</option>\n      <option value=\"active\">active</option>\n      <option value=\"archived\">archived</option>\n      <option value=\"superseded\">superseded</option>\n    </select>\n  </label>\n  <label>Tag\n    <input type=\"text\" name=\"tag\" value=\"\" placeholder=\"tag\">\n  </label>\n  <button type=\"submit\">Apply</button>\n</form>\n  \n\n<div id=\"knowledge-results\" aria-live=\"polite\">\n  \n  <p class=\"muted\">4 of 4 documents shown.</p>\n  <table class=\"data-table\">\n  <thead>\n    <tr>\n      <th scope=\"col\">Title</th>\n      <th scope=\"col\">Family</th>\n      <th scope=\"col\">Status</th>\n      <th scope=\"col\">Links</th>\n      <th scope=\"col\">Tags</th>\n      <th scope=\"col\">Updated</th>\n    </tr>\n  </thead>\n  <tbody>\n\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;0001-keep-parcels-adr\">0001 Keep Parcels</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">0</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;0002-return-parcels-adr\">0002 Return Parcels</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">0</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;0003-lockers-adr\">0003 Lockers</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">0</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n      <tr>\n        <td><a href=\"&#x2f;knowledge&#x2f;spec&#x2f;packing-typed\">Packing</a></td>\n        <td><span class=\"badge badge-spec\">spec</span></td>\n        <td><span class=\"badge badge-active\">active</span></td>\n        <td class=\"num\">0</td>\n        <td>—</td>\n        <td class=\"ts\"><TIME></td>\n      </tr>\n      \n  \n  </tbody>\n</table>\n  \n</div>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Graph</span>\n  </nav>\n  <h1>Knowledge graph</h1>\n  <p class=\"muted\">\n    The knowledge layer as a canvas — ingested documents and memory items\n    as nodes, their stored relationships as directed edges. One edge per\n    indexed row, so a supersede pair reads as the two-way link\n    (\"supersedes\" on the newer item, \"superseded-by\" on the older) the\n    related CLI and the detail panels report. Inferred links render\n    dashed; extracted and derived links solid. Diamonds are memory items;\n    dots are documents.\n  </p>\n  <div class=\"graph-legend\" id=\"knowledge-graph-legend\" hidden></div>\n  <p class=\"muted\" id=\"knowledge-graph-counts\">4 items — 0 edges shown\n  </p>\n  <div class=\"graph-layout\">\n    <div class=\"graph-stage\">\n      <div id=\"knowledge-graph-canvas\" class=\"graph-canvas\"></div><div class=\"graph-overlay\">\n        <button type=\"button\" data-graph-action=\"zoom-in\" title=\"Zoom in\" aria-label=\"Zoom in\">\n          <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>\n        </button>\n        <button type=\"button\" data-graph-action=\"zoom-out\" title=\"Zoom out\" aria-label=\"Zoom out\">\n          <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg>\n        </button>\n        <button type=\"button\" data-graph-action=\"fit\" title=\"Fit view\" aria-label=\"Fit view\">\n          <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3\"/></svg>\n        </button>\n      </div>\n    </div><aside id=\"knowledge-graph-panel\" class=\"graph-panel\" aria-live=\"polite\" hidden></aside>\n  </div><script id=\"knowledge-graph-data\" type=\"application/json\">{\"edges\": [], \"metadata\": {\"edge_count\": 0, \"node_count\": 4}, \"nodes\": [{\"family\": \"spec\", \"id\": \"knowledge/spec/0001-keep-parcels-adr\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"0001 Keep Parcels\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/0002-return-parcels-adr\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"0002 Return Parcels\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/0003-lockers-adr\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"0003 Lockers\"}, {\"family\": \"spec\", \"id\": \"knowledge/spec/packing-typed\", \"kind\": \"doc\", \"status\": \"active\", \"title\": \"Packing\"}]}</script>\n  \n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/spec/packing-typed",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"&#x2f;knowledge\">Knowledge</a> /\n    <span>Packing</span>\n  </nav>\n  <h1>Packing</h1>\n  <p>\n    <span class=\"badge badge-spec\">spec</span> \n    <span class=\"badge badge-active\">active</span>\n    \n  </p>\n  <div class=\"wiki-body\">\n    <h1 id=\"packing\">Packing</h1>\n<p>Parcels are closed with paper tape.</p>\n  </div><section class=\"doc-subpanel\" aria-labelledby=\"rel-heading\">\n    <h2 id=\"rel-heading\">Relationships</h2>\n    \n    <p class=\"empty-state\">No relationships — this document has no stored links to other documents. Declared <code>relates_to</code> frontmatter, supersede markers, and shared tags or modules index as relationships on the next rebuild.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"refs-heading\">\n    <h2 id=\"refs-heading\">Linked code</h2>\n    \n    <p class=\"muted\">No linked code references stored for this document.</p>\n    \n  </section><section class=\"doc-subpanel\" aria-labelledby=\"prov-heading\">\n    <h2 id=\"prov-heading\">Ingest provenance</h2>\n    \n    <p class=\"muted\">No ingest provenance — this document was added directly to the store.</p>\n    \n  </section>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/knowledge/graph/inspect?doc=knowledge/spec/packing-typed",
+        "status": 200,
+        "main": "\n<div class=\"panel-head-row\">\n  <span class=\"panel-kind\">spec</span>\n  <span class=\"panel-title\">Packing</span>\n</div>\n<p class=\"panel-sub\">knowledge&#x2f;spec&#x2f;packing-typed</p>\n<p class=\"panel-sub\">\n  <span class=\"badge badge-active\">active</span>\n</p>\n<section class=\"panel-section\">\n  <h3 class=\"panel-head\">Relationships (0)</h3>\n  \n  <p class=\"panel-empty\">no stored relationships</p>\n  \n</section>\n<a class=\"panel-open\" href=\"&#x2f;knowledge&#x2f;spec&#x2f;packing-typed\">Open full detail →</a>\n"
+      }
+    ],
+    "graph": {
+      "edges": [],
+      "metadata": {
+        "edge_count": 0,
+        "node_count": 4
+      },
+      "nodes": [
+        {
+          "family": "spec",
+          "id": "knowledge/spec/0001-keep-parcels-adr",
+          "kind": "doc",
+          "status": "active",
+          "title": "0001 Keep Parcels"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/0002-return-parcels-adr",
+          "kind": "doc",
+          "status": "active",
+          "title": "0002 Return Parcels"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/0003-lockers-adr",
+          "kind": "doc",
+          "status": "active",
+          "title": "0003 Lockers"
+        },
+        {
+          "family": "spec",
+          "id": "knowledge/spec/packing-typed",
+          "kind": "doc",
+          "status": "active",
+          "title": "Packing"
+        }
+      ]
+    }
+  }
+}

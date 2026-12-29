@@ -1,0 +1,696 @@
+{
+  "tools": [
+    {
+      "name": "cross_repo_deps",
+      "description": "Cross-repo dependency map: what the repo depends on and what depends on it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "Repo name in the graph."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max rows per section (1-1000).",
+            "default": 50
+          }
+        },
+        "required": [
+          "repo"
+        ]
+      }
+    },
+    {
+      "name": "explore",
+      "description": "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, and rationale.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Symbol name or natural-language question."
+          },
+          "budget": {
+            "type": "integer",
+            "description": "Optional approximate output token budget."
+          },
+          "include_source": {
+            "type": "boolean",
+            "description": "Include source excerpts for matched symbols.",
+            "default": true
+          },
+          "max_lines": {
+            "type": "integer",
+            "description": "Maximum source lines across matched files.",
+            "default": 400
+          },
+          "cache": {
+            "type": "boolean",
+            "description": "Seed from an accepted path (record_memory type=path or flow) when one matches the query; false searches afresh.",
+            "default": true
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "file_api",
+      "description": "Return every stored symbol in one indexed file (no bodies); repo disambiguates duplicate relative paths.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path as stored in the graph (workspace-relative)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Repo id when the path exists in several repos.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "find_definition",
+      "description": "Where a symbol is defined (file:line, kind, qualified name; exact -> qualified -> substring fallback). Use to resolve an ambiguous name before get_callers/impact_analysis; use search with mode=keyword for wildcard discovery.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names) to locate."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows (1-1000).",
+            "default": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "generate_flow",
+      "description": "Generate a flow compass (and optionally a workflow) from a call-graph trace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "Entry-point symbol name."
+          },
+          "as_workflow": {
+            "type": "boolean",
+            "description": "Also write a Knowledge-workflow doc.",
+            "default": false
+          },
+          "max_steps": {
+            "type": "integer",
+            "description": "Workflow step cap.",
+            "default": 20
+          }
+        },
+        "required": [
+          "entry"
+        ]
+      }
+    },
+    {
+      "name": "get_callees",
+      "description": "Direct callees of a symbol (one hop). Use for 'what does X call'; use trace_flow for the ordered execution of an entry point. Precise by default, fuzzy adds unresolved edges.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names)."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Include unresolved name-match candidates.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows (1-1000).",
+            "default": 200
+          },
+          "compact": {
+            "type": "boolean",
+            "description": "Group callees under file headers to reduce tokens.",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "get_callers",
+      "description": "Direct callers of a symbol (one hop). Use for 'who calls X'; use impact_analysis for the transitive blast radius. Precise by default, then an Inferred section with calls that may reach it through an interface or abstract class; fuzzy is retried only when both are empty, never with strict.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names)."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Include unresolved name-match candidates.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows (1-1000).",
+            "default": 200
+          },
+          "compact": {
+            "type": "boolean",
+            "description": "Group callers under file headers to reduce tokens.",
+            "default": false
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "Leave out callers pinned on name uniqueness alone; not with fuzzy.",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "get_compass",
+      "description": "Get the compass navigation guide for a module. Returns the OKF compass body.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "Module name."
+          }
+        },
+        "required": [
+          "module"
+        ]
+      }
+    },
+    {
+      "name": "impact_analysis",
+      "description": "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges. An Inferred section names what reaches it only through an interface or abstract class.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names) to analyze blast radius for."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "depth": {
+            "type": "integer",
+            "description": "Traversal depth (1-10; the default 3 rides the transitive-closure fast path).",
+            "default": 3
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Traverse unresolved name-match edges too.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum impacted rows (1-1000).",
+            "default": 500
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "Skip edges pinned on name uniqueness alone; not with fuzzy.",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "knowledge_add",
+      "description": "Ingest a business document as knowledge. doc_type: business-rule | spec | decision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Document title."
+          },
+          "body": {
+            "type": "string",
+            "description": "Document body."
+          },
+          "doc_type": {
+            "type": "string",
+            "description": "business-rule | spec | decision."
+          },
+          "tags": {
+            "type": "string",
+            "description": "Comma-separated tags.",
+            "default": ""
+          },
+          "affects_modules": {
+            "type": "string",
+            "description": "Comma-separated modules.",
+            "default": ""
+          },
+          "affects_repos": {
+            "type": "string",
+            "description": "Comma-separated repos.",
+            "default": ""
+          },
+          "resource": {
+            "type": "string",
+            "description": "Optional resource path.",
+            "default": ""
+          },
+          "epic_link": {
+            "type": "string",
+            "description": "Optional epic link.",
+            "default": ""
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "doc_type"
+        ]
+      }
+    },
+    {
+      "name": "knowledge_status",
+      "description": "Update doc_status on a knowledge document (active → superseded → archived).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "doc_id": {
+            "type": "string",
+            "description": "Concept id of the document."
+          },
+          "new_status": {
+            "type": "string",
+            "description": "active | superseded | archived."
+          }
+        },
+        "required": [
+          "doc_id",
+          "new_status"
+        ]
+      }
+    },
+    {
+      "name": "path",
+      "description": "Trace the shortest structural path between two symbol patterns; fuzzy follows ambiguous hops.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from_pattern": {
+            "type": "string",
+            "description": "Origin symbol pattern (substring, case-insensitive)."
+          },
+          "to_pattern": {
+            "type": "string",
+            "description": "Destination symbol pattern (substring, case-insensitive)."
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Follow ambiguous/unresolved hops within a repo.",
+            "default": false
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Maximum hops (1-10).",
+            "default": 4
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum paths shown (1-1000).",
+            "default": 50
+          }
+        },
+        "required": [
+          "from_pattern",
+          "to_pattern"
+        ]
+      }
+    },
+    {
+      "name": "record_memory",
+      "description": "Capture a learning (type: decision|pattern|mistake|workaround); Why:/How to apply: body lines make it durable; stance optional. type=flow confirms a story flow (body: the story text; entry_id optional); type=path records an accepted explore or search answer (title: the query; body: the answering symbols; tool). Accepted paths answer similar later queries from the path cache and expire when their symbols are renamed or removed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "decision|pattern|mistake|workaround, or flow|path for an accepted answer."
+          },
+          "title": {
+            "type": "string",
+            "description": "Short title."
+          },
+          "body": {
+            "type": "string",
+            "description": "The learning; Why:/How to apply: lines for decisions/mistakes/workarounds."
+          },
+          "resource": {
+            "type": "string",
+            "description": "Optional resource path or URL.",
+            "default": ""
+          },
+          "confidence": {
+            "type": "number",
+            "description": "0.0-1.0.",
+            "default": 0.7
+          },
+          "stance": {
+            "type": "string",
+            "description": "Optional stance: preferred | tentative | contested.",
+            "nullable": true
+          },
+          "supersedes": {
+            "type": "string",
+            "description": "Concept id of the latest memory this one replaces; a same-title match alone never supersedes.",
+            "default": ""
+          },
+          "entry_id": {
+            "type": "string",
+            "description": "type=flow: the story report's candidate id to confirm instead of the top entry."
+          },
+          "tool": {
+            "type": "string",
+            "description": "type=path: the tool whose answer is accepted (explore | search).",
+            "default": "explore"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "repo_map",
+      "description": "Return a deterministic repository orientation map (clusters, hubs, hotspots, dropped counts).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "search",
+      "description": "Search code, documents and memories in one ranked list, code by words and documents and memories also by meaning, where scope narrows the layers searched, mode picks keyword, semantic or hybrid ranking, and wiki_read opens a docs hit by its page id and heading path.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Symbol name, keywords or a natural-language question; must not be empty."
+          },
+          "mode": {
+            "type": "string",
+            "description": "Ranking: hybrid (code by words, documents and memories by words and meaning), semantic (documents and memories by meaning; code is not searched, and semantic is refused with scope=code) or keyword (words only); * wildcards match code names.",
+            "enum": [
+              "hybrid",
+              "semantic",
+              "keyword"
+            ],
+            "default": "hybrid"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Layers searched: code, docs (document passages, knowledge documents, wiki and compass pages), memory, or all.",
+            "enum": [
+              "code",
+              "docs",
+              "memory",
+              "all"
+            ],
+            "default": "all"
+          },
+          "all_stores": {
+            "type": "boolean",
+            "description": "Search the code of every registered workspace store; true or false, true only with scope=code.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Most hits in the whole list, an integer from 1 to 1000.",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "threshold": {
+            "type": "number",
+            "description": "Similarity a docs vector hit must reach, a number from 0.0 to 1.0; no effect for code or in keyword mode.",
+            "default": 0.3,
+            "minimum": 0.0,
+            "maximum": 1.0
+          },
+          "cache": {
+            "type": "boolean",
+            "description": "Answer from an accepted path (record_memory type=path or flow) when one matches the query in hybrid mode over scope=code or all; true or false, false searches afresh.",
+            "default": true
+          },
+          "include_callers": {
+            "type": "boolean",
+            "description": "Attach each code hit's own callers and callees (precise, at most 5 each); true or false, true only with scope=code.",
+            "default": false
+          },
+          "kind": {
+            "type": "string",
+            "description": "Keep only code hits of this symbol kind (function, class, method, ...); only with scope=code."
+          },
+          "tier": {
+            "type": "string",
+            "description": "Memory tier to keep: raw, drafts, tribal, archived or pending; only with scope=memory.",
+            "enum": [
+              "raw",
+              "drafts",
+              "tribal",
+              "archived",
+              "pending"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "Memories as they stood at this ISO-8601 date or date-time; only with scope=memory."
+          },
+          "include_superseded": {
+            "type": "boolean",
+            "description": "Include superseded memory revisions; true or false, true only with scope=memory.",
+            "default": false
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "trace_flow",
+      "description": "Execution order for an entry point: ordered chain, branch points, terminal calls. With story, maps a user story or requirement to its flow: ranked entry candidates, numbered steps with file:line, a Mermaid diagram, and found / not_found / unclear per acceptance criterion; use it for 'does the code match this story'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "Entry-point symbol name (HTTP handler, CLI command, ...); with story, picks a candidate by handler name or route label."
+          },
+          "story": {
+            "type": "string",
+            "description": "User story or requirement text, optionally with acceptance criteria lines; switches to the story report."
+          },
+          "entry_id": {
+            "type": "string",
+            "description": "Candidate id or symbol id from a previous story report: the entry to trace."
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Deepest call hop to follow.",
+            "default": 8
+          },
+          "cache": {
+            "type": "boolean",
+            "description": "With story, answer from a confirmed flow (record_memory type=flow) when one matches; false searches afresh.",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "trace_workflow",
+      "description": "Trace a procedural workflow's ordered steps by title, slug, or concept_id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "Workflow title, slug, or concept id."
+          }
+        },
+        "required": [
+          "ref"
+        ]
+      }
+    },
+    {
+      "name": "visualize_graph",
+      "description": "Generate a Mermaid/DOT/JSON diagram of a graph scope (symbol|module|impact|repo|deps).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "Diagram scope: symbol|impact|module|repo|deps.",
+            "default": "symbol"
+          },
+          "symbol": {
+            "type": "string",
+            "description": "Focal symbol for symbol/impact scopes.",
+            "default": ""
+          },
+          "module": {
+            "type": "string",
+            "description": "Module for the module scope.",
+            "default": ""
+          },
+          "repo": {
+            "type": "string",
+            "description": "Repo for the repo scope.",
+            "default": ""
+          },
+          "depth": {
+            "type": "integer",
+            "description": "Depth for the impact scope (1-10).",
+            "default": 3
+          },
+          "format": {
+            "type": "string",
+            "description": "Output format: mermaid|dot|json.",
+            "default": "mermaid"
+          }
+        }
+      }
+    },
+    {
+      "name": "wiki_read",
+      "description": "Read an imported document page: its table of contents and text, or the text of one section named by its heading path, as a search docs hit names them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string",
+            "description": "Document page id."
+          },
+          "section": {
+            "type": "string",
+            "description": "Heading path of one section."
+          }
+        },
+        "required": [
+          "page"
+        ]
+      }
+    }
+  ],
+  "calls": [
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "send_receipt"
+      },
+      "result": "=== explore: \"send_receipt\" ===\n1 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  send_receipt  <- called by  mailer  (mailer.py:1)  [exact]\n  send_receipt  <- called by  notify_customer  (mailer.py:10)  [exact]\n  send_receipt  -> calls  format_amount  (mailer.py:2)  [exact]\n\n=== Blast radius (depth 2) ===\n  send_receipt: 1 caller(s), 1 repo(s)\n    top: notify_customer\n\n=== Ambiguous dispatch ===\n  (none — all call edges were precisely resolved)\n=== Tribal memory (0) ===\n  (none)",
+      "isError": false
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "send_receipt"
+      },
+      "result": "Impact of 'send_receipt': 1 total impacted symbols.\n  Depth 0: 1 callers",
+      "isError": false
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "format_amount"
+      },
+      "result": "=== explore: \"format_amount\" ===\n1 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  format_amount  <- called by  send_receipt  (mailer.py:2)  [exact]\n  format_amount  <- called by  mailer  (mailer.py:5)  [exact]\n\n=== Blast radius (depth 2) ===\n  format_amount: 2 caller(s), 1 repo(s)\n    top: send_receipt, notify_customer\n\n=== Ambiguous dispatch ===\n  (none — all call edges were precisely resolved)\n=== Tribal memory (0) ===\n  (none)",
+      "isError": false
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "format_amount"
+      },
+      "result": "Impact of 'format_amount': 2 total impacted symbols.\n  Depth 0: 1 callers\n  Depth 1: 1 callers",
+      "isError": false
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "notify_customer"
+      },
+      "result": "=== explore: \"notify_customer\" ===\n1 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  notify_customer  <- called by  mailer  (mailer.py:9)  [exact]\n  notify_customer  -> calls  send_receipt  (mailer.py:10)  [exact]\n\n=== Blast radius (depth 2) ===\n  notify_customer: 0 caller(s)\n\n=== Ambiguous dispatch ===\n  (none — all call edges were precisely resolved)\n=== Tribal memory (0) ===\n  (none)",
+      "isError": false
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "notify_customer"
+      },
+      "result": "Impact of 'notify_customer': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)",
+      "isError": false
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "no_such_symbol"
+      },
+      "result": "No symbols matching 'no_such_symbol'. Try other words the code may use, or a part of a name with `*` in search.",
+      "isError": false
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "no_such_symbol"
+      },
+      "result": "Impact of 'no_such_symbol': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)",
+      "isError": false
+    }
+  ]
+}

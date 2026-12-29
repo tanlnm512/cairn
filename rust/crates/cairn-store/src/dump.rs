@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 
 use crate::conn::open_read_only;
-use crate::schema::TYPE_LINK_TABLES;
+use crate::schema::{CODE_LINKS_TABLE, LINK_STATE_KEY, TYPE_LINK_TABLES};
 
 /// Format header line of every canonical dump.
 pub const FORMAT_LINE: &str = "# cairn-canonical-dump 1";
@@ -154,7 +154,8 @@ pub fn dump_connection(
         }
         let rows = dump_table_rows(conn, table, &opts.map_paths)?;
         // An index with nothing to record there dumps like one without the tables.
-        if rows.is_empty() && TYPE_LINK_TABLES.contains(&table.as_str()) {
+        let optional = table == CODE_LINKS_TABLE || TYPE_LINK_TABLES.contains(&table.as_str());
+        if rows.is_empty() && optional {
             continue;
         }
         let cols = table_columns(conn, table)?;
@@ -275,7 +276,16 @@ fn dump_table_rows(
         .map(|c| cell_expr(table, c))
         .collect::<Vec<_>>()
         .join(", ");
-    let mut stmt = conn.prepare(&format!("SELECT {collist} FROM {}", quote_ident(table)))?;
+    // The link state hashes file times, so equal stores would not dump equal.
+    let filter = if table == "schema_meta" {
+        format!(" WHERE key != '{LINK_STATE_KEY}'")
+    } else {
+        String::new()
+    };
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {collist} FROM {}{filter}",
+        quote_ident(table)
+    ))?;
     let ncols = stmt.column_count();
     let mut rows_iter = stmt.query([])?;
     let mut rows: Vec<Vec<String>> = Vec::new();
@@ -463,6 +473,40 @@ mod tests {
                  10\t14\tsave\tRepo\t<WS>/src/repo\t0\t0",
             ]
         );
+    }
+
+    #[test]
+    fn code_links_and_their_state_row_stay_out_of_an_unchanged_dump() {
+        let conn = Connection::open_in_memory().expect("in-memory db");
+        crate::schema::apply_schema(&conn).expect("schema");
+        let dump = || {
+            dump_connection(&conn, &DumpOptions::default())
+                .expect("dump")
+                .1
+        };
+        let state = || crate::schema::link_state(&conn).expect("link state");
+        let listed = || dump().contains(&"[table knowledge_code_links]".to_string());
+        let before = dump();
+        assert!(!listed());
+        assert_eq!(state(), None);
+
+        crate::schema::set_link_state(&conn, "1:old:links:0").expect("first state");
+        crate::schema::set_link_state(&conn, "1:new:links:0").expect("second state");
+        assert_eq!(state().as_deref(), Some("1:new:links:0"));
+        assert_eq!(dump(), before);
+
+        conn.execute(
+            "INSERT INTO knowledge_code_links (doc_id, target_kind, path, origin)
+             VALUES ('knowledge/spec/a', 'file', 'src/a.rs', 'path')",
+            [],
+        )
+        .expect("code link");
+        assert!(listed());
+
+        conn.execute_batch("DROP TABLE knowledge_code_links")
+            .expect("older store");
+        assert_eq!(state(), None);
+        assert_eq!(dump(), before);
     }
 
     #[test]

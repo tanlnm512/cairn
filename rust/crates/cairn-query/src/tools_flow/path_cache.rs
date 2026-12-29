@@ -486,8 +486,12 @@ fn locate_all(
 }
 
 /// Close the path's validity now, linking the successor symbol when one is unambiguous.
-fn expire(conn: &Connection, bundle: &Bundle, mut concept: Concept) {
+fn expire(conn: &Connection, bundle: &Bundle, found: Concept) {
     let Ok(_lock) = bundle.lock() else {
+        return;
+    };
+    // The memory may have gained a link, or moved away, since it was read.
+    let Ok(mut concept) = bundle.read_concept(&found.concept_id) else {
         return;
     };
     let successor = tools_km::resolve_successor(conn, &concept.body);
@@ -786,6 +790,9 @@ pub(crate) fn record(
             concept.extensions.extend([depth]);
         }
     }
+    if let Some(old) = &superseded {
+        tools_km::inherit_accepted_links(bundle, &mut concept, std::slice::from_ref(old))?;
+    }
     let memory = tools_km::store_memory(&mut concept, bundle, "tribal", None, Some(conn))?;
     if let Some(old) = &superseded {
         tools_km::mark_superseded(bundle, old, &memory)?;
@@ -932,6 +939,27 @@ pub fn count_cached_reuse(conn: &Connection, answer: &CachedAnswer) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_expired_path_keeps_a_link_accepted_after_it_was_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let conn =
+            cairn_store::schema::open_initialized(&dir.path().join("store.kg")).expect("store");
+        let bundle = Bundle::new(dir.path().join(".knowledge"));
+        let id = "memory/tribal/path";
+        let file = bundle.root.join(format!("{id}.md"));
+        std::fs::create_dir_all(file.parent().expect("parent")).expect("folder");
+        std::fs::write(&file, "---\ntype: T\n---\n\nbody\n").expect("write");
+        let read_before = bundle.read_concept(id).expect("path");
+        let linked = "---\ntype: T\nrelates_to: knowledge/spec/a\n---\n\nbody\n";
+        std::fs::write(&file, linked).expect("accept");
+
+        expire(&conn, &bundle, read_before);
+
+        let expired = std::fs::read_to_string(&file).expect("read");
+        assert!(expired.contains("knowledge/spec/a"), "{expired}");
+        assert!(expired.contains("valid_until"), "{expired}");
+    }
 
     #[test]
     fn answers_name_backtick_refs_or_listed_symbols() {

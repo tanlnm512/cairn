@@ -1,0 +1,134 @@
+[
+  {
+    "args": [
+      "impact",
+      "send_receipt",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Total impacted: 1\n\nDepth 0 (1):\n  notify_customer                shop/mailer.py  (repo)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "send_receipt",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "notify_customer",
+          "file": "shop/mailer.py",
+          "repo": "repo",
+          "depth": 0
+        }
+      ],
+      "cycles": [],
+      "total": 1,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "format_amount",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Total impacted: 2\n\nDepth 0 (1):\n  send_receipt                   shop/mailer.py  (repo)\n\nDepth 1 (1):\n  notify_customer                shop/mailer.py  (repo)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "format_amount",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "send_receipt",
+          "file": "shop/mailer.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "notify_customer",
+          "file": "shop/mailer.py",
+          "repo": "repo",
+          "depth": 1
+        }
+      ],
+      "cycles": [],
+      "total": 2,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "notify_customer",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No impacted symbols for 'notify_customer'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "notify_customer",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "json": {
+      "impacted": [],
+      "cycles": [],
+      "total": 0,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "no_such_symbol",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No impacted symbols for 'no_such_symbol'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "no_such_symbol",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "json": {
+      "impacted": [],
+      "cycles": [],
+      "total": 0,
+      "truncated": false
+    },
+    "stderr": ""
+  }
+]

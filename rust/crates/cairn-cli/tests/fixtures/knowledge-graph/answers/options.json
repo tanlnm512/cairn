@@ -1,0 +1,5627 @@
+[
+  {
+    "command": "",
+    "usage": "cairn [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": []
+  },
+  {
+    "command": "init",
+    "usage": "cairn init [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WS_ARG>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-build",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "with-hooks",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "index",
+    "usage": "cairn index [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "census",
+    "usage": "cairn census [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "yes",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "build",
+    "usage": "cairn build [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "staging",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "with-closure",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "update",
+    "usage": "cairn update [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "file",
+        "value": "<FILE_PATH>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "diff-ref",
+        "value": "<DIFF_REF>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-decay",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "sync",
+    "usage": "cairn sync [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "import-scip",
+    "usage": "cairn import-scip [OPTIONS] <SCIP_FILE>",
+    "arguments": [
+      "<SCIP_FILE>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "with-closure",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "checkpoint",
+    "usage": "cairn checkpoint [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "embed",
+    "usage": "cairn embed [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "batch-size",
+        "value": "<BATCH_SIZE>",
+        "default": "64",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-reap",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "download-model",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "dataflow",
+    "usage": "cairn dataflow [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "dataflow build",
+    "usage": "cairn dataflow build [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-symbols",
+        "value": "<MAX_SYMBOLS>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "dataflow lookup",
+    "usage": "cairn dataflow lookup [OPTIONS] <SYMBOL>",
+    "arguments": [
+      "<SYMBOL>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "def",
+    "usage": "cairn def [OPTIONS] <SYMBOL>",
+    "arguments": [
+      "<SYMBOL>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "callers",
+    "usage": "cairn callers [OPTIONS] <SYMBOL>",
+    "arguments": [
+      "<SYMBOL>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "fuzzy",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "strict",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "callees",
+    "usage": "cairn callees [OPTIONS] <SYMBOL>",
+    "arguments": [
+      "<SYMBOL>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "fuzzy",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "search",
+    "usage": "cairn search [OPTIONS] <QUERY>",
+    "arguments": [
+      "<QUERY>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "mode",
+        "value": "<MODE>",
+        "default": "hybrid",
+        "possible_values": "hybrid, semantic, keyword"
+      },
+      {
+        "short": null,
+        "long": "scope",
+        "value": "<SCOPE>",
+        "default": "all",
+        "possible_values": "code, docs, memory, all"
+      },
+      {
+        "short": null,
+        "long": "all-stores",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "limit",
+        "value": "<LIMIT>",
+        "default": "20",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "threshold",
+        "value": "<THRESHOLD>",
+        "default": "0.3",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-cache",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "include-callers",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "kind",
+        "value": "<KIND>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tier",
+        "value": "<TIER>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "as-of",
+        "value": "<AS_OF>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "include-superseded",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "grep",
+    "usage": "cairn grep [OPTIONS] <PATTERN>",
+    "arguments": [
+      "<PATTERN>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "i",
+        "long": "ignore-case",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "fixed",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "in",
+        "value": "<PATH_PREFIX>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-hits",
+        "value": "<MAX_HITS>",
+        "default": "256",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "path",
+    "usage": "cairn path [OPTIONS] --from <FROM_PATTERN> --to <TO_PATTERN>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "from",
+        "value": "<FROM_PATTERN>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "to",
+        "value": "<TO_PATTERN>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "fuzzy",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-depth",
+        "value": "<MAX_DEPTH>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "limit",
+        "value": "<LIMIT>",
+        "default": "50",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "impact",
+    "usage": "cairn impact [OPTIONS] <SYMBOL>",
+    "arguments": [
+      "<SYMBOL>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "depth",
+        "value": "<DEPTH>",
+        "default": "10",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "fuzzy",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "strict",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "include-tests",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "guard",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "threshold",
+        "value": "<THRESHOLD>",
+        "default": "100",
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "blast",
+    "usage": "cairn blast [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "base",
+        "value": "<BASE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "format",
+        "value": "<OUTPUT_FORMAT>",
+        "default": "text",
+        "possible_values": "text, markdown, mermaid, json"
+      },
+      {
+        "short": null,
+        "long": "fuzzy",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "output",
+        "value": "<OUTPUT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "deps",
+    "usage": "cairn deps [OPTIONS] <REPO>",
+    "arguments": [
+      "<REPO>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "map",
+    "usage": "cairn map [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-clusters",
+        "value": "<MAX_CLUSTERS>",
+        "default": "16",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-hubs",
+        "value": "<MAX_HUBS>",
+        "default": "3",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-hotspots",
+        "value": "<MAX_HOTSPOTS>",
+        "default": "12",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "tree",
+    "usage": "cairn tree [OPTIONS] <REPO>",
+    "arguments": [
+      "<REPO>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "stats",
+    "usage": "cairn stats [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "context",
+    "usage": "cairn context [OPTIONS] <FILE_PATH>",
+    "arguments": [
+      "<FILE_PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "story",
+    "usage": "cairn story [OPTIONS] [STORY]",
+    "arguments": [
+      "[STORY]"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "file",
+        "value": "<FILE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "entry",
+        "value": "<ENTRY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "entry-id",
+        "value": "<ENTRY_ID>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "candidates",
+        "value": "<CANDIDATES>",
+        "default": "3",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-depth",
+        "value": "<MAX_DEPTH>",
+        "default": "8",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "confirm",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-cache",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-terms",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "recheck",
+        "value": "[<FLOW>]",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "all",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "pack",
+    "usage": "cairn pack [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "task",
+        "value": "<TASK>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "budget",
+        "value": "<BUDGET>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "rationale",
+    "usage": "cairn rationale [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "symbol",
+        "value": "<SYMBOL>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "file",
+        "value": "<FILE_PATTERN>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "review",
+    "usage": "cairn review [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "base",
+        "value": "<BASE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "pre-submit",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "capture-event",
+        "value": "<CAPTURE_EVENT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "gate",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "format",
+        "value": "<OUTPUT_FORMAT>",
+        "default": "text",
+        "possible_values": "text, markdown"
+      },
+      {
+        "short": null,
+        "long": "fuzzy",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "viz",
+    "usage": "cairn viz [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "format",
+        "value": "<FORMAT>",
+        "default": "mermaid",
+        "possible_values": "mermaid, dot, json"
+      },
+      {
+        "short": null,
+        "long": "scope",
+        "value": "<SCOPE>",
+        "default": "symbol",
+        "possible_values": "symbol, module, impact, repo, deps"
+      },
+      {
+        "short": null,
+        "long": "symbol",
+        "value": "<SYMBOL>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "module",
+        "value": "<MODULE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "depth",
+        "value": "<DEPTH>",
+        "default": "3",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "output",
+        "value": "<OUTPUT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "embed",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "export",
+        "value": "<EXPORT_PATH>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge",
+    "usage": "cairn knowledge [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge add",
+    "usage": "cairn knowledge add [OPTIONS] --title <TITLE>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "file",
+        "value": "<FILE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "body",
+        "value": "<BODY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "title",
+        "value": "<TITLE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "type",
+        "value": "<DOC_TYPE>",
+        "default": "spec",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tags",
+        "value": "<TAGS>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "affects",
+        "value": "<AFFECTS>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "affects-modules",
+        "value": "<AFFECTS_MODULES>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "epic",
+        "value": "<EPIC>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "resource",
+        "value": "<RESOURCE>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "description",
+        "value": "<DESCRIPTION>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge import",
+    "usage": "cairn knowledge import [OPTIONS] <DIR_PATH>",
+    "arguments": [
+      "<DIR_PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "type",
+        "value": "<DOC_TYPE>",
+        "default": "spec",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tags",
+        "value": "<TAGS>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "affects",
+        "value": "<AFFECTS>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge ingest",
+    "usage": "cairn knowledge ingest [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "file",
+        "value": "<FILE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dir",
+        "value": "<DIRECTORY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<PATH>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "ingest",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "include-drafts",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "outbox",
+        "value": "<OUTBOX>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge rebuild",
+    "usage": "cairn knowledge rebuild [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge islands",
+    "usage": "cairn knowledge islands [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge related",
+    "usage": "cairn knowledge related [OPTIONS] <DOC_ID>",
+    "arguments": [
+      "<DOC_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge chain",
+    "usage": "cairn knowledge chain [OPTIONS] <DOC_ID>",
+    "arguments": [
+      "<DOC_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge list",
+    "usage": "cairn knowledge list [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "type",
+        "value": "<DOC_TYPE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "status",
+        "value": "<STATUS>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tag",
+        "value": "<TAG>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge embed",
+    "usage": "cairn knowledge embed [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "batch-size",
+        "value": "<BATCH_SIZE>",
+        "default": "64",
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge impact",
+    "usage": "cairn knowledge impact [OPTIONS] <QUERY>",
+    "arguments": [
+      "<QUERY>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "limit",
+        "value": "<LIMIT>",
+        "default": "10",
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge remove",
+    "usage": "cairn knowledge remove [OPTIONS] <DOC_ID>",
+    "arguments": [
+      "<DOC_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge status",
+    "usage": "cairn knowledge status [OPTIONS] <DOC_ID> <NEW_STATUS>",
+    "arguments": [
+      "<DOC_ID>",
+      "<NEW_STATUS>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge export",
+    "usage": "cairn knowledge export [OPTIONS] --out <OUT>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "out",
+        "value": "<OUT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge workflow",
+    "usage": "cairn knowledge workflow [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge workflow add",
+    "usage": "cairn knowledge workflow add [OPTIONS] --title <TITLE>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "title",
+        "value": "<TITLE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "step",
+        "value": "<STEPS_RAW>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "steps-file",
+        "value": "<STEPS_FILE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tags",
+        "value": "<TAGS>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "affects",
+        "value": "<AFFECTS>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "affects-modules",
+        "value": "<AFFECTS_MODULES>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "resource",
+        "value": "<RESOURCE>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge workflow trace",
+    "usage": "cairn knowledge workflow trace [OPTIONS] <REFERENCE>",
+    "arguments": [
+      "<REFERENCE>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "knowledge workflow sync",
+    "usage": "cairn knowledge workflow sync [OPTIONS] [REFERENCE]",
+    "arguments": [
+      "[REFERENCE]"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "all",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-steps",
+        "value": "<MAX_STEPS>",
+        "default": "20",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory",
+    "usage": "cairn memory [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory record",
+    "usage": "cairn memory record [OPTIONS] <MTYPE> <TITLE>",
+    "arguments": [
+      "<MTYPE>",
+      "<TITLE>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "body",
+        "value": "<BODY>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "resource",
+        "value": "<RESOURCE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "confidence",
+        "value": "<CONFIDENCE>",
+        "default": "0.7",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "recurrence-key",
+        "value": "<RECURRENCE_KEY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "stance",
+        "value": "<STANCE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory reflect",
+    "usage": "cairn memory reflect [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory evolve",
+    "usage": "cairn memory evolve [OPTIONS] <MEMORY_PATH>",
+    "arguments": [
+      "<MEMORY_PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "title",
+        "value": "<TITLE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "body",
+        "value": "<BODY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory timeline",
+    "usage": "cairn memory timeline [OPTIONS] <SYMBOL>",
+    "arguments": [
+      "<SYMBOL>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory capture",
+    "usage": "cairn memory capture [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "session-transcript",
+        "value": "<SESSION_TRANSCRIPT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "session-transcript-stdin",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "session-id",
+        "value": "<SESSION_ID>",
+        "default": "hook",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory review",
+    "usage": "cairn memory review [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "keep",
+        "value": "<KEEP>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "drop",
+        "value": "<DROP>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory list",
+    "usage": "cairn memory list [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "tier",
+        "value": "<TIER>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tag",
+        "value": "<TAG>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory stats",
+    "usage": "cairn memory stats [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory digest",
+    "usage": "cairn memory digest [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "limit",
+        "value": "<LIMIT>",
+        "default": "10",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory promote",
+    "usage": "cairn memory promote [OPTIONS] <PATH>",
+    "arguments": [
+      "<PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory decay",
+    "usage": "cairn memory decay [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory embed",
+    "usage": "cairn memory embed [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "batch-size",
+        "value": "<BATCH_SIZE>",
+        "default": "64",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-reap",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory batch-critic",
+    "usage": "cairn memory batch-critic [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory forget",
+    "usage": "cairn memory forget [OPTIONS] <MEMORY_PATH>",
+    "arguments": [
+      "<MEMORY_PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory demote",
+    "usage": "cairn memory demote [OPTIONS] <MEMORY_PATH>",
+    "arguments": [
+      "<MEMORY_PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "tier",
+        "value": "<TIER>",
+        "default": "raw",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory purge",
+    "usage": "cairn memory purge [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "max-days",
+        "value": "<MAX_DAYS>",
+        "default": "90",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "memory consolidate",
+    "usage": "cairn memory consolidate [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki",
+    "usage": "cairn wiki [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki generate",
+    "usage": "cairn wiki generate [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "show-rejections",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "llm",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "pages",
+        "value": "<PAGES>",
+        "default": "10",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "diagrams",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refine-catalog",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "force",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki import",
+    "usage": "cairn wiki import [OPTIONS] <PATH>",
+    "arguments": [
+      "<PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "no-redact",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki show",
+    "usage": "cairn wiki show [OPTIONS] <PAGE_ID>",
+    "arguments": [
+      "<PAGE_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki remove",
+    "usage": "cairn wiki remove [OPTIONS] <PAGE_ID>",
+    "arguments": [
+      "<PAGE_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki status",
+    "usage": "cairn wiki status [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki retry",
+    "usage": "cairn wiki retry [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki export",
+    "usage": "cairn wiki export [OPTIONS] --dir <OUT_DIR>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "dir",
+        "value": "<OUT_DIR>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "force",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "wiki enrich",
+    "usage": "cairn wiki enrich [OPTIONS] [PAGE_ID]",
+    "arguments": [
+      "[PAGE_ID]"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "all",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "compass",
+    "usage": "cairn compass [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "compass generate",
+    "usage": "cairn compass generate [OPTIONS] <MODULE>",
+    "arguments": [
+      "<MODULE>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "use-llm",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "show-rejections",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "compass list",
+    "usage": "cairn compass list [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "compass validate",
+    "usage": "cairn compass validate [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "compass gaps",
+    "usage": "cairn compass gaps [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "compass flow",
+    "usage": "cairn compass flow [OPTIONS] <ENTRY>",
+    "arguments": [
+      "<ENTRY>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "as-workflow",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "max-steps",
+        "value": "<MAX_STEPS>",
+        "default": "20",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "use-llm",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "entry-id",
+        "value": "<ENTRY_ID>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "compass flow-gaps",
+    "usage": "cairn compass flow-gaps [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "min-edges",
+        "value": "<MIN_EDGES>",
+        "default": "5",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "generate",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "limit",
+        "value": "<LIMIT>",
+        "default": "0",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "skill",
+    "usage": "cairn skill [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "skill generate",
+    "usage": "cairn skill generate [OPTIONS] <SELECTORS>...",
+    "arguments": [
+      "<SELECTORS>..."
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "output",
+        "value": "<OUTPUT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "top-k",
+        "value": "<TOP_K>",
+        "default": "20",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "top-n",
+        "value": "<TOP_N>",
+        "default": "5",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "repo",
+        "value": "<REPO>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "polish",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "task",
+    "usage": "cairn task [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "task list",
+    "usage": "cairn task list [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "status",
+        "value": "<STATUS>",
+        "default": null,
+        "possible_values": "pending, in-progress, done, failed, dropped"
+      },
+      {
+        "short": null,
+        "long": "kind",
+        "value": "<KIND>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "kind-prefix",
+        "value": "<KIND_PREFIX>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "task show",
+    "usage": "cairn task show [OPTIONS] <TASK_ID>",
+    "arguments": [
+      "<TASK_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "task claim",
+    "usage": "cairn task claim [OPTIONS] <TASK_ID>",
+    "arguments": [
+      "<TASK_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "as",
+        "value": "<ASSIGNED_TO>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "task complete",
+    "usage": "cairn task complete [OPTIONS] <TASK_ID>",
+    "arguments": [
+      "<TASK_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "result",
+        "value": "<RESULT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "result-file",
+        "value": "<RESULT_FILE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "as",
+        "value": "<CLAIMER>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "task drop",
+    "usage": "cairn task drop [OPTIONS] <TASK_ID>",
+    "arguments": [
+      "<TASK_ID>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "as",
+        "value": "<BY>",
+        "default": "\"\"",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "force",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "term",
+    "usage": "cairn term [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "term add",
+    "usage": "cairn term add [OPTIONS] --code <CODE> <NAME>",
+    "arguments": [
+      "<NAME>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "code",
+        "value": "<CODE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "alias",
+        "value": "<ALIASES>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "meaning",
+        "value": "<MEANING>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "term list",
+    "usage": "cairn term list [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "term remove",
+    "usage": "cairn term remove [OPTIONS] <NAME>",
+    "arguments": [
+      "<NAME>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "validate",
+    "usage": "cairn validate [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "validate-paths",
+    "usage": "cairn validate-paths [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "mark",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "verify",
+    "usage": "cairn verify [OPTIONS] <DOC_PATH>",
+    "arguments": [
+      "<DOC_PATH>"
+    ],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "config",
+    "usage": "cairn config [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "list",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "mcp-config",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "doctor",
+    "usage": "cairn doctor [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "fix",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "status",
+    "usage": "cairn status [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "knowledge",
+        "value": "<KNOWLEDGE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "metrics",
+    "usage": "cairn metrics [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tool",
+        "value": "<TOOL_NAME>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "builds",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "quality",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "contention",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tasks",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "tokens",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "unused",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "report",
+    "usage": "cairn report [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "json",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "out",
+        "value": "<OUT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "connect",
+    "usage": "cairn connect [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "impl",
+        "value": "<IMPL>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "dashboard",
+    "usage": "cairn dashboard [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": "127.0.0.1",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": "8765",
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "serve",
+    "usage": "cairn serve [OPTIONS] [COMMAND]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-write",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "api-key",
+        "value": "<API_KEY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "allow-writes",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "compact",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "serve run",
+    "usage": "cairn serve run [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-write",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "api-key",
+        "value": "<API_KEY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "allow-writes",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "compact",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "serve start",
+    "usage": "cairn serve start [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-write",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "api-key",
+        "value": "<API_KEY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "allow-writes",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "compact",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "serve stop",
+    "usage": "cairn serve stop [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "serve status",
+    "usage": "cairn serve status [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "serve restart",
+    "usage": "cairn serve restart [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "db",
+        "value": "<DB>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "port",
+        "value": "<PORT>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "host",
+        "value": "<HOST>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "read-write",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "api-key",
+        "value": "<API_KEY>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "allow-writes",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "compact",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "hooks",
+    "usage": "cairn hooks [OPTIONS] <COMMAND>",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "hooks install",
+    "usage": "cairn hooks install [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "hooks uninstall",
+    "usage": "cairn hooks uninstall [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "install-agents",
+    "usage": "cairn install-agents [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "client",
+        "value": "<CLIENTS>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "scope",
+        "value": "<SCOPE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "force",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "git-hooks",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "y",
+        "long": "yes",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "refresh",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "all-workspaces",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "copy",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "uninstall-agents",
+    "usage": "cairn uninstall-agents [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "client",
+        "value": "<CLIENTS>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "scope",
+        "value": "<SCOPE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "uninstall",
+    "usage": "cairn uninstall [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": null,
+        "long": "full",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "agents-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "hooks-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "graph-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "package-only",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "client",
+        "value": "<CLIENTS>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "scope",
+        "value": "<SCOPE>",
+        "default": "workspace",
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "workspace",
+        "value": "<WORKSPACE>",
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "dry-run",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "y",
+        "long": "yes",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "upgrade",
+    "usage": "cairn upgrade [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "check",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      },
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  },
+  {
+    "command": "version",
+    "usage": "cairn version [OPTIONS]",
+    "arguments": [],
+    "options": [
+      {
+        "short": null,
+        "long": "color",
+        "value": "<WHEN>",
+        "default": "auto",
+        "possible_values": "auto, always, never"
+      },
+      {
+        "short": "h",
+        "long": "help",
+        "value": null,
+        "default": null,
+        "possible_values": null
+      }
+    ]
+  }
+]

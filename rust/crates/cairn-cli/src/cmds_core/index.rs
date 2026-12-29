@@ -18,8 +18,9 @@ use super::build_update::{
     record_full_build, refresh_flow_skills, register_default_store, resolved_share,
 };
 use super::init_config::default_workspace;
-use super::shared::{command_error, default_db, fmt_int};
+use super::shared::{command_error, conn_store_workspace, default_db, fmt_int};
 use crate::cli_rows::{GraphStats, get_stats};
+use crate::link_update::{self, Event};
 use crate::rail::{self, Rail};
 use crate::store_paths;
 
@@ -57,11 +58,13 @@ pub(super) fn index(args: IndexArgs) -> ExitCode {
 
     register_default_store(&workspace, &db);
     record_full_build(&db, started, &indexed.summary, &indexed.timings);
-    refresh_flow_skills(
-        &root,
-        &db,
-        &crate::cmds_knowledge::knowledge_default_for(args.db.as_deref()),
-        None,
+    let knowledge = crate::cmds_knowledge::knowledge_default_for(args.db.as_deref());
+    refresh_flow_skills(&root, &db, &knowledge, None);
+    link_update::after(
+        Event::CodeChanged,
+        Path::new(&db),
+        &knowledge,
+        Path::new(&conn_store_workspace(&db)),
     );
     ExitCode::SUCCESS
 }

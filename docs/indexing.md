@@ -123,7 +123,8 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
 9. **Persist** — a full build always writes into a fresh staged store
    (`<db>.tmp`) and atomically swaps it in under the build lock, carrying
    the telemetry tables and the vectors of documents, knowledge and memories
-   across; `--staging` only adds the before-swap hook
+   across (the [links of entries](#links-of-entries) are updated after the
+   swap); `--staging` only adds the before-swap hook
    (empty-build refusal, closure with `--with-closure`, checkpoint) and
    cannot be combined with `--repo`. A `build_runs` row records timings
    and resolution stats.
@@ -276,6 +277,25 @@ error instead (exit 1).
   tables and the vectors of documents, knowledge and memories. Code vectors of
   an older index are dropped, with one line on stderr. If the build fails, the
   old index stays as it was.
+
+## Links of entries
+
+Documents, knowledge documents and memories are
+[linked](cli-reference.md#the-knowledge-graph) to the files and symbols their
+text names, so a change of the code can change the links. `init` (when it
+builds), `index`, `build` (also `--repo`), `update` (also `--file`), `sync` and
+the refresh before a query therefore update them after the graph, when the
+build lock is released. `sync` does so also when no file changed, which picks up
+entry files edited by hand.
+
+- The update first compares the entry files and the indexed files with what the
+  stored links were computed from; with no difference it writes nothing.
+  Otherwise it computes all links again, so the result is the one
+  `cairn knowledge rebuild` gives: a link to a renamed or removed symbol ends,
+  and a name that becomes unique, or stops being unique, gains or loses its
+  link.
+- A failure is a warning. The index stays updated, the exit code is unchanged
+  and the next `sync` tries again. Under `CAIRN_READ_ONLY` nothing is updated.
 
 ## What agents should know about resolution labels
 

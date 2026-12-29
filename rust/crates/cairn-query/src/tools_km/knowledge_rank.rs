@@ -263,10 +263,7 @@ fn find_related(
 ) -> Result<Vec<(String, f64, Concept)>, ToolError> {
     let mut related = Vec::new();
     let mut seen = HashSet::new();
-    for (cid, kind) in neighbors_or_empty(conn, bundle, parent_id) {
-        if kind != "extracted" && kind != "derived" {
-            continue;
-        }
+    for cid in declared_neighbors(conn, bundle, parent_id) {
         if seen.contains(&cid)
             || already_in_results.contains(&cid)
             || scored.iter().any(|(_, c, _)| *c == cid)
@@ -292,31 +289,28 @@ fn find_related(
     Ok(related)
 }
 
-fn neighbors_or_empty(
-    conn: &Connection,
-    bundle: &Bundle,
-    parent_id: &str,
-) -> Vec<(String, String)> {
+// Declared links between knowledge documents only, so other graph links never change search.
+fn declared_neighbors(conn: &Connection, bundle: &Bundle, parent_id: &str) -> Vec<String> {
     let normalized = normalize_doc_id(bundle, parent_id);
     let mut out = Vec::new();
     for (column, other) in [("doc_id", "related_id"), ("related_id", "doc_id")] {
         let sql = format!(
-            "SELECT {other}, kind FROM knowledge_edges WHERE {column} = ? ORDER BY {other}"
+            "SELECT {other} FROM knowledge_edges WHERE {column} = ? AND kind = 'extracted' \
+             AND provenance IN ('declared', 'frontmatter:relates_to') \
+             AND {other} LIKE 'knowledge/%' ORDER BY {other}"
         );
-        let rows: Vec<(String, String)> = match conn.prepare(&sql).and_then(|mut stmt| {
-            stmt.query_map(rusqlite::params![normalized], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })?
-            .collect()
+        let rows: Vec<String> = match conn.prepare(&sql).and_then(|mut stmt| {
+            stmt.query_map(rusqlite::params![normalized], |r| r.get(0))?
+                .collect()
         }) {
             Ok(rows) => rows,
             Err(_) => return out,
         };
-        for (cid, kind) in rows {
+        for cid in rows {
             if bundle.read_concept(&cid).is_err() {
                 continue; // deleted between rebuilds: never a phantom neighbor
             }
-            out.push((cid, kind));
+            out.push(cid);
         }
     }
     out

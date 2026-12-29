@@ -11,11 +11,11 @@ server. SKILL.md keeps only a name index — come here for the details.
 
 `name` takes one symbol or a comma-separated list; `names` takes a JSON array for batch lookup. Both may be given and are merged and de-duplicated; one of them is required.
 
-- `explore(query)` -- **Recommended first call.** Starts from the word search over code (as `search` with `scope="code"`), then adds 1-hop AST callers/callees and the blast radius in one call
+- `explore(query)` -- **Recommended first call.** Starts from the word search over code (as `search` with `scope="code"`), then adds 1-hop AST callers/callees and the blast radius in one call. Its `Knowledge` part lists the entries linked to the matched symbols and their files
 - `find_definition(name | names, limit=50)` -- Where a symbol is defined (file:line, kind, qualified name). Use it to resolve an ambiguous name before `get_callers`/`impact_analysis`; use `search(pattern, scope="code", mode="keyword")` for wildcard discovery.
 - `get_callers(name | names, fuzzy=false, limit=200, compact=false)` -- Direct callers (one hop); use `impact_analysis` for the transitive blast radius. Precise by default, then an `Inferred` section with calls through an interface or abstract class; fuzzy re-enables name-only matching. `compact=true` groups callers under file headers to reduce tokens.
 - `get_callees(name | names, fuzzy=false, limit=200, compact=false)` -- Direct callees (one hop); use `trace_flow` for ordered execution from an entry point. Precise drops stdlib/external; fuzzy includes them. `compact=true` groups callees under file headers to reduce tokens.
-- `impact_analysis(name | names, depth=3, fuzzy=false, limit=500)` -- Transitive callers: what breaks if this changes (within one repo; its `Cross-repo:` line names dependent repos, and `cross_repo_deps` maps them when several repos are indexed; skip for leaf functions, use `get_callers`). Its `Inferred` section names symbols that reach this one only through an interface or abstract class. For a collision-guarded or precomputed-dataflow answer use the CLI instead: `cairn impact <symbol> --guard`, `cairn dataflow lookup <symbol>`. See `references/golden-rules.md` Rule 6 before calling this on a common/lifecycle name.
+- `impact_analysis(name | names, depth=3, fuzzy=false, limit=500)` -- Transitive callers: what breaks if this changes (within one repo; its `Cross-repo:` line names dependent repos, and `cross_repo_deps` maps them when several repos are indexed; skip for leaf functions, use `get_callers`). Its `Inferred` section names symbols that reach this one only through an interface or abstract class. Its `Knowledge` section lists the documents and decisions linked to the symbol asked for or its file. For a collision-guarded or precomputed-dataflow answer use the CLI instead: `cairn impact <symbol> --guard`, `cairn dataflow lookup <symbol>`. See `references/golden-rules.md` Rule 6 before calling this on a common/lifecycle name.
 - `repo_map()` -- Deterministic repository orientation map with directory clusters, counts, hubs, hotspots, and dropped counts.
 - `file_api(path)` -- Body-free symbol records for one indexed file. A null signature means no signature signal was stored.
 - `cross_repo_deps(repo, limit=50)` -- Cross-repo dependency map
@@ -24,7 +24,7 @@ server. SKILL.md keeps only a name index — come here for the details.
 
 ## Layer 2: Knowledge Base + Compass
 
-Search wiki and compass pages and imported documents (pages imported with `cairn wiki import`) with `search(query, scope="docs")`.
+Search wiki and compass pages and imported documents (pages imported with `cairn knowledge import`) with `search(query, scope="docs")`.
 
 - `get_compass(module)` -- Get navigation guide for a module
 - `wiki_read(page, section?)` -- Read one imported document page: its table of contents and text, or one section named by its heading path (as a `search` docs hit names it). Cut at 16,000 characters with a notice naming the sections to continue with. Read-only.
@@ -50,4 +50,4 @@ Search knowledge documents with `search(query, scope="docs")`.
 - `knowledge_status(doc_id, new_status)` -- Update doc_status (active → superseded → archived)
 - `trace_workflow(ref)` -- Trace ordered procedural workflow steps referenced by a knowledge doc
 
-Deleting a document (`cairn knowledge remove <doc_id>`), importing documents (`cairn wiki import <path>`) and planning the wiki (`cairn wiki generate --llm`) are CLI-only.
+Deleting a document (`cairn knowledge remove <doc_id>`), importing documents (`cairn knowledge import <path>`), reading an entry's neighbours (`cairn knowledge related <entry>`), suggesting and reviewing links (`cairn knowledge suggest` / `review`; only the user decides what is accepted or dropped) and planning the wiki (`cairn wiki generate --llm`) are CLI-only.

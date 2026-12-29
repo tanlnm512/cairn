@@ -11,8 +11,10 @@ use super::compass_flow::{
     coverage_resource, flow_name_files, flow_same_file_ids, flow_to_workflow, gather_flow_facts,
 };
 use super::concept::{Concept, str_of};
-use super::knowledge_docs::{add_document, get_document, list_documents, normalize_doc_id};
-use super::memory::set_ext;
+use super::knowledge_docs::{
+    add_document, delete_doc_vectors, get_document, list_documents, normalize_doc_id,
+};
+use super::memory::{set_ext, take_ext};
 use super::refs::{file_exists, symbol_exists, symbol_exists_in_file};
 use super::util::{ToolError, err, slugify, strip_private_data, ys};
 
@@ -462,6 +464,10 @@ pub fn sync_workflow_opts(
     if write {
         let _lock = bundle.lock()?;
         let mut ext = concept.extensions.clone();
+        // A link may have been accepted while the flow was traced.
+        if let Ok(current) = bundle.read_concept(&concept.concept_id) {
+            take_ext(&mut ext, &current, "relates_to");
+        }
         set_ext(&mut ext, "steps", flow_steps_yaml(&redacted));
         let title = concept
             .title
@@ -481,12 +487,10 @@ pub fn sync_workflow_opts(
             ..Default::default()
         };
         bundle.write_concept(&mut updated)?;
-        if let Err(e) = conn.execute(
-            "DELETE FROM knowledge_embeddings WHERE doc_id = ?",
-            rusqlite::params![norm_cid],
-        ) && !e.to_string().contains("no such table")
+        if let Err(e) = delete_doc_vectors(conn, &norm_cid)
+            && !e.0.contains("no such table")
         {
-            return Err(ToolError(e.to_string()));
+            return Err(e);
         }
     }
     Ok(Some(WorkflowSyncResult {

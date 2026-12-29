@@ -9,7 +9,7 @@
    the related CLI and the detail panels report).
 
    Rendering model (the /graph machinery, edge-centric):
-   - Edge styling encodes trust: kind extracted / derived render solid,
+   - Edge styling encodes trust: kind extracted renders solid,
      kind inferred renders dashed — the low-trust critic-approved links
      are distinguishable at a glance, and every edge's tooltip names its
      relation + kind. Colors resolve through the shared getComputedStyle
@@ -61,12 +61,11 @@
 
   /* ---- Edge styling: kind -> token + dash ---- */
 
-  /* Extracted (author-declared) reads strongest, derived (computed
-     overlap) recedes, inferred (critic-approved LLM) wears the warning
-     token AND the dash — trust maps to visual weight. */
+  /* Extracted (author-declared) reads strongest, inferred (critic-approved
+     LLM) wears the warning token AND the dash — trust maps to visual
+     weight. */
   var KIND_TOKENS = {
     extracted: "--text-2",
-    derived: "--text-3",
     inferred: "--warn"
   };
   function kindColor(kind) {

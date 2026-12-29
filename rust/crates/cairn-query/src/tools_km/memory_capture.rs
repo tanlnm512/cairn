@@ -8,6 +8,8 @@ use yaml_rust2::Yaml;
 
 use super::bundle::Bundle;
 use super::concept::{Concept, str_of};
+use super::entries::inherit_accepted_links;
+use super::link_review::LinkReview;
 use super::memory::{
     append_promotion, create_memory, get_memory, is_pending, rel_cid, set_ext, store_memory,
     tier_for_score,
@@ -125,7 +127,27 @@ pub(crate) fn mark_superseded(
         Yaml::Boolean(false),
     );
     set_ext(&mut old.extensions, "memory_superseded_by", ys(new_id));
-    bundle.write_concept(&mut old)
+    bundle.write_concept(&mut old)?;
+    move_review_pairs(bundle, &rel_cid(bundle, old_id), new_id)
+}
+
+/// Waiting and dropped pairs of a replaced memory follow its successor.
+pub(super) fn move_review_pairs(
+    bundle: &Bundle,
+    old_id: &str,
+    new_id: &str,
+) -> Result<(), ToolError> {
+    // The successor is stored already, so a list that cannot be read must not fail the write.
+    match LinkReview::load(bundle) {
+        Ok(mut review) => {
+            review.rename(old_id, new_id);
+            review.save(bundle)
+        }
+        Err(e) => {
+            eprintln!("Warning: {e}");
+            Ok(())
+        }
+    }
 }
 
 /// Create, score, redact, and store a memory; supersede only an explicit
@@ -195,6 +217,9 @@ pub fn capture_memory(
     }
     if superseded_id.is_some() {
         append_promotion(&mut concept, "supersede", signals["score"]);
+    }
+    if let Some(old_id) = &superseded_id {
+        inherit_accepted_links(bundle, &mut concept, std::slice::from_ref(old_id))?;
     }
     let path = store_memory(&mut concept, bundle, &tier, None, Some(conn))?;
 

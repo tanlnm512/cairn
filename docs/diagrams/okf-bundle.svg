@@ -47,7 +47,7 @@
 
         <!-- arrow labels -->
         <rect x="238" y="316" width="52" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="264" y="325" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">DOC LINKS</text>
+        <text x="264" y="325" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ENTRY LINKS</text>
         <rect x="168" y="348" width="40" height="12" rx="2" fill="#f5f5f5"/>
         <text x="188" y="357" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REBUILD</text>
         <rect x="522" y="348" width="80" height="12" rx="2" fill="#f5f5f5"/>
@@ -75,8 +75,8 @@
         <rect x="244" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="252" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="266" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
-        <text x="316" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">wiki/pages/</text>
-        <text x="316" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">promoted pages</text>
+        <text x="316" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">wiki/</text>
+        <text x="316" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">documents · pages</text>
 
         <rect x="408" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
         <rect x="408" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
@@ -105,7 +105,7 @@
         <rect x="88" y="446" width="28" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="102" y="455" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SQL</text>
         <text x="200" y="471" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.kg tables</text>
-        <text x="200" y="485" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">knowledge_embeddings · edges · doc_refs</text>
+        <text x="200" y="485" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">knowledge_embeddings · edges · code_links</text>
 
         <rect x="360" y="440" width="240" height="56" rx="6" fill="#f5f5f5"/>
         <rect x="360" y="440" width="240" height="56" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>

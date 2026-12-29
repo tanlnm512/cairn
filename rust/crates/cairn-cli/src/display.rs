@@ -5,6 +5,9 @@ use std::sync::OnceLock;
 
 use clap::ValueEnum;
 
+pub use crate::env_vars::env_flag;
+use crate::env_vars::env_value;
+
 pub const RESET: &str = "\x1b[0m";
 pub const SUCCESS: &str = "\x1b[1;32m"; // bold green
 pub const WARNING: &str = "\x1b[1;33m"; // bold yellow
@@ -51,23 +54,6 @@ pub fn resolve_color_mode(mode: ColorMode, tty: bool) -> bool {
             tty,
         ),
     }
-}
-
-fn env_value(key: &str) -> Option<String> {
-    std::env::var_os(key).map(|v| v.to_string_lossy().into_owned())
-}
-
-/// The affirmative env values: 1/true/yes/on, case-insensitive and trimmed.
-pub fn env_flag_value(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "1" | "true" | "yes" | "on"
-    )
-}
-
-/// True when `key` is set to an affirmative value (see [`env_flag_value`]).
-pub fn env_flag(key: &str) -> bool {
-    env_value(key).is_some_and(|value| env_flag_value(&value))
 }
 
 /// Precedence: NO_COLOR (non-empty) > CLICOLOR_FORCE (non-empty, != 0) > CLICOLOR=0 > tty.
@@ -317,16 +303,6 @@ mod tests {
         assert_eq!(ColorMode::parse_value("Never"), Some(ColorMode::Never));
         assert_eq!(ColorMode::parse_value("bogus"), None);
         assert_eq!(ColorMode::parse_value(""), None);
-    }
-
-    #[test]
-    fn env_flag_value_accepts_the_affirmative_spellings() {
-        for value in ["1", "true", "TRUE", "Yes", " on ", "ON"] {
-            assert!(env_flag_value(value), "{value:?}");
-        }
-        for value in ["", " ", "0", "false", "no", "off", "y", "enabled"] {
-            assert!(!env_flag_value(value), "{value:?}");
-        }
     }
 
     #[test]

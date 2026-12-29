@@ -1,13 +1,15 @@
 //! `cairn wiki` commands.
 
-use super::helpers::{cli_err, open_db_read_only, open_db_reader, resolve_bundle, resolve_lenient};
+use super::helpers::{
+    cli_err, knowledge_bundle, open_db_read_only, open_db_reader, resolve_lenient,
+};
 use super::wiki_documents::document_status_line;
 use crate::store_paths::resolve_store;
 use cairn_query::tasks;
 use cairn_query::textfmt::title_bool;
 use cairn_query::tools_wiki::{self, PipelineError};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 const WRITE_FAILED_MSG: &str = "failed to write the wiki manifest; queued tasks are not recorded";
@@ -36,8 +38,7 @@ pub(super) fn wiki_generate(
     force: bool,
 ) -> ExitCode {
     let paths = resolve_store(None);
-    let knowledge_path = knowledge.map_or_else(|| paths.knowledge.clone(), PathBuf::from);
-    let bundle = resolve_bundle(&knowledge_path);
+    let bundle = knowledge_bundle(knowledge, db);
     let conn = match open_db_reader(db) {
         Ok(conn) => conn,
         Err(code) => return code,
@@ -281,8 +282,7 @@ fn wiki_total_state(state: &str) -> &str {
 
 pub(super) fn wiki_status(repo: Option<&str>, knowledge: Option<&str>) -> ExitCode {
     let paths = resolve_store(None);
-    let knowledge_path = knowledge.map_or_else(|| paths.knowledge.clone(), PathBuf::from);
-    let bundle = resolve_bundle(&knowledge_path);
+    let bundle = knowledge_bundle(knowledge, None);
     let manifest = match tools_wiki::load_manifest(&bundle) {
         Ok(manifest) => manifest,
         Err(PipelineError::Manifest(msg)) => return manifest_error_exit(&msg),
@@ -361,8 +361,7 @@ pub(super) fn wiki_status(repo: Option<&str>, knowledge: Option<&str>) -> ExitCo
 }
 
 pub(super) fn wiki_retry(repo: Option<&str>, knowledge: Option<&str>) -> ExitCode {
-    let knowledge_path = knowledge.map_or_else(|| resolve_store(None).knowledge, PathBuf::from);
-    let bundle = resolve_bundle(&knowledge_path);
+    let bundle = knowledge_bundle(knowledge, None);
     let outcome = match tools_wiki::retry_failed_pages(&bundle, repo) {
         Ok(outcome) => outcome,
         Err(PipelineError::Manifest(msg)) => return manifest_error_exit(&msg),
@@ -424,8 +423,7 @@ pub(super) fn wiki_export(out_dir: &str, force: bool, knowledge: Option<&str>) -
         );
         return ExitCode::FAILURE;
     }
-    let knowledge_path = knowledge.map_or_else(|| resolve_store(None).knowledge, PathBuf::from);
-    let bundle = resolve_bundle(&knowledge_path);
+    let bundle = knowledge_bundle(knowledge, None);
     let manifest = match tools_wiki::load_manifest(&bundle) {
         Ok(manifest) => manifest,
         Err(PipelineError::Manifest(msg)) => return manifest_error_exit(&msg),
@@ -472,8 +470,7 @@ pub(super) fn wiki_enrich(
         eprintln!("Enrich one PAGE_ID or --all.");
         return ExitCode::FAILURE;
     }
-    let knowledge_path = knowledge.map_or_else(|| resolve_store(None).knowledge, PathBuf::from);
-    let bundle = resolve_bundle(&knowledge_path);
+    let bundle = knowledge_bundle(knowledge, None);
     if let Err(PipelineError::Manifest(msg)) = tools_wiki::load_manifest(&bundle) {
         return manifest_error_exit(&msg);
     }

@@ -128,13 +128,13 @@ rust/crates/
   cairn-embed/                 lib.rs · http.rs · embed_native.rs
   cairn-parse/                 registry.rs · model.rs · parser_{script,jvm,apple,web,sys}.rs · generic.rs
   cairn-query/                 tools_{nav,search,flow,repo,federation,km,wiki}.rs · word_search.rs · graph.rs · blast.rs
-                               tasks.rs · ingest.rs · review.rs · skillgen.rs
-                               (graph, tasks, ingest and tools_km keep their code in <name>/)
+                               tasks.rs · ingest.rs · review.rs · skillgen.rs · entry_links.rs
+                               (graph, tasks, ingest, tools_km and entry_links keep their code in <name>/)
   cairn-build/                 scanner.rs · builder.rs · resolver.rs · incremental.rs · closure.rs
                                embeddings.rs · embed_pass.rs · dataflow.rs · scip/
   cairn-daemon/                server.rs · tools.rs · lifecycle.rs · auth.rs · conn_pool.rs · healthz.rs
   cairn-cli/                   cli.rs · help.rs · cmds_{core,knowledge,system,lifecycle,doctor,serve,connect,agents,dashboard}.rs
-                               dashboard/ · agent_install.rs · agent_hooks.rs · pack.rs
+                               dashboard/ · agent_install.rs · agent_hooks.rs · pack.rs · link_update.rs
                                (cmds_core, cmds_knowledge, cmds_lifecycle, cmds_doctor and agent_install keep their code in <name>/)
   xtask/                       repo gates, replay oracles, version bump
 rust/vendor/                   tree-sitter-dart · sqlite-vec (patched)
@@ -155,7 +155,7 @@ Roughly 108 000 lines of Rust; `cairn-cli` (35 k), `cairn-query` (31 k) and `cai
 | F1 | Graph indexing / build | CLI `index` `census` `build` `update` `import-scip` `sync` | `cairn-build` (scanner, builder, resolver, incremental, closure, scip), `cairn-parse` | `.kg` core tables, staged swap |
 | F2 | Graph query & navigation | MCP nav/flow tools + ~19 CLI commands | `cairn-query` (`tools_nav`, `tools_flow`, `graph`, `blast`, `review`) | `symbols`, `edges`, `transitive_edges`, `dataflow` |
 | F3 | Search & embeddings | MCP `search` + CLI `search` `embed` | `search` (one ranking path over every layer), `word_search`, `tools_documents`, `cairn-build::embed_pass` | `symbols` (code, by words); `document_embeddings`, `knowledge_embeddings`, `memory_embeddings` |
-| F4 | Knowledge & compass | MCP `knowledge_*` `get_compass` + CLI `knowledge` `compass` | `tools_km`, `ingest`, `skillgen` | `.knowledge/` + `knowledge_*` tables |
+| F4 | Knowledge & compass | MCP `knowledge_*` `get_compass` + CLI `knowledge` `compass` | `tools_km`, `entry_links`, `ingest`, `skillgen` | `.knowledge/` + `knowledge_*` tables |
 | F5 | Wiki via LLM task queue | CLI `wiki` `task` | `tools_wiki`, `tasks` | `.knowledge/_tasks/`, `.knowledge/wiki/` |
 | F6 | Memory lifecycle | MCP `record_memory` + `search` scope memory + CLI `memory *` | `tools_km` (memory), `agent_hooks` | `.knowledge/memory/{raw,drafts,tribal,archived}` |
 | F7 | Federation & cross-repo | MCP `search` `all_stores` `cross_repo_deps` + CLI `search --all-stores` `deps` | `search::stores`, `tools_federation`, `graph::cross_repo` | `workspaces.json` + each store read-only |
@@ -348,12 +348,17 @@ flowchart LR
     E --> DF["dataflow.rs<br/>per-public-symbol impact<br/>capped at 2000 symbols"]
     DF --> DT[("dataflow<br/>within_repo · cross_repo")]
     TE -- "O(1) multi-hop fast path<br/>(fresh marker + recorded depth)" --> IMP["impact_analysis"]
+    KF[(".knowledge/ entry files<br/>+ files · symbols tables")] --> EL["entry_links<br/>names → indexed code"]
+    EL --> CL[("knowledge_code_links<br/>entry → symbol · file · folder")]
+    CL -- "Knowledge part" --> IMP
     DT -- "CLI collision-guard fallback" --> IMP
 ```
 
-None of these is produced by a plain build. The closure lands only through the `--staging` before-swap hook (with `--with-closure`) or `cairn closure`; dataflow via `cairn dataflow build`. Every derived index keeps its staleness in `closure_state`, and its readers refuse the fast path while the marker reads stale.
+Neither is produced by a plain build. The closure lands only through the `--staging` before-swap hook (with `--with-closure`) or `cairn closure`; dataflow via `cairn dataflow build`. Both keep their staleness in `closure_state`, and their readers refuse the fast path while the marker reads stale.
 
-Source: `rust/crates/cairn-build/src/{closure,dataflow}.rs`, `docs/indexing.md`.
+The links from knowledge entries to code are a third derived index, and it needs no extra command: `index`, `build`, `update` and `sync` recompute `knowledge_code_links` when the entry files or the code index changed, and the `entry_links` row in `schema_meta` tells whether they did. `impact_analysis` and `explore` read it for their Knowledge part.
+
+Source: `rust/crates/cairn-build/src/{closure,dataflow}.rs`, `rust/crates/cairn-query/src/entry_links/update.rs`, `docs/indexing.md`.
 
 ---
 
@@ -463,7 +468,7 @@ Source: `rust/crates/cairn-store/src/schema.rs`.
 erDiagram
     OKF_CONCEPT ||--o{ KNOWLEDGE_EMBEDDINGS : doc_id
     OKF_CONCEPT ||--o{ KNOWLEDGE_EDGES : doc_id
-    OKF_CONCEPT ||--o{ KNOWLEDGE_DOC_REFS : doc_id
+    OKF_CONCEPT ||--o{ KNOWLEDGE_CODE_LINKS : doc_id
     MEMORY_CONCEPT ||--o{ MEMORY_EMBEDDINGS : doc_id
     MEMORY_CONCEPT ||--o{ MEMORY_REFS : memory_path
     MEMORY_CONCEPT ||--o{ MEMORY_VALIDITY : concept_id
@@ -478,14 +483,16 @@ erDiagram
         text doc_id PK
         text related_id PK
         text relation PK
-        text kind "extracted inferred derived"
-        text provenance
+        text kind "extracted inferred"
+        text provenance "origin of the link"
     }
-    KNOWLEDGE_DOC_REFS {
+    KNOWLEDGE_CODE_LINKS {
         text doc_id PK
-        text ref PK "a file or symbol in the graph"
-        text ref_kind "file or symbol"
-        int verified
+        text target_kind PK "symbol file folder"
+        text path PK "from the workspace"
+        text name PK "qualified name of a symbol"
+        int line
+        text origin
     }
     MEMORY_REFS {
         text id PK
@@ -515,9 +522,9 @@ erDiagram
     }
 ```
 
-Not drawn as entities because they are single-row or standalone bookkeeping: `SCHEMA_META` (applied migrations, mirrored in `PRAGMA user_version`), `CLOSURE_STATE` (`stale` and `depth` markers for the derived indexes), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`).
+Not drawn as entities because they are single-row or standalone bookkeeping: `SCHEMA_META` (applied migrations, mirrored in `PRAGMA user_version`, and the `entry_links` state row), `CLOSURE_STATE` (`stale` and `depth` markers for the derived indexes), `MEMORY_FAILURE_SIGNATURES` (recurrence gate for `--recurrence-key`).
 
-A rule that explains several of these: **the frontmatter is the durable record, the `knowledge_*` and memory tables are rebuildable indexes**. `cairn knowledge rebuild` regenerates them from the bundle; `memory_refs` and `tool_metrics` / `events` / `build_runs` are local, best-effort telemetry that survives a rebuild's atomic swap.
+A rule that explains several of these: **the frontmatter is the durable record, the `knowledge_*` and memory tables are rebuildable indexes**. the link tables are computed from the entry files and the code index, and `cairn knowledge rebuild` recomputes them; `memory_refs` and `tool_metrics` / `events` / `build_runs` are local, best-effort telemetry that survives a rebuild's atomic swap.
 
 Source: `rust/crates/cairn-store/src/schema.rs`, `docs/architecture.md`.
 
@@ -529,9 +536,9 @@ Source: `rust/crates/cairn-store/src/schema.rs`, `docs/architecture.md`.
 | Type links | `type_facts` `routes` `inferred_links` | TypeScript and JavaScript: declared types per file, NestJS routes, calls through an interface or abstract class |
 | Search | `symbols_fts` | FTS5 over symbols (trigger-synced) |
 | Vectors | `document_embeddings` `knowledge_embeddings` `memory_embeddings` | dense vectors of documents, knowledge and memories |
-| Unused | `embeddings` `embeddings_mv` `term_df` | kept in the schema; empty after a full build |
+| Unused | `embeddings` `embeddings_mv` `term_df` `knowledge_doc_refs` | kept in the schema, not filled by a full build |
 | Derived | `transitive_edges` `dataflow` `rationale` | closure, precomputed impact, marker-comment records |
-| Knowledge links | `knowledge_edges` `knowledge_doc_refs` | doc ↔ doc and doc → code, rebuilt from frontmatter |
+| Knowledge links | `knowledge_edges` `knowledge_code_links` | entry ↔ entry and entry → symbol, file or folder, computed from the entry files and the code index |
 | Memory bookkeeping | `memory_refs` `memory_validity` `memory_failure_signatures` | per-session reference credit, bi-temporal validity, failure signatures |
 | Ops / telemetry | `build_runs` `tool_metrics` `events` `skipped_files` `parse_errors` `repo_build_state` `schema_meta` `closure_state` | build history, tool health, degradation events, skip and error audits |
 
@@ -550,14 +557,17 @@ Source: `rust/crates/cairn-store/src/schema.rs`.
     .kg.probe                     freshness-probe debounce stamp (2 s)
     scip/<lang>.scip              generated SCIP index cache
     .knowledge/                   the OKF bundle
+      knowledge/                  knowledge documents
+        link-review.json          suggested links, waiting or dropped
       compass/                    module navigation guides
       wiki/                       promoted Wiki-Article pages
+      wiki/documents/             imported documents
       memory/{raw,drafts,tribal,archived}/
       _wiki/manifest.json         wiki pipeline intent (never the record of what exists)
       _tasks/                     task + result concepts of the LLM task queue
 ```
 
-Which store a command uses: `--workspace` → `CAIRN_WORKSPACE` → the nearest registered ancestor of the cwd → the cwd; `CAIRN_DB` / `CAIRN_KNOWLEDGE` override the two files inside it, and `--db` wins over everything in-process.
+Which store a command uses: `--workspace` → `CAIRN_WORKSPACE` → the nearest registered ancestor of the cwd → the cwd; `CAIRN_DB` / `CAIRN_KNOWLEDGE` override the two files inside it, and `--db` wins over `CAIRN_DB`. A command's knowledge folder is `--knowledge`, else `CAIRN_KNOWLEDGE`, else the `.knowledge` beside `--db`, else the store's.
 
 Source: `docs/architecture.md`, `rust/crates/cairn-cli/src/store_paths.rs`, `rust/crates/cairn-store/src/paths.rs`, `rust/crates/cairn-build/src/scip/mod.rs`.
 
@@ -621,6 +631,7 @@ flowchart LR
         FED["tools_federation.rs<br/>registry walk · store classification"]
         KM["tools_documents/ · tools_km/<br/>passages · knowledge docs · memories"]
         BLAST["blast.rs<br/>diff-seeded blast radius"]
+        LINKS["entry_links/read.rs<br/>entries linked to code"]
         GREP["grep.rs<br/>regex over indexed files,<br/>grouped by innermost symbol"]
     end
 
@@ -633,7 +644,7 @@ flowchart LR
         VIZ["viz builders<br/>symbol · impact · module · repo · deps"]
     end
 
-    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · routes · inferred_links")]
+    T[(".kg tables<br/>symbols · files · edges · imports · transitive_edges<br/>dataflow · routes · inferred_links · knowledge_code_links")]
 
     MCP & CLI --> NAV & FLOW & UNI & REPO
     CLI --> BLAST & GREP
@@ -643,6 +654,10 @@ flowchart LR
     NAV --> DEF & CALL & IMP
     FLOW --> CALL & IMP & TR & XR & VIZ
     FLOW -- "explore" --> SRCH
+    FLOW -- "explore: Knowledge" --> LINKS
+    MCP & CLI -- "impact: Knowledge" --> LINKS
+    DASH --> LINKS
+    LINKS --> T
     UNI -- "code layer" --> SRCH
     UNI -- "all stores" --> FED
     UNI -- "include_callers" --> CALL
@@ -655,7 +670,7 @@ flowchart LR
 
 `impact_analysis` is the one that changes shape with the store: with precise, structural-only traversal whose depth is under the closure's *recorded* built depth (a closure recording no depth counts as built to the default) and a fresh `closure_state` marker it answers from `transitive_edges` in O(1) per hop; otherwise it walks callers depth-first with memoization, marking cycles, then appends cross-repo dependents. `cairn blast` seeds the same radius from a `git diff` (deleted files → all their symbols; hunks → the smallest enclosing symbol) at depth 10.
 
-Source: `rust/crates/cairn-query/src/{search,tools_nav,tools_flow,word_search,tools_search,tools_repo,tools_federation,blast,grep,graph}.rs`, `rust/crates/cairn-query/src/search/`.
+Source: `rust/crates/cairn-query/src/{search,tools_nav,tools_flow,word_search,tools_search,tools_repo,tools_federation,blast,grep,graph,entry_links}.rs`, `rust/crates/cairn-query/src/search/`.
 
 #### `explore` — what the recommended first call aggregates
 
@@ -666,13 +681,14 @@ flowchart TD
     S3 --> S4["3 · verbatim source spans<br/>up to 400 lines, read from the workspace"]
     S4 --> S5["4 · blast radius per seed<br/>impact to depth 2 — top 5 callers and the repos they live in"]
     S5 --> S6["5 · dispatch<br/>ambiguous-resolution edges"]
-    S6 --> S7["6 · tribal memory — top 3<br/>plus rationale markers on the seeds"]
-    S7 --> OUT["one text answer<br/>+ memory_refs credit when the store is writable"]
+    S6 --> S7["6 · knowledge — entries linked to the seeds or their files<br/>at most 5 shown"]
+    S7 --> S8["7 · tribal memory — up to 3 not already under knowledge<br/>plus rationale markers on the seeds"]
+    S8 --> OUT["one text answer<br/>+ memory_refs credit when the store is writable"]
 ```
 
-Its limits are deliberate, and each one names the tool to escalate to: depth-2 blast radius → `impact_analysis`; unordered neighbourhood → `trace_flow`; pure L1 structure with no "why" → `search` with `scope=memory` or `scope=docs`; word-based seeds → `search`.
+Its limits are deliberate, and each one names the tool to escalate to: depth-2 blast radius → `impact_analysis`; unordered neighbourhood → `trace_flow`; only linked or word-matched entries → `search` with `scope=memory` or `scope=docs`; word-based seeds → `search`.
 
-Source: `rust/crates/cairn-query/src/{tools_flow,word_search}.rs`.
+Source: `rust/crates/cairn-query/src/{tools_flow,word_search}.rs`, `rust/crates/cairn-query/src/entry_links/read.rs`.
 
 ### 4.2 Retrieval pipeline — `search`
 
@@ -737,7 +753,7 @@ flowchart LR
     UPS --> SUM["per corpus: embedded · up to date · failed · removed"]
 ```
 
-Only missing or outdated texts are sent, so a second run embeds nothing. A text that the backend rejects counts as failed and the run goes on; a backend that stops ends the run with exit 1, keeps the finished vectors and says how many texts are left. Imported documents are read from their stored pages. `cairn wiki import`, `knowledge embed` and `memory embed` store the same vectors for their own corpus.
+Only missing or outdated texts are sent, so a second run embeds nothing. A text that the backend rejects counts as failed and the run goes on; a backend that stops ends the run with exit 1, keeps the finished vectors and says how many texts are left. Imported documents are read from their stored pages. `cairn knowledge import` (and its alias `wiki import`), `knowledge embed` and `memory embed` store the same vectors for their own corpus.
 
 Source: `rust/crates/cairn-build/src/{embed_pass,embeddings}.rs`, `rust/crates/cairn-query/src/tools_documents/import.rs`, `rust/crates/cairn-cli/src/cmds_core/semantic_embed.rs`.
 
@@ -921,7 +937,7 @@ Subcommand families:
 |---|---|
 | `serve` | `run` (foreground) · `start` · `stop` · `status` · `restart` |
 | `hooks` | `install` · `uninstall` · `run <entrypoint>` |
-| `knowledge` | `add` `import` `ingest` `rebuild` `islands` `related` `chain` `list` `embed` `impact` `remove` `status` `export` · `workflow add\|trace\|sync` |
+| `knowledge` | `add` `import` `ingest` `rebuild` `islands` `related` `suggest` `review` `chain` `list` `embed` `impact` `remove` `status` `export` · `workflow add\|trace\|sync` |
 | `memory` | `record` `reflect` `evolve` `timeline` `capture` `list` `stats` `digest` `promote` `decay` `embed` `batch-critic` `forget` `demote` `purge` `consolidate` `share` `check` |
 | `wiki` | `generate` `status` `retry` `export` `enrich` |
 | `compass` | `generate` `list` `validate` `gaps` `flow` |
@@ -974,7 +990,7 @@ flowchart TD
     ST --> V1["Orientation<br/>/ · /workspaces · /projects · /health"]
     ST --> V2["Graph<br/>/graph · /palette"]
     ST --> V3["Usage<br/>/history · /tokens · /chains<br/>(tool_metrics · build_runs)"]
-    ST --> V4["Knowledge<br/>/memory · /tasks · /knowledge · /wiki<br/>(bundle concepts · knowledge_edges)"]
+    ST --> V4["Knowledge<br/>/memory · /tasks · /knowledge · /wiki<br/>(bundle concepts · knowledge_edges · knowledge_code_links)"]
     ST --> V5["Index<br/>/embeddings · /database · /settings"]
     ST --> ED["Editor JSON — the extension's contract<br/>/editor/status · /editor/symbol · /editor/file"]
     V5 -- "POST /settings/save<br/>cross-site guard · refused under CAIRN_READ_ONLY" --> CFG["~/.cairn/config.json<br/>8 embedding and telemetry keys — the only write"]
@@ -1012,33 +1028,39 @@ flowchart LR
         direction TB
         CONCEPT["Concept = markdown + YAML frontmatter<br/>type · title · description · resource · tags<br/>concept_id · status · extensions"]
         D["knowledge/<br/>business documents"]
+        DOC["wiki/documents/<br/>imported documents"]
         C["compass/<br/>module navigation guides"]
         W["wiki/pages/<br/>promoted Wiki-Article concepts"]
         M["memory/{raw,drafts,tribal,archived}/"]
         TQ["_tasks/<br/>task and result concepts"]
         MAN["_wiki/manifest.json<br/>pipeline intent only"]
         LOG["log.md + .okf.lock<br/>write journal · mutation lock"]
+        REVIEW["link-review.json<br/>waiting and dropped suggestions"]
     end
 
     subgraph kg[".kg — rebuildable indexes and telemetry"]
         direction TB
-        KE["knowledge_embeddings<br/>knowledge_edges · knowledge_doc_refs"]
+        KE["knowledge_embeddings<br/>knowledge_edges · knowledge_code_links"]
         ME["memory_embeddings · memory_refs<br/>memory_validity"]
         GR["symbols · files · edges<br/>the critic's ground truth"]
     end
 
-    TOOLS["cairn-query<br/>tools_km · tools_wiki · tasks · ingest"]
+    TOOLS["cairn-query<br/>tools_km · entry_links · tools_wiki · tasks · ingest"]
 
     TOOLS -- "every mutation — flock, atomic write, log.md append" --> CONCEPT
-    D -- "knowledge rebuild · embed" --> KE
-    W -- "doc-to-doc links" --> KE
+    D -- "entry links · embed" --> KE
+    DOC -- "entry links · embed" --> KE
+    M -- "entry links" --> KE
+    GR -- "code links" --> KE
     M -- "memory embed · search credits refs" --> ME
     TOOLS -- "verifies every file and symbol reference" --> GR
 ```
 
-Everything durable in the knowledge layer is a markdown file you can read, diff and edit by hand. The SQLite tables beside it are indexes: delete them and `cairn knowledge rebuild` plus `cairn memory embed` bring them back. Concept files are written atomically (temp file, then rename), every mutation takes an advisory flock on `.okf.lock`, and each one appends a line to `log.md`.
+Everything durable in the knowledge layer is a markdown file you can read, diff and edit by hand, except `link-review.json`, which holds the suggested links that wait or were dropped. The SQLite tables beside it are indexes: delete them and `cairn knowledge rebuild` plus `cairn embed` bring the links and vectors back. Concept files are written atomically (temp file, then rename), every mutation takes an advisory flock on `.okf.lock`, and each one appends a line to `log.md`.
 
-Source: `rust/crates/cairn-query/src/tools_km/{bundle,concept}.rs` (`Bundle`, `Concept`, `BundleLockGuard`), `docs/mcp-tools.md`.
+Imported documents, knowledge documents and memories are the **entries** of one graph; promoted memories count, pending and draft memories and generated pages do not. `entry_links` links an entry to what its text and fields name, other entries and indexed code alike, and records the origin of each link. The links follow every command that writes an entry, and `index`, `build`, `update` and `sync` pick up hand edits and changed code. An agent can propose more with `cairn knowledge suggest`; they wait in `link-review.json` until the user accepts or drops them with `cairn knowledge review`.
+
+Source: `rust/crates/cairn-query/src/tools_km/{bundle,concept,entries,link_review}.rs` (`Bundle`, `Concept`, `BundleLockGuard`), `rust/crates/cairn-query/src/entry_links/`, `docs/mcp-tools.md`.
 
 ### 6.2 Memory lifecycle
 
@@ -1147,7 +1169,7 @@ sequenceDiagram
     end
 ```
 
-The critic is code, not a model: it checks that every path and symbol the page cites exists in the graph, that the page ends with a `## Sources` footer, and that it is not prose-heavy. A page may be rewritten at most 3 times (`MAX_REVISE_CYCLES`); a claim goes stale after an hour (`CLAIM_STALE_SECONDS`) so an abandoned task can be reclaimed. The critic is skipped for `wiki-catalog`, `doc-link` and `skill-polish` tasks, which have no code references to verify.
+The critic is code, not a model: it checks that every path and symbol the page cites exists in the graph, that the page ends with a `## Sources` footer, and that it is not prose-heavy. A page may be rewritten at most 3 times (`MAX_REVISE_CYCLES`); a claim goes stale after an hour (`CLAIM_STALE_SECONDS`) so an abandoned task can be reclaimed. The critic is skipped for `wiki-catalog`, `doc-link` and `skill-polish` tasks, which have no code references to verify. No new `doc-link` task is queued; completing a waiting one puts its pairs on the review list.
 
 #### Wiki page lifecycle — derived, never stored
 
@@ -1196,11 +1218,11 @@ flowchart TD
         G2 --> G3["classify · build a stable identity"]
         G3 --> G4["stage into the outbox<br/>staged rows · skipped rows · a manifest"]
         G4 --> G5["approved run — execute the manifest"]
-        G5 --> G6["resolve doc references into knowledge_doc_refs<br/>and forecast dangling pointers"]
+        G5 --> G6["update the links of all entries<br/>and report dangling pointers"]
     end
 ```
 
-Each ends in the same kind of check that guards the task queue: the skill in a pre-write critic gate, the ingest run in reference resolution plus a dangling-pointer forecast, the review in a memory guard that reports blocking past mistakes.
+Each ends in the same kind of check that guards the task queue: the skill in a pre-write critic gate, the ingest run in a link update plus a dangling-pointer report, the review in a memory guard that reports blocking past mistakes.
 
 Source: `rust/crates/cairn-query/src/{review,skillgen,ingest}.rs` (module headers and public functions).
 
@@ -1405,7 +1427,7 @@ flowchart TB
     DAEMON["cairn-daemon<br/>server · lifecycle · tools"]
     BUILD["cairn-build<br/>scan · graph · resolver · incremental · scip · derived · embed"]
     PARSE["cairn-parse<br/>per-language extraction"]
-    QK["query knowledge<br/>km · tasks · wiki · ingest · skillgen · review"]
+    QK["query knowledge<br/>km · entry_links · tasks · wiki · ingest · skillgen · review"]
     QG["query graph/nav<br/>graph · nav · flow · repo · federation · blast · search"]
     EMB["cairn-embed<br/>(future crate)"]
     UTIL["cairn-util / query.util<br/>json · text · http"]
@@ -1445,7 +1467,7 @@ Source: `docs/modules/modules.json`, `docs/modules/index.md`.
 
 ```mermaid
 flowchart LR
-    REG["docs/modules/modules.json<br/>53 modules · may_import · writers"]
+    REG["docs/modules/modules.json<br/>54 modules · may_import · writers"]
     BASE["docs/modules/baseline.json<br/>illegal imports · oversize · extra writers"]
     SRC["engine src tree<br/>rust/crates/*/src"]
 

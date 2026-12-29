@@ -66,6 +66,10 @@ Keep references precise and backtick-quoted; keep prose clearly hedged.
 | `memory-extract` | JSON lines: `{type, title, body, confidence}` per candidate |
 | `memory-critic` | JSON lines: `{title, keep, score, reason}` per draft |
 
+`doc-link` tasks are no longer queued. One that still waits can be completed;
+its pairs go to `cairn knowledge review`, where only the user accepts or drops
+them. For new links, use `cairn knowledge suggest`.
+
 ## Rule: facts are sacred, prose is yours
 
 - Files/symbols in the compass body MUST come from the Facts section.

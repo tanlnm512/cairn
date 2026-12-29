@@ -1057,7 +1057,7 @@ body.app-shell {
 
 /* Knowledge-graph legend groups: a "kind" / "relation" word heads each
    chip run, and the kind chips' swatch previews the exact edge line
-   style (solid extracted/derived, dashed inferred) with the color set
+   style (solid extracted, dashed inferred) with the color set
    from the token palette by the canvas script. */
 .legend-group-label {
   align-self: center;
@@ -1922,7 +1922,7 @@ a.code-ref:focus code {
 
 /* Relationship kind labels: extracted reads accent (the trusted record),
    inferred warns with a dashed border (low-trust, dashed like the
-   graph's inferred edges), derived keeps the neutral badge look. */
+   graph's inferred edges). */
 .badge-kind-extracted {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 32%, transparent);

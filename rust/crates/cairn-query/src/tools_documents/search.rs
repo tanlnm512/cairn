@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use cairn_store::schema::SPLIT_VER;
 use rusqlite::Connection;
 
-use crate::tools_documents::SPLIT_VER;
 use crate::tools_documents::keywords::{occurrences, query_words};
 use crate::tools_documents::split::{Passage, split_passages};
 use crate::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX, ToolError};

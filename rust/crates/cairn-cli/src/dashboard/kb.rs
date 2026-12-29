@@ -1,6 +1,6 @@
 //! Bundle-driven data: memories, tasks, knowledge docs, wiki pages.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read as _;
 use std::path::Path;
 use std::process::Stdio;
@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use yaml_rust2::Yaml;
 
+use cairn_query::entry_links::read::{self, Linked, shown};
+use cairn_query::graph;
 use cairn_query::tasks as query_tasks;
 use cairn_query::tools_km::{self, Bundle, Concept};
 use cairn_query::tools_wiki;
@@ -484,36 +486,30 @@ fn resolve_knowledge_doc(bundle: &Bundle, doc_id: &str) -> Option<Concept> {
         .flatten()
 }
 
-/// Distinct bidirectional link counts, zero on stores without the index.
-fn knowledge_link_counts(conn: Option<&rusqlite::Connection>) -> BTreeMap<String, i64> {
-    let Some(conn) = conn else {
-        return BTreeMap::new();
-    };
-    let present = rusqlite::Connection::query_row(
-        conn,
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_edges'",
-        [],
-        |row| row.get::<_, i64>(0),
-    )
-    .unwrap_or(0);
-    if present == 0 {
-        return BTreeMap::new();
-    }
-    let mut stmt = match conn.prepare("SELECT doc_id, related_id FROM knowledge_edges") {
-        Ok(stmt) => stmt,
-        Err(_) => return BTreeMap::new(),
-    };
-    let pairs: Vec<(String, String)> = stmt
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map(|rows| rows.filter_map(Result::ok).collect())
+/// Distinct neighbors under `knowledge/` per doc, zero on stores without the index.
+fn knowledge_link_counts(
+    conn: Option<&rusqlite::Connection>,
+    doc_ids: &BTreeSet<String>,
+) -> BTreeMap<String, i64> {
+    let links = conn
+        .and_then(|conn| read::all_entry_links(conn).ok())
         .unwrap_or_default();
-    let mut neighbors: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
-    for (doc_id, related_id) in pairs {
+    let mut neighbors: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for link in links {
+        if link.doc_id == link.related_id
+            || !doc_ids.contains(&link.doc_id)
+            || !doc_ids.contains(&link.related_id)
+        {
+            continue;
+        }
         neighbors
-            .entry(doc_id.clone())
+            .entry(link.doc_id.clone())
             .or_default()
-            .insert(related_id.clone());
-        neighbors.entry(related_id).or_default().insert(doc_id);
+            .insert(link.related_id.clone());
+        neighbors
+            .entry(link.related_id)
+            .or_default()
+            .insert(link.doc_id);
     }
     neighbors
         .into_iter()
@@ -530,7 +526,12 @@ pub fn list_knowledge_docs(
     tag: Option<&str>,
 ) -> Value {
     let bundle = Bundle::new(knowledge_dir);
-    let link_counts = knowledge_link_counts(conn);
+    let cids = bundle.list_concepts(Some("knowledge/"));
+    let doc_ids = cids
+        .iter()
+        .map(|cid| normalize_doc_id(&bundle, cid))
+        .collect();
+    let link_counts = knowledge_link_counts(conn, &doc_ids);
     let mut docs: Vec<Value> = Vec::new();
     let mut families: serde_json::Map<String, Value> = serde_json::Map::new();
     let mut statuses: serde_json::Map<String, Value> = serde_json::Map::new();
@@ -538,7 +539,7 @@ pub fn list_knowledge_docs(
         let count = map.get(key).and_then(Value::as_i64).unwrap_or(0) + 1;
         map.insert(key.to_string(), Value::from(count));
     };
-    for cid in bundle.list_concepts(Some("knowledge/")) {
+    for cid in cids {
         let Ok(concept) = bundle.read_concept(&cid) else {
             continue;
         };
@@ -633,24 +634,30 @@ fn group_related(related: Vec<Value>) -> Vec<Value> {
         .collect()
 }
 
-/// Deterministic normalized neighbors from both edge directions.
+/// Neighbors under `knowledge/` only: the page links lead nowhere for other entries.
 fn related_docs(conn: &rusqlite::Connection, bundle: &Bundle, doc_id: &str) -> Vec<Value> {
-    tools_km::related_docs(conn, bundle, doc_id)
+    read::neighbours(conn, bundle, doc_id)
         .unwrap_or_default()
         .into_iter()
-        .map(|row| {
-            let (family, slug) = split_doc_id(&row.doc_id);
-            json!({
-                "doc_id": row.doc_id,
-                "title": row.title.unwrap_or_default(),
-                "relation": row.relation,
-                "kind": row.kind,
-                "provenance": row.provenance.unwrap_or_default(),
-                "created_at": row.created_at.map(Value::from).unwrap_or(Value::Null),
-                "direction": row.direction,
+        .filter_map(|neighbour| {
+            let Linked::Entry { id, concept } = neighbour.linked else {
+                return None;
+            };
+            if !id.starts_with("knowledge/") {
+                return None;
+            }
+            let (family, slug) = split_doc_id(&id);
+            Some(json!({
+                "doc_id": id,
+                "title": shown(concept.title.as_deref().unwrap_or("")),
+                "relation": shown(&neighbour.relation),
+                "kind": neighbour.kind,
+                "provenance": neighbour.origin,
+                "created_at": neighbour.created_at,
+                "direction": neighbour.direction,
                 "family": family,
                 "slug": slug,
-            })
+            }))
         })
         .collect()
 }
@@ -679,44 +686,39 @@ fn doc_chain(conn: Option<&rusqlite::Connection>, bundle: &Bundle, doc_id: &str)
         .collect()
 }
 
-/// The doc's stored code refs with resolution status.
+/// The doc's code links; a symbol also carries its place and a graph link.
 fn doc_refs(conn: Option<&rusqlite::Connection>, doc_id: &str, store_key: &str) -> Vec<Value> {
     let Some(conn) = conn else { return Vec::new() };
-    let present = rusqlite::Connection::query_row(
-        conn,
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_doc_refs'",
-        [],
-        |row| row.get::<_, i64>(0),
-    )
-    .unwrap_or(0);
-    if present == 0 {
-        return Vec::new();
-    }
     let store_suffix = if store_key.is_empty() {
         String::new()
     } else {
         format!("&store={}", super::shell::urlencode(store_key))
     };
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT ref, ref_kind, verified FROM knowledge_doc_refs WHERE doc_id = ? ORDER BY ref_kind, ref",
-    ) else {
-        return Vec::new();
-    };
-    let rows: Vec<(String, String, i64)> = stmt
-        .query_map([doc_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-        .map(|rows| rows.filter_map(Result::ok).collect())
-        .unwrap_or_default();
-    rows.into_iter()
-        .map(|(ref_, ref_kind, verified)| {
+    read::code_links_of(conn, doc_id)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|link| {
+            let (text, place, href) = if link.target_kind == "symbol" {
+                let place = match link.line {
+                    Some(line) => format!("{}:{line}", link.path),
+                    None => link.path,
+                };
+                // The graph view looks a symbol up by its bare name.
+                let bare_name = graph::find_definition(conn, &link.name, 1)
+                    .ok()
+                    .and_then(|rows| rows.into_iter().next())
+                    .map(|row| row.name);
+                let focus = bare_name.as_deref().unwrap_or(&link.name);
+                let href = symbol_graph_href(focus, &store_suffix);
+                (link.name, place, href)
+            } else {
+                (link.path, String::new(), String::new())
+            };
             json!({
-                "ref": ref_,
-                "ref_kind": ref_kind,
-                "verified": verified != 0,
-                "href": if ref_kind == "symbol" {
-                    Value::from(symbol_graph_href(&ref_, &store_suffix))
-                } else {
-                    Value::from("")
-                },
+                "ref": shown(&text),
+                "ref_kind": link.target_kind,
+                "place": shown(&place),
+                "href": href,
             })
         })
         .collect()
@@ -864,29 +866,16 @@ pub fn get_knowledge_graph(conn: Option<&rusqlite::Connection>, knowledge_dir: &
         }));
     };
     if let Some(conn) = conn {
-        let present = rusqlite::Connection::query_row(
-            conn,
-            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_edges'",
-            [],
-            |row| row.get::<_, i64>(0),
-        )
-        .unwrap_or(0);
-        if present > 0 {
-            let Ok(mut stmt) = conn.prepare(
-                "SELECT doc_id, related_id, relation, kind FROM knowledge_edges \
-                 ORDER BY doc_id, related_id, relation, kind",
-            ) else {
-                return Value::Null;
-            };
-            let rows: Vec<(String, String, String, String)> = stmt
-                .query_map([], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                })
-                .map(|rows| rows.filter_map(Result::ok).collect())
-                .unwrap_or_default();
-            for (doc_id, related_id, relation, kind) in rows {
-                add_edge(&doc_id, &related_id, &relation, &kind);
-            }
+        let Ok(links) = read::all_entry_links(conn) else {
+            return Value::Null;
+        };
+        for link in links {
+            add_edge(
+                &link.doc_id,
+                &link.related_id,
+                &shown(&link.relation),
+                &link.kind,
+            );
         }
     }
     // Memory supersedes pairs drawn two-way, matching the index's mirrored rows.
