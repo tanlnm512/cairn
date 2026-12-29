@@ -9,11 +9,12 @@ use super::compass::{
 };
 use super::docs::{
     knowledge_add, knowledge_chain, knowledge_embed, knowledge_export, knowledge_impact,
-    knowledge_import, knowledge_ingest, knowledge_islands, knowledge_list, knowledge_rebuild,
-    knowledge_related, knowledge_remove, knowledge_status, validate_cmd, validate_paths_cmd,
-    verify_cmd,
+    knowledge_ingest, knowledge_islands, knowledge_list, knowledge_remove, knowledge_status,
+    validate_cmd, validate_paths_cmd, verify_cmd,
 };
-use super::helpers::{MEMORY_TYPES, usage_error};
+use super::helpers::{MEMORY_TYPES, knowledge_path_arg, usage_error};
+use super::import::{Form, import_form, knowledge_import};
+use super::links::{knowledge_rebuild, knowledge_related, knowledge_review, knowledge_suggest};
 use super::memory::{
     memory_batch_critic, memory_capture, memory_consolidate, memory_decay, memory_demote,
     memory_digest, memory_embed, memory_evolve, memory_forget, memory_list, memory_promote,
@@ -25,10 +26,155 @@ use super::term::run_term;
 use super::wiki::{wiki_enrich, wiki_export, wiki_generate, wiki_retry, wiki_status};
 use super::wiki_documents::{wiki_import, wiki_remove, wiki_show};
 use super::workflow::{workflow_add, workflow_sync, workflow_trace};
+use crate::cli_paths::db_path;
+use crate::link_update::{self, Event};
+use crate::store_paths::conn_store_workspace;
+use std::path::Path;
 use std::process::ExitCode;
 
 /// Run a knowledge-layer command.
 pub fn run(command: KnowledgeCommand) -> ExitCode {
+    let target = entries_target(&command)
+        .map(|(db, knowledge)| (db_path(db), knowledge_path_arg(knowledge, db)));
+    let code = dispatch(command);
+    // A failed command may have written part of its entries.
+    if let Some((db, knowledge)) = target {
+        let event = if code == ExitCode::SUCCESS {
+            Event::EntrySaved
+        } else {
+            Event::CommandFailed
+        };
+        let workspace = conn_store_workspace(&db.to_string_lossy());
+        link_update::after(event, &db, &knowledge, Path::new(&workspace));
+    }
+    code
+}
+
+/// The `--db` and `--knowledge` of a command after which the links need an update.
+type Target<'a> = Option<(Option<&'a str>, Option<&'a str>)>;
+
+fn entries_target(command: &KnowledgeCommand) -> Target<'_> {
+    match command {
+        KnowledgeCommand::Knowledge { command } => knowledge_target(command),
+        KnowledgeCommand::Memory { command } => memory_target(command),
+        KnowledgeCommand::Wiki { command } => wiki_target(command),
+        KnowledgeCommand::Compass { command } => compass_target(command),
+        KnowledgeCommand::Skill { .. }
+        | KnowledgeCommand::Task { .. }
+        | KnowledgeCommand::Term { .. }
+        | KnowledgeCommand::Validate { .. }
+        | KnowledgeCommand::ValidatePaths { .. }
+        | KnowledgeCommand::Verify { .. } => None,
+    }
+}
+
+fn knowledge_target(group: &KnowledgeGroup) -> Target<'_> {
+    match group {
+        KnowledgeGroup::Add { .. } | KnowledgeGroup::Status { .. } => Some((None, None)),
+        // The page form updates the links itself to report them; the staged form is ingest.
+        KnowledgeGroup::Import(args) => matches!(import_form(args), Ok(Form::Typed(_)))
+            .then_some((args.db.as_deref(), args.knowledge.as_deref())),
+        KnowledgeGroup::Remove { db, .. } => Some((db.as_deref(), None)),
+        KnowledgeGroup::Workflow { command } => match command {
+            WorkflowGroup::Add { .. } => Some((None, None)),
+            WorkflowGroup::Sync {
+                dry_run,
+                db,
+                knowledge,
+                ..
+            } => (!dry_run).then_some((db.as_deref(), knowledge.as_deref())),
+            WorkflowGroup::Trace { .. } => None,
+        },
+        KnowledgeGroup::Review {
+            accept,
+            db,
+            knowledge,
+            ..
+        } => (!accept.is_empty()).then_some((db.as_deref(), knowledge.as_deref())),
+        // Ingest and rebuild update the links themselves, to report their counts.
+        KnowledgeGroup::Ingest { .. }
+        | KnowledgeGroup::Rebuild { .. }
+        | KnowledgeGroup::Embed { .. }
+        | KnowledgeGroup::Islands { .. }
+        | KnowledgeGroup::Related { .. }
+        | KnowledgeGroup::Suggest { .. }
+        | KnowledgeGroup::Chain { .. }
+        | KnowledgeGroup::List { .. }
+        | KnowledgeGroup::Impact { .. }
+        | KnowledgeGroup::Export { .. } => None,
+    }
+}
+
+fn memory_target(group: &MemoryGroup) -> Target<'_> {
+    match group {
+        MemoryGroup::Record { db, knowledge, .. }
+        | MemoryGroup::Evolve { db, knowledge, .. }
+        | MemoryGroup::Promote { db, knowledge, .. }
+        | MemoryGroup::Demote { db, knowledge, .. }
+        | MemoryGroup::Forget { db, knowledge, .. }
+        | MemoryGroup::Decay { db, knowledge }
+        | MemoryGroup::BatchCritic { db, knowledge }
+        | MemoryGroup::Consolidate { db, knowledge } => Some((db.as_deref(), knowledge.as_deref())),
+        MemoryGroup::Review {
+            keep,
+            drop,
+            db,
+            knowledge,
+        } => {
+            (!keep.is_empty() || !drop.is_empty()).then_some((db.as_deref(), knowledge.as_deref()))
+        }
+        MemoryGroup::Purge {
+            dry_run,
+            db,
+            knowledge,
+            ..
+        } => (!dry_run).then_some((db.as_deref(), knowledge.as_deref())),
+        MemoryGroup::Timeline { .. }
+        | MemoryGroup::List { .. }
+        | MemoryGroup::Stats { .. }
+        | MemoryGroup::Digest { .. }
+        | MemoryGroup::Reflect { .. }
+        | MemoryGroup::Capture { .. }
+        | MemoryGroup::Embed { .. } => None,
+    }
+}
+
+fn wiki_target(group: &WikiGroup) -> Target<'_> {
+    match group {
+        WikiGroup::Import {
+            dry_run,
+            db,
+            knowledge,
+            ..
+        } => (!dry_run).then_some((db.as_deref(), knowledge.as_deref())),
+        WikiGroup::Remove { db, knowledge, .. } => Some((db.as_deref(), knowledge.as_deref())),
+        WikiGroup::Generate { .. }
+        | WikiGroup::Show { .. }
+        | WikiGroup::Status { .. }
+        | WikiGroup::Retry { .. }
+        | WikiGroup::Export { .. }
+        | WikiGroup::Enrich { .. } => None,
+    }
+}
+
+fn compass_target(group: &CompassGroup) -> Target<'_> {
+    match group {
+        CompassGroup::Flow {
+            dry_run,
+            as_workflow,
+            db,
+            knowledge,
+            ..
+        } => (*as_workflow && !dry_run).then_some((db.as_deref(), knowledge.as_deref())),
+        CompassGroup::Generate { .. }
+        | CompassGroup::List { .. }
+        | CompassGroup::Validate { .. }
+        | CompassGroup::Gaps { .. }
+        | CompassGroup::FlowGaps { .. } => None,
+    }
+}
+
+fn dispatch(command: KnowledgeCommand) -> ExitCode {
     match command {
         KnowledgeCommand::Knowledge { command } => run_knowledge(command),
         KnowledgeCommand::Memory { command } => run_memory(command),
@@ -96,12 +242,7 @@ fn run_knowledge(group: KnowledgeGroup) -> ExitCode {
             &resource,
             description.as_deref(),
         ),
-        KnowledgeGroup::Import {
-            dir_path,
-            doc_type,
-            tags,
-            affects,
-        } => knowledge_import(&dir_path, &doc_type, &tags, &affects),
+        KnowledgeGroup::Import(args) => knowledge_import(&args),
         KnowledgeGroup::Ingest {
             files,
             dirs,
@@ -110,21 +251,47 @@ fn run_knowledge(group: KnowledgeGroup) -> ExitCode {
             include_drafts,
             outbox,
         } => knowledge_ingest(
+            "knowledge ingest [OPTIONS]",
             &files,
             &dirs,
             &repos,
             do_ingest,
             include_drafts,
             outbox.as_deref(),
+            None,
+            None,
         ),
-        KnowledgeGroup::Rebuild { db } => knowledge_rebuild(db.as_deref()),
+        KnowledgeGroup::Rebuild { db, knowledge } => {
+            knowledge_rebuild(db.as_deref(), knowledge.as_deref())
+        }
         KnowledgeGroup::Embed { db, batch_size } => knowledge_embed(db.as_deref(), batch_size),
         KnowledgeGroup::Islands { as_json, db } => knowledge_islands(as_json, db.as_deref()),
         KnowledgeGroup::Related {
             doc_id,
             as_json,
             db,
-        } => knowledge_related(&doc_id, as_json, db.as_deref()),
+            knowledge,
+        } => knowledge_related(&doc_id, as_json, db.as_deref(), knowledge.as_deref()),
+        KnowledgeGroup::Suggest {
+            limit,
+            from,
+            as_json,
+            db,
+            knowledge,
+        } => knowledge_suggest(
+            limit,
+            from.as_deref(),
+            as_json,
+            db.as_deref(),
+            knowledge.as_deref(),
+        ),
+        KnowledgeGroup::Review {
+            accept,
+            drop,
+            as_json,
+            db,
+            knowledge,
+        } => knowledge_review(&accept, &drop, as_json, db.as_deref(), knowledge.as_deref()),
         KnowledgeGroup::Chain {
             doc_id,
             as_json,
@@ -360,9 +527,9 @@ fn run_wiki(group: WikiGroup) -> ExitCode {
         ),
         WikiGroup::Show {
             page_id,
-            db: _,
+            db,
             knowledge,
-        } => wiki_show(&page_id, knowledge.as_deref()),
+        } => wiki_show(&page_id, db.as_deref(), knowledge.as_deref()),
         WikiGroup::Remove {
             page_id,
             db,

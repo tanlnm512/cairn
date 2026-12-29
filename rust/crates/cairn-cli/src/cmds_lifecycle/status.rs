@@ -8,7 +8,6 @@ use rusqlite::Connection;
 use crate::cli_paths::db_arg;
 use crate::cli_rows;
 use crate::display;
-use crate::store_paths;
 
 pub struct StatusArgs {
     pub db: Option<String>,
@@ -44,10 +43,10 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         Err(msg) => return crate::cmds_core::command_error(&msg),
     };
     let stats = cli_rows::get_stats(&conn);
-    let knowledge_path = args
-        .knowledge
-        .clone()
-        .map_or_else(|| store_paths::resolve_store(None).knowledge, PathBuf::from);
+    let knowledge_path = args.knowledge.clone().map_or_else(
+        || crate::store_paths::knowledge_default_for(args.db.as_deref()),
+        PathBuf::from,
+    );
     let bundle = cairn_query::tools_km::Bundle::new(&knowledge_path);
     let compass_n = bundle.list_concepts(Some("compass/")).len();
     let wiki_n = bundle.list_concepts(Some("wiki/")).len();

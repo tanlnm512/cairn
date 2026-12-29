@@ -564,7 +564,8 @@ fn knowledge_import_reports_skips_and_failed_writes() {
     std::fs::write(docs.join("binary.md"), [0xff, 0xfe, 0x00, b'm']).expect("binary doc");
     let env = [pin("CAIRN_KNOWLEDGE", text(&bundle))];
 
-    let out = run(&fx, &["knowledge", "import", &text(&docs)], &env);
+    let typed = ["knowledge", "import", &text(&docs), "--type", "spec"];
+    let out = run(&fx, &typed, &env);
     assert!(out.ok(), "{}", out.report());
     assert!(
         out.stdout.contains("Imported 1 document(s)."),
@@ -580,7 +581,7 @@ fn knowledge_import_reports_skips_and_failed_writes() {
     );
 
     let _held = hold_bundle_lock(&bundle);
-    let blocked = run(&fx, &["knowledge", "import", &text(&docs)], &env);
+    let blocked = run(&fx, &typed, &env);
     assert_eq!(blocked.code, Some(1), "{}", blocked.report());
     assert!(
         blocked.stdout.contains("Imported 0 document(s)."),

@@ -8,12 +8,13 @@ use yaml_rust2::Yaml;
 
 use super::bundle::Bundle;
 use super::concept::{Concept, str_of};
+use super::entries::inherit_accepted_links;
 use super::memory::{
     DEFAULT_CRITIC_SCORE, age_days, append_promotion, create_memory, delete_memory,
-    delete_memory_rows, fmt_score, get_memory, list_memories, parse_memory_timestamp, rel_cid,
-    relink_supersession, round3, set_ext, store_memory, tier_for_score,
+    delete_memory_rows, fmt_score, get_memory, in_one_pass, list_memories, parse_memory_timestamp,
+    rel_cid, round3, set_ext, store_memory, tier_for_score, unlink_supersession, write_to_tier,
 };
-use super::memory_capture::mark_superseded;
+use super::memory_capture::{mark_superseded, move_review_pairs};
 use super::refs::{extract_file_refs, extract_symbol_refs, symbol_exists};
 use super::scoring::{
     apply_score, compute_score, graph_verification, score_memory, seed_refs_baseline, signal_of,
@@ -203,7 +204,7 @@ pub fn evolve_memory(
             .collect(),
         _ => Vec::new(),
     };
-    let mut chain = vec![norm_old];
+    let mut chain = vec![norm_old.clone()];
     chain.extend(old_chain);
     let confidence = signal_of(&old, "agent_confidence").unwrap_or(0.7);
     let title = new_title
@@ -233,6 +234,7 @@ pub fn evolve_memory(
     seed_refs_baseline(&mut concept, &signals);
     let tier = tier_for_score(signals["score"]).to_string();
     append_promotion(&mut concept, "evolve", signals["score"]);
+    inherit_accepted_links(bundle, &mut concept, std::slice::from_ref(&norm_old))?;
     let new_path = store_memory(&mut concept, bundle, &tier, None, Some(conn))?;
     mark_superseded(bundle, &old.concept_id, &new_path)?;
     Ok(Some(EvolveResult {
@@ -261,42 +263,45 @@ pub fn batch_critic(conn: &Connection, bundle: &Bundle) -> Result<BatchCriticRes
         dropped: 0,
         remaining_drafts: 0,
     };
-    for mut concept in drafts {
-        if concept.type_.is_empty() {
-            out.remaining_drafts += 1;
-            continue;
-        }
-        let mut signals = score_memory(&concept, conn)?;
-        signals.insert("critic_score".to_string(), round3(DEFAULT_CRITIC_SCORE));
-        let score = round3(compute_score(&signals));
-        signals.insert("score".to_string(), score);
-        apply_score(&mut concept, &signals);
-        let new_tier = tier_for_score(score);
-        let old_id = concept.concept_id.clone();
-        let decision = if score < 0.3 {
-            "archive"
-        } else if new_tier == "tribal" {
-            "promote"
-        } else {
-            "keep_draft"
-        };
-        append_promotion(&mut concept, decision, score);
-        let tier = match decision {
-            "archive" => {
-                out.dropped += 1;
-                "archived"
-            }
-            "promote" => {
-                out.tribal += 1;
-                "tribal"
-            }
-            _ => {
+    in_one_pass(bundle, Some(conn), |moves| {
+        for mut concept in drafts {
+            if concept.type_.is_empty() {
                 out.remaining_drafts += 1;
-                "drafts"
+                continue;
             }
-        };
-        let _ = store_memory(&mut concept, bundle, tier, Some(&old_id), Some(conn))?;
-    }
+            let mut signals = score_memory(&concept, conn)?;
+            signals.insert("critic_score".to_string(), round3(DEFAULT_CRITIC_SCORE));
+            let score = round3(compute_score(&signals));
+            signals.insert("score".to_string(), score);
+            apply_score(&mut concept, &signals);
+            let new_tier = tier_for_score(score);
+            let old_id = concept.concept_id.clone();
+            let decision = if score < 0.3 {
+                "archive"
+            } else if new_tier == "tribal" {
+                "promote"
+            } else {
+                "keep_draft"
+            };
+            append_promotion(&mut concept, decision, score);
+            let tier = match decision {
+                "archive" => {
+                    out.dropped += 1;
+                    "archived"
+                }
+                "promote" => {
+                    out.tribal += 1;
+                    "tribal"
+                }
+                _ => {
+                    out.remaining_drafts += 1;
+                    "drafts"
+                }
+            };
+            write_to_tier(&mut concept, bundle, tier, Some(&old_id), Some(conn), moves)?;
+        }
+        Ok(())
+    })?;
     Ok(out)
 }
 
@@ -331,90 +336,99 @@ pub fn consolidate_memories(
             None => groups.push((key, vec![c])),
         }
     }
-    let mut consolidated = 0usize;
-    for (title_key, group) in groups {
-        if group.len() < 2 {
-            continue;
-        }
-        let primary = &group[0];
-        let mut merged_body_lines = vec![primary.body.clone()];
-        for c in &group[1..] {
-            if !c.body.is_empty() && !merged_body_lines.contains(&c.body) {
-                merged_body_lines.push(c.body.clone());
+    in_one_pass(bundle, conn, |moves| {
+        let mut consolidated = 0usize;
+        for (title_key, group) in groups {
+            if group.len() < 2 {
+                continue;
             }
-        }
-        let new_title = primary
-            .title
-            .clone()
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| title_case(&title_key));
-        let mut tags: Vec<String> = Vec::new();
-        for c in &group {
-            for t in &c.tags {
-                if !tags.contains(t) {
-                    tags.push(t.clone());
+            let primary = &group[0];
+            let mut merged_body_lines = vec![primary.body.clone()];
+            for c in &group[1..] {
+                if !c.body.is_empty() && !merged_body_lines.contains(&c.body) {
+                    merged_body_lines.push(c.body.clone());
                 }
             }
-        }
-        let mtype = primary
-            .ext_str("memory_type")
-            .unwrap_or("decision")
-            .to_string();
-        let best_score = group
-            .iter()
-            .filter_map(|c| c.ext_f64("memory_score"))
-            .fold(0.0f64, f64::max);
-        let mut unified = create_memory(
-            &mtype,
-            &new_title,
-            &merged_body_lines.join("\n\n---\n\n"),
-            primary.resource.as_deref(),
-            signal_of(primary, "agent_confidence").unwrap_or(0.5),
-            None,
-            Some(tags),
-            Some(best_score),
-            None,
-            None,
-        )?;
-        unified.description = Some(
-            primary
-                .description
+            let new_title = primary
+                .title
                 .clone()
-                .filter(|d| !d.is_empty())
-                .unwrap_or_else(|| format!("Consolidated memory for {new_title}")),
-        );
-        let unified_id = store_memory(&mut unified, bundle, "tribal", None, conn)?;
-        let mut archived_ids = Vec::new();
-        for source in &group {
-            let old_id = rel_cid(bundle, &source.concept_id);
-            let mut source = source.clone();
-            set_ext(
-                &mut source.extensions,
-                "memory_is_latest",
-                Yaml::Boolean(false),
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| title_case(&title_key));
+            let mut tags: Vec<String> = Vec::new();
+            for c in &group {
+                for t in &c.tags {
+                    if !tags.contains(t) {
+                        tags.push(t.clone());
+                    }
+                }
+            }
+            let mtype = primary
+                .ext_str("memory_type")
+                .unwrap_or("decision")
+                .to_string();
+            let best_score = group
+                .iter()
+                .filter_map(|c| c.ext_f64("memory_score"))
+                .fold(0.0f64, f64::max);
+            let mut unified = create_memory(
+                &mtype,
+                &new_title,
+                &merged_body_lines.join("\n\n---\n\n"),
+                primary.resource.as_deref(),
+                signal_of(primary, "agent_confidence").unwrap_or(0.5),
+                None,
+                Some(tags),
+                Some(best_score),
+                None,
+                None,
+            )?;
+            unified.description = Some(
+                primary
+                    .description
+                    .clone()
+                    .filter(|d| !d.is_empty())
+                    .unwrap_or_else(|| format!("Consolidated memory for {new_title}")),
             );
+            let source_ids: Vec<String> = group
+                .iter()
+                .map(|c| rel_cid(bundle, &c.concept_id))
+                .collect();
+            inherit_accepted_links(bundle, &mut unified, &source_ids)?;
+            let unified_id = write_to_tier(&mut unified, bundle, "tribal", None, conn, moves)?;
+            let mut archived_ids = Vec::new();
+            for (source, old_id) in group.iter().zip(&source_ids) {
+                // Before the source is archived, which would take its pairs to the archived id.
+                move_review_pairs(bundle, old_id, &unified_id)?;
+                let mut source = source.clone();
+                set_ext(
+                    &mut source.extensions,
+                    "memory_is_latest",
+                    Yaml::Boolean(false),
+                );
+                set_ext(
+                    &mut source.extensions,
+                    "memory_superseded_by",
+                    ys(&unified_id),
+                );
+                archived_ids.push(write_to_tier(
+                    &mut source,
+                    bundle,
+                    "archived",
+                    Some(old_id),
+                    conn,
+                    moves,
+                )?);
+            }
             set_ext(
-                &mut source.extensions,
-                "memory_superseded_by",
-                ys(&unified_id),
+                &mut unified.extensions,
+                "consolidated_from",
+                Yaml::Array(archived_ids.into_iter().map(ys).collect()),
             );
-            archived_ids.push(store_memory(
-                &mut source,
-                bundle,
-                "archived",
-                Some(&old_id),
-                conn,
-            )?);
+            bundle.write_concept(&mut unified)?;
+            consolidated += group.len();
         }
-        set_ext(
-            &mut unified.extensions,
-            "consolidated_from",
-            Yaml::Array(archived_ids.into_iter().map(ys).collect()),
-        );
-        bundle.write_concept(&mut unified)?;
-        consolidated += group.len();
-    }
-    Ok(consolidated)
+        Ok(consolidated)
+    })
 }
 
 // --- draft review ----------------------------------------
@@ -462,23 +476,27 @@ pub fn review_drafts(
             .find(|c| draft_id(bundle, c) == id || rel_cid(bundle, &c.concept_id) == id)
     };
     let mut out = DraftReview::default();
-    for id in keep {
-        let Some(draft) = find(id) else {
-            out.unknown.push(id.clone());
-            continue;
-        };
-        let mut concept = draft.clone();
-        let old_id = rel_cid(bundle, &concept.concept_id);
-        let score = concept.ext_f64("memory_score").unwrap_or(0.0);
-        append_promotion(&mut concept, "reviewed", score);
-        out.kept.push(store_memory(
-            &mut concept,
-            bundle,
-            "tribal",
-            Some(&old_id),
-            conn,
-        )?);
-    }
+    in_one_pass(bundle, conn, |moves| {
+        for id in keep {
+            let Some(draft) = find(id) else {
+                out.unknown.push(id.clone());
+                continue;
+            };
+            let mut concept = draft.clone();
+            let old_id = rel_cid(bundle, &concept.concept_id);
+            let score = concept.ext_f64("memory_score").unwrap_or(0.0);
+            append_promotion(&mut concept, "reviewed", score);
+            out.kept.push(write_to_tier(
+                &mut concept,
+                bundle,
+                "tribal",
+                Some(&old_id),
+                conn,
+                moves,
+            )?);
+        }
+        Ok(())
+    })?;
     for id in drop {
         let Some(draft) = find(id) else {
             out.unknown.push(id.clone());
@@ -563,7 +581,7 @@ pub fn purge_archived(
         if !file_path.exists() {
             continue;
         }
-        relink_supersession(bundle, &rel_cid(bundle, &concept.concept_id), None)?;
+        unlink_supersession(bundle, &rel_cid(bundle, &concept.concept_id))?;
         std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
         purged += 1;
         if let Some(conn) = conn {
@@ -571,4 +589,96 @@ pub fn purge_archived(
         }
     }
     Ok(purged)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools_km::link_review::LinkReview;
+    use crate::tools_km::memory::decay;
+
+    fn bundle() -> (tempfile::TempDir, Bundle) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let bundle = Bundle::new(dir.path());
+        (dir, bundle)
+    }
+
+    fn write(bundle: &Bundle, id: &str, frontmatter: &str) {
+        let path = bundle.root.join(format!("{id}.md"));
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        std::fs::write(path, format!("---\ntype: T\n{frontmatter}---\n\nbody\n")).expect("write");
+    }
+
+    fn only(bundle: &Bundle, tier: &str) -> Vec<String> {
+        bundle.list_concepts(Some(&format!("memory/{tier}/")))
+    }
+
+    fn text(bundle: &Bundle, id: &str) -> String {
+        std::fs::read_to_string(bundle.root.join(format!("{id}.md"))).expect("read")
+    }
+
+    #[test]
+    fn a_memory_loaded_before_another_moved_still_names_its_new_id() {
+        let (_dir, bundle) = bundle();
+        let old = "timestamp: 2000-01-01T00:00:00Z\n";
+        write(&bundle, "memory/raw/a", &format!("title: a\n{old}"));
+        write(
+            &bundle,
+            "memory/raw/b",
+            &format!(
+                "title: b\n{old}relates_to:\n- {{concept_id: memory/raw/a, kind: inferred}}\n\
+                 memory_supersedes: [memory/raw/a]\nmemory_superseded_by: memory/raw/a\n"
+            ),
+        );
+
+        decay(&bundle, 7, 90, None).expect("decay");
+
+        let [a, b] = <[String; 2]>::try_from(only(&bundle, "archived")).expect("both archived");
+        let moved = bundle.read_concept(&b).expect("b");
+        assert_eq!(moved.ext_str("memory_superseded_by"), Some(a.as_str()));
+        assert!(
+            !text(&bundle, &b).contains("memory/raw/"),
+            "{}",
+            text(&bundle, &b)
+        );
+    }
+
+    #[test]
+    fn a_merged_memory_takes_over_the_accepted_links_and_the_pairs() {
+        let (_dir, bundle) = bundle();
+        write(
+            &bundle,
+            "memory/raw/one",
+            "title: same\nrelates_to:\n- {concept_id: memory/raw/two, kind: inferred}\n\
+             - {concept_id: memory/raw/x, kind: inferred}\n",
+        );
+        write(&bundle, "memory/raw/two", "title: same\n");
+        write(&bundle, "memory/raw/x", "title: other\n");
+        write(&bundle, "memory/raw/y", "title: other\n");
+        write(
+            &bundle,
+            "knowledge/spec/a",
+            "relates_to:\n- {concept_id: memory/raw/two, kind: inferred, reason: r}\n",
+        );
+        let mut review = LinkReview::default();
+        review.suggest("memory/raw/one", "knowledge/spec/b", "relates-to", "r");
+        review.save(&bundle).expect("save");
+
+        consolidate_memories(&bundle, None).expect("consolidate");
+
+        let [other, merged] =
+            <[String; 2]>::try_from(only(&bundle, "tribal")).expect("both merged");
+        let other = text(&bundle, &other);
+        assert_eq!(
+            other.matches("concept_id: memory/archived/").count(),
+            1,
+            "a link between the merged groups is written once: {other}"
+        );
+        let written = text(&bundle, &merged);
+        assert!(written.contains("knowledge/spec/a"), "{written}");
+        assert!(!written.contains("memory/raw/"), "{written}");
+        assert!(!text(&bundle, "knowledge/spec/a").contains("memory/raw/"));
+        let review = LinkReview::load(&bundle).expect("load");
+        assert!(review.is_waiting(&merged, "knowledge/spec/b"));
+    }
 }

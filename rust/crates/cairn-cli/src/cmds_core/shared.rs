@@ -1,12 +1,15 @@
 //! Shared helpers: formatting, store access, CLI metrics state.
 
 use crate::display;
-use crate::store_paths;
+use crate::link_update::{self, Event};
+use crate::store_paths::{self, registered_store_workspace};
 use crate::targz::{AtomicOpts, Mode};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+pub(super) use crate::store_paths::conn_store_workspace;
 
 pub(super) const TRAVERSAL_MAX_DEPTH: i64 = 100;
 
@@ -168,7 +171,7 @@ fn refresh_probe(
         }
         return Ok(drift_banner(drifted));
     }
-    let _lock = match cairn_store::swap::build_lock(Path::new(db)) {
+    let lock = match cairn_store::swap::build_lock(Path::new(db)) {
         Ok(lock) => lock,
         // Contention: a concurrent build owns the store; defer the repair and
         // let the read proceed against the stale graph.
@@ -196,16 +199,34 @@ fn refresh_probe(
         return Err(result.fatal.join("; "));
     }
     let repaired = result.reindexed + result.deleted;
-    if result.errors.is_empty() && repaired + result.skipped_excluded.len() == drifted.len() {
-        cairn_build::incremental::mark_probe(Path::new(db));
-        return Ok(None);
+    let stale =
+        if result.errors.is_empty() && repaired + result.skipped_excluded.len() == drifted.len() {
+            cairn_build::incremental::mark_probe(Path::new(db));
+            None
+        } else if result.errors.is_empty() {
+            let reason = format!("refresh incomplete: {repaired}/{} file(s)", drifted.len());
+            Some(refresh_failed(&reason))
+        } else {
+            Some(refresh_failed(&result.errors.join("; ")))
+        };
+    drop(conn);
+    drop(lock);
+    if repaired > 0 {
+        link_update::after(
+            Event::CodeChanged,
+            Path::new(db),
+            &refreshed_knowledge(db),
+            Path::new(&workspace),
+        );
     }
-    let reason = if result.errors.is_empty() {
-        format!("refresh incomplete: {repaired}/{} file(s)", drifted.len())
-    } else {
-        result.errors.join("; ")
-    };
-    Ok(Some(refresh_failed(&reason)))
+    Ok(stale)
+}
+
+// A refresh gets the store's path, not the `--db` option.
+fn refreshed_knowledge(db: &str) -> PathBuf {
+    let resolved_store = store_paths::resolve_store(None).db;
+    let explicit = (!same_store(Path::new(db), &resolved_store)).then_some(db);
+    crate::cmds_knowledge::knowledge_default_for(explicit)
 }
 
 /// The banner of a probe that found drift or could not run.
@@ -260,27 +281,6 @@ pub(super) fn refresh_conn(
 
 fn banner_if_unrepaired(banner: &str) {
     eprintln!("{banner}");
-}
-
-/// Registered workspace whose canonical store backs this db.
-fn registered_store_workspace(db: &str) -> Option<String> {
-    let resolved = std::fs::canonicalize(db).ok()?;
-    let home = store_paths::cairn_home()?;
-    store_paths::load_registry()
-        .into_iter()
-        .find(|(_, key)| {
-            std::fs::canonicalize(home.join(key).join(".kg")).is_ok_and(|p| p == resolved)
-        })
-        .map(|(workspace, _)| workspace)
-}
-
-/// Registered workspace whose canonical store backs this db, else resolve_workspace.
-pub(super) fn conn_store_workspace(db: &str) -> String {
-    registered_store_workspace(db).unwrap_or_else(|| {
-        store_paths::resolve_workspace(None)
-            .to_string_lossy()
-            .into_owned()
-    })
 }
 
 /// True when a pre-read repair may write this store: a registered workspace's store or the current workspace's home-default store.

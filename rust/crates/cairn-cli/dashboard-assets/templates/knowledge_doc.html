@@ -38,9 +38,8 @@
   </section>
   {% endif %}
 
-  {#- Relationship panel: every stored neighbor row, grouped under its
-      relation, each row labeled with its kind (extracted / inferred /
-      derived) — the same tuples `cairn knowledge related` prints. -#}
+  {#- Relationship panel: neighbor rows under knowledge/, grouped under their
+      relation, each row labeled with its kind (extracted / inferred). -#}
   <section class="doc-subpanel" aria-labelledby="rel-heading">
     <h2 id="rel-heading">Relationships</h2>
     {% if doc.related_groups %}
@@ -59,12 +58,12 @@
       </div>
       {% endfor %}
     {% else %}
-    <p class="empty-state">No relationships — this document has no stored links to other documents. Declared <code>relates_to</code> frontmatter, supersede markers, and shared tags or modules index as relationships on the next rebuild.</p>
+    <p class="empty-state">No relationships — this document has no stored links to other knowledge documents. Declared <code>relates_to</code> frontmatter and supersede markers that name one show up here.</p>
     {% endif %}
   </section>
 
-  {#- Linked code: the doc's stored refs with resolution status; symbol
-      refs deep-link into the graph view. -#}
+  {#- Linked code: the doc's code links, each to a name the index holds;
+      symbol links deep-link into the graph view. -#}
   <section class="doc-subpanel" aria-labelledby="refs-heading">
     <h2 id="refs-heading">Linked code</h2>
     {% if doc.refs %}
@@ -72,12 +71,9 @@
       {% for ref in doc.refs %}
       <li>
         {% if ref.href %}<a href="{{ ref.href }}"><code>{{ ref.ref }}</code></a>{% else %}<code>{{ ref.ref }}</code>{% endif %}
+        {% if ref.place %}<span class="muted">{{ ref.place }}</span>{% endif %}
         <span class="ref-kind">{{ ref.ref_kind }}</span>
-        {% if ref.verified %}
         <span class="badge badge-ok">verified</span>
-        {% else %}
-        <span class="badge badge-warn">unresolved</span>
-        {% endif %}
       </li>
       {% endfor %}
     </ul>

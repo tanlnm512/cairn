@@ -14,8 +14,6 @@ pub const PASSAGES_MAX: usize = 2_000;
 pub const EXCERPT_CHARS: usize = 200;
 /// Document text one `wiki_read` answer carries.
 pub const READ_MAX_CHARS: usize = 16_000;
-/// Splitter version stamped on every stored passage vector.
-pub const SPLIT_VER: i64 = 1;
 
 /// First 200 characters of a passage on one line; when the passage is longer,
 /// the piece is cut back to its last space if the cut falls inside a word, and

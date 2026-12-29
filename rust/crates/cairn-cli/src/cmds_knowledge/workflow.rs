@@ -11,7 +11,6 @@ use cairn_query::textfmt::os_error_text;
 use cairn_query::tools_km::{self, Bundle, WorkflowStep};
 use rusqlite::Connection;
 use serde_json::json;
-use std::path::PathBuf;
 use std::process::ExitCode;
 use yaml_rust2::Yaml;
 
@@ -186,7 +185,7 @@ pub(super) fn workflow_add(
 }
 
 pub(super) fn workflow_trace(reference: &str, as_json: bool) -> ExitCode {
-    let bundle = knowledge_bundle();
+    let bundle = knowledge_bundle(None, None);
     let concept = match tools_km::resolve_workflow(&bundle, reference) {
         Ok(Some(concept)) => concept,
         Ok(None) => {
@@ -360,9 +359,7 @@ pub(super) fn workflow_sync(
     if reference.is_none() && !all {
         return usage_error(USAGE, "provide a workflow ref or use --all.");
     }
-    let store = resolve_store(None);
-    let knowledge_path = knowledge.map_or_else(|| store.knowledge.clone(), PathBuf::from);
-    let bundle = resolve_bundle(&knowledge_path);
+    let bundle = knowledge_bundle(knowledge, db);
     let max_steps = max_steps as usize;
 
     if dry_run {

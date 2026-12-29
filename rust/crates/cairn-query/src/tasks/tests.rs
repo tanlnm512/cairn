@@ -4,22 +4,21 @@ use rusqlite::Connection;
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
-use crate::tools_km::{Bundle, Concept, iso_utc_now};
+use crate::tools_km::{Bundle, Concept, LinkReview, iso_utc_now};
 
 use super::complete::{
     MAX_REVISE_CYCLES, complete_task, create_revise_child, drop_task, find_sources_heading,
     parse_sources_footer,
 };
-use super::index_rebuild::rebuild_knowledge_index;
 use super::queue::{
     claim_marker_path, claim_task, create_task, list_tasks, result_critic_status,
     try_remove_stale_marker, update_task,
 };
 use super::record::{
-    TASK_DIR, Task, concept_to_task, get_task, new_task_id, read_result, set_ext, task_to_concept,
+    TASK_DIR, Task, concept_to_task, get_task, new_task_id, read_result, task_to_concept,
     yaml_display, ys,
 };
-use super::specs_doclink::{hash_str, normalize_relationships, output_spec, queue_doc_link_tasks};
+use super::specs_doclink::{hash_str, normalize_relationships, output_spec};
 
 fn scratch_bundle(tag: &str) -> (tempfile::TempDir, Bundle) {
     let dir = tempfile::Builder::new()
@@ -37,7 +36,6 @@ fn seeded_conn() -> Connection {
              CREATE TABLE files (id INTEGER PRIMARY KEY, repo_id INTEGER, path TEXT, language TEXT);
              CREATE TABLE symbols (id INTEGER PRIMARY KEY, file_id INTEGER, name TEXT, kind TEXT, qualified_name TEXT, line_start INTEGER, line_end INTEGER);
              CREATE TABLE knowledge_edges (doc_id TEXT NOT NULL, related_id TEXT NOT NULL, relation TEXT NOT NULL, kind TEXT NOT NULL, provenance TEXT, created_at REAL, PRIMARY KEY (doc_id, related_id, relation, kind));
-             CREATE TABLE knowledge_doc_refs (doc_id TEXT NOT NULL, ref TEXT NOT NULL, ref_kind TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (doc_id, ref, ref_kind));
              INSERT INTO repos (id, name, path) VALUES (1, 'r1', '/tmp/r1');
              INSERT INTO files (id, repo_id, path, language) VALUES (1, 1, '/tmp/r1/src/graph/queries.py', 'python');
              INSERT INTO symbols (id, file_id, name, kind, qualified_name, line_start, line_end) VALUES (1, 1, 'queries', 'module', 'queries', 1, 100);",
@@ -570,11 +568,11 @@ fn wiki_page_completion_promotes_article_and_resolves_sources() {
 }
 
 #[test]
-fn doc_link_completion_gates_and_applies_edges() {
+fn doc_link_completion_gates_and_queues_new_pairs_for_review() {
     let (_bundle_dir, bundle) = scratch_bundle("doclink");
     let conn = seeded_conn();
-    // two member docs
-    for id in ["knowledge/a", "knowledge/b"] {
+    let ids = ["knowledge/a", "knowledge/b", "knowledge/c", "knowledge/d"];
+    for id in ids {
         let mut concept = Concept {
             type_: "Knowledge-Doc".into(),
             title: Some(format!("doc {id}")),
@@ -591,7 +589,21 @@ fn doc_link_completion_gates_and_applies_edges() {
         };
         bundle.write_concept(&mut concept).expect("doc");
     }
-    let members = Yaml::Array(vec![ys("knowledge/a"), ys("knowledge/b")]);
+    // one pair is linked already, another was dropped before
+    conn.execute(
+        "INSERT INTO knowledge_edges VALUES \
+         ('knowledge/c', 'knowledge/a', 'relates-to', 'extracted', 't', 1.0)",
+        [],
+    )
+    .expect("edge");
+    let mut review = LinkReview::load(&bundle).expect("list");
+    review.suggest("knowledge/d", "knowledge/a", "relates-to", "earlier");
+    let dropped = review.waiting[0].id.clone();
+    review.drop_pair(&dropped).expect("drop");
+    review.save(&bundle).expect("save");
+    let written = || ids.map(|id| bundle.read_concept(id).expect("doc").to_markdown());
+    let before = written();
+    let members = Yaml::Array(ids.map(ys).to_vec());
     let task = create_task(
         &bundle,
         "doc-link",
@@ -630,25 +642,35 @@ fn doc_link_completion_gates_and_applies_edges() {
     let outcome = complete_task(
         &bundle,
         &task.id,
-        "knowledge/a relates-to knowledge/b",
+        "knowledge/a relates-to knowledge/b\n\
+         knowledge/a references knowledge/c\n\
+         knowledge/a relates-to knowledge/d",
         Some(&conn),
         None,
         None,
     )
     .expect("c2");
     assert!(outcome.promoted, "errors: {:?}", outcome.errors);
-    let a = bundle.read_concept("knowledge/a").expect("a");
-    let entries = normalize_relationships(a.ext("relates_to"));
-    assert!(
-        entries
-            .iter()
-            .any(|e| hash_str(e, "concept_id") == Some("knowledge/b")
-                && hash_str(e, "kind") == Some("inferred"))
+    assert_eq!((outcome.pairs_to_review, outcome.pairs_skipped), (1, 2));
+    assert_eq!(written(), before, "no document may change before review");
+    assert_eq!(
+        waiting_pairs(&bundle),
+        [(
+            "knowledge/a".to_string(),
+            "relates-to".to_string(),
+            "knowledge/b".to_string(),
+            format!("proposed by task {}", task.id),
+        )]
     );
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM knowledge_edges", [], |r| r.get(0))
-        .expect("edges");
-    assert!(count >= 2, "expected the applied edge in the index");
+}
+
+fn waiting_pairs(bundle: &Bundle) -> Vec<(String, String, String, String)> {
+    let review = LinkReview::load(bundle).expect("list");
+    review
+        .waiting
+        .into_iter()
+        .map(|s| (s.from, s.relation, s.to, s.reason))
+        .collect()
 }
 
 #[test]
@@ -964,227 +986,6 @@ fn doc_link_revise_output_spec_is_removed() {
         output_spec("doc-link-revise", &Hash::new()),
         "Process per the cairn skill."
     );
-}
-
-#[test]
-fn rebuild_knowledge_index_rolls_back_on_write_failure() {
-    let (_bundle_dir, bundle) = scratch_bundle("rebuild-tx");
-    let conn = seeded_conn();
-    for (id, tag) in [
-        ("knowledge/spec/a", "shared"),
-        ("knowledge/spec/b", "shared"),
-    ] {
-        let mut doc = Concept {
-            type_: "Knowledge-Spec".into(),
-            title: Some(id.into()),
-            tags: vec![tag.into()],
-            concept_id: id.into(),
-            body: "Body.\n".into(),
-            ..Default::default()
-        };
-        bundle.write_concept(&mut doc).expect("doc");
-    }
-    conn.execute(
-        "INSERT INTO knowledge_edges (doc_id, related_id, relation, kind, provenance, created_at) \
-         VALUES ('knowledge/spec/keep', 'knowledge/spec/other', 'relates-to', 'extracted', 'seed', 1.0)",
-        [],
-    )
-    .expect("seed edge");
-    // Fail on the second inserted derived edge so a non-transactional rebuild
-    // leaves the table wiped/partial while a transactional rebuild rolls back.
-    conn.execute_batch(
-        "CREATE TRIGGER fail_second_edge BEFORE INSERT ON knowledge_edges \
-         WHEN NEW.doc_id = 'knowledge/spec/b' \
-         BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
-    )
-    .expect("trigger");
-
-    let err = rebuild_knowledge_index(&conn, &bundle).expect_err("must fail");
-    assert!(err.0.contains("simulated write failure"), "{err:?}");
-    let kept: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM knowledge_edges WHERE doc_id = 'knowledge/spec/keep'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("count");
-    assert_eq!(kept, 1, "failed rebuild must roll back prior edges");
-
-    // Drop the trigger and verify derived overlap provenances commit cleanly.
-    conn.execute("DROP TRIGGER fail_second_edge", [])
-        .expect("drop trigger");
-    let mut c = Concept {
-        type_: "Knowledge-Spec".into(),
-        title: Some("knowledge/spec/c".into()),
-        tags: vec!["shared".into()],
-        concept_id: "knowledge/spec/c".into(),
-        body: "Body.\n".into(),
-        extensions: vec![("affects_modules".into(), Yaml::Array(vec![ys("mod/x")]))],
-        ..Default::default()
-    };
-    bundle.write_concept(&mut c).expect("doc c");
-    let mut b = bundle.read_concept("knowledge/spec/b").expect("read b");
-    set_ext(
-        &mut b.extensions,
-        "affects_modules",
-        Yaml::Array(vec![ys("mod/x")]),
-    );
-    bundle.write_concept(&mut b).expect("update b");
-
-    let report = rebuild_knowledge_index(&conn, &bundle).expect("rebuild ok");
-    assert_eq!(report.docs, 3);
-    let prov_bc: String = conn
-        .query_row(
-            "SELECT provenance FROM knowledge_edges \
-             WHERE doc_id = 'knowledge/spec/b' AND related_id = 'knowledge/spec/c'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("bc edge");
-    assert_eq!(prov_bc, "tag+module-overlap");
-    let prov_ab: String = conn
-        .query_row(
-            "SELECT provenance FROM knowledge_edges \
-             WHERE doc_id = 'knowledge/spec/a' AND related_id = 'knowledge/spec/b'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("ab edge");
-    assert_eq!(prov_ab, "tag-overlap");
-}
-
-fn write_isolated_doc(bundle: &Bundle, id: &str) {
-    let mut doc = Concept {
-        type_: "Knowledge-Spec".into(),
-        title: Some(id.into()),
-        concept_id: id.into(),
-        body: "Isolated doc.\n".into(),
-        ..Default::default()
-    };
-    bundle.write_concept(&mut doc).expect("doc");
-}
-
-fn members_of(task: &Task) -> Vec<String> {
-    match task.fact("members") {
-        Some(Yaml::Array(items)) => items
-            .iter()
-            .filter_map(|i| match i {
-                Yaml::String(s) => Some(s.clone()),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// Pending doc-link tasks, ordered by member list.
-fn pending_doc_link_tasks(bundle: &Bundle) -> Vec<Task> {
-    let mut tasks = list_tasks(bundle, Some("pending"), Some("doc-link"), None).expect("list");
-    tasks.sort_by_key(members_of);
-    tasks
-}
-
-#[test]
-fn queue_doc_link_tasks_does_not_resurrect_dropped_or_failed_pairs() {
-    let (_bundle_dir, bundle) = scratch_bundle("doclink-cover");
-    let conn = seeded_conn();
-    for id in ["knowledge/spec/a", "knowledge/spec/b"] {
-        write_isolated_doc(&bundle, id);
-    }
-    assert_eq!(queue_doc_link_tasks(&conn, &bundle), 1);
-    let tasks = pending_doc_link_tasks(&bundle);
-    assert_eq!(tasks.len(), 1);
-    assert!(
-        drop_task(&bundle, &tasks[0].id, None, true)
-            .expect("drop")
-            .dropped
-    );
-    assert_eq!(
-        queue_doc_link_tasks(&conn, &bundle),
-        0,
-        "dropped doc-link pair must not be re-queued"
-    );
-    update_task(&bundle, &tasks[0].id, |t| t.status = "failed".into()).expect("mark failed");
-    assert_eq!(
-        queue_doc_link_tasks(&conn, &bundle),
-        0,
-        "failed doc-link pair must not be re-queued"
-    );
-}
-
-#[test]
-fn queue_doc_link_tasks_queues_only_two_member_units_covering_every_island() {
-    let (_bundle_dir, bundle) = scratch_bundle("doclink-units");
-    let conn = seeded_conn();
-    for id in ["knowledge/spec/a", "knowledge/spec/b", "knowledge/spec/c"] {
-        write_isolated_doc(&bundle, id);
-    }
-    assert_eq!(queue_doc_link_tasks(&conn, &bundle), 2);
-    let units: Vec<Vec<String>> = pending_doc_link_tasks(&bundle)
-        .iter()
-        .map(members_of)
-        .collect();
-    assert_eq!(
-        units,
-        vec![
-            vec!["knowledge/spec/a", "knowledge/spec/b"],
-            vec!["knowledge/spec/a", "knowledge/spec/c"],
-        ],
-        "every unit pairs two docs: a one-member task can never be completed"
-    );
-    assert_eq!(
-        queue_doc_link_tasks(&conn, &bundle),
-        0,
-        "covered units are not re-queued"
-    );
-}
-
-#[test]
-fn queue_doc_link_tasks_bridges_disconnected_clusters() {
-    let (_bundle_dir, bundle) = scratch_bundle("doclink-bridge");
-    let conn = seeded_conn();
-    let id = |name: &str| format!("knowledge/spec/{name}");
-    for name in ["a1", "a2", "a3", "b1", "b2", "b3"] {
-        write_isolated_doc(&bundle, &id(name));
-    }
-    for (from, to) in [("a1", "a2"), ("a2", "a3"), ("b1", "b2"), ("b2", "b3")] {
-        conn.execute(
-            "INSERT INTO knowledge_edges VALUES (?1, ?2, 'relates-to', 'derived', 't', 1.0)",
-            rusqlite::params![id(from), id(to)],
-        )
-        .expect("edge");
-    }
-    assert_eq!(queue_doc_link_tasks(&conn, &bundle), 1);
-    let tasks = pending_doc_link_tasks(&bundle);
-    assert_eq!(tasks.len(), 1, "one unit per pair of clusters");
-    assert_eq!(
-        members_of(&tasks[0]),
-        vec![id("a1"), id("b1")],
-        "the unit must span both clusters"
-    );
-
-    // the unit is completable: a cross-cluster edge lies inside its members
-    claim_task(&bundle, &tasks[0].id, "")
-        .expect("claim")
-        .expect("ok");
-    let outcome = complete_task(
-        &bundle,
-        &tasks[0].id,
-        &format!("{} relates-to {}", id("a1"), id("b1")),
-        Some(&conn),
-        None,
-        None,
-    )
-    .expect("complete");
-    assert!(outcome.promoted, "errors: {:?}", outcome.errors);
-    let bridged: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM knowledge_edges WHERE doc_id = ?1 AND related_id = ?2",
-            rusqlite::params![id("a1"), id("b1")],
-            |r| r.get(0),
-        )
-        .expect("bridge edge");
-    assert!(bridged >= 1, "the bridge edge must land in the index");
 }
 
 #[test]

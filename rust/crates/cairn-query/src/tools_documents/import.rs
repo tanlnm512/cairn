@@ -4,17 +4,17 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use cairn_store::schema::SPLIT_VER;
 use rusqlite::Connection;
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
 use crate::convert::{EMPTY_EXTRACTION, convert_document, document_title};
 use crate::ingest::INGEST_MAX_FILE_SIZE;
-use crate::tools_documents::SPLIT_VER;
 use crate::tools_documents::split::{Passage, TocEntry, split_passages};
 use crate::tools_km::{
-    Bundle, Concept, DOCUMENT_PAGES_PREFIX, ToolError, configured_embed_model, iso_utc_now,
-    slug_segment, strip_private_data_counted, ys,
+    Bundle, Concept, DOCUMENT_PAGES_PREFIX, ToolError, configured_embed_model, delete_doc_vectors,
+    iso_utc_now, keep_accepted_links, slug_segment, strip_private_data_counted, ys,
 };
 use crate::tools_search::{
     DEFAULT_DIM, EffectiveBackend, SemanticEnv, floats_to_blob, hash_vec, native_embed_texts,
@@ -135,11 +135,22 @@ pub fn import_documents(
     request: &ImportRequest,
     progress: &mut dyn FnMut(FileOutcome),
 ) -> Result<ImportReport, ImportError> {
+    import_documents_over(request, &HashMap::new(), progress)
+}
+
+/// [`import_documents`], except for a file in `existing` (a path under `request.path`): it
+/// updates the body of the knowledge document named there, or is skipped for the reason there.
+pub fn import_documents_over(
+    request: &ImportRequest,
+    existing: &HashMap<PathBuf, Result<String, String>>,
+    progress: &mut dyn FnMut(FileOutcome),
+) -> Result<ImportReport, ImportError> {
     let root = cairn_store::paths::resolve_path(&request.path);
     if !root.exists() {
         return Err(ImportError::Missing(named_path(request)));
     }
     let entries = list_entries(&root);
+    let existing = under_root(existing, &request.path, &root);
     let bundle = Bundle::new(&request.knowledge);
     let conn = if request.dry_run {
         None
@@ -184,6 +195,7 @@ pub fn import_documents(
             &bundle,
             conn.as_ref(),
             &env,
+            &existing,
             &mut source_to_id,
             &mut id_to_concept,
             &mut report,
@@ -213,6 +225,23 @@ pub fn import_documents(
         return Err(ImportError::NothingImported(named_path(request)));
     }
     Ok(report)
+}
+
+/// Rebase paths below the named folder onto the resolved one the file list uses.
+fn under_root(
+    existing: &HashMap<PathBuf, Result<String, String>>,
+    named: &Path,
+    root: &Path,
+) -> HashMap<PathBuf, Result<String, String>> {
+    existing
+        .iter()
+        .map(|(file, known)| {
+            let file = file
+                .strip_prefix(named)
+                .map_or_else(|_| file.clone(), |rel| root.join(rel));
+            (file, known.clone())
+        })
+        .collect()
 }
 
 fn named_path(request: &ImportRequest) -> String {
@@ -321,6 +350,7 @@ fn process_file(
     bundle: &Bundle,
     conn: Option<&Connection>,
     env: &SemanticEnv,
+    existing: &HashMap<PathBuf, Result<String, String>>,
     source_to_id: &mut HashMap<String, String>,
     id_to_concept: &mut HashMap<String, Concept>,
     report: &mut ImportReport,
@@ -340,6 +370,10 @@ fn process_file(
         }
         EntryKind::Regular => {}
     }
+    let document = match existing.get(&entry.path) {
+        Some(Err(reason)) => return skip_outcome(outcome, reason.clone(), report),
+        known => known.and_then(|known| known.as_ref().ok()),
+    };
     let suffix = entry
         .path
         .extension()
@@ -395,12 +429,17 @@ fn process_file(
     if text.trim().is_empty() {
         return skip_outcome(outcome, "no extractable text", report);
     }
-    let (text, mut redactions) = if request.redact {
+    // A knowledge document is never stored as written.
+    let redact = request.redact || document.is_some();
+    let (text, mut redactions) = if redact {
         let (text, counts) = strip_private_data_counted(&text);
         (text, counts.total())
     } else {
         (text, 0)
     };
+    if let Some(id) = document {
+        return update_document(outcome, id, text, redactions, bundle, conn, report);
+    }
     let split = split_passages(&text);
     let stem = entry
         .path
@@ -541,6 +580,9 @@ fn process_file(
         ),
         ("doc_toc".to_string(), toc_yaml(&split.toc)),
     ];
+    if let Some(old) = id_to_concept.get(&action) {
+        keep_accepted_links(&mut concept, old);
+    }
     if let Err(e) = bundle.write_concept(&mut concept) {
         return write_failed(outcome, &action, &e.to_string(), report);
     }
@@ -560,6 +602,43 @@ fn process_file(
     outcome.not_indexed = split.not_indexed;
     outcome.redactions = redactions;
     outcome.as_written = !request.redact;
+    (outcome, None)
+}
+
+/// Replace the body of a knowledge document; its frontmatter stays.
+fn update_document(
+    mut outcome: FileOutcome,
+    id: &str,
+    text: String,
+    redactions: usize,
+    bundle: &Bundle,
+    conn: Option<&Connection>,
+    report: &mut ImportReport,
+) -> (FileOutcome, Option<String>) {
+    let mut concept = match bundle.read_concept(id) {
+        Ok(concept) => concept,
+        Err(e) => return write_failed(outcome, id, &e.to_string(), report),
+    };
+    outcome.page_id = Some(id.to_string());
+    if normalize_text(&concept.body) == text {
+        report.unchanged += 1;
+        outcome.kind = OutcomeKind::Unchanged;
+        return (outcome, None);
+    }
+    if let Some(conn) = conn {
+        if let Err(e) = delete_doc_vectors(conn, id) {
+            return write_failed(outcome, id, &e.to_string(), report);
+        }
+        concept.concept_id = id.to_string();
+        concept.body = text;
+        concept.timestamp = None;
+        if let Err(e) = bundle.write_concept(&mut concept) {
+            return write_failed(outcome, id, &e.to_string(), report);
+        }
+    }
+    count_imported(report, OutcomeKind::Updated, redactions);
+    outcome.kind = OutcomeKind::Updated;
+    outcome.redactions = redactions;
     (outcome, None)
 }
 

@@ -424,7 +424,7 @@ fn execute_manifest_preserves_collision_slugs() {
 
     let conn = mem_db();
     let bundle = Bundle::new(dir.join("knowledge"));
-    let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+    let report = execute_manifest(&manifest, &conn, &bundle, &ws, None).expect("execute");
     assert!(report.count_ok, "expected count_ok: {report:?}");
     assert_eq!(report.store_count, 2);
     let unique: HashSet<&String> = report.written.iter().collect();
@@ -477,7 +477,7 @@ fn execute_manifest_uses_returned_disambiguated_id() {
     .expect("seed existing");
     assert_eq!(existing_id, staged.concept_id);
 
-    let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+    let report = execute_manifest(&manifest, &conn, &bundle, &ws, None).expect("execute");
     assert_eq!(report.written.len(), 1);
     assert_ne!(
         report.written[0], existing_id,
@@ -527,7 +527,7 @@ fn status_maps_to_doc_status_and_draft_gate_is_scoped() {
 
     let conn = mem_db();
     let bundle = Bundle::new(dir.join("knowledge"));
-    let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+    let report = execute_manifest(&manifest, &conn, &bundle, &ws, None).expect("execute");
     assert!(report.count_ok, "{report:?}");
     let read_status = |needle: &str| -> (Option<String>, Vec<String>) {
         let cid = report
@@ -632,7 +632,7 @@ fn execute_manifest_rolls_back_on_mid_batch_failure() {
     std::fs::create_dir_all(&blocker).expect("blocker dir");
     std::fs::write(blocker.join("keep.txt"), "untouched").expect("marker");
 
-    let err = execute_manifest(&manifest, &conn, &bundle, None)
+    let err = execute_manifest(&manifest, &conn, &bundle, &ws, None)
         .expect_err("mid-batch failure must return Err");
     // The read failure aborts the write phase: no rollback reaches the blocker.
     let read_err = std::fs::read(&blocker)
@@ -682,7 +682,7 @@ fn execute_manifest_refuses_to_write_when_the_log_cannot_be_backed_up() {
     let read_err = std::fs::read(&log_blocker)
         .expect_err("a directory cannot be read")
         .to_string();
-    let err = execute_manifest(&manifest, &conn, &bundle, None)
+    let err = execute_manifest(&manifest, &conn, &bundle, &ws, None)
         .expect_err("an unreadable log must refuse the write phase");
     assert!(err.0.contains(&read_err), "{err}");
     assert!(
@@ -716,7 +716,7 @@ fn validate_ok_ignores_unrelated_malformed_bundle_concepts() {
     )
     .expect("broken note");
 
-    let report = execute_manifest(&manifest, &conn, &bundle, None).expect("execute");
+    let report = execute_manifest(&manifest, &conn, &bundle, &ws, None).expect("execute");
     assert!(
         report.validate_ok,
         "unrelated malformed concept must not fail ingest validation: {report:?}"
@@ -960,13 +960,13 @@ fn adr_supersede_resolves_against_existing_store() {
 
     // Run 1: ingest only ADR 001.
     let m1 = run_ingest(&ws, std::slice::from_ref(&adr1), &[], &[], None, false).expect("stage 1");
-    let r1 = execute_manifest(&m1, &conn, &bundle, None).expect("exec 1");
+    let r1 = execute_manifest(&m1, &conn, &bundle, &ws, None).expect("exec 1");
     assert_eq!(r1.written.len(), 1);
     let adr1_id = r1.written[0].clone();
 
     // Run 2: ingest only ADR 002, which supersedes ADR 001 already in the store.
     let m2 = run_ingest(&ws, std::slice::from_ref(&adr2), &[], &[], None, false).expect("stage 2");
-    let r2 = execute_manifest(&m2, &conn, &bundle, None).expect("exec 2");
+    let r2 = execute_manifest(&m2, &conn, &bundle, &ws, None).expect("exec 2");
     assert_eq!(r2.written.len(), 1);
     let adr2_id = r2.written[0].clone();
     let stored_adr2 = bundle.read_concept(&adr2_id).expect("read adr2");
@@ -995,7 +995,7 @@ fn adr_supersede_resolves_against_existing_store() {
         predicted.iter().any(|p| p.concept_id.contains("999")),
         "dry-run dangling forecast must warn on missing ADR-999: {predicted:?}"
     );
-    let r3 = execute_manifest(&m3, &conn, &bundle, None).expect("exec 3");
+    let r3 = execute_manifest(&m3, &conn, &bundle, &ws, None).expect("exec 3");
     assert!(
         r3.dangling_pointers
             .iter()
@@ -1003,5 +1003,61 @@ fn adr_supersede_resolves_against_existing_store() {
         "execute report must warn on missing ADR-999: {:?}",
         r3.dangling_pointers
     );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn execute_manifest_links_what_the_documents_name_and_queues_no_task() {
+    let dir = scratch("ingest-links");
+    let docs = dir.join("docs");
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(&docs).expect("docs");
+    std::fs::create_dir_all(&ws).expect("ws");
+    std::fs::write(
+        docs.join("pay.md"),
+        "---\nrelates_to: [missing-doc]\n---\n\n# Payments\n\nMoney goes back through `refund_order`.\n",
+    )
+    .expect("pay");
+    std::fs::write(docs.join("mail.md"), "# Mail\n\nNo name here.\n").expect("mail");
+    let manifest =
+        run_ingest(&ws, &[], std::slice::from_ref(&docs), &[], None, false).expect("stage");
+
+    let conn = mem_db();
+    conn.execute_batch(
+        "INSERT INTO repos (id, name, path) VALUES ('', 'w', '.');
+         INSERT INTO files (id, repo_id, path, language, hash)
+             VALUES ('f', '', 'src/pay.py', 'python', 'h');
+         INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start)
+             VALUES ('s', 'f', 'refund_order', 'refund_order', 'function', 1);",
+    )
+    .expect("code");
+    let bundle = Bundle::new(dir.join("knowledge"));
+    for (id, resource, target) in [
+        ("knowledge/spec/old", "a/rules.md", "knowledge/spec/gone"),
+        ("knowledge/spec/other", "b/rules.md", "rules.md"),
+        ("memory/tribal/note", "c/note.md", "knowledge/spec/gone"),
+    ] {
+        let text = format!(
+            "---\ntype: Knowledge-Doc\nresource: {resource}\nrelates_to: [{target}]\n---\n\nStored.\n"
+        );
+        let file = bundle.root.join(format!("{id}.md"));
+        std::fs::create_dir_all(file.parent().expect("parent")).expect("folder");
+        std::fs::write(file, text).expect("stored entry");
+    }
+    let report = execute_manifest(&manifest, &conn, &bundle, &ws, None).expect("execute");
+
+    assert_eq!((report.index_edges, report.index_doc_refs), (0, 1));
+    assert_eq!(report.doc_link_tasks, 0);
+    assert!(tools_km::doc_link_tasks(&bundle).is_empty());
+    let dangling: Vec<&str> = report
+        .dangling_pointers
+        .iter()
+        .map(|p| p.concept_id.as_str())
+        .collect();
+    assert_eq!(dangling, ["knowledge/spec/gone", "rules.md", "missing-doc"]);
+    let linked: String = conn
+        .query_row("SELECT name FROM knowledge_code_links", [], |r| r.get(0))
+        .expect("code link");
+    assert_eq!(linked, "refund_order");
     std::fs::remove_dir_all(&dir).ok();
 }

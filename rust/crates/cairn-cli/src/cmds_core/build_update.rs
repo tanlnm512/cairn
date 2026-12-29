@@ -3,11 +3,13 @@
 use super::args::{BuildArgs, CheckpointArgs, ImportScipArgs, StatsArgs, UpdateArgs};
 use super::init_config::default_workspace;
 use super::shared::{
-    command_error, default_db, fmt_int, home_default_store, read_or_exit, same_store, usage_error,
+    command_error, conn_store_workspace, default_db, fmt_int, home_default_store, read_or_exit,
+    same_store, usage_error,
 };
 use crate::cli_paths::db_arg;
 use crate::cli_rows;
 use crate::display;
+use crate::link_update::{self, Event};
 use crate::rail::{self, Rail};
 use crate::store_paths;
 use rusqlite::Connection;
@@ -229,12 +231,14 @@ pub(super) fn build(args: BuildArgs) -> ExitCode {
                 register_default_store(&workspace, &db);
             }
             record_full_build(&db, started, &summary, &timings);
+            let knowledge = crate::cmds_knowledge::knowledge_default_for(args.db.as_deref());
             refresh_flow_skills(
                 &store_paths::resolve_path(Path::new(&workspace)),
                 &db,
-                &crate::cmds_knowledge::knowledge_default_for(args.db.as_deref()),
+                &knowledge,
                 None,
             );
+            update_links(&db, &knowledge);
             ExitCode::SUCCESS
         }
     }
@@ -594,6 +598,7 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
             Path::new(&knowledge),
             Some(std::slice::from_ref(&rel_path)),
         );
+        update_links(&db, Path::new(&knowledge));
         return code;
     }
 
@@ -692,15 +697,21 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
     refresh_flow_skills(Path::new(&workspace), &db, Path::new(&knowledge), None);
 
     // Memory decay: archive stale raw/tribal memories after the reindex.
-    if args.no_decay {
-        return if summary.errors.is_empty() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        };
+    if !args.no_decay {
+        decay_memories(&db, &knowledge);
     }
-    let bundle = cairn_query::tools_km::Bundle::new(&knowledge);
-    match cairn_store::schema::open_existing(Path::new(&db)) {
+    // After the decay, which moves entries.
+    update_links(&db, Path::new(&knowledge));
+
+    if !summary.errors.is_empty() {
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+fn decay_memories(db: &str, knowledge: &str) {
+    let bundle = cairn_query::tools_km::Bundle::new(knowledge);
+    match cairn_store::schema::open_existing(Path::new(db)) {
         Ok(reap_conn) => match cairn_query::tools_km::decay(&bundle, 7, 90, Some(&reap_conn)) {
             Ok((expired_raw, archived_tribal)) => {
                 if expired_raw > 0 || archived_tribal > 0 {
@@ -714,11 +725,15 @@ pub(super) fn update(args: UpdateArgs) -> ExitCode {
         },
         Err(e) => display::warning(&format!("Memory decay failed (non-critical): {e}")),
     }
+}
 
-    if !summary.errors.is_empty() {
-        return ExitCode::FAILURE;
-    }
-    ExitCode::SUCCESS
+fn update_links(db: &str, knowledge: &Path) {
+    link_update::after(
+        Event::CodeChanged,
+        Path::new(db),
+        knowledge,
+        Path::new(&conn_store_workspace(db)),
+    );
 }
 
 /// Endpoints of an `A..B` or `A...B` range, else the single ref.

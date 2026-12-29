@@ -17,16 +17,6 @@ pub(super) fn ys(s: impl Into<String>) -> Yaml {
     Yaml::String(s.into())
 }
 
-pub(super) fn ystr(v: Option<&Yaml>) -> String {
-    match v {
-        Some(Yaml::String(s)) => s.clone(),
-        Some(Yaml::Real(s)) => s.clone(),
-        Some(Yaml::Integer(i)) => i.to_string(),
-        Some(Yaml::Boolean(b)) => title_bool(*b).into(),
-        _ => String::new(),
-    }
-}
-
 /// `str()` of a loaded YAML value: strings bare, everything else via `yaml_repr`.
 pub fn yaml_display(v: &Yaml) -> String {
     match v {
@@ -55,11 +45,6 @@ fn yaml_repr(v: &Yaml) -> String {
         }
         other => format!("{other:?}"),
     }
-}
-
-pub(super) fn set_ext(extensions: &mut Vec<(String, Yaml)>, key: &str, value: Yaml) {
-    extensions.retain(|(k, _)| k != key);
-    extensions.push((key.to_string(), value));
 }
 
 pub(super) fn now_secs() -> f64 {

@@ -1,0 +1,1038 @@
+[
+  {
+    "args": [
+      "knowledge",
+      "islands",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "3 island(s) worth linking:\n  knowledge/business-rule/stock-first + knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week  [doc-link task <TASK> (pending)]\n  knowledge/spec/order-view + knowledge/spec/store-hours  [doc-link task <TASK> (pending)]\n  knowledge/business-rule/stock-first + knowledge/workflow/cancel-an-order  [doc-link task <TASK> (pending)]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "islands",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "members": [
+          "knowledge/business-rule/stock-first",
+          "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week"
+        ],
+        "task_id": "<TASK>",
+        "task_status": "pending"
+      },
+      {
+        "members": [
+          "knowledge/spec/order-view",
+          "knowledge/spec/store-hours"
+        ],
+        "task_id": "<TASK>",
+        "task_status": "pending"
+      },
+      {
+        "members": [
+          "knowledge/business-rule/stock-first",
+          "knowledge/workflow/cancel-an-order"
+        ],
+        "task_id": "<TASK>",
+        "task_status": "pending"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "list",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/business-rule/stock-first",
+        "title": "Stock goes back first",
+        "doc_type": "business-rule",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+        "doc_type": "decision",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+        "doc_type": "decision",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "doc_type": "spec",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/spec/cancel-window-v1",
+        "title": "Cancel window, first version",
+        "doc_type": "spec",
+        "doc_status": "superseded"
+      },
+      {
+        "concept_id": "knowledge/spec/order-view",
+        "title": "Order view",
+        "doc_type": "spec",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/spec/refund-policy",
+        "title": "Refund policy",
+        "doc_type": "spec",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/spec/store-hours",
+        "title": "Store hours",
+        "doc_type": "spec",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/spec/workspace-packing-md-packing",
+        "title": "workspace-packing-md — Packing",
+        "doc_type": "spec",
+        "doc_status": "active"
+      },
+      {
+        "concept_id": "knowledge/workflow/cancel-an-order",
+        "title": "Cancel an order",
+        "doc_type": "workflow",
+        "doc_status": "active"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/business-rule/stock-first",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "3 related doc(s) for 'knowledge/business-rule/stock-first':\n  relates-to (derived) [outgoing] knowledge/spec/cancel-window (Cancel window)\n  references (extracted) [outgoing] knowledge/spec/refund-policy (Refund policy)\n  relates-to (derived) [incoming] knowledge/spec/cancel-window (Cancel window)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/business-rule/stock-first",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "doc_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/spec/refund-policy",
+        "title": "Refund policy",
+        "relation": "references",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/business-rule/stock-first",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/business-rule/stock-first' (1 doc(s), oldest -> newest):\n  1. knowledge/business-rule/stock-first (Stock goes back first)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/business-rule/stock-first",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/business-rule/stock-first",
+        "title": "Stock goes back first",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "4 related doc(s) for 'knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week':\n  superseded-by (extracted) [outgoing] knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (workspace-adr-0002-return-parcels-md — Return parcels after th)\n  relates-to (derived) [outgoing] knowledge/spec/workspace-packing-md-packing (workspace-packing-md — Packing)\n  supersedes (extracted) [incoming] knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (workspace-adr-0002-return-parcels-md — Return parcels after th)\n  relates-to (derived) [incoming] knowledge/spec/workspace-packing-md-packing (workspace-packing-md — Packing)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+        "relation": "superseded-by",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/spec/workspace-packing-md-packing",
+        "title": "workspace-packing-md — Packing",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+        "relation": "supersedes",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      },
+      {
+        "doc_id": "knowledge/spec/workspace-packing-md-packing",
+        "title": "workspace-packing-md — Packing",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week' (2 doc(s), oldest -> newest):\n  1. knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (workspace-adr-0001-keep-parcels-md — Keep parcels for a week)\n     -> superseded-by\n  2. knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (workspace-adr-0002-return-parcels-md — Return parcels after th)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+        "doc_status": "active",
+        "relation": "superseded-by"
+      },
+      {
+        "concept_id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "4 related doc(s) for 'knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th':\n  supersedes (extracted) [outgoing] knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (workspace-adr-0001-keep-parcels-md — Keep parcels for a week)\n  relates-to (derived) [outgoing] knowledge/spec/workspace-packing-md-packing (workspace-packing-md — Packing)\n  superseded-by (extracted) [incoming] knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (workspace-adr-0001-keep-parcels-md — Keep parcels for a week)\n  relates-to (derived) [incoming] knowledge/spec/workspace-packing-md-packing (workspace-packing-md — Packing)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+        "relation": "supersedes",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/spec/workspace-packing-md-packing",
+        "title": "workspace-packing-md — Packing",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+        "relation": "superseded-by",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      },
+      {
+        "doc_id": "knowledge/spec/workspace-packing-md-packing",
+        "title": "workspace-packing-md — Packing",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th' (2 doc(s), oldest -> newest):\n  1. knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (workspace-adr-0001-keep-parcels-md — Keep parcels for a week)\n     -> superseded-by\n  2. knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (workspace-adr-0002-return-parcels-md — Return parcels after th)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+        "doc_status": "active",
+        "relation": "superseded-by"
+      },
+      {
+        "concept_id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/cancel-window",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "5 related doc(s) for 'knowledge/spec/cancel-window':\n  relates-to (derived) [outgoing] knowledge/business-rule/stock-first (Stock goes back first)\n  supersedes (extracted) [outgoing] knowledge/spec/cancel-window-v1 (Cancel window, first version)\n  relates-to (inferred) [outgoing] knowledge/spec/refund-policy (Refund policy)\n  relates-to (derived) [incoming] knowledge/business-rule/stock-first (Stock goes back first)\n  relates-to (inferred) [incoming] knowledge/spec/refund-policy (Refund policy)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/cancel-window",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "doc_id": "knowledge/business-rule/stock-first",
+        "title": "Stock goes back first",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/spec/cancel-window-v1",
+        "title": "Cancel window, first version",
+        "relation": "supersedes",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/spec/refund-policy",
+        "title": "Refund policy",
+        "relation": "relates-to",
+        "kind": "inferred",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/business-rule/stock-first",
+        "title": "Stock goes back first",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      },
+      {
+        "doc_id": "knowledge/spec/refund-policy",
+        "title": "Refund policy",
+        "relation": "relates-to",
+        "kind": "inferred",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/cancel-window",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/spec/cancel-window' (2 doc(s), oldest -> newest):\n  1. knowledge/spec/cancel-window-v1 (Cancel window, first version)\n     -> superseded-by\n  2. knowledge/spec/cancel-window (Cancel window)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/cancel-window",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/spec/cancel-window-v1",
+        "title": "Cancel window, first version",
+        "doc_status": "superseded",
+        "relation": "superseded-by"
+      },
+      {
+        "concept_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/cancel-window-v1",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "1 related doc(s) for 'knowledge/spec/cancel-window-v1':\n  supersedes (extracted) [incoming] knowledge/spec/cancel-window (Cancel window)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/cancel-window-v1",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "doc_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "relation": "supersedes",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/cancel-window-v1",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/spec/cancel-window-v1' (2 doc(s), oldest -> newest):\n  1. knowledge/spec/cancel-window-v1 (Cancel window, first version)\n     -> superseded-by\n  2. knowledge/spec/cancel-window (Cancel window)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/cancel-window-v1",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/spec/cancel-window-v1",
+        "title": "Cancel window, first version",
+        "doc_status": "superseded",
+        "relation": "superseded-by"
+      },
+      {
+        "concept_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/order-view",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "No stored relationships for 'knowledge/spec/order-view'.\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/order-view",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/order-view",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/spec/order-view' (1 doc(s), oldest -> newest):\n  1. knowledge/spec/order-view (Order view)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/order-view",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/spec/order-view",
+        "title": "Order view",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/refund-policy",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "3 related doc(s) for 'knowledge/spec/refund-policy':\n  relates-to (inferred) [outgoing] knowledge/spec/cancel-window (Cancel window)\n  references (extracted) [incoming] knowledge/business-rule/stock-first (Stock goes back first)\n  relates-to (inferred) [incoming] knowledge/spec/cancel-window (Cancel window)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/refund-policy",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "doc_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "relation": "relates-to",
+        "kind": "inferred",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/business-rule/stock-first",
+        "title": "Stock goes back first",
+        "relation": "references",
+        "kind": "extracted",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      },
+      {
+        "doc_id": "knowledge/spec/cancel-window",
+        "title": "Cancel window",
+        "relation": "relates-to",
+        "kind": "inferred",
+        "provenance": "frontmatter:relates_to",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/refund-policy",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/spec/refund-policy' (1 doc(s), oldest -> newest):\n  1. knowledge/spec/refund-policy (Refund policy)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/refund-policy",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/spec/refund-policy",
+        "title": "Refund policy",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/store-hours",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "No stored relationships for 'knowledge/spec/store-hours'.\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/store-hours",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/store-hours",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/spec/store-hours' (1 doc(s), oldest -> newest):\n  1. knowledge/spec/store-hours (Store hours)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/store-hours",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/spec/store-hours",
+        "title": "Store hours",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/workspace-packing-md-packing",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "4 related doc(s) for 'knowledge/spec/workspace-packing-md-packing':\n  relates-to (derived) [outgoing] knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (workspace-adr-0001-keep-parcels-md — Keep parcels for a week)\n  relates-to (derived) [outgoing] knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (workspace-adr-0002-return-parcels-md — Return parcels after th)\n  relates-to (derived) [incoming] knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week (workspace-adr-0001-keep-parcels-md — Keep parcels for a week)\n  relates-to (derived) [incoming] knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th (workspace-adr-0002-return-parcels-md — Return parcels after th)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/workspace-packing-md-packing",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "outgoing"
+      },
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+        "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      },
+      {
+        "doc_id": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+        "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+        "relation": "relates-to",
+        "kind": "derived",
+        "provenance": "tag-overlap",
+        "created_at": "<TIME>",
+        "direction": "incoming"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/workspace-packing-md-packing",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/spec/workspace-packing-md-packing' (1 doc(s), oldest -> newest):\n  1. knowledge/spec/workspace-packing-md-packing (workspace-packing-md — Packing)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/workspace-packing-md-packing",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/spec/workspace-packing-md-packing",
+        "title": "workspace-packing-md — Packing",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/workflow/cancel-an-order",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "No stored relationships for 'knowledge/workflow/cancel-an-order'.\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/workflow/cancel-an-order",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/workflow/cancel-an-order",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "stdout": "Supersede chain for 'knowledge/workflow/cancel-an-order' (1 doc(s), oldest -> newest):\n  1. knowledge/workflow/cancel-an-order (Cancel an order)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/workflow/cancel-an-order",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "concept_id": "knowledge/workflow/cancel-an-order",
+        "title": "Cancel an order",
+        "doc_status": "active",
+        "relation": null
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/no-such-document",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Unknown knowledge document: 'knowledge/spec/no-such-document'. Run `cairn knowledge list` for stored doc ids.\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "knowledge/spec/no-such-document",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Unknown knowledge document: 'knowledge/spec/no-such-document'. Run `cairn knowledge list` for stored doc ids.\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/no-such-document",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Unknown knowledge document: 'knowledge/spec/no-such-document'. Run `cairn knowledge list` for stored doc ids.\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "knowledge/spec/no-such-document",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Unknown knowledge document: 'knowledge/spec/no-such-document'. Run `cairn knowledge list` for stored doc ids.\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "memory/tribal/stock-goes-back-3f0c1a",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Refused: 'memory/tribal/stock-goes-back-3f0c1a' resolves to 'memory/tribal/stock-goes-back-3f0c1a', outside the knowledge/ namespace. The knowledge store only manages knowledge/ concepts (compass/wiki/memory documents cannot be modified or deleted through it).\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "related",
+      "memory/tribal/stock-goes-back-3f0c1a",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Refused: 'memory/tribal/stock-goes-back-3f0c1a' resolves to 'memory/tribal/stock-goes-back-3f0c1a', outside the knowledge/ namespace. The knowledge store only manages knowledge/ concepts (compass/wiki/memory documents cannot be modified or deleted through it).\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "memory/tribal/stock-goes-back-3f0c1a",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Refused: 'memory/tribal/stock-goes-back-3f0c1a' resolves to 'memory/tribal/stock-goes-back-3f0c1a', outside the knowledge/ namespace. The knowledge store only manages knowledge/ concepts (compass/wiki/memory documents cannot be modified or deleted through it).\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "chain",
+      "memory/tribal/stock-goes-back-3f0c1a",
+      "--json",
+      "--db",
+      "<DIR>/index.kg"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: Refused: 'memory/tribal/stock-goes-back-3f0c1a' resolves to 'memory/tribal/stock-goes-back-3f0c1a', outside the knowledge/ namespace. The knowledge store only manages knowledge/ concepts (compass/wiki/memory documents cannot be modified or deleted through it).\n"
+  }
+]

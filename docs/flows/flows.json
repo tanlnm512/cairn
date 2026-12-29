@@ -41,7 +41,9 @@
       "patterns": [
         "km_golden", "tools_km", "get_compass", "generate_compass", "knowledge_add",
         "knowledge_status", "knowledge_rank", "skillgen", "ingest", "generate_flow",
-        "trace_workflow", "Bundle"
+        "trace_workflow", "Bundle",
+        "knowledge_graph_updates", "knowledge_guidance", "knowledge_import", "knowledge_links",
+        "knowledge_suggest"
       ]
     },
     {

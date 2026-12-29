@@ -1,20 +1,22 @@
-//! `cairn knowledge` document commands: add, import, graph reads, export, validate, ingest.
+//! `cairn knowledge` document commands: add, graph reads, export, validate, ingest.
 
 use super::helpers::{
-    add_replaces, cli_err, db_dir, knowledge_bundle, knowledge_path_arg, open_db_existing,
-    open_db_reader, open_db_writable, open_failed, require_db_dir, resolve_bundle, resolve_lenient,
-    round3_text, unique_slug, usage_error, yaml_scalar_text,
+    add_replaces, cli_err, ensure_knowledge, knowledge_bundle, knowledge_path_arg,
+    open_db_existing, open_db_reader, open_db_writable, open_failed, require_db_dir,
+    resolve_bundle, resolve_lenient, round3_text, usage_error, yaml_scalar_text,
 };
+use super::import::writable_bundle;
 use crate::cli_paths::db_path;
 use crate::concept_source::BundleConcepts;
 use crate::display;
 use crate::json_compat;
-use crate::store_paths::resolve_store;
+use crate::store_paths::db_dir;
+use crate::store_paths::{conn_store_workspace, resolve_store};
 use crate::targz::io_at;
 use cairn_query::ingest;
-use cairn_query::tasks::{self, DanglingPointer};
+use cairn_query::tasks::DanglingPointer;
 use cairn_query::textfmt::{os_error_text, title_bool};
-use cairn_query::tools_km::{self, Bundle, Concept, RelatedDoc};
+use cairn_query::tools_km::{self, Bundle, Concept};
 use cairn_query::tools_search::{self, EffectiveBackend};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -22,8 +24,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 use yaml_rust2::Yaml;
-
-const IMPORT_MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn knowledge_add(
@@ -85,150 +85,13 @@ pub(super) fn knowledge_add(
     ExitCode::SUCCESS
 }
 
-pub(super) fn knowledge_import(
-    dir_path: &str,
-    doc_type: &str,
-    tags: &str,
-    affects: &str,
-) -> ExitCode {
-    let root = PathBuf::from(dir_path);
-    if !root.is_dir() {
-        return cli_err(&format!("Import directory does not exist: {dir_path}"));
-    }
-    let paths = resolve_store(None);
-    if paths.ensure().is_err() {
-        return cli_err("could not create the store directories");
-    }
-    let bundle = resolve_bundle(&paths.knowledge);
-    let mut report = ImportReport::default();
-    let mut seen_slugs: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut md_files: Vec<PathBuf> = walk_md(&root);
-    md_files.sort();
-    for md_file in md_files {
-        match read_import_file(&md_file) {
-            Ok(text) => {
-                let stem = md_file
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                let title = tools_km::title_case(&stem.replace(['-', '_'], " "));
-                let slug = unique_slug(
-                    &tools_km::slugify(&title),
-                    dir_name(&md_file).as_str(),
-                    &mut seen_slugs,
-                );
-                seen_slugs.insert(slug.clone());
-                match tools_km::add_document_with_slug(
-                    &bundle,
-                    &title,
-                    &text,
-                    doc_type,
-                    tools_km::split_csv(tags),
-                    Vec::new(),
-                    tools_km::split_csv(affects),
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    "imported",
-                    Some(&slug),
-                    None,
-                    None,
-                ) {
-                    Ok(cid) => report.imported.push(cid),
-                    Err(e) => report.failed.push((md_file, e.0)),
-                }
-            }
-            Err(reason) => report.skipped.push((md_file, reason)),
-        }
-    }
-    println!("Imported {} document(s).", report.imported.len());
-    for cid in &report.imported {
-        println!("  {cid}");
-    }
-    for (what, entries) in [("Skipped", &report.skipped), ("Failed", &report.failed)] {
-        if entries.is_empty() {
-            continue;
-        }
-        eprintln!("{what} {} file(s):", entries.len());
-        for (path, reason) in entries {
-            eprintln!("  {}: {reason}", path.display());
-        }
-    }
-    if report.failed.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
-}
-
-/// An import pass's outcome: ids stored, files not read, and writes that failed.
-#[derive(Default)]
-struct ImportReport {
-    imported: Vec<String>,
-    skipped: Vec<(PathBuf, String)>,
-    failed: Vec<(PathBuf, String)>,
-}
-
-/// The document text, or why the file is not importable.
-fn read_import_file(md_file: &Path) -> Result<String, String> {
-    let meta = std::fs::metadata(md_file).map_err(|e| {
-        format!(
-            "unreadable: {}",
-            os_error_text(&e, &md_file.display().to_string())
-        )
-    })?;
-    if meta.len() > IMPORT_MAX_FILE_SIZE {
-        return Err(format!(
-            "exceeds the {} MiB import limit",
-            IMPORT_MAX_FILE_SIZE / (1024 * 1024)
-        ));
-    }
-    std::fs::read_to_string(md_file).map_err(|e| {
-        format!(
-            "not readable as text: {}",
-            os_error_text(&e, &md_file.display().to_string())
-        )
-    })
-}
-
-fn walk_md(root: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|e| e == "md") {
-                out.push(p);
-            }
-        }
-    }
-    out
-}
-
-fn dir_name(path: &Path) -> String {
-    path.parent()
-        .map(|p| {
-            p.file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        })
-        .unwrap_or_default()
-}
-
 pub(super) fn knowledge_list(
     doc_type: Option<&str>,
     status: Option<&str>,
     tag: Option<&str>,
     as_json: bool,
 ) -> ExitCode {
-    let bundle = knowledge_bundle();
+    let bundle = knowledge_bundle(None, None);
     let docs = tools_km::list_documents(&bundle, doc_type, status, tag);
     if as_json {
         let rows: Vec<Value> = docs
@@ -261,7 +124,7 @@ pub(super) fn knowledge_list(
 }
 
 pub(super) fn knowledge_impact(query: &str, db: Option<&str>, limit: i64) -> ExitCode {
-    let bundle = knowledge_bundle();
+    let bundle = knowledge_bundle(None, db);
     if !bundle.root.exists() {
         println!("No knowledge documents matching '{query}'.");
         return ExitCode::SUCCESS;
@@ -320,7 +183,7 @@ pub(super) fn knowledge_impact(query: &str, db: Option<&str>, limit: i64) -> Exi
 }
 
 pub(super) fn knowledge_islands(as_json: bool, db: Option<&str>) -> ExitCode {
-    let bundle = knowledge_bundle();
+    let bundle = knowledge_bundle(None, db);
     if !bundle.root.exists() {
         if as_json {
             println!("[]");
@@ -371,7 +234,7 @@ pub(super) fn knowledge_islands(as_json: bool, db: Option<&str>) -> ExitCode {
     for members in &islands {
         let state = match lookup(members) {
             Some((id, status)) => format!("doc-link task {id} ({status})"),
-            None => "no doc-link task yet".to_string(),
+            None => "not linked; see `cairn knowledge suggest`".to_string(),
         };
         println!("  {}  [{state}]", members.join(" + "));
     }
@@ -396,57 +259,8 @@ fn resolve_or_exit(bundle: &Bundle, doc_id: &str) -> Result<Concept, ExitCode> {
     }
 }
 
-pub(super) fn knowledge_related(doc_id: &str, as_json: bool, db: Option<&str>) -> ExitCode {
-    let bundle = knowledge_bundle();
-    if resolve_or_exit(&bundle, doc_id).is_err() {
-        return ExitCode::FAILURE;
-    }
-    let conn = match open_db_reader(db) {
-        Ok(conn) => conn,
-        Err(code) => return code,
-    };
-    let neighbors = match tools_km::related_docs(&conn, &bundle, doc_id) {
-        Ok(rows) => rows,
-        Err(e) => return cli_err(&e.0),
-    };
-    if as_json {
-        let rows: Vec<Value> = neighbors
-            .iter()
-            .map(|n: &RelatedDoc| {
-                json!({
-                    "doc_id": n.doc_id,
-                    "title": n.title,
-                    "relation": n.relation,
-                    "kind": n.kind,
-                    "provenance": n.provenance,
-                    "created_at": n.created_at.and_then(serde_json::Number::from_f64),
-                    "direction": n.direction,
-                })
-            })
-            .collect();
-        println!("{}", json_compat::dumps(&Value::Array(rows)));
-        return ExitCode::SUCCESS;
-    }
-    if neighbors.is_empty() {
-        println!("No stored relationships for '{doc_id}'.");
-        return ExitCode::SUCCESS;
-    }
-    println!("{} related doc(s) for '{doc_id}':", neighbors.len());
-    for n in &neighbors {
-        let suffix = match &n.title {
-            Some(title) if !title.is_empty() => format!(" ({title})"),
-            _ => String::new(),
-        };
-        println!(
-            "  {} ({}) [{}] {}{suffix}",
-            n.relation, n.kind, n.direction, n.doc_id
-        );
-    }
-    ExitCode::SUCCESS
-}
-
 pub(super) fn knowledge_chain(doc_id: &str, as_json: bool, db: Option<&str>) -> ExitCode {
-    let bundle = knowledge_bundle();
+    let bundle = knowledge_bundle(None, db);
     if resolve_or_exit(&bundle, doc_id).is_err() {
         return ExitCode::FAILURE;
     }
@@ -497,8 +311,7 @@ pub(super) fn knowledge_chain(doc_id: &str, as_json: bool, db: Option<&str>) -> 
 }
 
 pub(super) fn knowledge_remove(doc_id: &str, db: Option<&str>) -> ExitCode {
-    let paths = resolve_store(None);
-    let bundle = resolve_bundle(&paths.knowledge);
+    let bundle = knowledge_bundle(None, db);
     let db_file = db_path(db);
     if !bundle.root.exists() || !db_dir(&db_file).exists() {
         return cli_err(&format!("Not found: '{doc_id}'."));
@@ -654,7 +467,7 @@ fn copy_symlink(link: &Path, target: &Path) -> std::io::Result<()> {
 }
 
 pub(super) fn validate_cmd(knowledge: Option<&str>) -> ExitCode {
-    let knowledge_path = knowledge_path_arg(knowledge);
+    let knowledge_path = knowledge_path_arg(knowledge, None);
     let errors = tools_km::check_bundle(&knowledge_path);
     if errors.is_empty() {
         println!(
@@ -683,7 +496,7 @@ pub(super) fn validate_paths_cmd(
     knowledge: Option<&str>,
     mark: bool,
 ) -> ExitCode {
-    let bundle = resolve_bundle(&knowledge_path_arg(knowledge));
+    let bundle = knowledge_bundle(knowledge, db);
     let conn = match open_db_reader(db) {
         Ok(conn) => conn,
         Err(code) => return code,
@@ -746,7 +559,7 @@ fn mark_stale(bundle: &Bundle, stale: &[tools_km::StaleConcept]) -> usize {
 }
 
 pub(super) fn verify_cmd(doc_path: &str, db: Option<&str>, knowledge: Option<&str>) -> ExitCode {
-    let bundle = resolve_bundle(&knowledge_path_arg(knowledge));
+    let bundle = knowledge_bundle(knowledge, db);
     let conn = match open_db_reader(db) {
         Ok(conn) => conn,
         Err(code) => return code,
@@ -791,51 +604,25 @@ pub(super) fn verify_cmd(doc_path: &str, db: Option<&str>, knowledge: Option<&st
     ExitCode::SUCCESS
 }
 
-/// Dangling-pointer warning rendering shared by index and executor.
-fn echo_dangling_warnings(items: &[DanglingPointer]) {
+/// Dangling-pointer warning rendering shared by rebuild and ingest; `targets` names what was searched.
+pub(super) fn echo_dangling_warnings(items: &[DanglingPointer], targets: (&str, &str)) {
+    let (one, many) = targets;
     for item in items {
         match &item.candidates {
             Some(candidates) => println!(
-                "  warning: {} declares relates_to '{}' matching multiple knowledge \
-                 documents ({}); ambiguous pointer, kept in frontmatter, not indexed.",
+                "  warning: {} declares relates_to '{}' matching multiple {many} ({}); \
+                 ambiguous pointer, kept in frontmatter, not indexed.",
                 item.doc_id,
                 item.concept_id,
                 candidates.join(", ")
             ),
             None => println!(
-                "  warning: {} declares relates_to '{}' matching no knowledge document \
-                 or resource path; kept in frontmatter, not indexed.",
+                "  warning: {} declares relates_to '{}' matching no {one} or resource path; \
+                 kept in frontmatter, not indexed.",
                 item.doc_id, item.concept_id
             ),
         }
     }
-}
-
-pub(super) fn knowledge_rebuild(db: Option<&str>) -> ExitCode {
-    let paths = resolve_store(None);
-    if paths.ensure().is_err() {
-        return cli_err("could not create the store directories");
-    }
-    let bundle = resolve_bundle(&paths.knowledge);
-    let Ok(db_file) = require_db_dir(db) else {
-        return ExitCode::FAILURE;
-    };
-    let conn = match open_db_writable(&db_file) {
-        Ok(conn) => conn,
-        Err(e) => return open_failed(&db_file, e),
-    };
-    let report = match tasks::rebuild_knowledge_index(&conn, &bundle) {
-        Ok(report) => report,
-        Err(e) => return cli_err(&e.0),
-    };
-    println!(
-        "Rebuilt knowledge index: {} doc(s), {} edge(s) ({} derived), {} ref(s).",
-        report.docs, report.edges, report.derived, report.doc_refs
-    );
-    echo_dangling_warnings(&report.dangling);
-    let queued = tasks::queue_doc_link_tasks(&conn, &bundle);
-    println!("Island detection: queued {queued} doc-link task(s).");
-    ExitCode::SUCCESS
 }
 
 /// The plain-text progress bar's 0.5s draw throttle.
@@ -883,14 +670,13 @@ pub(super) fn knowledge_embed(db: Option<&str>, batch_size: i64) -> ExitCode {
             tools_search::install_hint()
         ));
     }
-    let paths = resolve_store(None);
     let Ok(db_file) = require_db_dir(db) else {
         return ExitCode::FAILURE;
     };
-    if paths.ensure().is_err() {
-        return cli_err("could not create the store directories");
-    }
-    let bundle = resolve_bundle(&paths.knowledge);
+    let bundle = match ensure_knowledge(db) {
+        Ok(bundle) => bundle,
+        Err(code) => return code,
+    };
     let conn = match open_db_writable(&db_file) {
         Ok(conn) => conn,
         Err(e) => return open_failed(&db_file, e),
@@ -957,23 +743,26 @@ fn rel_field(entry: &Yaml, key: &str) -> String {
 
 /// Stage sources into the outbox; with `do_ingest`, write the accepted rows
 /// into an existing store and report the verification legs.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn knowledge_ingest(
+    usage: &str,
     files: &[String],
     dirs: &[String],
     repos: &[String],
     do_ingest: bool,
     include_drafts: bool,
     outbox: Option<&str>,
+    db: Option<&str>,
+    knowledge: Option<&str>,
 ) -> ExitCode {
-    const USAGE: &str = "knowledge ingest [OPTIONS]";
     if files.is_empty() && dirs.is_empty() && repos.is_empty() {
-        return usage_error(USAGE, "--file, --dir, or --repo required.");
+        return usage_error(usage, "--file, --dir, or --repo required.");
     }
     for (flag, paths) in [("--file", files), ("--dir", dirs), ("--repo", repos)] {
         for path in paths {
             if !Path::new(path).exists() {
                 return usage_error(
-                    USAGE,
+                    usage,
                     &format!("Invalid value for '{flag}': Path '{path}' does not exist."),
                 );
             }
@@ -984,11 +773,10 @@ pub(super) fn knowledge_ingest(
     let dir_paths: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
     let repo_paths: Vec<PathBuf> = repos.iter().map(PathBuf::from).collect();
     // Staging resolves ADR pointers against the bundle the approved run writes to.
-    let existing = resolve_store(None);
-    let existing_bundle = existing
-        .knowledge
+    let knowledge_dir = knowledge_path_arg(knowledge, db);
+    let existing_bundle = knowledge_dir
         .is_dir()
-        .then(|| resolve_bundle(&existing.knowledge));
+        .then(|| resolve_bundle(&knowledge_dir));
     let manifest = match ingest::run_ingest_with_bundle(
         &workspace,
         &file_paths,
@@ -1007,16 +795,16 @@ pub(super) fn knowledge_ingest(
 
     let mut verification_failed: Option<String> = None;
     let dangling: Vec<DanglingPointer> = if do_ingest && manifest.accepted > 0 {
-        let paths = resolve_store(None);
+        let db_file = db_path(db);
         // An approved run writes into a built store; never fabricate one.
-        let conn = match open_db_existing(&paths.db) {
+        let conn = match open_db_existing(&db_file) {
             Ok(conn) => conn,
             Err(code) => return code,
         };
-        if paths.ensure().is_err() {
-            return cli_err("could not create the store directories");
-        }
-        let bundle = resolve_bundle(&paths.knowledge);
+        let bundle = match writable_bundle(knowledge, db) {
+            Ok(bundle) => bundle,
+            Err(code) => return code,
+        };
         let embed_available = tools_search::semantic_env().backend != EffectiveBackend::Unavailable;
         if !embed_available {
             eprintln!(
@@ -1030,7 +818,14 @@ pub(super) fn knowledge_ingest(
                 .map(|summary| summary.embedded)
         };
         let embed: Option<&ingest::EmbedPass> = embed_available.then_some(&embed_pass);
-        let report = match ingest::execute_manifest(&manifest, &conn, &bundle, embed) {
+        let store_workspace = conn_store_workspace(&db_file.to_string_lossy());
+        let report = match ingest::execute_manifest(
+            &manifest,
+            &conn,
+            &bundle,
+            Path::new(&store_workspace),
+            embed,
+        ) {
             Ok(report) => report,
             Err(e) => return cli_err(&e.0),
         };
@@ -1087,7 +882,7 @@ pub(super) fn knowledge_ingest(
             println!("Nothing to ingest: no accepted document to write.");
         }
         // Dry run: predict pointers that will never index before writing.
-        let bundle = knowledge_bundle();
+        let bundle = knowledge_bundle(knowledge, db);
         ingest::predict_dangling(&bundle, &manifest)
     };
 
@@ -1118,7 +913,7 @@ pub(super) fn knowledge_ingest(
             }
         }
     }
-    echo_dangling_warnings(&dangling);
+    echo_dangling_warnings(&dangling, ("knowledge document", "knowledge documents"));
     println!("Outbox: {}", manifest.workspace.display());
     if let Some(failed) = verification_failed {
         eprintln!("Error: post-ingest verification failed ({failed}).");

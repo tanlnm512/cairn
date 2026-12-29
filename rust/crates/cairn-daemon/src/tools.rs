@@ -7,6 +7,8 @@ use rmcp::model::{Tool, ToolAnnotations};
 use rusqlite::Connection;
 use serde_json::Value;
 
+use cairn_query::entry_links::read::{entries_for_symbols, knowledge_section};
+use cairn_query::entry_links::update::{Built, Mode, ensure_built, update_store};
 use cairn_query::graph::inferred::{concerns_web_code, older_index_note};
 use cairn_query::search::{
     self as unified, DEFAULT_LIMIT, DEFAULT_THRESHOLD, HitDetail, MAX_LIMIT, RouteCache,
@@ -338,6 +340,60 @@ fn story_shows_web_code(conn: &Connection, flow: &flow::StoryFlow) -> bool {
     .unwrap_or(false)
 }
 
+/// Give a store without links its first ones before a tool reads them.
+fn build_missing_links(ctx: &ToolCtx) {
+    let may_write = !ctx.read_only;
+    let built = ensure_built(&ctx.db_path, &ctx.bundle(), &ctx.workspace, may_write);
+    if let Built::Failed(why) = built {
+        eprintln!("Warning: the links of entries could not be built: {why}");
+    }
+}
+
+/// Whether the call may have written an entry of the knowledge graph.
+fn writes_entries(ctx: &ToolCtx, name: &str, args: &Value) -> bool {
+    let entry_tool = match name {
+        "record_memory" | "knowledge_add" | "knowledge_status" => true,
+        "generate_flow" => arg_bool_or(args, "as_workflow", false),
+        _ => false,
+    };
+    entry_tool && !ctx.read_only && ctx.writes_allowed
+}
+
+/// Update the links after a write; returns why they are out of date.
+fn update_links(ctx: &ToolCtx) -> Option<String> {
+    let mode = Mode::IfChanged;
+    match update_store(&ctx.db_path, &ctx.bundle(), &ctx.workspace, mode) {
+        Ok(computed) => {
+            if let Some(computed) = computed {
+                computed.warn_unreadable();
+            }
+            None
+        }
+        Err(why) => Some(why),
+    }
+}
+
+/// `answer` followed by the entries linked to the definitions of `symbol`.
+fn with_knowledge(
+    conn: &Connection,
+    bundle: &km::Bundle,
+    symbol: &str,
+    answer: String,
+) -> rusqlite::Result<String> {
+    // A name that is only a piece of other names gets no linked entries.
+    let definitions: Vec<String> = nav::find_definition(conn, symbol, nav::SEED_CAP as i64)?
+        .into_iter()
+        .filter(|row| row.name == symbol || row.qualified_name.as_deref() == Some(symbol))
+        .map(|row| row.id)
+        .collect();
+    let entries = entries_for_symbols(conn, bundle, &definitions)?;
+    let section = knowledge_section(&entries, false);
+    if section.is_empty() {
+        return Ok(answer);
+    }
+    Ok(format!("{answer}\n\n{section}"))
+}
+
 /// JSON Schema property describing an array of strings.
 fn prop_string_array(description: &str) -> Value {
     serde_json::json!({
@@ -454,7 +510,7 @@ fn catalog_entries() -> Vec<Tool> {
     vec![
         text_tool(
             "explore",
-            "Answer 'how does X work' in one call: matching source, call paths, blast radius, memory, and rationale.",
+            "Answer 'how does X work' in one call: matching source, call paths, blast radius, linked documents and decisions, memory, and rationale.",
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name or natural-language question."),
                 "budget": { "type": "integer", "description": "Optional approximate output token budget." },
@@ -513,7 +569,7 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "impact_analysis",
-            "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges. An Inferred section names what reaches it only through an interface or abstract class.",
+            "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges. An Inferred section names what reaches it only through an interface or abstract class. A Knowledge section lists the documents and decisions linked to the symbol or its file.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to analyze blast radius for."),
                 "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
@@ -747,7 +803,24 @@ pub(crate) fn dispatch_output(
     if name == "search" {
         return search_output(ctx, args);
     }
-    let text = tool_text(ctx, name, args)?;
+    let mut answer = tool_text(ctx, name, args);
+    // A failed call may have written a part, so the links are updated then too.
+    if writes_entries(ctx, name, args)
+        && let Some(why) = update_links(ctx)
+    {
+        match &mut answer {
+            Ok(text) => text.push_str(&format!(
+                "\nWarning: the entry is saved, but its links could not be updated: {why}. \
+                 `cairn sync` repairs them."
+            )),
+            // The failure is the answer, so the warning goes to the server log.
+            Err(_) => eprintln!(
+                "Warning: the links could not be updated after a failed {name}: {why}. \
+                 `cairn sync` repairs them."
+            ),
+        }
+    }
+    let text = answer?;
     Ok(ToolOutput {
         text,
         vector_search: false,
@@ -796,6 +869,7 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
             })
         }
         "impact_analysis" => {
+            build_missing_links(ctx);
             let conn = ctx.read_conn()?;
             let symbols = extract_symbol_names(args, "impact_analysis")?;
             let depth = arg_i64_or(args, "depth", 3);
@@ -809,8 +883,10 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
                 .iter()
                 .map(|(k, v)| (k.as_str(), v.as_str()))
                 .collect();
+            let bundle = ctx.bundle();
             let answer = run_symbol_batch(&symbols, |symbol| {
                 nav::impact_analysis_text(&conn, symbol, depth, precision, limit, "", &ns_refs)
+                    .and_then(|answer| with_knowledge(&conn, &bundle, symbol, answer))
                     .map_err(|e| ToolFailure(e.to_string()))
             })?;
             Ok(with_older_index_note(&conn, answer, || {
@@ -846,6 +922,7 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
             .map_err(|e| ToolFailure(e.0))
         }
         "explore" => {
+            build_missing_links(ctx);
             // A writable-capable conn: explore credits the tribal memories it
             // renders (analytics write, `_conn()` contract).
             let conn = ctx.conn()?;

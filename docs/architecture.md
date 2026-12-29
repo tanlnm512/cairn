@@ -37,7 +37,7 @@ decoupled task queue. The platform direction is recorded in
 |---|---|---|
 | MCP server | `cairn-daemon` | Streamable HTTP daemon on `:9876` (one shared process, read-write default; `cairn connect` ensures it is running); exactly 19 tools; bearer-key middleware on non-loopback binds; `/healthz` payload consumed by the connect reuse-guard |
 | CLI | `cairn-cli` | entry point `cairn`; the clap command tree in `cmds_*.rs`, documented in [cli-reference.md](cli-reference.md) |
-| Dashboard | `cairn-cli` (`src/dashboard/` + `dashboard-assets/`, minijinja) | loopback-only `127.0.0.1:8765`; views use read-only SQLite connections, the Settings page persists the embedding knobs to `~/.cairn/config.json`; knowledge views — `/knowledge` catalog, `/knowledge/{family}/{slug}` detail with relationship panels, `/knowledge/graph` relationship canvas — render from the OKF bundle + derived `knowledge_edges` index |
+| Dashboard | `cairn-cli` (`src/dashboard/` + `dashboard-assets/`, minijinja) | loopback-only `127.0.0.1:8765`; views use read-only SQLite connections, the Settings page persists the embedding knobs to `~/.cairn/config.json`; knowledge views — `/knowledge` catalog, `/knowledge/{family}/{slug}` detail with relationship panels, `/knowledge/graph` relationship canvas — render from the OKF bundle and the stored links (`knowledge_edges`, `knowledge_code_links`) |
 
 ### Core engines
 
@@ -45,7 +45,7 @@ decoupled task queue. The platform direction is recorded in
 |---|---|---|
 | Graph engine | `cairn-store` (schema + connection factory), `cairn-build` (scanner, rayon builder, resolver, incremental/graft, streaming closure, SCIP import), `cairn-parse` (per-language tree-sitter extraction) | scan → parse → resolve → persist the symbol/call graph; see [indexing.md](indexing.md) |
 | Retrieval | `cairn-query` (`search.rs`, `search/`: the one search behind `cairn search` and MCP `search` — word search over code, and keyword and vector rankings of documents and memories, fused by RRF into one list, with memory votes and the route cache; `word_search.rs`: the code ranking, also behind `explore` and `pack`; `tools_search.rs`: symbol name and wildcard matching over FTS5, vector scan and fusion helpers; `tools_nav.rs`, `tools_flow.rs`, `tools_repo.rs`: definition lookup, callers/callees, impact, `explore`, `trace_flow`, pack; `tools_flow/story*.rs`: story → entry → flow → per-criterion gap report; `tools_flow/path_cache.rs`, `tools_flow/confirmed.rs`: confirmed flows and accepted answers reused until their symbols change, with the stored story rechecked by `cairn story --recheck`) | the query path; code is matched by words and has no vectors, while document, knowledge and memory vectors come from the `hash` embedder or an OpenAI-compatible embeddings server — default builds ship no local inference; in-process embedding lives behind the `local-embed` feature |
-| Knowledge & memory | `cairn-query` (`tools_km/`, `ingest/`, `tasks/`), dispatched by `cairn-cli` `cmds_knowledge/` | OKF document store, staged doc ingestion, tiered agent memory with bi-temporal validity (session-captured drafts wait in a `pending` tier until reviewed), the LLM task queue |
+| Knowledge & memory | `cairn-query` (`tools_km/`, `entry_links/`, `tools_documents/`, `ingest/`, `tasks/`), dispatched by `cairn-cli` `cmds_knowledge/` | OKF document store, document import and staged ingestion, tiered agent memory with bi-temporal validity (session-captured drafts wait in a `pending` tier until reviewed), the [graph of entries and code](cli-reference.md#the-knowledge-graph) (`entry_links/` is the only writer of its links), the LLM task queue |
 | Compass & wiki | `cairn-query` (`tools_wiki.rs`, `tools_flow.rs`, `skillgen.rs`) | navigation guides, architecture pages, generated skills; LLM work runs via the task queue, fact-checked by a deterministic critic |
 
 ### Resolution tiers, Rust sources, and worktree behavior
@@ -76,7 +76,9 @@ decoupled task queue. The platform direction is recorded in
 Path resolution (`cairn-cli` `store_paths.rs`): the workspace is the explicit
 `--workspace`, else `CAIRN_WORKSPACE`, else the nearest registered ancestor of
 the cwd, else the cwd; `CAIRN_DB` / `CAIRN_KNOWLEDGE` override the store
-files inside it, and `--db` wins over everything in-process.
+files inside it, and `--db` wins over `CAIRN_DB`. A command's knowledge folder
+is `--knowledge`, else `CAIRN_KNOWLEDGE`, else the `.knowledge` beside `--db`,
+else the store's.
 
 ## Module map
 
@@ -90,7 +92,7 @@ drift. How to read it and where the layering is headed:
 | Crate | Purpose |
 |---|---|
 | `cairn-store` | `.kg` schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), the build lock and staged-swap primitives, canonical dump for parity diffs (`conn.rs`, `schema.rs`, `swap.rs`, `dump.rs`) |
-| `cairn-query` | read path: the unified search over code, documents and memories (`search.rs`, `search/`), word search over symbols (`word_search.rs`), definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`); the imported-document library (`tools_documents/`: split, import, keyword tokenizer, passage search, read) |
+| `cairn-query` | read path: the unified search over code, documents and memories (`search.rs`, `search/`), word search over symbols (`word_search.rs`), definition lookup, precise/fuzzy callers/callees, recursive impact, `explore` aggregation, flow/pack/federation tools (`tools_*.rs`); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (`convert.rs`, `ingest/`); the imported-document library (`tools_documents/`: split, import, keyword tokenizer, passage search, read); the links of entries (`entry_links/`: what a text names, resolution against the index, update, reading, suggestions) |
 | `cairn-embed` | embedding backends for documents, knowledge and memories, shared by embedding and the query path: the hash embedder, the OpenAI-compatible server transport, and the in-process model behind the `local-embed` feature |
 | `cairn-util` | `json.dumps`-compatible JSON rendering shared by the build and query crates |
 | `cairn-parse` | per-language tree-sitter symbol/edge extraction (15 languages; the Dart grammar is vendored and Kotlin is pinned to an upstream commit) |
@@ -122,13 +124,16 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
 - **Derived**: `dataflow` (precomputed impact), `transitive_edges` (O(1)
   multi-hop calls), `closure_state` (closure staleness flag, and the files
   that a later sync must finish), `rationale` (marker-comment records).
-- **Knowledge relationships**: `knowledge_edges` (doc↔doc rows:
-  `doc_id`, `related_id`, `relation`, `kind` = `extracted`/`inferred`/
-  `derived`, `provenance`, `created_at` — supersede pairs store both
-  directions) and `knowledge_doc_refs` (doc→code refs with
-  `ref_kind` = `file`/`symbol` and a `verified` flag). Both are rebuilt
-  from OKF frontmatter by `cairn knowledge rebuild`; the frontmatter is
-  the durable record, these tables a rebuildable index.
+- **Links of entries**: `knowledge_edges` (entry → entry rows: `doc_id`,
+  `related_id`, `relation`, `kind` = `extracted`/`inferred`, `provenance` =
+  the link's origin, `created_at`) and `knowledge_code_links` (entry → code
+  rows: `doc_id`, `target_kind` = `symbol`/`file`/`folder`, `path`, `name`,
+  `line`, `origin`). The `entry_links` row of `schema_meta` records what the
+  links were computed from, so an update with nothing changed writes nothing.
+  The entry files are the durable record and these tables an index that
+  `cairn knowledge rebuild` recreates. `knowledge_doc_refs` stays in the
+  schema, unused. Suggestions waiting for review and dropped pairs are not in
+  the store but in `.knowledge/knowledge/link-review.json`.
 - **Memory bookkeeping**: `memory_refs`, `memory_validity` (bi-temporal
   intervals), `memory_failure_signatures`.
 - **Ops/telemetry**: `build_runs`, `tool_metrics`, `events`, `skipped_files`,
@@ -154,5 +159,9 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   update` (git-diff driven, also run by the git and agent hooks) is the
   incremental path. The banner names the files left unrefreshed, and the
   next read retries the repair.
+- Links of entries are updated after the command or tool that changed entries
+  or code, once its own locks are released: the update takes the knowledge
+  folder's lock and then one SQLite write transaction, not the build lock. A
+  failed update is a warning and never loses the entry or the code index.
 - Telemetry is local and best-effort (`tool_metrics`, `events`);
   `CAIRN_TELEMETRY=off` disables it. Nothing leaves the machine.

@@ -9,11 +9,18 @@ use super::shared::{
 use crate::cli_paths::db_arg;
 use crate::cli_rows;
 use crate::json_compat;
+use crate::link_update;
+use cairn_query::entry_links::read::{
+    CodeEntry, entries_for_symbols, knowledge_json, knowledge_section,
+};
+use cairn_query::entry_links::update::Built;
 use cairn_query::graph::Precision;
 use cairn_query::graph::inferred::{
     InferredCall, callers_section, concerns_web_code, older_index_note,
 };
 use cairn_query::graph::inferred_impact::{InferredImpact, impact_section};
+use cairn_query::tools_km::Bundle;
+use cairn_store::schema::link_state;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -398,7 +405,29 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         Err(e) => return command_error(&e.to_string()),
     };
     print_older_index_note(&conn, &args.symbol);
-    let namespaces = namespace_table(Path::new(&conn_store_workspace(&db)));
+    let workspace = conn_store_workspace(&db);
+    let knowledge = crate::cmds_knowledge::knowledge_default_for(args.db.as_deref());
+    // Only a store without link state needs `ready`, which opens the store a second time.
+    if !matches!(link_state(&conn), Ok(Some(_)))
+        && let Built::Failed(why) =
+            link_update::ready(Path::new(&db), &knowledge, Path::new(&workspace))
+    {
+        eprintln!("Warning: the links of entries could not be built: {why}.");
+    }
+    // A name found only as a piece of other names has no entries of its own.
+    let entry_seeds: &[String] = if result.substring_seeds.is_empty() {
+        &result.seed_ids
+    } else {
+        &[]
+    };
+    let entries = match entries_for_symbols(&conn, &Bundle::new(&knowledge), entry_seeds) {
+        Ok(entries) => entries,
+        Err(why) => {
+            eprintln!("Warning: the linked entries could not be read: {why}.");
+            Vec::new()
+        }
+    };
+    let namespaces = namespace_table(Path::new(&workspace));
     let ns_refs: Vec<(&str, &str)> = namespaces
         .iter()
         .map(|(a, b)| (a.as_str(), b.as_str()))
@@ -479,6 +508,9 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
             }
             object.insert("guard".into(), Value::Object(guard));
         }
+        if let Some(knowledge) = knowledge_json(&entries) {
+            object.insert("knowledge".into(), knowledge);
+        }
         println!("{}", json_compat::dumps(&Value::Object(object)));
         if empty {
             return negative_answer();
@@ -494,6 +526,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
             fallback.as_ref(),
         );
         print_impact_section(&inferred);
+        print_knowledge_section(&entries);
         return ExitCode::SUCCESS;
     }
     if let Some(note) = substring_seed_note(&args.symbol, &result.substring_seeds) {
@@ -518,6 +551,9 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
     }
     if empty {
         eprintln!("No impacted symbols for '{}'.", args.symbol);
+        if !entries.is_empty() {
+            println!("{}", knowledge_section(&entries, true));
+        }
         return negative_answer();
     }
     println!("Total impacted: {}", fmt_int(total as i64));
@@ -571,12 +607,19 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         }
     }
     print_impact_section(&inferred);
+    print_knowledge_section(&entries);
     ExitCode::SUCCESS
 }
 
 fn print_impact_section(inferred: &InferredImpact) {
     if !inferred.is_empty() {
         println!("\n{}", impact_section(inferred));
+    }
+}
+
+fn print_knowledge_section(entries: &[CodeEntry]) {
+    if !entries.is_empty() {
+        println!("\n{}", knowledge_section(entries, true));
     }
 }
 

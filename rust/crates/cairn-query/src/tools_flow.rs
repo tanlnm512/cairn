@@ -5,6 +5,9 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
+use crate::entry_links::read::{CodeEntry, SHOWN_ENTRIES, entries_for_symbols, entry_lines};
+use crate::tools_km::Concept;
+
 mod confirmed;
 mod path_cache;
 mod story;
@@ -286,8 +289,8 @@ fn inferred_block(links: &[InferredCall]) -> Vec<String> {
     out
 }
 
-/// `explore`: source, call paths, inferred links, blast radius, dispatch, tribal memory;
-/// `bundle`/`read_only`/`session_id` gate the tribal section.
+/// `explore`: source, call paths, inferred links, blast radius, dispatch, linked entries, tribal
+/// memory; `bundle`/`read_only`/`session_id` gate the last two.
 pub fn explore_text_with_options(
     conn: &Connection,
     bundle: Option<&crate::tools_km::Bundle>,
@@ -556,31 +559,55 @@ pub fn explore_text_with_options(
         out.push("  (none — all call edges were precisely resolved)".to_string());
     }
 
+    // The answer already names the accepted path it comes from.
+    let accepted_path = cached.as_ref().map(|hit| hit.provenance.memory.as_str());
+    let matched_ids: Vec<String> = seeds.iter().filter_map(|s| s.id.clone()).collect();
+    let mut linked = match bundle {
+        Some(bundle) => entries_for_symbols(conn, bundle, &matched_ids)?,
+        None => Vec::new(),
+    };
+    linked.retain(|entry| Some(entry.id.as_str()) != accepted_path);
+    let shown_linked = &linked[..linked.len().min(SHOWN_ENTRIES)];
+    if !linked.is_empty() {
+        out.push(format!("=== Knowledge ({}) ===", linked.len()));
+        out.extend(entry_lines(&linked, false, memory_notes));
+    }
+
     // Tribal memory renders its header even when the memory layer is absent.
-    let tribal = if let Some(bundle) = bundle {
+    let tribal: Vec<Concept> = if let Some(bundle) = bundle {
         let names = &seed_names[..seed_names.len().min(5)];
         let tribal = crate::tools_km::MemoryFilter {
             tier: Some("tribal"),
             ..Default::default()
         };
+        let listed: HashSet<&str> = shown_linked
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .chain(accepted_path)
+            .collect();
         crate::tools_km::recall_for_code(conn, bundle, &names.join(" "), Some(query), tribal)
             .unwrap_or_default()
+            .into_iter()
+            .filter(|c| !listed.contains(crate::tools_km::rel_cid(bundle, &c.concept_id).as_str()))
+            .take(3)
+            .collect()
     } else {
         Vec::new()
     };
-    let tribal: Vec<_> = tribal.into_iter().take(3).collect();
     if !read_only
         && let Some(bundle) = bundle
         && let Some(session_id) = session_id
     {
-        let refs: Vec<(String, String)> = tribal
+        let refs: Vec<(String, String)> = shown_linked
             .iter()
-            .map(|c| {
-                (
-                    crate::tools_km::rel_cid(bundle, &c.concept_id),
-                    query.to_string(),
-                )
-            })
+            .filter(|entry| is_tribal(entry))
+            .map(|entry| entry.id.clone())
+            .chain(
+                tribal
+                    .iter()
+                    .map(|c| crate::tools_km::rel_cid(bundle, &c.concept_id)),
+            )
+            .map(|id| (id, query.to_string()))
             .collect();
         // Ref counting is analytics: a lock collision degrades to an
         // uncredited surface, never a failed tool call.
@@ -597,20 +624,10 @@ pub fn explore_text_with_options(
                     |b| crate::tools_km::rel_cid(b, &c.concept_id),
                 )
             });
-            let stance = c.ext_str("memory_stance").unwrap_or("");
-            if !stance.is_empty() {
-                title.push_str(&format!(", stance={stance}"));
-                let peer = c.ext_str("memory_stance_peer").unwrap_or("");
-                if stance == "contested" && !peer.is_empty() {
-                    title.push_str(&format!(" (peer: {peer})"));
-                }
-            }
+            title.push_str(&stance_note(c));
             out.push(format!("  {title}"));
-            let apply_line = how_to_apply_line(&c.body)
-                .or_else(|| c.description.as_deref().map(str::trim))
-                .filter(|s| !s.is_empty());
-            if let Some(apply) = apply_line {
-                out.push(format!("    How to apply: {apply}"));
+            if let Some(apply) = apply_note(c) {
+                out.push(format!("    {apply}"));
             }
         }
     }
@@ -624,6 +641,34 @@ pub fn explore_text_with_options(
         rendered.push_str(&format!("\n[token budget: ~{est} / {budget} tokens]"));
     }
     Ok(rendered)
+}
+
+fn is_tribal(entry: &CodeEntry) -> bool {
+    entry.id.starts_with("memory/tribal/")
+}
+
+fn memory_notes(entry: &CodeEntry) -> (String, Option<String>) {
+    if !is_tribal(entry) {
+        return (String::new(), None);
+    }
+    (stance_note(&entry.concept), apply_note(&entry.concept))
+}
+
+fn stance_note(memory: &Concept) -> String {
+    let stance = memory.ext_str("memory_stance").unwrap_or("");
+    let peer = memory.ext_str("memory_stance_peer").unwrap_or("");
+    match stance {
+        "" => String::new(),
+        "contested" if !peer.is_empty() => format!(", stance={stance} (peer: {peer})"),
+        _ => format!(", stance={stance}"),
+    }
+}
+
+fn apply_note(memory: &Concept) -> Option<String> {
+    how_to_apply_line(&memory.body)
+        .or_else(|| memory.description.as_deref().map(str::trim))
+        .filter(|apply| !apply.is_empty())
+        .map(|apply| format!("How to apply: {apply}"))
 }
 
 /// First `How to apply:` line's remainder, trimmed (the memory body contract).

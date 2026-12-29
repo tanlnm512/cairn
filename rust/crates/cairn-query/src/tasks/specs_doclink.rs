@@ -2,15 +2,15 @@
 
 use std::collections::HashSet;
 
-use rusqlite::Connection;
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
-use crate::tools_km::{self, Bundle, ToolError, normalize_doc_id};
+use crate::tools_km::{self, Bundle, normalize_doc_id};
 
-use super::index_rebuild::rebuild_knowledge_index;
-use super::queue::create_task;
-use super::record::{set_ext, ys, ystr};
+use super::record::ys;
+
+pub(super) use crate::tools_km::hash_str;
+pub use crate::tools_km::normalize_relationships;
 
 const DOC_LINK_LINE_SPEC: &str = "<concept_id> <relation> <related_id>";
 const RELATION_CHOICES: &str = "relates-to | supersedes | superseded-by | references";
@@ -24,15 +24,6 @@ const DOC_LINK_OUTPUT_SPEC: &str = concat!(
     "(facts.members lists them). No prose, no code fences, no extra ",
     "formatting.",
 );
-
-fn mirror_relation(relation: &str) -> &'static str {
-    match relation {
-        "supersedes" => "superseded-by",
-        "superseded-by" => "supersedes",
-        "references" => "references",
-        _ => "relates-to",
-    }
-}
 
 pub fn output_spec(task_kind: &str, facts: &Hash) -> String {
     let specs: &[(&str, &str)] = &[
@@ -186,189 +177,4 @@ pub fn validate_doc_link_edges(
         }
     }
     errors
-}
-
-/// Add one inferred relates_to entry unless already recorded.
-fn append_inferred(
-    bundle: &Bundle,
-    doc_id: &str,
-    other_id: &str,
-    relation: &str,
-) -> Result<(), ToolError> {
-    let mut concept = bundle.read_concept(doc_id)?;
-    let mut entries = normalize_relationships(concept.ext("relates_to"));
-    if entries.iter().any(|entry| {
-        hash_str(entry, "concept_id") == Some(other_id)
-            && hash_str(entry, "relation") == Some(relation)
-    }) {
-        return Ok(());
-    }
-    let mut entry = Hash::new();
-    entry.insert(ys("concept_id"), ys(other_id));
-    entry.insert(ys("relation"), ys(relation));
-    entry.insert(ys("kind"), ys("inferred"));
-    entries.push(Yaml::Hash(entry));
-    set_ext(&mut concept.extensions, "relates_to", Yaml::Array(entries));
-    bundle.write_concept(&mut concept)
-}
-
-/// Apply inferred edges to both docs and rebuild the knowledge index.
-pub fn apply_doc_link_edges(
-    bundle: &Bundle,
-    conn: &Connection,
-    proposed: &[(String, String, String)],
-) -> Result<(), ToolError> {
-    for (src_raw, relation, dst_raw) in proposed {
-        let src = normalize_doc_id(bundle, src_raw);
-        let dst = normalize_doc_id(bundle, dst_raw);
-        append_inferred(bundle, &src, &dst, relation)?;
-        append_inferred(bundle, &dst, &src, mirror_relation(relation))?;
-    }
-    rebuild_knowledge_index(conn, bundle)?;
-    Ok(())
-}
-
-pub(super) fn hash_str<'a>(entry: &'a Yaml, key: &str) -> Option<&'a str> {
-    match entry {
-        Yaml::Hash(h) => match h.get(&ys(key)) {
-            Some(Yaml::String(s)) => Some(s),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Normalized relationship entries, deduped first-wins.
-pub fn normalize_relationships(entries: Option<&Yaml>) -> Vec<Yaml> {
-    let items: Vec<Yaml> = match entries {
-        Some(Yaml::Array(items)) => items.clone(),
-        Some(Yaml::Hash(_)) | None => Vec::new(),
-        Some(single) => vec![single.clone()],
-    };
-    let mut out: Vec<Yaml> = Vec::new();
-    for item in items {
-        normalize_entry(&item, &mut out);
-    }
-    let mut seen: HashSet<(String, String, String)> = HashSet::new();
-    out.into_iter()
-        .filter(|entry| {
-            let key = (
-                hash_str(entry, "concept_id")
-                    .unwrap_or_default()
-                    .to_string(),
-                hash_str(entry, "relation").unwrap_or_default().to_string(),
-                hash_str(entry, "kind").unwrap_or_default().to_string(),
-            );
-            seen.insert(key)
-        })
-        .collect()
-}
-
-fn normalize_entry(item: &Yaml, out: &mut Vec<Yaml>) {
-    // a flow-string value ("['a','b']") is recovered by parsing it, leaving
-    // bare concept ids intact
-    let unwrapped;
-    let item = match item {
-        Yaml::String(s) if s.trim_start().starts_with(['[', '{', '"', '\'']) => {
-            match yaml_rust2::YamlLoader::load_from_str(s) {
-                Ok(docs) => {
-                    unwrapped = docs.into_iter().next().unwrap_or(Yaml::Null);
-                    &unwrapped
-                }
-                Err(_) => item,
-            }
-        }
-        _ => item,
-    };
-    match item {
-        Yaml::Hash(h) => {
-            let Some(concept_id) = h.get(&ys("concept_id")) else {
-                return;
-            };
-            if ystr(Some(concept_id)).is_empty() {
-                return;
-            }
-            let mut entry = h.clone();
-            if !entry.contains_key(&ys("relation")) {
-                entry.insert(ys("relation"), ys("relates-to"));
-            }
-            let default_kind = match entry.get(&ys("kind")) {
-                None => true,
-                Some(Yaml::String(s)) => s.is_empty(),
-                Some(Yaml::Null) => true,
-                Some(Yaml::Boolean(false)) => true,
-                _ => false,
-            };
-            if default_kind {
-                entry.insert(ys("kind"), ys("extracted"));
-            }
-            out.push(Yaml::Hash(entry));
-        }
-        Yaml::Array(items) => {
-            for sub in items {
-                normalize_entry(sub, out);
-            }
-        }
-        Yaml::Null => {}
-        other => {
-            let concept_id = ystr(Some(other)).trim().to_string();
-            if concept_id.is_empty() {
-                return;
-            }
-            let mut entry = Hash::new();
-            entry.insert(ys("concept_id"), ys(concept_id));
-            entry.insert(ys("relation"), ys("relates-to"));
-            entry.insert(ys("kind"), ys("extracted"));
-            out.push(Yaml::Hash(entry));
-        }
-    }
-}
-
-/// Queue one doc-link task per uncovered island pair of two or more docs.
-pub fn queue_doc_link_tasks(conn: &Connection, bundle: &Bundle) -> usize {
-    let _lock = match bundle.lock() {
-        Ok(guard) => guard,
-        Err(e) => {
-            eprintln!(
-                "Warning: could not lock bundle to queue doc-link tasks: {}",
-                e.0
-            );
-            return 0;
-        }
-    };
-    let covering: HashSet<Vec<String>> = tools_km::doc_link_tasks(bundle)
-        .into_iter()
-        .filter(|(_, status, _)| {
-            matches!(
-                status.as_str(),
-                "pending" | "in-progress" | "done" | "failed" | "dropped"
-            )
-        })
-        .map(|(_, _, members)| members)
-        .collect();
-    let mut covered = covering;
-    let mut queued = 0usize;
-    for members in tools_km::doc_islands(conn, bundle) {
-        if members.len() < 2 || covered.contains(&members) {
-            continue;
-        }
-        let mut titles = Hash::new();
-        for member in &members {
-            let title = bundle
-                .read_concept(member)
-                .ok()
-                .and_then(|c| c.title)
-                .unwrap_or_else(|| member.clone());
-            titles.insert(ys(member.clone()), ys(title));
-        }
-        let mut facts = Hash::new();
-        facts.insert(ys("members"), Yaml::Array(members.iter().map(ys).collect()));
-        facts.insert(ys("member_titles"), Yaml::Hash(titles));
-        match create_task(bundle, "doc-link", "knowledge-island", facts, 0) {
-            Ok(_) => queued += 1,
-            Err(e) => eprintln!("Warning: could not queue doc-link task: {}", e.0),
-        }
-        covered.insert(members);
-    }
-    queued
 }

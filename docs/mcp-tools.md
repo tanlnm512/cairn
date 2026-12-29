@@ -28,11 +28,15 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
   memories records for its tribal hits, `record_memory`, `generate_flow`,
   and the path-cache reuse refs and expiry of `explore`, `search` and
   `trace_flow` with `story`). `knowledge_add` and
-  `knowledge_status` write the OKF bundle directly (no SQLite connection).
+  `knowledge_status` write the OKF bundle directly; only the link update that
+  follows opens the store.
   Every mutating tool (`record_memory`, `knowledge_add`, `knowledge_status`,
   `generate_flow`) is refused in read-only mode and, on a keyless daemon,
   needs an API key or `serve --allow-writes`. Bulk or irreversible mutations
   (`cairn knowledge remove`, `cairn wiki generate`) are CLI-only.
+- `record_memory`, `knowledge_add`, `knowledge_status` and `generate_flow`
+  with `as_workflow` then update the [links of entries](cli-reference.md#the-knowledge-graph);
+  a failed update keeps the entry and ends the reply with a warning.
 
 ## The 19 tools by layer
 
@@ -48,10 +52,10 @@ grouped, and how the server behaves. For per-tool empirical quirks, see `rust/cr
 
 | Tool | Purpose |
 |---|---|
-| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; starts from the [word search](cli-reference.md#word-search) hits for the query, or from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it); [inferred links](#inferred-links) stand in their own block after the call paths |
+| `explore` | recommended first call: verbatim source + call paths + depth-2 blast radius in one answer; starts from the [word search](cli-reference.md#word-search) hits for the query, or from a matching accepted path first ([path cache](#path-cache), `cache=false` skips it); [inferred links](#inferred-links) stand in their own block after the call paths; linked documents and decisions stand under [Knowledge](#knowledge) |
 | `find_definition` | locate a symbol's definition; `find_definition`, `get_callers`, `get_callees` and `impact_analysis` take `name` (one symbol or a comma-separated list) or `names` (a JSON array) for batch lookup |
 | `get_callers` / `get_callees` | direct call relationships (precise by default, `fuzzy=true` for candidates; `get_callers` takes `strict=true` to leave out callers pinned on name uniqueness alone); `get_callers` ends with an [Inferred section](#inferred-links) when a call goes through an interface or abstract class |
-| `impact_analysis` | recursive blast radius (precise, then an [Inferred section](#inferred-links); `strict=true` skips edges pinned on name uniqueness alone; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs) |
+| `impact_analysis` | recursive blast radius (precise, then an [Inferred section](#inferred-links); `strict=true` skips edges pinned on name uniqueness alone; its cross-repo dependents line honours `CAIRN_REPO_NAMESPACES`; pair with `cross_repo_deps` for public APIs); ends with the linked documents and decisions under [Knowledge](#knowledge) |
 | `repo_map` | deterministic repository orientation with counts, hubs, hotspots, and dropped counts |
 | `file_api` | body-free symbol records for one indexed file; `signature` is null when unavailable |
 | `cross_repo_deps` | cross-repo consumers of a repo's API (namespaces resolve from `CAIRN_REPO_NAMESPACES`, then `cairn.json`, then the default table — same ladder as the CLI `deps` path) |
@@ -141,6 +145,36 @@ This index has no routes or inferred links. Run `cairn index` to add them.
 
 The rules and their limits are in
 [indexing.md](indexing.md#declared-types-routes-and-inferred-links).
+
+### Knowledge
+
+`impact_analysis` and `explore` list the documents and memories
+[linked](cli-reference.md#the-knowledge-graph) to the symbol (`names`) or to
+the file that holds it (`about`):
+
+```text
+Knowledge (2):
+  Cancel rules  [document]
+      wiki/documents/cancel-rules  names cancelOrder (code name)
+  Stock goes back before the refund  [memory, decision]
+      memory/tribal/stock-goes-back-3f0c1a  about src/orders.ts (resource)
+```
+
+- Only current entries, without `raw` memories: symbol links first, then the
+  newest. At most 5 are shown, and a last line counts the others.
+- `impact_analysis` has one part per requested symbol, after its rows. A name
+  that only occurs inside other names gets none.
+- `explore` writes `=== Knowledge (N) ===` directly before its tribal memory
+  part, for the matched symbols. A memory is never in both parts; a tribal
+  memory under Knowledge keeps its stance and `How to apply` line and counts
+  as recalled. The accepted path an answer comes from is not listed.
+- Without a linked entry there is no part.
+- On a store whose links are not built yet, either tool builds them first. A
+  read-only server cannot, and answers without the part.
+
+To see all neighbours of an entry, run `cairn knowledge related <entry>`.
+Suggesting, accepting and dropping links is CLI-only
+([`suggest` and `review`](cli-reference.md#cairn-knowledge-suggest-and-review)).
 
 ### Path cache
 

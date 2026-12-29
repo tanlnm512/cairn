@@ -1,5 +1,6 @@
 //! Task completion, critic verdicts, revise chains, and drops.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use regex::Regex;
@@ -8,13 +9,14 @@ use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
 use crate::tools_km::{
-    Bundle, Concept, CriticResult, ToolError, critic_concept_opts, extract_file_refs, file_exists,
-    iso_utc_now, strip_private_data, symbol_exists,
+    Added, Bundle, Concept, CriticResult, LinkReview, ToolError, critic_concept_opts,
+    extract_file_refs, file_exists, iso_utc_now, normalize_doc_id, strip_private_data,
+    symbol_exists,
 };
 
 use super::queue::{claim_marker_path, create_task};
 use super::record::{Task, read, task_to_concept, ys};
-use super::specs_doclink::{apply_doc_link_edges, parse_doc_link_result, validate_doc_link_edges};
+use super::specs_doclink::{parse_doc_link_result, validate_doc_link_edges};
 
 pub const MAX_REVISE_CYCLES: i64 = 3;
 
@@ -29,6 +31,10 @@ pub struct CompleteOutcome {
     pub refused: bool,
     pub errors: Vec<String>,
     pub quality: f64,
+    /// Pairs of a `doc-link` result that now wait for review.
+    pub pairs_to_review: usize,
+    /// Pairs of a `doc-link` result left out as linked already or dropped before.
+    pub pairs_skipped: usize,
 }
 
 impl CompleteOutcome {
@@ -41,6 +47,8 @@ impl CompleteOutcome {
             refused: true,
             errors,
             quality: 0.0,
+            pairs_to_review: 0,
+            pairs_skipped: 0,
         }
     }
 
@@ -53,6 +61,8 @@ impl CompleteOutcome {
             refused: false,
             errors,
             quality: 0.0,
+            pairs_to_review: 0,
+            pairs_skipped: 0,
         }
     }
 }
@@ -582,6 +592,8 @@ fn complete_with_critic(
                 refused: false,
                 errors: critic_result.errors,
                 quality: critic_result.quality_score,
+                pairs_to_review: 0,
+                pairs_skipped: 0,
             });
         }
         write_terminal_locked(bundle, &current, "failed")?;
@@ -593,6 +605,8 @@ fn complete_with_critic(
             refused: false,
             errors: critic_result.errors,
             quality: critic_result.quality_score,
+            pairs_to_review: 0,
+            pairs_skipped: 0,
         });
     }
     let mut promoted = false;
@@ -716,8 +730,9 @@ fn complete_with_critic(
         bundle.write_concept(&mut wiki_concept)?;
         promoted = true;
     }
+    let (mut pairs_to_review, mut pairs_skipped) = (0, 0);
     if current.task_kind == "doc-link" {
-        apply_doc_link_edges(bundle, conn, doc_link_edges)?;
+        (pairs_to_review, pairs_skipped) = suggest_links(bundle, conn, task_id, doc_link_edges)?;
         promoted = true;
     }
     write_result_concept(bundle, task_id, &current, result, Some("passed"))?;
@@ -730,7 +745,44 @@ fn complete_with_critic(
         refused: false,
         errors: critic_result.errors,
         quality: critic_result.quality_score,
+        pairs_to_review,
+        pairs_skipped,
     })
+}
+
+/// Put the pairs that are not linked yet on the review list; a dropped pair stays off.
+/// Returns how many pairs wait for review and how many were left out.
+fn suggest_links(
+    bundle: &Bundle,
+    conn: &Connection,
+    task_id: &str,
+    edges: &[(String, String, String)],
+) -> Result<(usize, usize), ToolError> {
+    let failed = |e: rusqlite::Error| ToolError(e.to_string());
+    let mut linked = conn
+        .prepare(
+            "SELECT EXISTS (SELECT 1 FROM knowledge_edges WHERE kind != 'derived' \
+             AND ((doc_id = ?1 AND related_id = ?2) OR (doc_id = ?2 AND related_id = ?1)))",
+        )
+        .map_err(failed)?;
+    let mut review = LinkReview::load(bundle)?;
+    let reason = format!("proposed by task {task_id}");
+    let mut skipped = HashSet::new();
+    for (from, relation, to) in edges {
+        let from = normalize_doc_id(bundle, from);
+        let to = normalize_doc_id(bundle, to);
+        let is_linked = linked
+            .query_row([&from, &to], |row| row.get::<_, bool>(0))
+            .map_err(failed)?;
+        if is_linked || review.suggest(&from, &to, relation, &reason) == Added::DroppedBefore {
+            let mut pair = [from, to];
+            pair.sort();
+            skipped.insert(pair);
+        }
+    }
+    review.save(bundle)?;
+    let listed = review.waiting.iter().filter(|s| s.reason == reason).count();
+    Ok((listed, skipped.len()))
 }
 
 /// Queue the revise child for a critic-failed task. Called after the done

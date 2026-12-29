@@ -74,7 +74,7 @@
    },
    "knowledge --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-21T06:03:58.918956+00:00"
+    "captured_at": "2026-12-28T15:04:47.307083+00:00"
    },
    "memory --help": {
     "reference": "rust/target/release/cairn",
@@ -107,6 +107,18 @@
    "embed --help": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-25T17:02:37.345916+00:00"
+   },
+   "impact --json search_symbols": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-28T15:03:58.761613+00:00"
+   },
+   "knowledge rebuild": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-28T15:04:24.375668+00:00"
+   },
+   "knowledge ingest --dir <STORE_HOME>/fed --ingest": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-28T15:04:43.774069+00:00"
    }
   }
  },
@@ -215,7 +227,7 @@
   {
    "label": "impact --json search_symbols",
    "exit": 0,
-   "stdout": "{\n  \"impacted\": [\n    {\n      \"symbol\": \"seed_symbols\",\n      \"file\": \"src/cairn/pack.py\",\n      \"repo\": \"corpus\",\n      \"depth\": 0\n    },\n    {\n      \"symbol\": \"build_pack\",\n      \"file\": \"src/cairn/pack.py\",\n      \"repo\": \"corpus\",\n      \"depth\": 1\n    },\n    {\n      \"symbol\": \"_cairn_pack_fit\",\n      \"file\": \"src/cairn/bench/agent_suite.py\",\n      \"repo\": \"corpus\",\n      \"depth\": 2\n    }\n  ],\n  \"cycles\": [],\n  \"total\": 3,\n  \"truncated\": false\n}\n",
+   "stdout": "{\n  \"impacted\": [\n    {\n      \"symbol\": \"seed_symbols\",\n      \"file\": \"src/cairn/pack.py\",\n      \"repo\": \"corpus\",\n      \"depth\": 0\n    },\n    {\n      \"symbol\": \"build_pack\",\n      \"file\": \"src/cairn/pack.py\",\n      \"repo\": \"corpus\",\n      \"depth\": 1\n    },\n    {\n      \"symbol\": \"_cairn_pack_fit\",\n      \"file\": \"src/cairn/bench/agent_suite.py\",\n      \"repo\": \"corpus\",\n      \"depth\": 2\n    }\n  ],\n  \"cycles\": [],\n  \"total\": 3,\n  \"truncated\": false,\n  \"knowledge\": {\n    \"total\": 5,\n    \"rows\": [\n      {\n        \"id\": \"memory/tribal/slim-checked-in-kg-fixtures-make-rust-parity-tests-hermetic-<ID6>\",\n        \"title\": \"Slim checked-in .kg fixtures make Rust parity tests hermetic\",\n        \"type\": \"memory, decision\",\n        \"target\": \"search_symbols\",\n        \"target_kind\": \"symbol\",\n        \"origin\": \"code name\"\n      },\n      {\n        \"id\": \"memory/tribal/lexical-degradation-separates-lock-contention-<ID6>\",\n        \"title\": \"Lexical degradation separates lock contention\",\n        \"type\": \"memory, decision\",\n        \"target\": \"src/cairn/graph/lexical.py\",\n        \"target_kind\": \"file\",\n        \"origin\": \"resource\"\n      },\n      {\n        \"id\": \"memory/tribal/like-fallback-escapes-only-user-literals-<ID6>\",\n        \"title\": \"LIKE fallback escapes only user literals\",\n        \"type\": \"memory, pattern\",\n        \"target\": \"src/cairn/graph/lexical.py\",\n        \"target_kind\": \"file\",\n        \"origin\": \"resource\"\n      },\n      {\n        \"id\": \"memory/tribal/lexical-search-unions-fts-prefixes-with-like-substrings-<ID6>\",\n        \"title\": \"Lexical search unions FTS prefixes with LIKE substrings\",\n        \"type\": \"memory, decision\",\n        \"target\": \"src/cairn/graph/lexical.py\",\n        \"target_kind\": \"file\",\n        \"origin\": \"resource\"\n      },\n      {\n        \"id\": \"memory/tribal/term-queries-sanitize-and-or-fts-tokens-<ID6>\",\n        \"title\": \"Term queries sanitize and OR FTS tokens\",\n        \"type\": \"memory, decision\",\n        \"target\": \"src/cairn/graph/lexical.py\",\n        \"target_kind\": \"file\",\n        \"origin\": \"resource\"\n      }\n    ]\n  }\n}\n",
    "stderr": ""
   },
   {
@@ -659,7 +671,7 @@
   {
    "label": "knowledge rebuild",
    "exit": 0,
-   "stdout": "Rebuilt knowledge index: 3 doc(s), 0 edge(s) (0 derived), 0 ref(s).\nIsland detection: queued 2 doc-link task(s).\n",
+   "stdout": "Rebuilt knowledge index: 541 doc(s), 61 edge(s) (0 derived), 55 ref(s).\nknowledge/workflow/golden-sync-workflow: main: fits 6 symbols\nmemory/tribal/cairn-doctor-fail-stale-sse-agent-registrations-point-at-ret-<ID6>: memory/raw/<DATE>-cairn-doctor-environment-fail-sse-endpoint-127-0-0-1-9876-un-<ID6>: no such entry\nmemory/tribal/cairn-doctor-fail-stale-sse-daemon-registration-on-127-0-0-1-<ID6>: memory/raw/<DATE>-cairn-doctor-environment-fail-sse-endpoint-127-0-0-1-9876-un-<ID6>: no such entry\nmemory/tribal/doctor-environment-fail-agent-sse-registrations-point-at-uns-<ID6>: memory/raw/<DATE>-cairn-doctor-environment-fail-sse-endpoint-127-0-0-1-9876-un-<ID6>: no such entry\nmemory/tribal/doctor-environment-fail-stale-sse-client-registrations-<ID6>: memory/raw/<DATE>-cairn-doctor-environment-fail-sse-endpoint-127-0-0-1-9876-un-<ID6>: no such entry\nmemory/tribal/doctor-fail-stale-sse-agent-registrations-predate-http-mcp-e-<ID6>: memory/raw/<DATE>-cairn-doctor-environment-fail-sse-endpoint-127-0-0-1-9876-un-<ID6>: no such entry\nmemory/tribal/incremental-cli-passes-record-sparse-build-runs-rows-<ID6>: memory/drafts/find-symbol-paths-fo: no such entry\nmemory/tribal/incremental-cli-passes-record-sparse-build-runs-rows-<ID6>: memory/drafts/mcp-tool-keyword-only-params-are-schema-safe-<ID6>: no such entry\nmemory/tribal/incremental-cli-passes-record-sparse-build-runs-rows-<ID6>: memory/drafts/spec-code-review-saved-workflow-has-args-base-compile-error-<ID6>: no such entry\nmemory/tribal/incremental-cli-passes-record-sparse-build-runs-rows-<ID6>: memory/raw/<DATE>-archify-chrome-must-point-at-playwright-s-chrome-for-testi: no such entry\nmemory/tribal/incremental-cli-passes-record-sparse-build-runs-rows-<ID6>: memory/raw/<DATE>-neighbor-rows-dedupe-dropped-the-caller-fuzzy-flag-<ID6>: no such entry\nmemory/tribal/pipx-cairn-shadows-repo-venv-cairn-<ID6>: memory/raw/<DATE>-pipx-cairn-intel-install-is-stale-vs-repo-venv-<ID6>: no such entry\nmemory/tribal/rerank-per-call-override-precedence-explicit-true-beats-env--<ID6>: memory/tribal/rerank-per-call-override-precedence-explicit-true-beats-env--<ID6>: no such entry\n",
    "stderr": ""
   },
   {
@@ -1007,7 +1019,7 @@
   {
    "label": "knowledge ingest --dir <STORE_HOME>/fed --ingest",
    "exit": 0,
-   "stdout": "Wrote 2 document(s) to the store, embedded 5.\n  index_edges: 2\n  index_doc_refs: 0\n  verified_refs: 0\n  doc_link_tasks: 2\n  store_count: 5\n  expected_count: 5\n  count_ok: True\n  smoke_search_hit: True\n  validate_ok: True\n  validate_errors: 0\n  validate_message: \nStaged 2 document(s), skipped 1.\n  staged: workspace/001-auth-design.md -> knowledge/spec/workspace-001-auth-design-md-auth-token-design\n    superseded-by: knowledge/decision/workspace-002-auth-design-md-auth-token-rotation (extracted)\n  staged: workspace/002-auth-design.md -> knowledge/decision/workspace-002-auth-design-md-auth-token-rotation\n    supersedes: knowledge/spec/workspace-001-auth-design-md-auth-token-design (extracted)\n  skipped: workspace/003-note.md (status: draft)\nOutbox: <WORKSPACE>/.cairn/ingest-outbox\n",
+   "stdout": "Wrote 2 document(s) to the store, embedded 5.\n  index_edges: 63\n  index_doc_refs: 55\n  verified_refs: 0\n  doc_link_tasks: 0\n  store_count: 5\n  expected_count: 5\n  count_ok: True\n  smoke_search_hit: True\n  validate_ok: True\n  validate_errors: 0\n  validate_message: \nStaged 2 document(s), skipped 1.\n  staged: workspace/001-auth-design.md -> knowledge/spec/workspace-001-auth-design-md-auth-token-design\n    superseded-by: knowledge/decision/workspace-002-auth-design-md-auth-token-rotation (extracted)\n  staged: workspace/002-auth-design.md -> knowledge/decision/workspace-002-auth-design-md-auth-token-rotation\n    supersedes: knowledge/spec/workspace-001-auth-design-md-auth-token-design (extracted)\n  skipped: workspace/003-note.md (status: draft)\nOutbox: <WORKSPACE>/.cairn/ingest-outbox\n",
    "stderr": ""
   },
   {
@@ -1097,7 +1109,7 @@
   {
    "label": "knowledge --help",
    "exit": 0,
-   "stdout": "Business knowledge document ingestion and search\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nCommands:\n  add       Store a document as knowledge\n  import    Import documents from a directory\n  ingest    Ingest sources into the knowledge bundle\n  rebuild   Rebuild the knowledge index tables\n  islands   List isolated doc components and their doc-link tasks\n  related   List a doc's relationship neighbors in both index directions\n  chain     Print the doc's upstream/downstream chain\n  list      List knowledge documents\n  embed     Embed knowledge docs into the per-model vector tables\n  impact    Rank docs by graph impact for a query\n  remove    Remove a knowledge document\n  status    Update a document's lifecycle status\n  export    Export the knowledge bundle as a directory copy or tarball\n  workflow  Workflow documents: ordered, editable procedural knowledge\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stdout": "Business knowledge document ingestion and search\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nCommands:\n  add       Store a document as knowledge\n  import    Import documents: markdown, PDF and DOCX\n  ingest    Ingest sources into the knowledge bundle\n  rebuild   Rebuild the knowledge index tables\n  islands   List isolated doc components and their doc-link tasks\n  related   List what an entry is linked to: entries and code\n  suggest   List likely unlinked entries for an agent, or store its suggestions\n  review    List suggested links, or accept and drop them\n  chain     Print the doc's upstream/downstream chain\n  list      List knowledge documents\n  embed     Embed knowledge docs into the per-model vector tables\n  impact    Rank docs by graph impact for a query\n  remove    Remove a knowledge document\n  status    Update a document's lifecycle status\n  export    Export the knowledge bundle as a directory copy or tarball\n  workflow  Workflow documents: ordered, editable procedural knowledge\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
    "stderr": ""
   },
   {

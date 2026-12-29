@@ -18,8 +18,11 @@ registry drift. The debt still tolerated lives in
 - `query.graph` is the base of the query crate. Navigation, flow, repo,
   federation, blast and search may point at it — never the reverse. The
   knowledge layer (`query.km` and its satellites) may reach across the query
-  crate; nothing reaches back into it except `query.tasks` and the wiki /
-  ingest / skillgen trio it serves.
+  crate; nothing reaches back into it except `query.tasks`,
+  `query.entry_links` and the wiki / ingest / skillgen trio it serves.
+- `query.entry_links` computes, stores, reads and suggests the links of
+  knowledge entries; `query.flow`, `query.ingest`, the CLI and the daemon
+  import it.
 - `query.unified_search` (`search.rs` and `search/`) sits on top of the
   query crate: it fuses the layer rankings of `query.search`, `query.km`,
   `query.documents`, `query.flow` and `query.federation`, and only the CLI

@@ -5,7 +5,8 @@ files before answering (`--no-refresh` skips that):
 
 - `cairn def <symbol>` -- find definition
 - `cairn callers <symbol>` -- who calls this
-- `cairn impact <symbol>` -- what breaks if changed (within-repo). See Golden
+- `cairn impact <symbol>` -- what breaks if changed (within-repo), and the documents and
+  decisions linked to the symbol. See Golden
   Rule 6 (`references/golden-rules.md`) before running this on a common name
   -- prefer `cairn impact <symbol> --guard` there.
 - `cairn deps <repo>` -- cross-repo dependency map
@@ -22,6 +23,11 @@ files before answering (`--no-refresh` skips that):
 - `cairn memory forget <path>` -- permanently delete a memory
 - `cairn memory demote <path> --tier raw` -- demote to lower tier
 - `cairn memory purge --dry-run` -- purge old archived (CLI-only, dangerous)
+- `cairn knowledge import <path>` -- import documents (markdown, PDF, DOCX) and link what they name
+- `cairn knowledge related <entry>` -- what an entry is linked to: entries and code
+- `cairn knowledge suggest [--from <file>]` -- list likely unlinked pairs, or store suggested links
+- `cairn knowledge review [--accept <ids>] [--drop <ids>]` -- list suggested links; accept or
+  drop only the ids the user chose
 - `cairn knowledge remove <doc_id>` -- delete knowledge doc + embeddings
 - `cairn knowledge status <doc_id> <status>` -- update doc_status
 - `cairn compass flow <entry> [--as-workflow] [--max-steps N] [--use-llm] [--dry-run]` -- trace a

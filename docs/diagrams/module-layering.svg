@@ -113,7 +113,8 @@
         <rect x="648" y="302" width="44" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="670" y="311" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">QUERY</text>
         <text x="760" y="326" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">query knowledge</text>
-        <text x="760" y="342" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">km · tasks · wiki · ingest · skillgen · review</text>
+        <text x="760" y="337" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">km · entry_links · tasks · wiki</text>
+        <text x="760" y="348" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">ingest · skillgen · review</text>
 
         <!-- RANK 3: cairn-parse -->
         <rect x="120" y="396" width="160" height="56" rx="6" fill="#f5f5f5"/>

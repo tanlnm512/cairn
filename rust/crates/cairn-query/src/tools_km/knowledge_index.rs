@@ -1,4 +1,4 @@
-//! Knowledge relationship index: related docs, supersede chains, islands, doc-link tasks.
+//! Knowledge relationship index: supersede chains, islands, doc-link tasks.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,85 +9,6 @@ use super::bundle::Bundle;
 use super::concept::{Concept, str_of};
 use super::knowledge_docs::{get_document, normalize_doc_id, refuse_out_of_namespace};
 use super::util::{ToolError, ys};
-
-/// One normalized relationship neighbor (`related_docs` row).
-pub struct RelatedDoc {
-    pub doc_id: String,
-    pub title: Option<String>,
-    pub relation: String,
-    pub kind: String,
-    pub provenance: Option<String>,
-    pub created_at: Option<f64>,
-    pub direction: &'static str,
-}
-
-/// Raw knowledge_edges row: doc, related, relation, kind, provenance, created_at.
-type EdgeRow = (String, String, String, String, Option<String>, Option<f64>);
-
-/// Deterministic normalized neighbors from both knowledge_edges directions.
-pub fn related_docs(
-    conn: &Connection,
-    bundle: &Bundle,
-    doc_id: &str,
-) -> Result<Vec<RelatedDoc>, ToolError> {
-    let normalized = normalize_doc_id(bundle, doc_id);
-    let mut neighbors: Vec<RelatedDoc> = Vec::new();
-    let mut seen: HashSet<(String, String, String, String)> = HashSet::new();
-    for (direction, column, order) in [
-        ("outgoing", "doc_id", "related_id"),
-        ("incoming", "related_id", "doc_id"),
-    ] {
-        let sql = format!(
-            "SELECT doc_id, related_id, relation, kind, provenance, created_at \
-             FROM knowledge_edges WHERE {column} = ? ORDER BY {order}"
-        );
-        let rows: Vec<EdgeRow> = conn
-            .prepare(&sql)
-            .and_then(|mut stmt| {
-                stmt.query_map(rusqlite::params![normalized], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, String>(3)?,
-                        r.get::<_, Option<String>>(4)?,
-                        r.get::<_, Option<f64>>(5)?,
-                    ))
-                })?
-                .collect()
-            })
-            .map_err(|e| ToolError(e.to_string()))?;
-        for (doc_id, related_id, relation, kind, provenance, created_at) in rows {
-            let row_key = (
-                doc_id.clone(),
-                related_id.clone(),
-                relation.clone(),
-                kind.clone(),
-            );
-            if !seen.insert(row_key) {
-                continue;
-            }
-            let neighbor = if column == "doc_id" {
-                related_id
-            } else {
-                doc_id
-            };
-            let Ok(concept) = bundle.read_concept(&neighbor) else {
-                continue; // deleted between rebuilds: never a phantom neighbor
-            };
-            neighbors.push(RelatedDoc {
-                doc_id: neighbor,
-                title: concept.title,
-                relation,
-                kind,
-                provenance,
-                created_at,
-                direction,
-            });
-        }
-    }
-    Ok(neighbors)
-}
 
 /// One member of a supersede chain.
 pub struct ChainMember {
@@ -119,7 +40,8 @@ pub fn supersede_chain(
     let rows: Vec<(String, String, String)> = conn
         .prepare(
             "SELECT doc_id, related_id, relation FROM knowledge_edges \
-             WHERE relation IN ('supersedes', 'superseded-by')",
+             WHERE relation IN ('supersedes', 'superseded-by') AND kind != 'derived' \
+             AND doc_id LIKE 'knowledge/%' AND related_id LIKE 'knowledge/%'",
         )
         .and_then(|mut stmt| {
             stmt.query_map([], |r| {
@@ -244,7 +166,8 @@ pub fn doc_islands(conn: &Connection, bundle: &Bundle) -> Vec<Vec<String>> {
     let node: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let mut adjacency: HashMap<&str, HashSet<&str>> =
         ids.iter().map(|id| (id.as_str(), HashSet::new())).collect();
-    if let Ok(mut stmt) = conn.prepare("SELECT doc_id, related_id FROM knowledge_edges")
+    if let Ok(mut stmt) =
+        conn.prepare("SELECT doc_id, related_id FROM knowledge_edges WHERE kind != 'derived'")
         && let Ok(mapped) =
             stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
     {

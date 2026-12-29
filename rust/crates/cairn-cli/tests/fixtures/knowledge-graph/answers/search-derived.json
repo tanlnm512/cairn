@@ -1,0 +1,2732 @@
+[
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "hybrid",
+      "--json",
+      "refund the card"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "refund the card",
+      "scope": "docs",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "doc:wiki/documents/cancel-rules#0",
+          "title": "Cancel rules",
+          "location": "page wiki/documents/cancel-rules",
+          "score": 0.0328,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …",
+          "source": "passage",
+          "page_id": "wiki/documents/cancel-rules",
+          "heading_path": ""
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/spec/refund-policy",
+          "title": "Refund policy",
+          "location": "knowledge/spec/refund-policy",
+          "score": 0.0325,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0325,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        },
+        {
+          "rank": 4,
+          "layer": "docs",
+          "id": "doc:wiki/documents/returns#0",
+          "title": "Returns",
+          "location": "page wiki/documents/returns",
+          "score": 0.0323,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.",
+          "source": "passage",
+          "page_id": "wiki/documents/returns",
+          "heading_path": ""
+        },
+        {
+          "rank": 5,
+          "layer": "docs",
+          "id": "know:knowledge/business-rule/stock-first",
+          "title": "Stock goes back first",
+          "location": "knowledge/business-rule/stock-first",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 6,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window",
+          "title": "Cancel window",
+          "location": "knowledge/spec/cancel-window",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "semantic",
+      "--json",
+      "refund the card"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "refund the card",
+      "scope": "docs",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "doc:wiki/documents/cancel-rules#0",
+          "title": "Cancel rules",
+          "location": "page wiki/documents/cancel-rules",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …",
+          "source": "passage",
+          "page_id": "wiki/documents/cancel-rules",
+          "heading_path": ""
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "doc:wiki/documents/returns#0",
+          "title": "Returns",
+          "location": "page wiki/documents/returns",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.",
+          "source": "passage",
+          "page_id": "wiki/documents/returns",
+          "heading_path": ""
+        },
+        {
+          "rank": 4,
+          "layer": "docs",
+          "id": "know:knowledge/spec/refund-policy",
+          "title": "Refund policy",
+          "location": "knowledge/spec/refund-policy",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "generated pages have no vectors and were not searched in semantic mode.",
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "keyword",
+      "--json",
+      "refund the card"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "refund the card",
+      "scope": "docs",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "doc:wiki/documents/cancel-rules#0",
+          "title": "Cancel rules",
+          "location": "page wiki/documents/cancel-rules",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …",
+          "source": "passage",
+          "page_id": "wiki/documents/cancel-rules",
+          "heading_path": ""
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/spec/refund-policy",
+          "title": "Refund policy",
+          "location": "knowledge/spec/refund-policy",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "doc:wiki/documents/returns#0",
+          "title": "Returns",
+          "location": "page wiki/documents/returns",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.",
+          "source": "passage",
+          "page_id": "wiki/documents/returns",
+          "heading_path": ""
+        },
+        {
+          "rank": 4,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        },
+        {
+          "rank": 5,
+          "layer": "docs",
+          "id": "know:knowledge/business-rule/stock-first",
+          "title": "Stock goes back first",
+          "location": "knowledge/business-rule/stock-first",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 6,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window",
+          "title": "Cancel window",
+          "location": "knowledge/spec/cancel-window",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.",
+          "source": "knowledge"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "refund the card"
+    ],
+    "exit": 0,
+    "stdout": "=== search: \"refund the card\" (scope docs, mode hybrid, 6 hit(s)) ===\n1. [docs] Cancel rules  page wiki/documents/cancel-rules\n   id doc:wiki/documents/cancel-rules#0 · score 0.0328 · via keyword+vector\n   > An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …\n2. [docs] Refund policy  knowledge/spec/refund-policy\n   id know:knowledge/spec/refund-policy · score 0.0325 · via keyword+vector\n   > Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n3. [docs] Cancel an order  knowledge/workflow/cancel-an-order\n   id know:knowledge/workflow/cancel-an-order · score 0.0325 · via keyword+vector\n   > Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …\n4. [docs] Returns  page wiki/documents/returns\n   id doc:wiki/documents/returns#0 · score 0.0323 · via keyword+vector\n   > Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n5. [docs] Stock goes back first  knowledge/business-rule/stock-first\n   id know:knowledge/business-rule/stock-first · score 0.0159 · via keyword\n   > Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.\n6. [docs] Cancel window  knowledge/spec/cancel-window\n   id know:knowledge/spec/cancel-window · score 0.0156 · via keyword\n   > Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "hybrid",
+      "--json",
+      "refund the card"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "refund the card",
+      "scope": "memory",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/drafts/refund-sent-twice-a68e96",
+          "title": "mistake \"Refund sent twice\"",
+          "location": "(drafts, refs-verified=1.0)",
+          "score": 0.0328,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund sent twice",
+          "tier": "drafts",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c",
+          "title": "mistake \"Card service timeout\"",
+          "location": "(raw, refs-verified=1.0)",
+          "score": 0.0323,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Card service timeout",
+          "tier": "raw",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0313,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.031,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.031,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0308,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 7,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0299,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 8,
+          "layer": "memory",
+          "id": "mem:memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "title": "decision \"Order numbers are never reused\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0147,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order numbers are never reused",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 9,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.0145,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "semantic",
+      "--json",
+      "refund the card"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "refund the card",
+      "scope": "memory",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/drafts/refund-sent-twice-a68e96",
+          "title": "mistake \"Refund sent twice\"",
+          "location": "(drafts, refs-verified=1.0)",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund sent twice",
+          "tier": "drafts",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c",
+          "title": "mistake \"Card service timeout\"",
+          "location": "(raw, refs-verified=1.0)",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Card service timeout",
+          "tier": "raw",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0159,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0156,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0154,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0152,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 7,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0149,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 8,
+          "layer": "memory",
+          "id": "mem:memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "title": "decision \"Order numbers are never reused\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0147,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order numbers are never reused",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 9,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.0145,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "keyword",
+      "--json",
+      "refund the card"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "refund the card",
+      "scope": "memory",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/drafts/refund-sent-twice-a68e96",
+          "title": "mistake \"Refund sent twice\"",
+          "location": "(drafts, refs-verified=1.0)",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund sent twice",
+          "tier": "drafts",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c",
+          "title": "mistake \"Card service timeout\"",
+          "location": "(raw, refs-verified=1.0)",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Card service timeout",
+          "tier": "raw",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 7,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "refund the card"
+    ],
+    "exit": 0,
+    "stdout": "=== search: \"refund the card\" (scope memory, mode hybrid, 9 hit(s)) ===\n1. [memory] mistake \"Refund sent twice\"  (drafts, refs-verified=1.0)\n   id mem:memory/drafts/refund-sent-twice-a68e96 · score 0.0328 · via keyword+vector\n   > Refund sent twice\n2. [memory] mistake \"Card service timeout\"  (raw, refs-verified=1.0)\n   id mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c · score 0.0323 · via keyword+vector\n   > Card service timeout\n3. [memory] decision \"Cancel in two steps\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/cancel-in-two-steps-c4d5e6 · score 0.0313 · via keyword+vector\n   > Cancel in two steps\n4. [memory] decision \"Refunds go to the first card\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/refunds-go-to-the-first-card-a01b77 · score 0.0310 · via keyword+vector\n   > Refunds go to the first card\n5. [memory] path \"Path: how is the card paid back\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-how-is-the-card-paid-back-1371ca · score 0.0310 · via keyword+vector\n   > Path: how is the card paid back\n6. [memory] path \"Path: an order is cancelled\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-an-order-is-cancelled-619013 · score 0.0308 · via keyword+vector\n   > Path: an order is cancelled\n7. [memory] decision \"Stock goes back before the refund\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/stock-goes-back-3f0c1a · score 0.0299 · via keyword+vector\n   > Stock goes back before the refund\n8. [memory] decision \"Order numbers are never reused\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/order-numbers-are-never-reused-5d2e90 · score 0.0147 · via vector\n   > Order numbers are never reused\n9. [memory] decision \"Old cancel rules\"  (archived, refs-verified=1.0)\n   id mem:memory/archived/old-cancel-rules-77ab01 · score 0.0145 · via vector\n   > Old cancel rules\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "hybrid",
+      "--json",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "cancel an order",
+      "scope": "docs",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window",
+          "title": "Cancel window",
+          "location": "knowledge/spec/cancel-window",
+          "score": 0.0325,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0323,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window-v1",
+          "title": "Cancel window, first version",
+          "location": "knowledge/spec/cancel-window-v1",
+          "score": 0.032,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window, first version An order can be cancelled for one hour.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 4,
+          "layer": "docs",
+          "id": "doc:wiki/documents/cancel-rules#0",
+          "title": "Cancel rules",
+          "location": "page wiki/documents/cancel-rules",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …",
+          "source": "passage",
+          "page_id": "wiki/documents/cancel-rules",
+          "heading_path": ""
+        },
+        {
+          "rank": 5,
+          "layer": "docs",
+          "id": "doc:wiki/documents/returns#0",
+          "title": "Returns",
+          "location": "page wiki/documents/returns",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.",
+          "source": "passage",
+          "page_id": "wiki/documents/returns",
+          "heading_path": ""
+        },
+        {
+          "rank": 6,
+          "layer": "docs",
+          "id": "know:knowledge/spec/order-view",
+          "title": "Order view",
+          "location": "knowledge/spec/order-view",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order view The web client reads `OrderView` and cancels with `OrderClient.cancelOrder`. Defaults live in `shop/config.py`, not in `config.py`.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 7,
+          "layer": "docs",
+          "id": "know:knowledge/business-rule/stock-first",
+          "title": "Stock goes back first",
+          "location": "knowledge/business-rule/stock-first",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 8,
+          "layer": "docs",
+          "id": "know:knowledge/spec/refund-policy",
+          "title": "Refund policy",
+          "location": "knowledge/spec/refund-policy",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "semantic",
+      "--json",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "cancel an order",
+      "scope": "docs",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window",
+          "title": "Cancel window",
+          "location": "knowledge/spec/cancel-window",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window-v1",
+          "title": "Cancel window, first version",
+          "location": "knowledge/spec/cancel-window-v1",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window, first version An order can be cancelled for one hour.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0159,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "generated pages have no vectors and were not searched in semantic mode.",
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "keyword",
+      "--json",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "cancel an order",
+      "scope": "docs",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "doc:wiki/documents/cancel-rules#0",
+          "title": "Cancel rules",
+          "location": "page wiki/documents/cancel-rules",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …",
+          "source": "passage",
+          "page_id": "wiki/documents/cancel-rules",
+          "heading_path": ""
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "doc:wiki/documents/returns#0",
+          "title": "Returns",
+          "location": "page wiki/documents/returns",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.",
+          "source": "passage",
+          "page_id": "wiki/documents/returns",
+          "heading_path": ""
+        },
+        {
+          "rank": 4,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window",
+          "title": "Cancel window",
+          "location": "knowledge/spec/cancel-window",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 5,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window-v1",
+          "title": "Cancel window, first version",
+          "location": "knowledge/spec/cancel-window-v1",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window, first version An order can be cancelled for one hour.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 6,
+          "layer": "docs",
+          "id": "know:knowledge/spec/order-view",
+          "title": "Order view",
+          "location": "knowledge/spec/order-view",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order view The web client reads `OrderView` and cancels with `OrderClient.cancelOrder`. Defaults live in `shop/config.py`, not in `config.py`.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 7,
+          "layer": "docs",
+          "id": "know:knowledge/business-rule/stock-first",
+          "title": "Stock goes back first",
+          "location": "knowledge/business-rule/stock-first",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 8,
+          "layer": "docs",
+          "id": "know:knowledge/spec/refund-policy",
+          "title": "Refund policy",
+          "location": "knowledge/spec/refund-policy",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.",
+          "source": "knowledge"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "stdout": "=== search: \"cancel an order\" (scope docs, mode hybrid, 8 hit(s)) ===\n1. [docs] Cancel window  knowledge/spec/cancel-window\n   id know:knowledge/spec/cancel-window · score 0.0325 · via keyword+vector\n   > Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.\n2. [docs] Cancel an order  knowledge/workflow/cancel-an-order\n   id know:knowledge/workflow/cancel-an-order · score 0.0323 · via keyword+vector\n   > Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …\n3. [docs] Cancel window, first version  knowledge/spec/cancel-window-v1\n   id know:knowledge/spec/cancel-window-v1 · score 0.0320 · via keyword+vector\n   > Cancel window, first version An order can be cancelled for one hour.\n4. [docs] Cancel rules  page wiki/documents/cancel-rules\n   id doc:wiki/documents/cancel-rules#0 · score 0.0164 · via keyword\n   > An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …\n5. [docs] Returns  page wiki/documents/returns\n   id doc:wiki/documents/returns#0 · score 0.0161 · via keyword\n   > Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n6. [docs] Order view  knowledge/spec/order-view\n   id know:knowledge/spec/order-view · score 0.0156 · via keyword\n   > Order view The web client reads `OrderView` and cancels with `OrderClient.cancelOrder`. Defaults live in `shop/config.py`, not in `config.py`.\n7. [docs] Stock goes back first  knowledge/business-rule/stock-first\n   id know:knowledge/business-rule/stock-first · score 0.0154 · via keyword\n   > Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.\n8. [docs] Refund policy  knowledge/spec/refund-policy\n   id know:knowledge/spec/refund-policy · score 0.0152 · via keyword\n   > Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "hybrid",
+      "--json",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "cancel an order",
+      "scope": "memory",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.032,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.032,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "title": "decision \"Order numbers are never reused\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.032,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order numbers are never reused",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0315,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0313,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0301,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 7,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "semantic",
+      "--json",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "cancel an order",
+      "scope": "memory",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "title": "decision \"Order numbers are never reused\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order numbers are never reused",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0159,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.0156,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0154,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0152,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "keyword",
+      "--json",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "cancel an order",
+      "scope": "memory",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "title": "decision \"Order numbers are never reused\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order numbers are never reused",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0154,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0152,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 7,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0149,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "cancel an order"
+    ],
+    "exit": 0,
+    "stdout": "=== search: \"cancel an order\" (scope memory, mode hybrid, 7 hit(s)) ===\n1. [memory] decision \"Old cancel rules\"  (archived, refs-verified=1.0)\n   id mem:memory/archived/old-cancel-rules-77ab01 · score 0.0320 · via keyword+vector\n   > Old cancel rules\n2. [memory] path \"Path: an order is cancelled\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-an-order-is-cancelled-619013 · score 0.0320 · via keyword+vector\n   > Path: an order is cancelled\n3. [memory] decision \"Order numbers are never reused\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/order-numbers-are-never-reused-5d2e90 · score 0.0320 · via keyword+vector\n   > Order numbers are never reused\n4. [memory] decision \"Cancel in two steps\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/cancel-in-two-steps-c4d5e6 · score 0.0315 · via keyword+vector\n   > Cancel in two steps\n5. [memory] path \"Path: how is the card paid back\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-how-is-the-card-paid-back-1371ca · score 0.0313 · via keyword+vector\n   > Path: how is the card paid back\n6. [memory] decision \"Refunds go to the first card\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/refunds-go-to-the-first-card-a01b77 · score 0.0301 · via keyword+vector\n   > Refunds go to the first card\n7. [memory] decision \"Stock goes back before the refund\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/stock-goes-back-3f0c1a · score 0.0152 · via keyword\n   > Stock goes back before the refund\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "hybrid",
+      "--json",
+      "release the stock"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "release the stock",
+      "scope": "docs",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "know:knowledge/business-rule/stock-first",
+          "title": "Stock goes back first",
+          "location": "knowledge/business-rule/stock-first",
+          "score": 0.0328,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0318,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "doc:wiki/documents/cancel-rules#0",
+          "title": "Cancel rules",
+          "location": "page wiki/documents/cancel-rules",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …",
+          "source": "passage",
+          "page_id": "wiki/documents/cancel-rules",
+          "heading_path": ""
+        },
+        {
+          "rank": 4,
+          "layer": "docs",
+          "id": "doc:wiki/documents/returns#0",
+          "title": "Returns",
+          "location": "page wiki/documents/returns",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.",
+          "source": "passage",
+          "page_id": "wiki/documents/returns",
+          "heading_path": ""
+        },
+        {
+          "rank": 5,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window",
+          "title": "Cancel window",
+          "location": "knowledge/spec/cancel-window",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 6,
+          "layer": "docs",
+          "id": "know:knowledge/spec/refund-policy",
+          "title": "Refund policy",
+          "location": "knowledge/spec/refund-policy",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "semantic",
+      "--json",
+      "release the stock"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "release the stock",
+      "scope": "docs",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "know:knowledge/business-rule/stock-first",
+          "title": "Stock goes back first",
+          "location": "knowledge/business-rule/stock-first",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "generated pages have no vectors and were not searched in semantic mode.",
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "keyword",
+      "--json",
+      "release the stock"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "release the stock",
+      "scope": "docs",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "doc:wiki/documents/cancel-rules#0",
+          "title": "Cancel rules",
+          "location": "page wiki/documents/cancel-rules",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …",
+          "source": "passage",
+          "page_id": "wiki/documents/cancel-rules",
+          "heading_path": ""
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/business-rule/stock-first",
+          "title": "Stock goes back first",
+          "location": "knowledge/business-rule/stock-first",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "doc:wiki/documents/returns#0",
+          "title": "Returns",
+          "location": "page wiki/documents/returns",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.",
+          "source": "passage",
+          "page_id": "wiki/documents/returns",
+          "heading_path": ""
+        },
+        {
+          "rank": 4,
+          "layer": "docs",
+          "id": "know:knowledge/spec/cancel-window",
+          "title": "Cancel window",
+          "location": "knowledge/spec/cancel-window",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 5,
+          "layer": "docs",
+          "id": "know:knowledge/spec/refund-policy",
+          "title": "Refund policy",
+          "location": "knowledge/spec/refund-policy",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.",
+          "source": "knowledge"
+        },
+        {
+          "rank": 6,
+          "layer": "docs",
+          "id": "know:knowledge/workflow/cancel-an-order",
+          "title": "Cancel an order",
+          "location": "knowledge/workflow/cancel-an-order",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …",
+          "source": "knowledge"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "release the stock"
+    ],
+    "exit": 0,
+    "stdout": "=== search: \"release the stock\" (scope docs, mode hybrid, 6 hit(s)) ===\n1. [docs] Stock goes back first  knowledge/business-rule/stock-first\n   id know:knowledge/business-rule/stock-first · score 0.0328 · via keyword+vector\n   > Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.\n2. [docs] Cancel an order  knowledge/workflow/cancel-an-order\n   id know:knowledge/workflow/cancel-an-order · score 0.0318 · via keyword+vector\n   > Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …\n3. [docs] Cancel rules  page wiki/documents/cancel-rules\n   id doc:wiki/documents/cancel-rules#0 · score 0.0164 · via keyword\n   > An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …\n4. [docs] Returns  page wiki/documents/returns\n   id doc:wiki/documents/returns#0 · score 0.0161 · via keyword\n   > Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n5. [docs] Cancel window  knowledge/spec/cancel-window\n   id know:knowledge/spec/cancel-window · score 0.0161 · via keyword\n   > Cancel window An order can be cancelled until it is packed. `OrderBook.cancel_order` does it.\n6. [docs] Refund policy  knowledge/spec/refund-policy\n   id know:knowledge/spec/refund-policy · score 0.0159 · via keyword\n   > Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "hybrid",
+      "--json",
+      "release the stock"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "release the stock",
+      "scope": "memory",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0328,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.032,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0318,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.0315,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0154,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "title": "decision \"Order numbers are never reused\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0152,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order numbers are never reused",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 7,
+          "layer": "memory",
+          "id": "mem:memory/drafts/refund-sent-twice-a68e96",
+          "title": "mistake \"Refund sent twice\"",
+          "location": "(drafts, refs-verified=1.0)",
+          "score": 0.0149,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund sent twice",
+          "tier": "drafts",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 8,
+          "layer": "memory",
+          "id": "mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c",
+          "title": "mistake \"Card service timeout\"",
+          "location": "(raw, refs-verified=1.0)",
+          "score": 0.0147,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Card service timeout",
+          "tier": "raw",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 9,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0145,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "semantic",
+      "--json",
+      "release the stock"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "release the stock",
+      "scope": "memory",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.0159,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0156,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 5,
+          "layer": "memory",
+          "id": "mem:memory/tribal/refunds-go-to-the-first-card-a01b77",
+          "title": "decision \"Refunds go to the first card\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0154,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refunds go to the first card",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 6,
+          "layer": "memory",
+          "id": "mem:memory/tribal/order-numbers-are-never-reused-5d2e90",
+          "title": "decision \"Order numbers are never reused\"",
+          "location": "(tribal, refs-verified=n/a (0 refs))",
+          "score": 0.0152,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Order numbers are never reused",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": null,
+          "superseded": false
+        },
+        {
+          "rank": 7,
+          "layer": "memory",
+          "id": "mem:memory/drafts/refund-sent-twice-a68e96",
+          "title": "mistake \"Refund sent twice\"",
+          "location": "(drafts, refs-verified=1.0)",
+          "score": 0.0149,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Refund sent twice",
+          "tier": "drafts",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 8,
+          "layer": "memory",
+          "id": "mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c",
+          "title": "mistake \"Card service timeout\"",
+          "location": "(raw, refs-verified=1.0)",
+          "score": 0.0147,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Card service timeout",
+          "tier": "raw",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 9,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-how-is-the-card-paid-back-1371ca",
+          "title": "path \"Path: how is the card paid back\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0145,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: how is the card paid back",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "keyword",
+      "--json",
+      "release the stock"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "release the stock",
+      "scope": "memory",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "memory",
+          "id": "mem:memory/tribal/stock-goes-back-3f0c1a",
+          "title": "decision \"Stock goes back before the refund\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Stock goes back before the refund",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 2,
+          "layer": "memory",
+          "id": "mem:memory/tribal/cancel-in-two-steps-c4d5e6",
+          "title": "decision \"Cancel in two steps\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Cancel in two steps",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 3,
+          "layer": "memory",
+          "id": "mem:memory/tribal/path-an-order-is-cancelled-619013",
+          "title": "path \"Path: an order is cancelled\"",
+          "location": "(tribal, refs-verified=1.0)",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Path: an order is cancelled",
+          "tier": "tribal",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        },
+        {
+          "rank": 4,
+          "layer": "memory",
+          "id": "mem:memory/archived/old-cancel-rules-77ab01",
+          "title": "decision \"Old cancel rules\"",
+          "location": "(archived, refs-verified=1.0)",
+          "score": 0.0156,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Old cancel rules",
+          "tier": "archived",
+          "stance": null,
+          "refs_verified": 1.0,
+          "superseded": false
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "release the stock"
+    ],
+    "exit": 0,
+    "stdout": "=== search: \"release the stock\" (scope memory, mode hybrid, 9 hit(s)) ===\n1. [memory] decision \"Stock goes back before the refund\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/stock-goes-back-3f0c1a · score 0.0328 · via keyword+vector\n   > Stock goes back before the refund\n2. [memory] path \"Path: an order is cancelled\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-an-order-is-cancelled-619013 · score 0.0320 · via keyword+vector\n   > Path: an order is cancelled\n3. [memory] decision \"Cancel in two steps\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/cancel-in-two-steps-c4d5e6 · score 0.0318 · via keyword+vector\n   > Cancel in two steps\n4. [memory] decision \"Old cancel rules\"  (archived, refs-verified=1.0)\n   id mem:memory/archived/old-cancel-rules-77ab01 · score 0.0315 · via keyword+vector\n   > Old cancel rules\n5. [memory] decision \"Refunds go to the first card\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/refunds-go-to-the-first-card-a01b77 · score 0.0154 · via vector\n   > Refunds go to the first card\n6. [memory] decision \"Order numbers are never reused\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/order-numbers-are-never-reused-5d2e90 · score 0.0152 · via vector\n   > Order numbers are never reused\n7. [memory] mistake \"Refund sent twice\"  (drafts, refs-verified=1.0)\n   id mem:memory/drafts/refund-sent-twice-a68e96 · score 0.0149 · via vector\n   > Refund sent twice\n8. [memory] mistake \"Card service timeout\"  (raw, refs-verified=1.0)\n   id mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c · score 0.0147 · via vector\n   > Card service timeout\n9. [memory] path \"Path: how is the card paid back\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-how-is-the-card-paid-back-1371ca · score 0.0145 · via vector\n   > Path: how is the card paid back\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "hybrid",
+      "--json",
+      "uncollected parcels"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "uncollected parcels",
+      "scope": "docs",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "know:knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+          "location": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "score": 0.0325,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Uncollected parcels wait seven days. # Keep parcels for a week  Uncollected parcels wait seven days.  Source: workspace/adr/0001-keep-parcels.md",
+          "source": "knowledge"
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+          "location": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "score": 0.0325,
+          "via": [
+            "keyword",
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Supersedes ADR-0001. Uncollected parcels go back after three days. # Return parcels after three days  Supersedes ADR-0001. Uncollected parcels go back after three days.  Source:…",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "know:knowledge/spec/workspace-packing-md-packing",
+          "title": "workspace-packing-md — Packing",
+          "location": "knowledge/spec/workspace-packing-md-packing",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Parcels are closed with paper tape. # Packing  Parcels are closed with paper tape.  Source: workspace/packing.md",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "semantic",
+      "--json",
+      "uncollected parcels"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "uncollected parcels",
+      "scope": "docs",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "know:knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+          "location": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "score": 0.0164,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Supersedes ADR-0001. Uncollected parcels go back after three days. # Return parcels after three days  Supersedes ADR-0001. Uncollected parcels go back after three days.  Source:…",
+          "source": "knowledge"
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+          "location": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "score": 0.0161,
+          "via": [
+            "vector"
+          ],
+          "boosted_by": [],
+          "excerpt": "Uncollected parcels wait seven days. # Keep parcels for a week  Uncollected parcels wait seven days.  Source: workspace/adr/0001-keep-parcels.md",
+          "source": "knowledge"
+        }
+      ],
+      "notes": [
+        "generated pages have no vectors and were not searched in semantic mode.",
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "--mode",
+      "keyword",
+      "--json",
+      "uncollected parcels"
+    ],
+    "exit": 0,
+    "json": {
+      "query": "uncollected parcels",
+      "scope": "docs",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [
+        {
+          "rank": 1,
+          "layer": "docs",
+          "id": "know:knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "title": "workspace-adr-0001-keep-parcels-md — Keep parcels for a week",
+          "location": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
+          "score": 0.0164,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Uncollected parcels wait seven days. # Keep parcels for a week  Uncollected parcels wait seven days.  Source: workspace/adr/0001-keep-parcels.md",
+          "source": "knowledge"
+        },
+        {
+          "rank": 2,
+          "layer": "docs",
+          "id": "know:knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "title": "workspace-adr-0002-return-parcels-md — Return parcels after th",
+          "location": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th",
+          "score": 0.0161,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Supersedes ADR-0001. Uncollected parcels go back after three days. # Return parcels after three days  Supersedes ADR-0001. Uncollected parcels go back after three days.  Source:…",
+          "source": "knowledge"
+        },
+        {
+          "rank": 3,
+          "layer": "docs",
+          "id": "know:knowledge/spec/workspace-packing-md-packing",
+          "title": "workspace-packing-md — Packing",
+          "location": "knowledge/spec/workspace-packing-md-packing",
+          "score": 0.0159,
+          "via": [
+            "keyword"
+          ],
+          "boosted_by": [],
+          "excerpt": "Parcels are closed with paper tape. # Packing  Parcels are closed with paper tape.  Source: workspace/packing.md",
+          "source": "knowledge"
+        }
+      ],
+      "notes": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "docs",
+      "uncollected parcels"
+    ],
+    "exit": 0,
+    "stdout": "=== search: \"uncollected parcels\" (scope docs, mode hybrid, 3 hit(s)) ===\n1. [docs] workspace-adr-0001-keep-parcels-md — Keep parcels for a week  knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n   id know:knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week · score 0.0325 · via keyword+vector\n   > Uncollected parcels wait seven days. # Keep parcels for a week  Uncollected parcels wait seven days.  Source: workspace/adr/0001-keep-parcels.md\n2. [docs] workspace-adr-0002-return-parcels-md — Return parcels after th  knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n   id know:knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th · score 0.0325 · via keyword+vector\n   > Supersedes ADR-0001. Uncollected parcels go back after three days. # Return parcels after three days  Supersedes ADR-0001. Uncollected parcels go back after three days.  Source:…\n3. [docs] workspace-packing-md — Packing  knowledge/spec/workspace-packing-md-packing\n   id know:knowledge/spec/workspace-packing-md-packing · score 0.0159 · via keyword\n   > Parcels are closed with paper tape. # Packing  Parcels are closed with paper tape.  Source: workspace/packing.md\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "hybrid",
+      "--json",
+      "uncollected parcels"
+    ],
+    "exit": 1,
+    "json": {
+      "query": "uncollected parcels",
+      "scope": "memory",
+      "mode": "hybrid",
+      "backend": "hash",
+      "cached": null,
+      "hits": [],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": "No results for 'uncollected parcels'.\n"
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "semantic",
+      "--json",
+      "uncollected parcels"
+    ],
+    "exit": 1,
+    "json": {
+      "query": "uncollected parcels",
+      "scope": "memory",
+      "mode": "semantic",
+      "backend": "hash",
+      "cached": null,
+      "hits": [],
+      "notes": [
+        "the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      ]
+    },
+    "stderr": "No results for 'uncollected parcels'.\n"
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "--mode",
+      "keyword",
+      "--json",
+      "uncollected parcels"
+    ],
+    "exit": 1,
+    "json": {
+      "query": "uncollected parcels",
+      "scope": "memory",
+      "mode": "keyword",
+      "backend": null,
+      "cached": null,
+      "hits": [],
+      "notes": []
+    },
+    "stderr": "No results for 'uncollected parcels'.\n"
+  },
+  {
+    "args": [
+      "search",
+      "--db",
+      "<DIR>/index.kg",
+      "--scope",
+      "memory",
+      "uncollected parcels"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No results for 'uncollected parcels'.\n"
+  }
+]

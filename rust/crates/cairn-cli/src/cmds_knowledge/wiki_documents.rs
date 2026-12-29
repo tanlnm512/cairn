@@ -1,16 +1,23 @@
 //! `cairn wiki` document-page commands: import, show, remove, and the
 //! document part of status.
 
+use std::collections::HashMap;
 use std::process::ExitCode;
 
 use super::helpers::{
-    cli_err, knowledge_path_arg, open_db_read_only, open_db_writable, resolve_bundle,
+    cli_err, knowledge_bundle, knowledge_path_arg, open_db_read_only, open_db_writable,
 };
 use crate::cli_paths::db_path;
 use cairn_query::tools_documents::import::{self, FileOutcome, ImportRequest, OutcomeKind};
 use cairn_query::tools_documents::read::{ReadError, contents_block, read_document};
 use cairn_query::tools_km::Bundle;
 use std::path::PathBuf;
+
+/// The typed import stores knowledge documents; every other import outcome is a page.
+fn is_knowledge_document(outcome: &FileOutcome) -> bool {
+    let id = outcome.page_id.as_deref();
+    id.is_some_and(|id| id.starts_with("knowledge/"))
+}
 
 /// One outcome line: the outcome word, the file and a detail, separated by at
 /// least two spaces (FR-003, FR-004).
@@ -27,7 +34,16 @@ fn outcome_line(outcome: &FileOutcome, dry_run: bool) -> String {
         OutcomeKind::Failed => "failed",
     };
     let page = outcome.page_id.as_deref().unwrap_or_default();
+    let document = is_knowledge_document(outcome);
+    let noun = if document { "document" } else { "page" };
+    let redacted = match outcome.redactions {
+        0 => String::new(),
+        count => format!(", {count} redacted"),
+    };
     let detail = match outcome.kind {
+        OutcomeKind::Created | OutcomeKind::Updated if document => {
+            format!("document {page}{redacted}")
+        }
         OutcomeKind::Created | OutcomeKind::Updated => {
             let mut detail = format!("page {page}");
             if outcome.as_written {
@@ -38,13 +54,11 @@ fn outcome_line(outcome: &FileOutcome, dry_run: bool) -> String {
                 detail.push_str(&format!(", {} not indexed", outcome.not_indexed));
             }
             detail.push_str(&format!(", {} embedded", outcome.embedded));
-            if outcome.redactions > 0 {
-                detail.push_str(&format!(", {} redacted", outcome.redactions));
-            }
+            detail.push_str(&redacted);
             detail
         }
         OutcomeKind::Unchanged => {
-            let mut detail = format!("page {page}");
+            let mut detail = format!("{noun} {page}");
             if outcome.embedded > 0 {
                 detail.push_str(&format!(", {} passage(s) embedded", outcome.embedded));
             }
@@ -55,17 +69,29 @@ fn outcome_line(outcome: &FileOutcome, dry_run: bool) -> String {
         }
         OutcomeKind::Skipped => outcome.reason.clone().unwrap_or_default(),
         OutcomeKind::Failed => format!(
-            "page {}, {}",
-            page,
+            "{noun} {page}, {}",
             outcome.reason.as_deref().unwrap_or_default()
         ),
     };
     format!("{word}  {}  {detail}", outcome.file)
 }
 
-/// `cairn wiki import PATH`: one outcome line per file as it is handled, then
-/// the closing count, redaction and embedding lines (FR-001, FR-003, FR-004,
-/// FR-023).
+pub(super) fn import_request(
+    path: &str,
+    dry_run: bool,
+    no_redact: bool,
+    db: Option<&str>,
+    knowledge: Option<&str>,
+) -> ImportRequest {
+    ImportRequest {
+        path: PathBuf::from(path),
+        db: db_path(db),
+        knowledge: knowledge_path_arg(knowledge, db),
+        redact: !no_redact,
+        dry_run,
+    }
+}
+
 pub(super) fn wiki_import(
     path: &str,
     dry_run: bool,
@@ -73,19 +99,31 @@ pub(super) fn wiki_import(
     db: Option<&str>,
     knowledge: Option<&str>,
 ) -> ExitCode {
-    let request = ImportRequest {
-        path: PathBuf::from(path),
-        db: db_path(db),
-        knowledge: knowledge_path_arg(knowledge),
-        redact: !no_redact,
-        dry_run,
-    };
-    let report = match import::import_documents(&request, &mut |outcome| {
+    let request = import_request(path, dry_run, no_redact, db, knowledge);
+    import_pages(&request, &HashMap::new(), "wiki import", &mut |_| {})
+}
+
+/// One outcome line per file as it is handled, then the closing count,
+/// redaction and embedding lines (FR-001, FR-003, FR-004, FR-023).
+pub(super) fn import_pages(
+    request: &ImportRequest,
+    existing: &HashMap<PathBuf, Result<String, String>>,
+    command: &str,
+    handled: &mut dyn FnMut(&FileOutcome),
+) -> ExitCode {
+    let dry_run = request.dry_run;
+    let mut documents = KnowledgeDocuments::default();
+    let report = match import::import_documents_over(request, existing, &mut |outcome| {
         println!("{}", outcome_line(&outcome, dry_run));
+        documents.count(&outcome);
+        handled(&outcome);
     }) {
         Ok(report) => report,
         Err(error) => return cli_err(&error.to_string()),
     };
+    // A knowledge document is redacted even with --no-redact, so it gets no advice to use it.
+    let page_redactions = report.redactions - documents.redactions;
+    let redacted_pages = report.redacted_documents - documents.redacted;
     let total = report.created + report.updated + report.unchanged + report.skipped + report.failed;
     if dry_run {
         println!(
@@ -93,11 +131,18 @@ pub(super) fn wiki_import(
              {} unchanged, {} skipped; nothing was written.",
             report.created, report.updated, report.unchanged, report.skipped
         );
-        if report.redactions > 0 {
+        if page_redactions > 0 {
+            println!(
+                "Would redact {page_redactions} private block(s) and credential-shaped string(s) \
+                 in {redacted_pages} document(s) -- import with --no-redact to store a document \
+                 as written."
+            );
+        }
+        if documents.redactions > 0 {
             println!(
                 "Would redact {} private block(s) and credential-shaped string(s) in {} \
-                 document(s) -- import with --no-redact to store a document as written.",
-                report.redactions, report.redacted_documents
+                 knowledge document(s).",
+                documents.redactions, documents.redacted
             );
         }
         if !report.backend_available {
@@ -113,20 +158,29 @@ pub(super) fn wiki_import(
          {} failed.",
         report.created, report.updated, report.unchanged, report.skipped, report.failed
     );
-    if report.redactions > 0 {
+    if page_redactions > 0 {
         println!(
-            "Redacted {} private block(s) and credential-shaped string(s) in {} document(s) \
-             -- import again with --no-redact to store a document as written.",
-            report.redactions, report.redacted_documents
+            "Redacted {page_redactions} private block(s) and credential-shaped string(s) in \
+             {redacted_pages} document(s) -- import again with --no-redact to store a document \
+             as written."
+        );
+    }
+    if documents.redactions > 0 {
+        println!(
+            "Redacted {} private block(s) and credential-shaped string(s) in {} knowledge \
+             document(s).",
+            documents.redactions, documents.redacted
         );
     }
     if report.awaiting > 0 {
         println!(
-            "Embedded {} passage(s); {} awaiting embedding -- run `cairn wiki import PATH` \
+            "Embedded {} passage(s); {} awaiting embedding -- run `cairn {command} PATH` \
              again once an embedding backend is available.",
             report.embedded, report.awaiting
         );
-    } else {
+    } else if documents.handled == 0
+        || documents.handled < report.created + report.updated + report.unchanged
+    {
         println!("Embedded {} passage(s).", report.embedded);
     }
     if !report.backend_available {
@@ -138,6 +192,25 @@ pub(super) fn wiki_import(
     ExitCode::SUCCESS
 }
 
+/// The part of an import's counts that belongs to knowledge documents.
+#[derive(Default)]
+struct KnowledgeDocuments {
+    handled: usize,
+    redacted: usize,
+    redactions: usize,
+}
+
+impl KnowledgeDocuments {
+    fn count(&mut self, outcome: &FileOutcome) {
+        if !is_knowledge_document(outcome) || outcome.kind == OutcomeKind::Failed {
+            return;
+        }
+        self.handled += 1;
+        self.redactions += outcome.redactions;
+        self.redacted += usize::from(outcome.redactions > 0);
+    }
+}
+
 /// The as-written line a page imported with `--no-redact` prints after its
 /// source line, on every surface that presents the page (FR-032).
 fn as_written_line() -> &'static str {
@@ -146,8 +219,8 @@ fn as_written_line() -> &'static str {
 
 /// `cairn wiki show PAGE-ID`: title, source, the as-written line where it
 /// applies, the contents and the document text (FR-026).
-pub(super) fn wiki_show(page_id: &str, knowledge: Option<&str>) -> ExitCode {
-    let bundle = resolve_bundle(&knowledge_path_arg(knowledge));
+pub(super) fn wiki_show(page_id: &str, db: Option<&str>, knowledge: Option<&str>) -> ExitCode {
+    let bundle = knowledge_bundle(knowledge, db);
     let page = match read_document(&bundle, page_id) {
         Ok(page) => page,
         Err(ReadError::Unreadable(reason)) => {
@@ -177,7 +250,7 @@ pub(super) fn wiki_show(page_id: &str, knowledge: Option<&str>) -> ExitCode {
 /// `cairn wiki remove PAGE-ID`: the page's vectors, then its file, confirmed on
 /// one line; an unknown id removes nothing and needs no store (FR-007).
 pub(super) fn wiki_remove(page_id: &str, db: Option<&str>, knowledge: Option<&str>) -> ExitCode {
-    let bundle = resolve_bundle(&knowledge_path_arg(knowledge));
+    let bundle = knowledge_bundle(knowledge, db);
     if read_document(&bundle, page_id).is_err() {
         return cli_err(&format!("no document page with id '{page_id}'."));
     }

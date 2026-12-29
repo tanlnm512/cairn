@@ -21,14 +21,6 @@
       "table": "imports"
     },
     {
-      "module": "query.tasks",
-      "table": "knowledge_doc_refs"
-    },
-    {
-      "module": "query.tasks",
-      "table": "knowledge_edges"
-    },
-    {
       "module": "build.embed",
       "table": "knowledge_embeddings"
     },

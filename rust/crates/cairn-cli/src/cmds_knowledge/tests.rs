@@ -1,6 +1,6 @@
 use super::args::{KnowledgeCommand, KnowledgeGroup, WorkflowGroup};
 use super::docs::{export_overlaps, validate_paths_cmd};
-use super::helpers::{has_word, knowledge_default_for, memory_bundle, unique_slug};
+use super::helpers::{has_word, memory_bundle, unique_slug};
 use super::memory::{
     CAPTURE_TRANSCRIPT_CHARS, EMPTY_DIGEST, capture_prompt, capture_transcript, digest_lines,
     memory_record, parse_candidate,
@@ -8,6 +8,7 @@ use super::memory::{
 use super::run::run;
 use super::skill::settle_polish;
 use super::task_queue::task_complete;
+use crate::store_paths::knowledge_default_for;
 use crate::store_paths::resolve_store;
 use cairn_query::skillgen;
 use cairn_query::tools_km;

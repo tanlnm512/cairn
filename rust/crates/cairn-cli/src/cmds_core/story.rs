@@ -10,6 +10,7 @@ use super::shared::{
 };
 use crate::cli_paths::db_arg;
 use crate::display;
+use crate::link_update::{self, Event};
 use cairn_parse::parser_web::language_for_suffix;
 use cairn_query::graph::inferred::{concerns_web_code, older_index_note};
 use cairn_query::tools_flow::{ConfirmedFlow, StoryFlow};
@@ -178,6 +179,14 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
         },
         _ => None,
     };
+    if confirmed.is_some() {
+        link_update::after(
+            Event::EntrySaved,
+            Path::new(&db),
+            &bundle.root,
+            Path::new(&workspace),
+        );
+    }
     let skills = match &confirmed {
         Some(_) => {
             crate::agent_install::sync_flow_skills(Path::new(&workspace), &conn, &bundle, None)

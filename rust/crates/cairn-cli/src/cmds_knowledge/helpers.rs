@@ -2,7 +2,7 @@
 
 use super::memory::first_line;
 use crate::cli_paths::db_path;
-use crate::store_paths::resolve_store;
+use crate::store_paths::{db_dir, knowledge_default_for, resolve_store};
 use cairn_query::textfmt::title_bool;
 use cairn_query::tools_km::{self, Bundle, Concept};
 use cairn_store::{conn as store_conn, schema as store_schema};
@@ -51,34 +51,26 @@ pub(super) fn resolve_bundle(knowledge: &Path) -> Bundle {
     Bundle::new(knowledge)
 }
 
-/// The knowledge bundle for the knowledge group (CAIRN_KNOWLEDGE-aware).
-pub(super) fn knowledge_bundle() -> Bundle {
-    resolve_bundle(&resolve_store(None).knowledge)
+/// The knowledge folder of a command: `--knowledge`, else the default rule.
+pub(super) fn knowledge_path_arg(knowledge: Option<&str>, db: Option<&str>) -> PathBuf {
+    knowledge.map_or_else(|| knowledge_default_for(db), PathBuf::from)
 }
 
-/// The default knowledge bundle: `CAIRN_KNOWLEDGE`, else the `--db` sibling
-/// `.knowledge`, else the resolved store's bundle.
-pub(crate) fn knowledge_default_for(db: Option<&str>) -> PathBuf {
-    let store = resolve_store(None);
-    if std::env::var_os("CAIRN_KNOWLEDGE").is_some_and(|v| !v.is_empty()) {
-        return store.knowledge;
-    }
-    match db {
-        Some(_) => db_dir(&db_path(db)).join(".knowledge"),
-        None => store.knowledge,
-    }
+pub(super) fn knowledge_bundle(knowledge: Option<&str>, db: Option<&str>) -> Bundle {
+    resolve_bundle(&knowledge_path_arg(knowledge, db))
 }
 
-/// The knowledge bundle for memory/compass: `--knowledge`, else the default rule.
-pub(super) fn memory_bundle(knowledge: Option<&str>, db: Option<&str>) -> Bundle {
-    resolve_bundle(&knowledge.map_or_else(|| knowledge_default_for(db), PathBuf::from))
-}
+pub(super) use knowledge_bundle as memory_bundle;
 
-/// A db path's directory; the current directory for a bare relative name.
-pub(super) fn db_dir(db: &Path) -> &Path {
-    db.parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
+/// Create the folder a command writes to; the store's own directories only without `--db`.
+pub(super) fn ensure_knowledge(db: Option<&str>) -> Result<Bundle, ExitCode> {
+    let root = knowledge_path_arg(None, db);
+    let made = match db {
+        None => resolve_store(None).ensure().map(|_| ()),
+        Some(_) => std::fs::create_dir_all(&root),
+    };
+    made.map_err(|_| cli_err("could not create the store directories"))?;
+    Ok(resolve_bundle(&root))
 }
 
 /// The effective db path once its directory exists.
@@ -262,11 +254,6 @@ pub(super) fn add_replaces(bundle: &Bundle, title: &str, doc_type: &str) -> bool
         .ok()
         .and_then(|id| tools_km::get_document(bundle, &id).ok().flatten())
         .is_some()
-}
-
-/// The --knowledge default: CAIRN_KNOWLEDGE-aware resolved store bundle.
-pub(super) fn knowledge_path_arg(knowledge: Option<&str>) -> PathBuf {
-    knowledge.map_or_else(|| resolve_store(None).knowledge, PathBuf::from)
 }
 
 /// Why a finished backend run failed: its exit status, then the first stderr line.

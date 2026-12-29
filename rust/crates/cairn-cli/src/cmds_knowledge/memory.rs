@@ -1,12 +1,13 @@
 //! `cairn memory` commands.
 
 use super::helpers::{
-    MEMORY_TYPES, agent_command, backend_failure, cli_err, db_dir, float_text, has_word,
-    memory_bundle, memory_line, open_db_read_only, open_db_writable, open_failed, require_db_dir,
-    round3_text, spawn_agent, usage_error, yaml_scalar_text,
+    MEMORY_TYPES, agent_command, backend_failure, cli_err, float_text, has_word, memory_bundle,
+    memory_line, open_db_read_only, open_db_writable, open_failed, require_db_dir, round3_text,
+    spawn_agent, usage_error, yaml_scalar_text,
 };
 use crate::cli_paths::db_path;
 use crate::concept_source::BundleConcepts;
+use crate::store_paths::db_dir;
 use cairn_query::tasks;
 use cairn_query::textfmt::os_error_text;
 use cairn_query::tools_km::{self, Bundle, Concept};

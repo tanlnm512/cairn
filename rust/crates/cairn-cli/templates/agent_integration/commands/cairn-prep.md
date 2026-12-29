@@ -23,4 +23,5 @@ Before editing: $ARGUMENTS
 Without MCP: `cairn search "$ARGUMENTS"`, `cairn impact <symbol>`.
 
 Give the user a short brief: where the code lives (`file:line`), what calls
-it, and what a change would break.
+it, what a change would break, and which linked documents or decisions (the
+`Knowledge` part) apply.

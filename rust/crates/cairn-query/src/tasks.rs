@@ -12,8 +12,7 @@ pub use complete::{
     CompleteOutcome, DropOutcome, MAX_REVISE_CYCLES, complete_task, drop_task, repo_head,
 };
 pub use index_rebuild::{
-    DanglingPointer, KnowledgeIndexReport, StagedPointerRow, dangling_manifest_pointers,
-    extract_relationships, rebuild_knowledge_index,
+    DanglingPointer, StagedPointerRow, dangling_manifest_pointers, extract_relationships,
 };
 pub(crate) use queue::update_task;
 pub use queue::{
@@ -21,6 +20,5 @@ pub use queue::{
 };
 pub use record::{TASK_DIR, Task, get_task, read_result, yaml_display};
 pub use specs_doclink::{
-    apply_doc_link_edges, normalize_relationships, output_spec, parse_doc_link_result,
-    queue_doc_link_tasks, validate_doc_link_edges,
+    normalize_relationships, output_spec, parse_doc_link_result, validate_doc_link_edges,
 };

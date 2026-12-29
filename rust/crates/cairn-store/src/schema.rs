@@ -3,10 +3,13 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 /// Structural edges followed by default; service edges need opt-in.
 pub const STRUCTURAL_EDGE_KINDS: [&str; 4] = ["call", "calls", "extends", "implements"];
+
+/// Splitter version stamped on every stored passage vector.
+pub const SPLIT_VER: i64 = 1;
 
 /// Base DDL; column definitions and their order are the store contract (pinned by the rust/golden dumps).
 pub const SCHEMA_SQL: &str = r#"
@@ -202,6 +205,17 @@ CREATE TABLE IF NOT EXISTS knowledge_doc_refs (
 );
 CREATE INDEX IF NOT EXISTS idx_knowledge_doc_refs_doc ON knowledge_doc_refs(doc_id);
 CREATE INDEX IF NOT EXISTS idx_knowledge_doc_refs_ref ON knowledge_doc_refs(ref);
+
+CREATE TABLE IF NOT EXISTS knowledge_code_links (
+    doc_id TEXT NOT NULL,
+    target_kind TEXT NOT NULL,              -- symbol, file or folder
+    path TEXT NOT NULL,                     -- from the workspace: path of the repository plus path of the file
+    name TEXT NOT NULL DEFAULT '',          -- qualified name of a symbol
+    line INTEGER,
+    origin TEXT NOT NULL,
+    PRIMARY KEY (doc_id, target_kind, path, name)
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_code_links_path ON knowledge_code_links(path);
 
 CREATE TABLE IF NOT EXISTS memory_embeddings (
     doc_id TEXT NOT NULL,
@@ -502,6 +516,37 @@ pub fn has_type_links(conn: &Connection) -> bool {
         |row| row.get::<_, i64>(0),
     )
     .is_ok_and(|found| found == TYPE_LINK_TABLES.len() as i64)
+}
+
+pub(crate) const CODE_LINKS_TABLE: &str = "knowledge_code_links";
+
+pub(crate) const LINK_STATE_KEY: &str = "entry_links";
+
+/// State of the last link update; `None` before the first one and in a store without code links.
+pub fn link_state(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    let tables: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('schema_meta', ?1)",
+        [CODE_LINKS_TABLE],
+        |row| row.get(0),
+    )?;
+    if tables < 2 {
+        return Ok(None);
+    }
+    conn.query_row(
+        "SELECT value FROM schema_meta WHERE key = ?1",
+        [LINK_STATE_KEY],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
+/// Record the state of a link update, replacing the previous one.
+pub fn set_link_state(conn: &Connection, value: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+        [LINK_STATE_KEY, value],
+    )?;
+    Ok(())
 }
 
 fn migration_applied(conn: &Connection, key: &str) -> rusqlite::Result<bool> {

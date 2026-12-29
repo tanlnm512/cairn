@@ -88,8 +88,12 @@ fn fixture(tag: &str) -> Fixture {
                    ('{now}.0', 'semantic_backend', 'sess1', '{{"backend": "hash"}}');
         INSERT INTO knowledge_edges (doc_id, related_id, relation, kind)
             VALUES ('knowledge/business-rule/auth-rule', 'knowledge/spec/auth-spec', 'relates', 'curated');
-        INSERT INTO knowledge_doc_refs (doc_id, ref, ref_kind, verified)
-            VALUES ('knowledge/business-rule/auth-rule', 'run_app', 'symbol', 1);
+        INSERT INTO knowledge_edges (doc_id, related_id, relation, kind)
+            VALUES ('knowledge/business-rule/auth-rule', 'memory/tribal/alpha', 'relates', 'extracted'),
+                   ('knowledge/business-rule/auth-rule', 'knowledge/spec/tagged', 'related', 'derived');
+        INSERT INTO knowledge_code_links (doc_id, target_kind, path, name, line, origin)
+            VALUES ('knowledge/business-rule/auth-rule', 'symbol', 'src/app.py', 'app.run_app', 10, 'code name'),
+                   ('knowledge/business-rule/auth-rule', 'file', 'src/util.py', '', NULL, 'path');
         "#
     ))
     .expect("seed store");
@@ -107,6 +111,12 @@ fn fixture(tag: &str) -> Fixture {
         "knowledge/spec/auth-spec",
         "type: spec\ntitle: Auth spec\ndoc_status: active\ngenerated:\n  at: 2026-10-03T00:00:00Z\n",
         "spec body\n",
+    );
+    write_concept(
+        &knowledge,
+        "knowledge/spec/tagged",
+        "type: spec\ntitle: Tagged only\ntags:\n  - auth\n",
+        "tagged body\n",
     );
     write_concept(
         &knowledge,
@@ -515,6 +525,10 @@ async fn knowledge_routes_parity() {
         body.contains("Auth rule") && body.contains("Auth spec"),
         "{body}"
     );
+    assert!(
+        body.contains(r#"<td class="num">1</td>"#) && !body.contains(r#"<td class="num">2</td>"#),
+        "a link count holds knowledge neighbors only: {body}"
+    );
 
     let (status, body, _) = server.get("/knowledge?family=spec").await;
     assert_eq!(status, StatusCode::OK, "family=spec: {body}");
@@ -531,6 +545,14 @@ async fn knowledge_routes_parity() {
         "symbol ref deep link"
     );
     assert!(body.contains("Auth spec"), "related doc renders");
+    assert!(
+        !body.contains("Alpha decision") && !body.contains("Tagged only"),
+        "only stored links to knowledge documents are listed: {body}"
+    );
+    let page = body.replace("&#x2f;", "/");
+    for shown in ["app.run_app", "src/app.py:10", "<code>src/util.py</code>"] {
+        assert!(page.contains(shown), "linked code lacks {shown}: {body}");
+    }
 
     let (status, body, _) = server.get("/knowledge/business-rule/missing").await;
     assert_eq!(status, StatusCode::NOT_FOUND);

@@ -10,6 +10,7 @@ use yaml_rust2::yaml::Hash;
 use super::bundle::Bundle;
 use super::compass_module::is_promoted_memory;
 use super::concept::{Concept, str_of};
+use super::entries::relink_moved_entries;
 use super::refs::escape_like;
 use super::util::{
     ToolError, err, iso_utc_date_now, iso_utc_now, parse_iso_ts, slugify, unique_suffix, ys,
@@ -236,12 +237,23 @@ pub(super) fn set_ext(ext: &mut Vec<(String, Yaml)>, key: &str, value: Yaml) {
     }
 }
 
+/// Take one value, or its absence, from the concept as the file has it now.
+pub(super) fn take_ext(ext: &mut Vec<(String, Yaml)>, current: &Concept, key: &str) {
+    match current.ext(key) {
+        Some(value) => set_ext(ext, key, value.clone()),
+        None => ext.retain(|(k, _)| k != key),
+    }
+}
+
 fn set_or_remove(ext: &mut Vec<(String, Yaml)>, key: &str, value: Option<&str>) {
     match value {
         Some(v) => set_ext(ext, key, ys(v)),
         None => ext.retain(|(k, _)| k != key),
     }
 }
+
+/// The old and new id of a memory whose old file is still there.
+pub(super) type Move = (String, String);
 
 /// Write a memory to its tier and move validity and old-file cleanup with it.
 pub fn store_memory(
@@ -252,6 +264,32 @@ pub fn store_memory(
     conn: Option<&Connection>,
 ) -> Result<String, ToolError> {
     let _lock = bundle.lock()?;
+    in_one_pass(bundle, conn, |moves| {
+        write_to_tier(concept, bundle, tier, old_id, conn, moves)
+    })
+}
+
+/// Retire the old files of all moves of a run together, also when the run fails part way.
+pub(super) fn in_one_pass<T>(
+    bundle: &Bundle,
+    conn: Option<&Connection>,
+    run: impl FnOnce(&mut Vec<Move>) -> Result<T, ToolError>,
+) -> Result<T, ToolError> {
+    let mut moves = Vec::new();
+    let done = run(&mut moves);
+    retire_old_ids(bundle, &moves, false, conn)?;
+    done
+}
+
+/// `store_memory` that leaves the old file of a move for `in_one_pass` to retire.
+pub(super) fn write_to_tier(
+    concept: &mut Concept,
+    bundle: &Bundle,
+    tier: &str,
+    old_id: Option<&str>,
+    conn: Option<&Connection>,
+    moves: &mut Vec<Move>,
+) -> Result<String, ToolError> {
     let old_rel = old_id.map(|o| rel_cid(bundle, o));
     let keep_id = old_rel
         .as_ref()
@@ -275,6 +313,9 @@ pub fn store_memory(
         } else {
             format!("{}/{slug}-{}", tier_dir(tier), unique_suffix())
         };
+    }
+    if let Some(old_rel) = &old_rel {
+        refresh_links(bundle, concept, old_rel);
     }
     apply_tier(concept, tier, old_id.is_none());
     let valid_from = concept
@@ -310,17 +351,57 @@ pub fn store_memory(
         return Err(e);
     }
     if moved {
-        let old_id = old_rel.expect("moved implies old");
+        moves.push((
+            old_rel.expect("moved implies old"),
+            concept.concept_id.clone(),
+        ));
+    }
+    Ok(concept.concept_id.clone())
+}
+
+/// A caller may hold a copy loaded before another move rewrote the ids in the file.
+fn refresh_links(bundle: &Bundle, concept: &mut Concept, old_id: &str) {
+    let Ok(current) = bundle.read_concept(old_id) else {
+        return;
+    };
+    for key in ["relates_to", "memory_supersedes"] {
+        take_ext(&mut concept.extensions, &current, key);
+    }
+    // The caller may have just set a successor, so only one that no longer exists is replaced.
+    let successor_gone = concept
+        .ext_str("memory_superseded_by")
+        .and_then(|id| bundle.concept_file(&rel_cid(bundle, id)).ok())
+        .is_some_and(|file| !file.exists());
+    if successor_gone && let Some(value) = current.ext("memory_superseded_by") {
+        set_ext(
+            &mut concept.extensions,
+            "memory_superseded_by",
+            value.clone(),
+        );
+    }
+}
+
+fn retire_old_ids(
+    bundle: &Bundle,
+    moves: &[Move],
+    rekey_validity: bool,
+    conn: Option<&Connection>,
+) -> Result<(), ToolError> {
+    if moves.is_empty() {
+        return Ok(());
+    }
+    relink_moved_entries(bundle, moves)?;
+    for (old_id, new_id) in moves {
+        if let Some(conn) = conn {
+            rekey_moved_memory(conn, old_id, new_id, rekey_validity)?;
+        }
+        // Last, so that a run killed before this point leaves every old reference resolvable.
         let old_file = bundle.root.join(format!("{old_id}.md"));
         if old_file.exists() {
             let _ = std::fs::remove_file(&old_file);
         }
-        if let Some(conn) = conn {
-            rekey_moved_memory(conn, &old_id, concept.concept_id.as_str(), false)?;
-        }
-        relink_supersession(bundle, &old_id, Some(concept.concept_id.as_str()))?;
     }
-    Ok(concept.concept_id.clone())
+    Ok(())
 }
 
 /// Move SQLite rows (`memory_validity`, `memory_refs`, `memory_embeddings`) from `old_id` to `new_id`.
@@ -391,13 +472,8 @@ fn apply_tier(concept: &mut Concept, tier: &str, capture: bool) {
     }
 }
 
-/// Point every memory's supersession links at `old_id` to `new_id`, or clear
-/// them (`None`) when the successor is gone.
-pub(super) fn relink_supersession(
-    bundle: &Bundle,
-    old_id: &str,
-    new_id: Option<&str>,
-) -> Result<(), ToolError> {
+/// Clear every memory's supersession links to a memory that is about to be deleted.
+pub(super) fn unlink_supersession(bundle: &Bundle, old_id: &str) -> Result<(), ToolError> {
     for cid in bundle.list_concepts(Some("memory/")) {
         let Ok(mut concept) = bundle.read_concept(&cid) else {
             continue;
@@ -407,21 +483,14 @@ pub(super) fn relink_supersession(
             .ext_str("memory_superseded_by")
             .is_some_and(|s| rel_cid(bundle, s) == old_id)
         {
-            match new_id {
-                Some(new_id) => {
-                    set_ext(&mut concept.extensions, "memory_superseded_by", ys(new_id))
-                }
-                None => {
-                    concept
-                        .extensions
-                        .retain(|(k, _)| k != "memory_superseded_by");
-                    set_ext(
-                        &mut concept.extensions,
-                        "memory_is_latest",
-                        Yaml::Boolean(true),
-                    );
-                }
-            }
+            concept
+                .extensions
+                .retain(|(k, _)| k != "memory_superseded_by");
+            set_ext(
+                &mut concept.extensions,
+                "memory_is_latest",
+                Yaml::Boolean(true),
+            );
             changed = true;
         }
         let before: Vec<String> = match concept.ext("memory_supersedes") {
@@ -433,11 +502,8 @@ pub(super) fn relink_supersession(
         };
         let after: Vec<String> = before
             .iter()
-            .filter_map(|s| match new_id {
-                Some(new_id) if rel_cid(bundle, s) == old_id => Some(new_id.to_string()),
-                None if rel_cid(bundle, s) == old_id => None,
-                _ => Some(s.clone()),
-            })
+            .filter(|s| rel_cid(bundle, s) != old_id)
+            .cloned()
             .collect();
         if after != before {
             set_ext(
@@ -518,7 +584,7 @@ pub fn delete_memory(
     if !file_path.exists() {
         return Ok(false);
     }
-    relink_supersession(bundle, &rel, None)?;
+    unlink_supersession(bundle, &rel)?;
     std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
     if let Some(conn) = conn {
         delete_memory_rows(bundle, &concept_id, conn)?;
@@ -625,14 +691,7 @@ pub fn promote_memory(
     let score = concept.ext_f64("memory_score").unwrap_or(0.0);
     append_promotion(&mut concept, "force_promote", score);
     bundle.write_concept(&mut concept)?;
-    if let Some(conn) = conn {
-        rekey_moved_memory(conn, &old_id, &new_id, true)?;
-    }
-    relink_supersession(bundle, &old_id, Some(&new_id))?;
-    let old_file = bundle.root.join(format!("{old_id}.md"));
-    if old_file.exists() {
-        let _ = std::fs::remove_file(&old_file);
-    }
+    retire_old_ids(bundle, &[(old_id, new_id.clone())], true, conn)?;
     Ok(Some(new_id))
 }
 
@@ -731,35 +790,37 @@ pub fn decay(
     conn: Option<&Connection>,
 ) -> Result<(usize, usize), ToolError> {
     let _lock = bundle.lock()?;
-    let mut expired = 0;
-    let mut archived = 0;
-    for concept in list_memories(bundle, Some("raw"), None) {
-        let expire = concept
-            .timestamp
-            .as_deref()
-            .is_some_and(|ts| age_days(ts) > raw_max_days as f64);
-        if expire {
-            let mut c = concept;
-            let old_id = c.concept_id.clone();
-            store_memory(&mut c, bundle, "archived", Some(&old_id), conn)?;
-            expired += 1;
+    in_one_pass(bundle, conn, |moves| {
+        let mut expired = 0;
+        let mut archived = 0;
+        for concept in list_memories(bundle, Some("raw"), None) {
+            let expire = concept
+                .timestamp
+                .as_deref()
+                .is_some_and(|ts| age_days(ts) > raw_max_days as f64);
+            if expire {
+                let mut c = concept;
+                let old_id = c.concept_id.clone();
+                write_to_tier(&mut c, bundle, "archived", Some(&old_id), conn, moves)?;
+                expired += 1;
+            }
         }
-    }
-    for concept in list_memories(bundle, Some("tribal"), None) {
-        // A memory that is still recalled stays: staleness runs from the last
-        // recall, falling back to the creation timestamp when never recalled.
-        let last_seen = conn
-            .and_then(|conn| last_recalled(conn, &rel_cid(bundle, &concept.concept_id)))
-            .or_else(|| concept.timestamp.clone());
-        let stale = last_seen
-            .as_deref()
-            .is_some_and(|ts| age_days(ts) > tribal_max_stale as f64);
-        if stale {
-            let mut c = concept;
-            let old_id = c.concept_id.clone();
-            store_memory(&mut c, bundle, "archived", Some(&old_id), conn)?;
-            archived += 1;
+        for concept in list_memories(bundle, Some("tribal"), None) {
+            // A memory that is still recalled stays: staleness runs from the last
+            // recall, falling back to the creation timestamp when never recalled.
+            let last_seen = conn
+                .and_then(|conn| last_recalled(conn, &rel_cid(bundle, &concept.concept_id)))
+                .or_else(|| concept.timestamp.clone());
+            let stale = last_seen
+                .as_deref()
+                .is_some_and(|ts| age_days(ts) > tribal_max_stale as f64);
+            if stale {
+                let mut c = concept;
+                let old_id = c.concept_id.clone();
+                write_to_tier(&mut c, bundle, "archived", Some(&old_id), conn, moves)?;
+                archived += 1;
+            }
         }
-    }
-    Ok((expired, archived))
+        Ok((expired, archived))
+    })
 }

@@ -260,8 +260,9 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   meaning. Accepted answers come first, and recorded tribal memories lift the
   code hits they reference, naming the memory behind each lift.
 - **Surgical context** — `explore(query)` returns matching symbols' verbatim
-  source, the call paths between them, and a blast-radius summary in one round
-  trip. The recommended first call for agents.
+  source, the call paths between them, a blast-radius summary and the linked
+  documents and decisions in one round trip. The recommended first call for
+  agents.
 - **Trust-labeled blast radius** — precise mode follows only resolved edges;
   `--fuzzy` gives an explicitly-labelled candidate list for auditing and
   dead-code hunts.
@@ -298,10 +299,20 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   (MCP: `search` with `all_stores=true`) merges code results across every
   registered workspace store with per-repo attribution; unavailable stores
   are named, never skipped.
-- **Docs as first-class knowledge** — `cairn knowledge ingest` stages
-  markdown / PDF / DOCX (repo doc-trees or fed files) through a reviewable
-  dry-run manifest before anything lands in the store; classification,
-  redaction, and collision-safe identities included.
+- **Docs as first-class knowledge** — `cairn knowledge import` is the way in
+  for markdown / PDF / DOCX as searchable document pages; with `--type` it
+  stores the markdown files of a folder as typed knowledge documents, and with
+  `--staged` (repo doc-trees or fed files) through a reviewable dry-run
+  manifest before anything lands in the store; redaction and collision-safe
+  identities included.
+- **One graph of decisions, documents and code** — documents, knowledge and
+  memories are linked to the entries, files and symbols their text names, and
+  the links keep themselves up to date. `cairn impact` and `explore` list what
+  is linked to the code under **Knowledge**; `cairn knowledge related <entry>`
+  shows one entry's neighbours; an agent can suggest more links with
+  `cairn knowledge suggest`, and only you accept them
+  (`cairn knowledge review`). See
+  [the knowledge graph](docs/cli-reference.md#the-knowledge-graph).
 - **Always fresh** — incremental `cairn update` (git-diff-driven), driven
   automatically by the agent and git hooks, and `cairn doctor`'s health
   checks gating CI.
@@ -405,7 +416,7 @@ channel runs the same binary. The essentials:
 | `cairn index` | Full rebuild shown step by step, ending with route and link counts |
 | `cairn build` / `cairn update` | Full build / incremental reindex (`--staging` builds to a temp DB and atomic-swaps) |
 | `cairn def <symbol>` | Find a symbol's definition |
-| `cairn impact <symbol>` | Within-repo blast radius (precise default; `--fuzzy` to audit) |
+| `cairn impact <symbol>` | Within-repo blast radius (precise default; `--fuzzy` to audit), then the documents and decisions linked to the symbol or its file |
 | `cairn blast` | Diff-based reverse-dependency radius (`--base <ref>`, text/markdown/mermaid/json, precise default with `--fuzzy` opt-in; empty radius exits 0, unknown base reports fetch-depth guidance) |
 | `cairn map` | Deterministic repository orientation: directory clusters, counts, hubs, hotspots, and dropped counts (`--json`; capped with `--max-clusters` / `--max-hubs` / `--max-hotspots`) |
 | `cairn grep <pattern>` | Regex or literal search across indexed files, grouped by enclosing symbol (`-i`, `--fixed`, `--in <prefix>`, `--max-hits`; reports dropped hits/groups) |
@@ -416,6 +427,9 @@ channel runs the same binary. The essentials:
 | `cairn context <file>` | Compass + memory + wiki context for a file |
 | `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`); `--recheck [FLOW]` re-verifies confirmed flows and exits 1 on drift |
 | `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `review` for captured drafts; recall is `cairn search --scope memory`) |
+| `cairn knowledge import <path>` | Import markdown, PDF and DOCX documents (`--dry-run` previews; `--type` stores the markdown files of a folder as knowledge documents); `cairn knowledge import --staged`, without a path, reviews first |
+| `cairn knowledge related <entry>` | What a document or memory is linked to: entries and code |
+| `cairn knowledge suggest` / `review` | Pairs an agent may link, and your decision on its suggestions |
 | `cairn term add\|list\|remove` | Business terms: read a word people say as the word the code uses when checking stories |
 | `cairn install-agents` / `cairn uninstall` | Wire / remove agent integration (`--refresh` updates installed files after an upgrade) |
 | `cairn doctor` | Health checks (PASS/WARN/FAIL; exit code gates CI) |
@@ -449,7 +463,7 @@ is null.
 | `--include-superseded` | off | include superseded memory revisions (`--scope memory` only) |
 | `--json` | off | one JSON document on stdout |
 | `--db PATH` | resolved store | the store to search |
-| `--knowledge PATH` | the store's `.knowledge` | the knowledge bundle for documents and memories |
+| `--knowledge PATH` | `CAIRN_KNOWLEDGE`, else `.knowledge` beside `--db`, else the store's | the knowledge bundle for documents and memories |
 
 Deep reference: [docs/cli-reference.md](docs/cli-reference.md).
 
@@ -499,7 +513,7 @@ vendored dashboard chunks under
 third-party code) and the frozen golden corpora under `rust/golden/`.
 
 The engine is dependency-light and network-free: every command runs from the
-binary alone on every install channel. `cairn knowledge ingest --file`
+binary alone on every install channel. `cairn knowledge import`
 converts `docx` and PDF natively (PDF yields paragraph text; `cairn.json`'s
 `ingest` key holds the classification rules).
 
@@ -521,7 +535,7 @@ knobs with their defaults.
 |----------|--------|
 | `CAIRN_HOME` | store location (default `~/.cairn`) |
 | `CAIRN_WORKSPACE` | workspace whose store a command uses (default: the nearest registered ancestor of the cwd, else the cwd) |
-| `CAIRN_DB` / `CAIRN_KNOWLEDGE` | override the store files inside that workspace (`.kg` and `.knowledge/`); `--db` wins in-process |
+| `CAIRN_DB` / `CAIRN_KNOWLEDGE` | override the store files inside that workspace (`.kg` and `.knowledge/`); `--db` wins over `CAIRN_DB`. The knowledge folder of a command is `--knowledge`, else `CAIRN_KNOWLEDGE`, else the `.knowledge` beside `--db`, else the store's |
 | `CAIRN_EMBED_BACKEND` | `local` (default; resolves to the dep-free hash embedder), `native` (in-process bge-m3, `local-embed` feature builds only; falls back to hash until `cairn embed --download-model` warms the model cache), or an OpenAI-compatible embeddings server: `omlx`, `ollama`, or `server` + `CAIRN_EMBED_BASE_URL` (`CAIRN_EMBED_SERVER_MODEL`, `CAIRN_EMBED_API_KEY` optional) |
 | `CAIRN_EMBED_BASE_URL` | base URL of the embeddings server: required for `CAIRN_EMBED_BACKEND=server`, and it overrides the preset URLs of the `omlx` and `ollama` backends |
 | `CAIRN_EMBED_SERVER_MODEL` | model name sent to the embeddings server (default `bge-m3`) |

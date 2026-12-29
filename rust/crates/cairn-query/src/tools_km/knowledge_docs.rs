@@ -6,6 +6,7 @@ use yaml_rust2::yaml::Hash;
 
 use super::bundle::{Bundle, resolve_lenient};
 use super::concept::{Concept, str_list_yaml, str_of};
+use super::entries::keep_accepted_links;
 use super::memory::set_ext;
 use super::util::{
     ToolError, err, short_hash, slug_segment, slugify, strip_private_data, unique_suffix, ys,
@@ -216,6 +217,9 @@ pub fn add_document_with_slug(
         ..Default::default()
     };
     // Re-adding a document replaces the same-title document in place.
+    if bundle.concept_file(&concept_id)?.is_file() {
+        keep_accepted_links(&mut concept, &bundle.read_concept(&concept_id)?);
+    }
     bundle.write_concept(&mut concept)?;
     Ok(concept_id)
 }
@@ -298,7 +302,17 @@ pub fn update_status(bundle: &Bundle, doc_id: &str, new_status: &str) -> Result<
     Ok(true)
 }
 
-/// Delete a document's DB rows, file, and orphaned doc-link tasks without committing.
+/// Delete the stored vectors of one entry.
+pub fn delete_doc_vectors(conn: &Connection, doc_id: &str) -> Result<(), ToolError> {
+    conn.execute(
+        "DELETE FROM knowledge_embeddings WHERE doc_id = ?",
+        rusqlite::params![doc_id],
+    )
+    .map_err(|e| ToolError(e.to_string()))?;
+    Ok(())
+}
+
+/// Delete a document's vectors, file, and orphaned doc-link tasks without committing.
 pub fn delete_document(
     bundle: &Bundle,
     doc_id: &str,
@@ -319,28 +333,9 @@ pub fn delete_document(
         return Ok(false);
     }
     let rel_id = normalize_doc_id(bundle, &effective);
+    // Link rows belong to the graph update, which drops those of a missing file.
     if let Some(conn) = conn {
-        conn.execute(
-            "DELETE FROM knowledge_embeddings WHERE doc_id = ?",
-            rusqlite::params![rel_id],
-        )
-        .map_err(|e| ToolError(e.to_string()))?;
-        for (sql, params) in [
-            (
-                "DELETE FROM knowledge_edges WHERE doc_id = ? OR related_id = ?",
-                vec![rel_id.as_str(), rel_id.as_str()],
-            ),
-            (
-                "DELETE FROM knowledge_doc_refs WHERE doc_id = ?",
-                vec![rel_id.as_str()],
-            ),
-        ] {
-            if let Err(e) = conn.execute(sql, rusqlite::params_from_iter(params))
-                && !e.to_string().contains("no such table")
-            {
-                return Err(ToolError(e.to_string()));
-            }
-        }
+        delete_doc_vectors(conn, &rel_id)?;
     }
     if unlink {
         std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;

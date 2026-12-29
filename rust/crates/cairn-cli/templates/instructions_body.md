@@ -12,6 +12,10 @@ cited line. The `cairn` skill has the full workflow.
 
 - `explore`'s blast radius names the top callers only; when it counts more,
   or you need deeper hops, call `get_callers(names=[...])` on the callers it named.
+- `explore` and `impact_analysis` list the documents and decisions linked to
+  the code under `Knowledge`. Asked to link entries, run
+  `cairn knowledge suggest` and hand the answer back with `--from FILE`; only
+  the user decides what `cairn knowledge review` accepts or drops.
 - Story checks: show the numbered steps, the diagram and the verdict per
   criterion. Once the user confirms the flow, record it:
   `record_memory(type="flow", title="<story title>", body="<the story text>")`.

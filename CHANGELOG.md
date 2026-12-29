@@ -21,6 +21,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind). The new `--knowledge` option names the knowledge folder. A text
   that the backend rejects is counted as failed and does not stop the run.
   (split-search)
+- **One knowledge graph.** Imported documents, knowledge documents and memories
+  are the entries of one graph. An entry is linked to the entries, files,
+  folders and symbols that it names: in `relates_to`, memory revisions, flow and
+  workflow steps, `resource`, markdown links, entry ids, and paths and code
+  names between backticks. Shared tags and affected repositories or modules make
+  no link. A name that fits several targets makes none and is reported. Memories
+  in `pending` or `drafts` are not in the graph until they are kept. Making and
+  showing links calls no model and no server. (knowledge-graph)
+- The graph updates itself after commands and MCP tools that change entries, and
+  after `init`, `index`, `build`, `update`, `sync` and the refresh before a
+  query. A file edited, added or deleted by hand is picked up by the next
+  `index`, `build`, `update` or `sync`. (knowledge-graph)
+- `cairn impact` and the MCP tools `impact_analysis` and `explore` have a part
+  **Knowledge**: up to 5 current entries linked to the symbol or to its file.
+  `impact --json` gets the key `knowledge`, which lists all of them. Without a
+  linked entry there is no part and no key. (knowledge-graph)
+- `cairn knowledge suggest` lists likely unlinked pairs of entries for an agent
+  and takes its answer back with `--from`. `cairn knowledge review` lists what
+  waits, and `--accept` and `--drop` decide; nothing is linked before the user
+  accepts. Waiting and dropped pairs are kept in `knowledge/link-review.json`
+  inside the knowledge folder. No MCP tool is added. (knowledge-graph)
 
 ### Changed
 
@@ -49,6 +70,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts only MCP searches that used vectors, `metrics --builds` lists an
   `embed` run without a symbol count, and the dashboard drops the "Vector index"
   and "Reranker" cards and the "Embeddings" column of the projects page.
+- **`cairn knowledge import PATH` is the one way in for documents.** Without
+  further options it does what `wiki import` does: markdown, PDF and DOCX,
+  redaction, unchanged files skipped, passages and vectors, pages under
+  `wiki/documents/`. With `--type`, `--tags` or `--affects` it stores the
+  markdown files of a folder as knowledge documents, as before. With `--staged`
+  it does what `knowledge ingest` does. `wiki import` and `knowledge ingest`
+  stay as aliases. Options of two of these forms together exit 2.
+- `cairn knowledge related` takes any entry, not only a knowledge document. It
+  lists entries, then symbols, files and folders, then the names that made no
+  link, and marks archived, replaced and expired entries.
+- Every command uses one rule for the knowledge folder: `--knowledge`, then
+  `CAIRN_KNOWLEDGE`, then the `.knowledge` beside `--db`, then the one of the
+  resolved store.
+- `cairn knowledge rebuild` is now a repair command. Its counts cover the whole
+  graph (entries, links between entries, links to code), it lists the names that
+  made no link, and it queues no task.
+- `knowledge ingest --ingest` reports `index_edges` and `index_doc_refs` for the
+  whole graph, and `doc_link_tasks` is always 0.
+- Accepted links stay when a document is imported or added again or a workflow
+  is synced, and a new or merged memory takes those of the memories it replaces.
+  Adding a document again fails when the stored file cannot be read, instead of
+  overwriting it.
+- In `explore`, a memory shown under **Knowledge** is not repeated under
+  "Tribal memory".
+- The dashboard draws the new links between the knowledge documents and memories
+  it shows, and the page of a knowledge document lists its related documents and
+  code.
 
 ### Fixed
 
@@ -64,6 +112,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   They served code vectors only and now exit 2 like any unknown option.
 - The "awaiting embed" line of `cairn sync`; `sync` and `update` embed nothing
   and contact no embedding server.
+- Links between knowledge documents that only share a tag or module (kind
+  `derived`). Stored ones are never shown, and the next graph update removes
+  them.
+- New `doc-link` tasks. A task that already waits can still be completed; its
+  pairs then go to `cairn knowledge review` instead of into the files.
+  `knowledge islands` points to `cairn knowledge suggest` instead.
 
 ### Upgrade notes
 
@@ -86,6 +140,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no `embed_debt` events. (split-search)
 - Agent files installed earlier still suggest semantic search for code;
   refresh them with `cairn install-agents --refresh`. (split-search)
+- No rebuild is needed for the graph. The first `index`, `build`, `update`,
+  `sync` or stored entry builds it, and so does the first `impact`, `explore`,
+  `knowledge related` or `knowledge suggest` that may write to the store. This
+  happens once and took under one second more in our measurement (about 460
+  files and 800 entries). With `CAIRN_READ_ONLY` nothing is built: `impact` and
+  `explore` answer without the Knowledge part, and `related` and `suggest` name
+  `cairn sync`. (knowledge-graph)
+- **Scripts that run `cairn knowledge import DIR` without options** now get
+  document pages, the report of `wiki import` and vectors from the configured
+  embedding backend. Add `--type spec` for the old result. A markdown file whose
+  document the old call already stored is updated there, with its id, type, tags
+  and status, so no second copy appears; it is redacted also with `--no-redact`.
+  This form does not follow links, and it skips a file whose document is
+  uncertain because of a link.
+  For a folder imported with another `--type`, keep passing that type, or a page
+  is added beside each document. No stored file is moved and no id changes.
+  (knowledge-graph)
+- The folder rule changes the commands that take `--db` and used the resolved
+  store's folder before, such as `knowledge related`, `rebuild`, `embed` and
+  `remove`, `wiki import`, `show` and `remove`, `validate-paths` and `verify`.
+  If your knowledge is not beside the `--db` file, set `CAIRN_KNOWLEDGE`.
+  `skill generate --knowledge` now also picks the memories it packages.
+  (knowledge-graph)
+- With `CAIRN_DB` set and no `--db`, `skill generate` no longer reads the
+  memories it packages from the `.knowledge` beside that file, but from the
+  folder of the resolved store. To keep the old folder, set `CAIRN_KNOWLEDGE` or
+  pass `--knowledge`. (knowledge-graph)
+- `knowledge related --json` stays one array and now has rows for code:
+  `target_kind` is `symbol`, `file` or `folder` and `doc_id` is null. Scripts
+  that expect documents only should keep the rows with `target_kind` `entry`.
+  Its text output is grouped under headings. (knowledge-graph)
+- In `knowledge related --json`, `provenance` names where a link comes from:
+  `declared` (a `relates_to` item) or `accepted` (a link you accepted) instead
+  of `frontmatter:relates_to`, else `revision`, `step`, `resource`,
+  `markdown link`, `entry id`, `path` or `code name`. `direction` can be `both`:
+  one row instead of an `outgoing` and an `incoming` one when two entries link
+  each other. A filter on the old values or on `outgoing` alone misses these
+  rows. (knowledge-graph)
+- The counts of `knowledge rebuild` and `knowledge ingest --ingest` now include
+  memories, imported documents and links made from text, so do not compare them
+  with earlier ones. (knowledge-graph)
+- A document search changes in two cases. Where `knowledge rebuild` had made
+  `derived` links, it no longer adds documents only because they share a tag or
+  module with a hit. Declared `relates_to` links between knowledge documents
+  still add the linked document, and they are now stored without a `rebuild`,
+  so a store where it never ran can show documents it did not show before. Links
+  made from text change no search result. (knowledge-graph)
+- Refresh installed agent files with `cairn install-agents --refresh`, so agents
+  learn about the Knowledge part, `suggest` and `review`, and that only you
+  decide what is accepted or dropped. (knowledge-graph)
+- Going back to 0.28.0 works: the store only gets one new table, and 0.28.0 can
+  open and use the store and the knowledge folder. It does not read
+  `link-review.json`, and apart from `knowledge ingest` it does not keep
+  accepted links when it rewrites an entry. Its `knowledge rebuild` makes shared-tag links again, and its full
+  `build` drops the new table; the next graph update of the new version puts
+  both right. (knowledge-graph)
 
 ## [0.28.0] - 2026-12-25
 

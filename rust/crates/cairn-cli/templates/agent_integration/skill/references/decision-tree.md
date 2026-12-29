@@ -28,7 +28,7 @@ escalation tool:
 |-----------------|-------------|-------------|
 | Blast radius is **depth-2 only** | Recursive callers (breaking change) | `impact_analysis(name)` (+ `cross_repo_deps(repo)` across repos, Rule 9) |
 | Neighborhood is **unordered** | Execution order (what runs when) | `trace_flow(entry)` |
-| Results are **pure L1 structural** | Why/decisions/wiki/tribal knowledge | `search(query, scope="memory")` or `search(query, scope="docs")` |
+| Knowledge is **linked or word-matched** entries only | Why/decisions/wiki/tribal knowledge | `search(query, scope="memory")` or `search(query, scope="docs")` |
 | Seeds are symbols, not a **feature** | The flow a story or requirement describes, checked against its criteria | `trace_flow(story=...)` |
 | Code is matched **by words**, not by meaning | A synonym or paraphrase of what the code says | `search(query)`: documents and memories also match by meaning and may name the code's words |
 
@@ -90,6 +90,14 @@ What's your question?
 ├─ "What do the docs / specs / wiki say about X"
 │    └→ search(query, scope="docs")
 │         └→ wiki_read(page, section) on a passage hit       [page id + heading path]
+│
+├─ "Which documents or decisions belong to X?"
+│    └→ explore("X")                       ← Knowledge part (also in impact_analysis)
+│         └─ every neighbour of one entry: cairn knowledge related ENTRY
+│
+├─ "Link these documents and decisions"
+│    └→ cairn knowledge suggest → cairn knowledge suggest --from FILE
+│         └─ cairn knowledge review: the user decides what is accepted or dropped
 │
 ├─ "Where is the business rule for X?"
 │    └→ explore("<code words from the rule>")      (words, not the whole question)

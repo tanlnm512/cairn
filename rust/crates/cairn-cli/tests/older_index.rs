@@ -225,7 +225,7 @@ impl Drop for Daemon {
 
 /// Code searches by one and by several words, packs and explorations, none of which asks for a
 /// rebuild.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct WordAnswers {
     searches: Vec<(String, Vec<String>)>,
     packs: [Value; 3],
@@ -294,6 +294,18 @@ impl WordAnswers {
     }
 }
 
+fn without_memory_parts(reply: &str) -> String {
+    let mut in_memory_part = false;
+    let kept = reply.lines().filter(|line| {
+        if !line.starts_with("  ") {
+            in_memory_part =
+                line.starts_with("=== Knowledge (") || line.starts_with("=== Tribal memory (");
+        }
+        !in_memory_part
+    });
+    kept.collect::<Vec<_>>().join("\n")
+}
+
 #[test]
 fn older_index_gives_the_same_word_search_as_a_fresh_one() {
     let (mut project, knowledge) = vector_project();
@@ -326,7 +338,17 @@ fn older_index_gives_the_same_word_search_as_a_fresh_one() {
 
     project.db = older.clone();
     let recorded = std::fs::read(&older).expect("older index");
-    assert_eq!(WordAnswers::of(&project, &knowledge, true), full);
+    // A read-only run builds no links, so only its memory parts may differ.
+    let unlinked = |mut answers: WordAnswers| {
+        for reply in &mut answers.explorations {
+            *reply = without_memory_parts(reply);
+        }
+        answers
+    };
+    assert_eq!(
+        unlinked(WordAnswers::of(&project, &knowledge, true)),
+        unlinked(full.clone())
+    );
     assert!(
         std::fs::read(&older).expect("older index") == recorded,
         "a read-only command changed the index"

@@ -285,27 +285,6 @@ pub struct SkillDraft {
     pub ranking_tier: String,
 }
 
-/// The knowledge bundle for a graph connection: env override > db adjacency.
-pub fn knowledge_path_for(conn: &Connection, fallback: &Path) -> PathBuf {
-    if let Ok(env) = std::env::var("CAIRN_KNOWLEDGE")
-        && !env.is_empty()
-    {
-        return PathBuf::from(env);
-    }
-    let db_file: Option<String> = conn
-        .query_row("PRAGMA database_list", [], |r| {
-            r.get::<_, Option<String>>(2)
-        })
-        .ok()
-        .flatten();
-    if let Some(db_file) = db_file.filter(|f| !f.is_empty()) {
-        return Path::new(&db_file)
-            .parent()
-            .map_or_else(|| fallback.to_path_buf(), |p| p.join(".knowledge"));
-    }
-    fallback.to_path_buf()
-}
-
 /// Assemble compass body, ranked top-K symbols, and top-N memories.
 pub fn assemble_draft(
     conn: &Connection,

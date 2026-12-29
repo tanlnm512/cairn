@@ -1,7 +1,6 @@
 //! `cairn knowledge skill` generation.
 
-use super::helpers::{cli_err, knowledge_path_arg, open_db_reader, resolve_bundle};
-use crate::store_paths::resolve_store;
+use super::helpers::{cli_err, knowledge_bundle, open_db_reader};
 use crate::targz::{AtomicOpts, io_at};
 use cairn_query::skillgen;
 use cairn_query::textfmt::os_error_text;
@@ -127,20 +126,13 @@ pub(super) fn skill_generate(
         eprintln!("Error: Unresolved selector: {listed}; no skill written.");
         return ExitCode::FAILURE;
     }
-    let assembly_bundle = resolve_bundle(&skillgen::knowledge_path_for(
-        &conn,
-        &resolve_store(None).knowledge,
-    ));
-    let draft = match skillgen::assemble_draft(
-        &conn,
-        &assembly_bundle,
-        &resolution,
-        top_k as usize,
-        top_n as usize,
-    ) {
-        Ok(draft) => draft,
-        Err(e) => return cli_err(&e.0),
-    };
+    let bundle = knowledge_bundle(knowledge, db);
+    let draft =
+        match skillgen::assemble_draft(&conn, &bundle, &resolution, top_k as usize, top_n as usize)
+        {
+            Ok(draft) => draft,
+            Err(e) => return cli_err(&e.0),
+        };
 
     let stem = if draft.module.is_empty() {
         selectors[0].clone()
@@ -236,9 +228,8 @@ pub(super) fn skill_generate(
     println!("Wrote SKILL.md: {}", target.join("SKILL.md").display());
     if polish {
         // Polish is optional; its failure must not suppress the written skill.
-        let polish_bundle = resolve_bundle(&knowledge_path_arg(knowledge));
         match skillgen::run_polish_stage(
-            &polish_bundle,
+            &bundle,
             &conn,
             &slug,
             &rendered,

@@ -125,9 +125,10 @@ results — large enough to trigger a client-side "large MCP response" warning.
 
 ## Rule 7 — explore before search for structural questions
 
-`explore` is pure L1 graph data — deterministic, no dependency on compass/wiki
-coverage. It always returns concrete results: source spans, call paths, blast
-radius, ambiguous dispatch hops.
+`explore` is deterministic — no dependency on compass/wiki coverage. It always
+returns concrete results: source spans, call paths, blast radius, ambiguous
+dispatch hops. Documents, decisions and memories linked to that code are under
+**Knowledge**.
 
 `search` ranks text — symbol names, documents, memories — and does not walk
 the call graph. Its docs and memory layers are only as good as the workspace's

@@ -2,9 +2,10 @@
 
 use super::args::{ConfigArgs, InitArgs};
 use super::build_update::record_full_build;
-use super::shared::{command_error, fmt_int};
+use super::shared::{command_error, conn_store_workspace, fmt_int};
 use crate::display;
 use crate::json_compat;
+use crate::link_update::{self, Event};
 use crate::rail::Rail;
 use crate::store_paths;
 use crate::targz::{AtomicOpts, Mode, write_renamed_with};
@@ -45,6 +46,7 @@ pub(super) fn init(args: InitArgs) -> ExitCode {
     rail.detail(".knowledge", &store.knowledge.to_string_lossy());
 
     let mut missing_links = None;
+    let mut built = false;
     let holds_graph = cairn_build::builder::store_file_holds_graph(&store.db);
     if !args.no_build && !holds_graph {
         rail.start("Scanning files");
@@ -76,6 +78,7 @@ pub(super) fn init(args: InitArgs) -> ExitCode {
                 }
                 record_full_build(&db, started, &summary, &timings);
                 missing_links = summary.links.missing_links_note();
+                built = true;
             }
             Err(message) => {
                 rail.fail_close();
@@ -96,6 +99,15 @@ pub(super) fn init(args: InitArgs) -> ExitCode {
     display::dim("`cairn config` to verify; `cairn serve` for the MCP server.");
     if let Some(note) = missing_links {
         eprintln!("{note}");
+    }
+    if built {
+        let db = store.db.to_string_lossy();
+        link_update::after(
+            Event::CodeChanged,
+            &store.db,
+            &store.knowledge,
+            Path::new(&conn_store_workspace(&db)),
+        );
     }
     ExitCode::SUCCESS
 }

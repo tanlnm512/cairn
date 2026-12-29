@@ -1,6 +1,6 @@
 //! Knowledge-layer subcommand and argument definitions.
 
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 
 /// A unit-interval flag (`--confidence`): a finite value in 0..=1.
 fn parse_unit_interval(text: &str) -> Result<f64, String> {
@@ -116,17 +116,8 @@ pub enum KnowledgeGroup {
         #[arg(long)]
         description: Option<String>,
     },
-    /// Import documents from a directory.
-    Import {
-        /// Directory of .md files.
-        dir_path: String,
-        #[arg(long = "type", default_value = "spec")]
-        doc_type: String,
-        #[arg(long, default_value = "")]
-        tags: String,
-        #[arg(long, default_value = "")]
-        affects: String,
-    },
+    /// Import documents: markdown, PDF and DOCX.
+    Import(ImportArgs),
     /// Ingest sources into the knowledge bundle.
     Ingest {
         /// Fed markdown file (repeatable).
@@ -152,6 +143,9 @@ pub enum KnowledgeGroup {
     Rebuild {
         #[arg(long)]
         db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
     },
     /// List isolated doc components and their doc-link tasks.
     Islands {
@@ -162,15 +156,53 @@ pub enum KnowledgeGroup {
         #[arg(long = "db")]
         db: Option<String>,
     },
-    /// List a doc's relationship neighbors in both index directions.
+    /// List what an entry is linked to: entries and code.
     Related {
-        /// Knowledge document id.
+        /// Entry id.
+        #[arg(value_name = "ENTRY")]
         doc_id: String,
         /// Emit JSON.
         #[arg(long = "json")]
         as_json: bool,
         #[arg(long = "db")]
         db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
+    },
+    /// List likely unlinked entries for an agent, or store its suggestions.
+    Suggest {
+        /// Most pairs to list.
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(i64).range(1..=20))]
+        limit: i64,
+        /// Store the suggestions of this file; `-` reads standard input.
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["limit", "as_json"])]
+        from: Option<String>,
+        /// Emit JSON.
+        #[arg(long = "json")]
+        as_json: bool,
+        #[arg(long)]
+        db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
+    },
+    /// List suggested links, or accept and drop them.
+    Review {
+        /// Suggestion ids to accept (comma-separated or repeated).
+        #[arg(long, value_delimiter = ',')]
+        accept: Vec<String>,
+        /// Suggestion ids to drop (comma-separated or repeated).
+        #[arg(long, value_delimiter = ',')]
+        drop: Vec<String>,
+        /// Emit JSON.
+        #[arg(long = "json", conflicts_with_all = ["accept", "drop"])]
+        as_json: bool,
+        #[arg(long)]
+        db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
     },
     /// Print the doc's upstream/downstream chain.
     Chain {
@@ -239,6 +271,56 @@ pub enum KnowledgeGroup {
         #[command(subcommand)]
         command: WorkflowGroup,
     },
+}
+
+// `--type`, `--tags` and `--affects` have no clap default: giving one selects the typed import.
+#[derive(Args)]
+pub struct ImportArgs {
+    /// A file or folder; with --type, --tags or --affects a folder of markdown files.
+    #[arg(value_name = "PATH")]
+    pub path: Option<String>,
+    /// Store as knowledge of this type [default: spec].
+    #[arg(long = "type")]
+    pub doc_type: Option<String>,
+    /// Store as knowledge with these tags [default: ""].
+    #[arg(long)]
+    pub tags: Option<String>,
+    /// Store as knowledge for these repos [default: ""].
+    #[arg(long)]
+    pub affects: Option<String>,
+    /// Show what would be imported and write nothing.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+    /// Store pages as written, without redaction.
+    #[arg(long = "no-redact")]
+    pub no_redact: bool,
+    /// Stage --file, --dir and --repo sources for review.
+    #[arg(long)]
+    pub staged: bool,
+    /// Staged: markdown file (repeatable).
+    #[arg(long = "file", value_name = "FILE")]
+    pub files: Vec<String>,
+    /// Staged: markdown directory (repeatable).
+    #[arg(long = "dir", value_name = "DIRECTORY")]
+    pub dirs: Vec<String>,
+    /// Staged: repository to scan (repeatable).
+    #[arg(long = "repo", value_name = "PATH")]
+    pub repos: Vec<String>,
+    /// Staged: write the accepted documents.
+    #[arg(long = "ingest")]
+    pub do_ingest: bool,
+    /// Staged: keep drafts, tagged 'draft'.
+    #[arg(long = "include-drafts")]
+    pub include_drafts: bool,
+    /// Staged: staging directory.
+    #[arg(long)]
+    pub outbox: Option<String>,
+    /// Store database path (default: the workspace's store).
+    #[arg(long)]
+    pub db: Option<String>,
+    /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+    #[arg(long)]
+    pub knowledge: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -756,7 +838,8 @@ pub enum SkillGroup {
         /// result replaces SKILL.md only after the critic gate accepts it.
         #[arg(long)]
         polish: bool,
-        /// Knowledge bundle backing the --polish task queue.
+        /// Knowledge bundle for the packaged memories and the --polish task
+        /// (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
         #[arg(long)]
         knowledge: Option<String>,
     },

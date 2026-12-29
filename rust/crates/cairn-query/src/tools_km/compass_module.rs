@@ -19,6 +19,10 @@ const PROMOTED_MEMORY_PREFIXES: &[&str] = &["compass/promoted-", "wiki/features/
 
 /// True for a promoted memory's concept id, relative or absolute.
 pub fn is_promoted_memory(concept_id: &str) -> bool {
+    // Callers ask this for every word of a text.
+    if !concept_id.contains("promoted-") {
+        return false;
+    }
     let id = concept_id.strip_suffix(".md").unwrap_or(concept_id);
     PROMOTED_MEMORY_PREFIXES.iter().any(|prefix| {
         id.strip_prefix(prefix).is_some_and(|rest| !rest.is_empty())

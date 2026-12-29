@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="explore-title explore-desc" id="explore-root">
-        <title id="explore-title">explore: six things in one answer</title>
-        <desc id="explore-desc">The six stages one explore call aggregates, from word-search seeds to tribal memory, with the limits that point to impact_analysis and trace_flow.</desc>
+        <title id="explore-title">explore: seven things in one answer</title>
+        <desc id="explore-desc">The seven stages one explore call aggregates, from word-search seeds through linked knowledge to tribal memory, with the limits that point to impact_analysis and trace_flow.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #explore-root { --color-paper:   #f5f5f5;   
@@ -31,9 +31,10 @@
           <!-- rail 2: stages 04-06 -->
           <rect x="216" y="376" width="176" height="48" fill="#2d3142" data-role="rail" data-step="radius" data-index="4" fill-opacity="0.09"/>
           <rect x="392" y="376" width="176" height="48" fill="#2d3142" data-role="rail" data-step="dispatch" data-index="5" fill-opacity="0.05"/>
-          <rect x="568" y="376" width="176" height="48" fill="#bf4520" data-role="rail" data-step="tribal" data-index="6" data-focal="true" fill-opacity="0.08"/>
-          <line x1="568" y1="376" x2="744" y2="376" stroke="#bf4520" stroke-width="1"/>
-          <line x1="568" y1="424" x2="744" y2="424" stroke="#bf4520" stroke-width="1"/>
+          <rect x="568" y="376" width="176" height="48" fill="#2d3142" data-role="rail" data-step="knowledge" data-index="6" fill-opacity="0.09"/>
+          <rect x="744" y="376" width="176" height="48" fill="#bf4520" data-role="rail" data-step="tribal" data-index="7" data-focal="true" fill-opacity="0.08"/>
+          <line x1="744" y1="376" x2="920" y2="376" stroke="#bf4520" stroke-width="1"/>
+          <line x1="744" y1="424" x2="920" y2="424" stroke="#bf4520" stroke-width="1"/>
         </g>
 
         <!-- number guides -->
@@ -43,7 +44,8 @@
           <line x1="656" y1="76" x2="656" y2="92" stroke="#bfc0c0"/>
           <line x1="304" y1="348" x2="304" y2="364" stroke="#bfc0c0"/>
           <line x1="480" y1="348" x2="480" y2="364" stroke="#bfc0c0"/>
-          <line x1="656" y1="348" x2="656" y2="364" stroke="#bf4520"/>
+          <line x1="656" y1="348" x2="656" y2="364" stroke="#bfc0c0"/>
+          <line x1="832" y1="348" x2="832" y2="364" stroke="#bf4520"/>
         </g>
 
         <!-- wrap connector: rail 1 hands off to rail 2 -->
@@ -56,7 +58,8 @@
         <circle cx="656" cy="128" r="32" fill="#f5f5f5" stroke="#2d3142" stroke-width="1" data-role="medallion" data-step="spans"/>
         <circle cx="304" cy="400" r="32" fill="#f5f5f5" stroke="#2d3142" stroke-width="1" data-role="medallion" data-step="radius"/>
         <circle cx="480" cy="400" r="32" fill="#f5f5f5" stroke="#2d3142" stroke-width="1" data-role="medallion" data-step="dispatch"/>
-        <circle cx="656" cy="400" r="32" fill="#bf4520" stroke="#bf4520" stroke-width="1" data-role="medallion" data-step="tribal" data-focal="true" fill-opacity="0.08"/>
+        <circle cx="656" cy="400" r="32" fill="#f5f5f5" stroke="#2d3142" stroke-width="1" data-role="medallion" data-step="knowledge"/>
+        <circle cx="832" cy="400" r="32" fill="#bf4520" stroke="#bf4520" stroke-width="1" data-role="medallion" data-step="tribal" data-focal="true" fill-opacity="0.08"/>
 
         <!-- stage numbers -->
         <g font-family="'Geist Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.14em" text-anchor="middle">
@@ -65,7 +68,8 @@
           <text x="656" y="64" fill="#4f5d75" data-role="number" data-step="spans">03</text>
           <text x="304" y="336" fill="#4f5d75" data-role="number" data-step="radius">04</text>
           <text x="480" y="336" fill="#4f5d75" data-role="number" data-step="dispatch">05</text>
-          <text x="656" y="336" fill="#bf4520" data-role="number" data-step="tribal" data-focal="true">06</text>
+          <text x="656" y="336" fill="#4f5d75" data-role="number" data-step="knowledge">06</text>
+          <text x="832" y="336" fill="#bf4520" data-role="number" data-step="tribal" data-focal="true">07</text>
         </g>
 
         <!-- stage titles -->
@@ -75,7 +79,8 @@
           <text x="656" y="196" fill="#2d3142">Source spans</text>
           <text x="304" y="468" fill="#2d3142">Blast radius</text>
           <text x="480" y="468" fill="#2d3142">Dispatch</text>
-          <text x="656" y="468" fill="#bf4520">Tribal memory</text>
+          <text x="656" y="468" fill="#2d3142">Knowledge</text>
+          <text x="832" y="468" fill="#bf4520">Tribal memory</text>
         </g>
 
         <!-- stage descriptions -->
@@ -89,7 +94,10 @@
           <text x="304" y="508" fill="#4f5d75">top 5 callers</text>
           <text x="480" y="492" fill="#4f5d75">ambiguous edges ·</text>
           <text x="480" y="508" fill="#4f5d75">source to sink, depth 4</text>
-          <text x="656" y="492" fill="#4f5d75">top 3 · rationale markers</text>
+          <text x="656" y="492" fill="#4f5d75">linked entries,</text>
+          <text x="656" y="508" fill="#4f5d75">at most 5 shown</text>
+          <text x="832" y="492" fill="#4f5d75">up to 3 others ·</text>
+          <text x="832" y="508" fill="#4f5d75">rationale markers</text>
         </g>
 
         <!-- callout: near stage 2, top-right corner -->
