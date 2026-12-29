@@ -14,6 +14,9 @@ use common::{DocFixture, Run, cairn_command, run_cairn};
 use regex::{Captures, Regex};
 use serde_json::{Value, json};
 
+/// The version that made the recorded answers.
+const RECORDED_BY: &str = "cairn/0.28.0";
+
 fn baseline() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/knowledge-graph")
 }
@@ -128,7 +131,9 @@ impl Project {
         let text = below_workspace.replace_all(&text, |path: &Captures| {
             path[0].replace(r"\\", "/").replace('\\', "/")
         });
-        time.replace_all(&text, "<TIME>").into_owned()
+        let current = concat!("cairn/", env!("CARGO_PKG_VERSION"));
+        time.replace_all(&text, "<TIME>")
+            .replace(current, RECORDED_BY)
     }
 
     fn snapshot(&self, folder: &Path) -> Value {
