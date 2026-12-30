@@ -1061,7 +1061,7 @@ async fn chains(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> 
     )
 }
 
-// --- route handlers: memory + tasks ---
+// --- route handlers: memory ---
 
 async fn memory(State(state): State<AppState>, uri: Uri) -> Response {
     let params = Params::parse(uri.query().unwrap_or(""));
@@ -1121,47 +1121,6 @@ async fn memory_detail(
         uri.path(),
         "memory_detail.html",
         json!({"memory": memory, "store_key": selection.store_key}),
-        &selection.store_key,
-        StatusCode::OK,
-    )
-}
-
-async fn tasks(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
-    let params = Params::parse(uri.query().unwrap_or(""));
-    let mut status = params.str_or("status");
-    if status.trim().is_empty() {
-        status = "all".into();
-    }
-    status = status.trim().to_string();
-    if !data::TASK_STATUSES.contains(&status.as_str()) {
-        status = "all".into();
-    }
-    let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
-        return selection_missing_response(params.str_or("store").as_str());
-    };
-    let entries = kb::get_task_queue(
-        &selection.knowledge,
-        if status == "all" { None } else { Some(&status) },
-    );
-    let context = json!({
-        "tasks": entries,
-        "statuses": data::TASK_STATUSES,
-        "status": status,
-        "store_key": selection.store_key,
-    });
-    if is_hx_request(&headers) {
-        return state.render(
-            uri.path(),
-            "tasks_results.html",
-            context,
-            &selection.store_key,
-            StatusCode::OK,
-        );
-    }
-    state.render(
-        uri.path(),
-        "tasks.html",
-        context,
         &selection.store_key,
         StatusCode::OK,
     )
@@ -1363,146 +1322,25 @@ async fn knowledge_doc(
     )
 }
 
-// --- route handlers: wiki ---
+// --- route handlers: documents ---
 
 async fn wiki(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
     let params = Params::parse(uri.query().unwrap_or(""));
-    let repo = params.str_or("repo").trim().to_string();
-    let state_filter = params.str_or("state").trim().to_string();
     let query = params.str_or("q").trim().to_string();
     let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
         return selection_missing_response(params.str_or("store").as_str());
     };
-    let pages = match kb::get_wiki_pages(&selection.knowledge, non_empty(&repo).as_deref()) {
-        Ok(pages) => pages,
-        Err(error) => {
-            // A malformed manifest renders the explicit unreadable state.
-            let context = json!({
-                "pages": [],
-                "page_states": kb::DERIVED_STATES,
-                "filters": {"repo": repo, "state": state_filter, "q": query},
-                "store_key": selection.store_key,
-                "manifest_error": error,
-            });
-            if is_hx_request(&headers) {
-                return state.render(
-                    uri.path(),
-                    "wiki_results.html",
-                    context,
-                    &selection.store_key,
-                    StatusCode::OK,
-                );
-            }
-            return state.render(
-                uri.path(),
-                "wiki.html",
-                context,
-                &selection.store_key,
-                StatusCode::OK,
-            );
-        }
+    let documents =
+        documents::catalog_context(&selection.knowledge, selection.db.as_deref(), &query);
+    let template = if is_hx_request(&headers) {
+        "wiki_results.html"
+    } else {
+        "wiki.html"
     };
-    let mut pages = pages;
-    if kb::DERIVED_STATES.contains(&state_filter.as_str()) {
-        pages.retain(|page| {
-            let state = page["state"].as_str().unwrap_or("");
-            state == state_filter.as_str()
-                || (state_filter == "promoted" && state.starts_with("promoted "))
-        });
-    }
-    if !query.is_empty() {
-        let needle = query.to_lowercase();
-        pages.retain(|page| {
-            page["title"]
-                .as_str()
-                .unwrap_or("")
-                .to_lowercase()
-                .contains(&needle)
-                || page["page_id"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_lowercase()
-                    .contains(&needle)
-                || page["description"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_lowercase()
-                    .contains(&needle)
-        });
-    }
-    let documents = documents::catalog_context(
-        &selection.knowledge,
-        selection.db.as_deref(),
-        &query,
-        &repo,
-        &state_filter,
-    );
-    let context = json!({
-        "pages": pages,
-        "page_states": kb::DERIVED_STATES,
-        "documents": documents,
-        "filters": {"repo": repo, "state": state_filter, "q": query},
-        "store_key": selection.store_key,
-    });
-    if is_hx_request(&headers) {
-        return state.render(
-            uri.path(),
-            "wiki_results.html",
-            context,
-            &selection.store_key,
-            StatusCode::OK,
-        );
-    }
     state.render(
         uri.path(),
-        "wiki.html",
-        context,
-        &selection.store_key,
-        StatusCode::OK,
-    )
-}
-
-async fn wiki_page_repo(
-    State(state): State<AppState>,
-    AxumPath((repo, page_id)): AxumPath<(String, String)>,
-    uri: Uri,
-) -> Response {
-    let params = Params::parse(uri.query().unwrap_or(""));
-    let Ok(selection) = resolve_selection(&state, Some(&params), None) else {
-        return selection_missing_response(params.str_or("store").as_str());
-    };
-    let page_with_neighbors = match kb::get_wiki_page_with_neighbors(
-        &selection.knowledge,
-        &page_id,
-        &repo,
-        &selection.store_key,
-    ) {
-        Ok(found) => found,
-        Err(error) => {
-            return documents::wiki_unreadable(&state, &uri, &error, &selection.store_key);
-        }
-    };
-    let Some((page, prev_page, next_page)) = page_with_neighbors else {
-        return not_found_page(
-            StatusCode::NOT_FOUND,
-            "Wiki page not found",
-            "No rendered article exists for this page id.",
-            "/wiki",
-            "Back to the wiki",
-        );
-    };
-    let html = page["html"].as_str().unwrap_or("").to_string();
-    let has_mermaid = html.contains("class=\"mermaid\"");
-    state.render(
-        uri.path(),
-        "wiki_page.html",
-        json!({
-            "page": page,
-            "prev": prev_page,
-            "has_mermaid": has_mermaid,
-            "next": next_page,
-            "store_key": selection.store_key,
-        }),
+        template,
+        json!({"documents": documents, "q": query, "store_key": selection.store_key}),
         &selection.store_key,
         StatusCode::OK,
     )
@@ -1893,13 +1731,11 @@ pub fn router(state: AppState) -> Router {
         .route("/chains", get(chains))
         .route("/memory", get(memory))
         .route("/memory/{tier}/{slug}", get(memory_detail))
-        .route("/tasks", get(tasks))
         .route("/knowledge", get(knowledge))
         .route("/knowledge/graph", get(knowledge_graph))
         .route("/knowledge/graph/inspect", get(knowledge_graph_inspect))
         .route("/knowledge/{family}/{slug}", get(knowledge_doc))
         .route("/wiki", get(wiki))
-        .route("/wiki/{repo}/{page_id}", get(wiki_page_repo))
         .route("/documents/{*page}", get(documents::document_page))
         .route("/embeddings", get(embeddings))
         .route("/database", get(database))
@@ -1973,13 +1809,11 @@ mod tests {
             "/chains",
             "/memory",
             "/memory/tribal/x",
-            "/tasks",
             "/knowledge",
             "/knowledge/graph",
             "/knowledge/graph/inspect?doc=x",
             "/knowledge/spec/x",
             "/wiki",
-            "/wiki/r/p",
             "/documents/wiki/documents/x",
             "/embeddings",
             "/database",

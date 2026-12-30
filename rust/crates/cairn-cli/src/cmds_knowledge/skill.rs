@@ -86,8 +86,7 @@ fn prune_stale_references(target: &Path, references: &[(String, String)]) -> std
     Ok(())
 }
 
-/// Generate and write the skill at `target`, then advance its optional polish stage.
-#[allow(clippy::too_many_arguments)]
+/// Generate the skill for `selectors` and write it.
 pub(super) fn skill_generate(
     selectors: &[String],
     output: Option<&str>,
@@ -95,7 +94,6 @@ pub(super) fn skill_generate(
     top_n: i64,
     repo: Option<&str>,
     db: Option<&str>,
-    polish: bool,
     knowledge: Option<&str>,
 ) -> ExitCode {
     let conn = match open_db_reader(db) {
@@ -155,9 +153,6 @@ pub(super) fn skill_generate(
         },
     };
     let mut sections: Vec<(&str, String)> = Vec::new();
-    if !draft.compass_body.is_empty() {
-        sections.push(("Module Compass", draft.compass_body.clone()));
-    }
     if !draft.symbols.is_empty() {
         sections.push((
             "Key Symbols",
@@ -226,77 +221,5 @@ pub(super) fn skill_generate(
         return cli_err(&format!("could not remove a stale reference file: {e}"));
     }
     println!("Wrote SKILL.md: {}", target.join("SKILL.md").display());
-    if polish {
-        // Polish is optional; its failure must not suppress the written skill.
-        match skillgen::run_polish_stage(
-            &bundle,
-            &conn,
-            &slug,
-            &rendered,
-            &target.join("SKILL.md").to_string_lossy(),
-        ) {
-            Ok(outcome) => {
-                if settle_polish(outcome, &target) != ExitCode::SUCCESS {
-                    return ExitCode::FAILURE;
-                }
-            }
-            Err(e) => eprintln!(
-                "Polish stage unavailable ({}); the deterministic skill stands.",
-                e.0
-            ),
-        }
-    }
-    ExitCode::SUCCESS
-}
-
-/// Report a polish outcome, applying an accepted result over the written draft;
-/// a failed apply is an error exit.
-pub(super) fn settle_polish(outcome: skillgen::PolishOutcome, target: &Path) -> ExitCode {
-    let skill_md = target.join("SKILL.md");
-    match outcome.state.as_str() {
-        "applied" => {
-            if let Err(code) = write_skill_files(&[(skill_md.clone(), outcome.rendered.as_str())]) {
-                return code;
-            }
-            println!(
-                "Applied polished SKILL.md (task {} passed the critic gate).",
-                outcome.task_id
-            );
-        }
-        "queued" => {
-            println!(
-                "Queued polish task {}; any agent with the cairn skill can process it:",
-                outcome.task_id
-            );
-            println!("  cairn task list --kind skill-polish --status pending");
-            println!(
-                "  cairn task claim <id> --as <your-id> && cairn task complete <id> --as <your-id> --result-file <path>"
-            );
-            println!("Rerun 'cairn skill generate --polish' after completion to apply the result.");
-        }
-        "pending" => {
-            println!(
-                "Polish task {} is still in flight; rerun 'cairn skill generate --polish' once it \
-                 completes.",
-                outcome.task_id
-            );
-        }
-        // rejected | unavailable: the deterministic skill stands.
-        _ => {
-            let mut detail = outcome.reason.clone();
-            if !outcome.failing_refs.is_empty() {
-                let listed = outcome.failing_refs.join(", ");
-                detail = if detail.is_empty() {
-                    listed
-                } else {
-                    format!("{detail}; unverified references: {listed}")
-                };
-            }
-            eprintln!(
-                "Polish task {} not applied ({detail}); the deterministic skill stands.",
-                outcome.task_id
-            );
-        }
-    }
     ExitCode::SUCCESS
 }

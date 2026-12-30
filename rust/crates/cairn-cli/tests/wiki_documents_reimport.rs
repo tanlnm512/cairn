@@ -91,12 +91,7 @@ fn dry_run_previews_without_writing_a_store() {
     assert!(!Path::new(&fx.db).exists(), "no store may be created");
     let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/s"]);
     assert_eq!(show.code, Some(1), "{}", show.report());
-    let status = fx.status();
-    assert!(
-        !status.stdout.contains("Document pages:"),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().pages, 0);
 }
 
 #[test]
@@ -133,12 +128,8 @@ fn dry_run_previews_update_unchanged_and_skip() {
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("old a"), "{}", show.stdout);
     assert!(!show.stdout.contains("new a"), "{}", show.stdout);
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("Document pages: 2  passages=2"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages), (2, 2));
 
     let bad_folder = fx.write_ws("only-bad/broken.docx", b"not a zip at all");
     let run = fx.wiki(
@@ -310,12 +301,7 @@ fn import_again_keeps_an_unchanged_page_record_under_another_setting() {
         "{}",
         show.stdout
     );
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("imported-as-written=1"),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().as_written, 1);
 }
 
 #[test]
@@ -343,12 +329,8 @@ fn import_again_recognises_a_moved_folder() {
         "{}",
         run.stdout
     );
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("Document pages: 2  passages=2"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages), (2, 2));
     let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/note"]);
     assert!(show.ok(), "{}", show.report());
     let source = show
@@ -411,11 +393,10 @@ fn import_again_gives_a_changed_page_the_text_and_record_of_the_new_setting() {
         "{}",
         show.stdout
     );
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("imported-as-written=1"),
-        "p1 keeps its as-written record: {}",
-        status.stdout
+    assert_eq!(
+        fx.document_pages().as_written,
+        1,
+        "p1 keeps its as-written record"
     );
 }
 
@@ -533,12 +514,7 @@ fn import_as_written_page_is_redacted_by_a_later_plain_import() {
         "{}",
         show.stdout
     );
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("imported-as-written=0"),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().as_written, 0);
 }
 
 #[test]
@@ -575,12 +551,7 @@ fn import_again_embeds_passages_that_lack_vectors() {
         "{}",
         run.stdout
     );
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().awaiting, 0);
 }
 
 #[test]
@@ -633,14 +604,8 @@ fn import_again_updates_a_changed_document_in_place() {
     );
     let answer = fx.search_docs(&no_backend_env(), "droppedbody", &[]);
     assert!(answer.passages("id").is_empty(), "{}", answer.run.stdout);
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 1  passages=3  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (1, 3, 0));
 }
 
 #[test]
@@ -666,14 +631,8 @@ fn import_never_deletes_the_page_of_a_file_that_is_gone() {
     for word in ["deleted", "removed"] {
         assert!(!run.stdout.contains(word), "{word}: {}", run.stdout);
     }
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 3  passages=3  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (3, 3, 0));
     for (id, marker) in [
         ("wiki/documents/first", "firstmarker"),
         ("wiki/documents/second", "secondmarker"),
@@ -757,15 +716,8 @@ fn import_again_embeds_passages_left_awaiting_by_a_new_model() {
         answer.run.stdout
     );
     assert!(!lacks_vectors(&answer.notes()), "{}", answer.run.stdout);
-    let status_args = ["wiki", "status", "--knowledge", &fx.knowledge];
-    let run = run_cairn(&fx.home, Some(&fx.ws), &env, &status_args, None);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("Document pages: 2  passages=5  awaiting-embedding=0"),
-        "{}",
-        run.stdout
-    );
+    let pages = fx.document_pages_under(&second.model());
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (2, 5, 0));
 }
 
 #[test]
@@ -789,12 +741,8 @@ fn import_repeated_never_duplicates_a_page_or_a_vector() {
         };
         let run = fx.wiki(&env, &["wiki", "import", docs]);
         assert!(run.ok(), "{round}: {}", run.report());
-        let status = fx.status();
-        assert!(
-            status.stdout.contains("Document pages: 2  passages=5"),
-            "{round}: {}",
-            status.stdout
-        );
+        let pages = fx.document_pages();
+        assert_eq!((pages.pages, pages.passages), (2, 5), "{round}");
         let conn = rusqlite::Connection::open(&fx.db).expect("open store");
         let (rows, pairs): (i64, i64) = conn
             .query_row(
@@ -816,14 +764,8 @@ fn import_repeated_never_duplicates_a_page_or_a_vector() {
             answer.run.stdout
         );
     }
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 2  passages=5  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (2, 5, 0));
 }
 
 #[test]
@@ -878,14 +820,8 @@ fn import_twice_at_once_never_duplicates_a_page_or_a_vector() {
     let one = first.join().expect("first thread");
     let two = second.join().expect("second thread");
     assert!(one.ok() || two.ok(), "{} / {}", one.report(), two.report());
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 2  passages=2  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (2, 2, 0));
     let conn = rusqlite::Connection::open(&fx.db).expect("open store");
     let (rows, pairs): (i64, i64) = conn
         .query_row(

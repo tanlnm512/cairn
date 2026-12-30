@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="context-externals-title context-externals-desc" id="context-externals-root">
         <title id="context-externals-title">What the cairn binary talks to</title>
-        <desc id="context-externals-desc">Architecture map of what the cairn binary talks to: it scans the source workspace, embeds documents, knowledge and memories via the built-in hash embedder or an optional OpenAI-compatible embeddings server, overlays optional SCIP indexers, while an agent claims tasks from and returns critic-checked results to the .knowledge bundle.</desc>
+        <desc id="context-externals-desc">Architecture map of what the cairn binary talks to: it scans the source workspace, embeds documents, knowledge and memories via the built-in hash embedder or an optional OpenAI-compatible embeddings server, and overlays optional SCIP indexers; memory capture asks an optional agent CLI, whose pending drafts land in the .knowledge bundle.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #context-externals-root { --color-paper:   #f5f5f5;   
@@ -28,8 +28,8 @@
         <line x1="280" y1="264" x2="360" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-externals-arrow)"/>
         <path d="M 212,304 V 336 Q 212,344 220,344 H 452 Q 460,344 460,352 V 392" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#context-externals-arrow-link)"/>
         <line x1="148" y1="304" x2="148" y2="392" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
-        <line x1="728" y1="152" x2="728" y2="232" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
-        <line x1="792" y1="232" x2="792" y2="152" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
+        <path d="M 248,224 V 212 Q 248,204 256,204 H 602 Q 610,204 610,212 V 256 Q 610,264 618,264 H 660" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
+        <line x1="760" y1="232" x2="760" y2="152" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
 
         <!-- arrow labels -->
         <rect x="188" y="182" width="68" height="12" rx="2" fill="#f5f5f5"/>
@@ -40,10 +40,10 @@
         <text x="336" y="333" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REAL VECTORS</text>
         <rect x="156" y="366" width="80" height="12" rx="2" fill="#f5f5f5"/>
         <text x="196" y="375" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SYMBOL OVERLAY</text>
-        <rect x="664" y="186" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="692" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK CLAIM</text>
-        <rect x="800" y="186" width="72" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="836" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RESULT·CRITIC</text>
+        <rect x="308" y="186" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="350" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">MEMORY CAPTURE</text>
+        <rect x="768" y="186" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="810" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PENDING DRAFTS</text>
 
         <!-- nodes -->
         <rect x="80" y="88" width="200" height="64" rx="6" fill="#f5f5f5"/>
@@ -58,7 +58,7 @@
         <rect x="668" y="94" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="688" y="103" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STORE</text>
         <text x="760" y="123" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.knowledge bundle</text>
-        <text x="760" y="139" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">tasks live here</text>
+        <text x="760" y="139" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">docs · memory</text>
 
         <rect x="80" y="224" width="200" height="80" rx="6" fill="#f5f5f5"/>
         <rect x="80" y="224" width="200" height="80" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
@@ -75,11 +75,11 @@
         <text x="460" y="283" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">built in · 256-d</text>
 
         <rect x="660" y="232" width="200" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="660" y="232" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <rect x="660" y="232" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.20"/>
         <rect x="668" y="238" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="696" y="247" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXTERNAL</text>
-        <text x="760" y="267" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Agent on the task queue</text>
-        <text x="760" y="283" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">LLM or human</text>
+        <text x="696" y="247" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OPTIONAL</text>
+        <text x="760" y="267" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Agent CLI</text>
+        <text x="760" y="283" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">droid · opencode · claude</text>
 
         <rect x="80" y="392" width="200" height="64" rx="6" fill="#f5f5f5"/>
         <rect x="80" y="392" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.20"/>
@@ -103,9 +103,9 @@
 
         <path d="M 776,360 Q 768,332 762,308" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="761" cy="305" r="2" fill="#2d3142"/>
-        <text x="760" y="376" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">No LLM runs in-process; the</text>
-        <text x="760" y="396" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">critic checks every result</text>
-        <text x="760" y="416" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">against the graph.</text>
+        <text x="760" y="376" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">No LLM runs in-process; memory</text>
+        <text x="760" y="396" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">capture asks an agent CLI, and</text>
+        <text x="760" y="416" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">its drafts wait for review.</text>
 
         <!-- legend -->
         <line x1="40" y1="552" x2="920" y2="552" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
@@ -124,8 +124,6 @@
         <text x="576" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">call</text>
         <line x1="620" y1="564" x2="652" y2="564" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#context-externals-arrow-link)"/>
         <text x="664" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">api call</text>
-        <line x1="736" y1="564" x2="768" y2="564" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
-        <text x="780" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">queued</text>
-        <line x1="836" y1="564" x2="868" y2="564" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
-        <text x="880" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">result</text>
+        <line x1="736" y1="564" x2="768" y2="564" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
+        <text x="780" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">result</text>
       </svg>

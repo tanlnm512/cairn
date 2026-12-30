@@ -28,7 +28,7 @@ escalation tool:
 |-----------------|-------------|-------------|
 | Blast radius is **depth-2 only** | Recursive callers (breaking change) | `impact_analysis(name)` (+ `cross_repo_deps(repo)` across repos, Rule 9) |
 | Neighborhood is **unordered** | Execution order (what runs when) | `trace_flow(entry)` |
-| Knowledge is **linked or word-matched** entries only | Why/decisions/wiki/tribal knowledge | `search(query, scope="memory")` or `search(query, scope="docs")` |
+| Knowledge is **linked or word-matched** entries only | Why/decisions/tribal knowledge | `search(query, scope="memory")` or `search(query, scope="docs")` |
 | Seeds are symbols, not a **feature** | The flow a story or requirement describes, checked against its criteria | `trace_flow(story=...)` |
 | Code is matched **by words**, not by meaning | A synonym or paraphrase of what the code says | `search(query)`: documents and memories also match by meaning and may name the code's words |
 
@@ -54,7 +54,7 @@ What's your question?
 │    ├─ Need ordered execution chain?
 │    │    └→ trace_flow(entry)                               [downward]
 │    │
-│    ├─ Need WHY / decisions / wiki?
+│    ├─ Need WHY / decisions?
 │    │    └→ search(query, scope="memory")  or  search(query, scope="docs")
 │    │
 │    └─ explore returned thin?
@@ -70,7 +70,7 @@ What's your question?
 │    ├─ One hop:    get_callers(name)                        [precise]
 │    └─ Recursive:  impact_analysis(name)                    [Rule 6]
 │         └─ Several repos indexed? + cross_repo_deps(repo)   [Rule 9]
-│         └─ Name might be common? cairn impact <X> --guard   [Rule 6]
+│         └─ Name might be common? qualified name, strict=true [Rule 6]
 │
 ├─ "Does the code match this story / requirement?" (pasted, or a file the user names)
 │    └→ trace_flow(story="<story text with acceptance criteria>")
@@ -87,7 +87,7 @@ What's your question?
 ├─ "Why did we choose..." / past decisions
 │    └→ search(query, scope="memory")    [symbol/title-keyed]
 │
-├─ "What do the docs / specs / wiki say about X"
+├─ "What do the docs / specs say about X"
 │    └→ search(query, scope="docs")
 │         └→ wiki_read(page, section) on a passage hit       [page id + heading path]
 │
@@ -108,26 +108,24 @@ What's your question?
      └─ A symbol named     → impact_analysis(name)
 ```
 
-## The precise/fuzzy axis (applies to all traversal tools)
+## Precise rows and name matches
 
-`get_callers`, `get_callees`, and `impact_analysis` default to **precise** —
-they only follow edges the resolver pinned to exactly one definition.
+`get_callers`, `get_callees` and `impact_analysis` answer with **precise**
+rows: edges the resolver pinned to exactly one definition.
 
 ```
-precise result empty?
+nothing precise found?
    │
-   ├─ Symbol is widely used?  → retry fuzzy=true, verify each hit    [Rule 8]
-   └─ Symbol is a leaf/util?  → [] is probably real (unused)
+   ├─ get_callers / get_callees  → name matches show by themselves; verify each  [Rule 8]
+   └─ impact_analysis            → never adds them: run get_callers              [Rule 8]
 ```
 
-| Precise (default) | Fuzzy (opt-in) |
-|-------------------|----------------|
-| Refactoring / signature changes | Dead-code hunting |
-| Blast radius (ground truth) | Auditing all call sites of a common name |
-| Within-repo dependencies | Exploring unfamiliar code |
+| Precise rows | Name matches |
+|--------------|--------------|
+| Refactoring / signature changes | Dead-code checks |
+| Blast radius (ground truth) | Call sites the resolver could not pin |
 
 **Empty precise ≠ "no callers"** — it means "no *resolvable* callers."
-Before concluding a symbol is unused, always retry with `fuzzy=true`.
 
 ## Before an edit
 
@@ -139,7 +137,5 @@ explore(symbol)                       ← source, callers/callees, depth-2 blast
          └ several repos indexed? cross_repo_deps(repo)                  [Rule 9]
 ```
 
-`get_compass(module)` adds the module's compass guide and
-`search("<symbol>", scope="memory")` the memories about it; reach for them
-when the area has compass or memory coverage and `explore` left the "why"
-open.
+`search("<symbol>", scope="memory")` adds the memories about it; reach for them
+when `explore` left the "why" open.

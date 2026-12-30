@@ -27,14 +27,6 @@ const CMD_TIMEOUT: Duration = Duration::from_secs(120);
 const SCHEMA: &str = "cairn-rust-golden-cli/1";
 const CAPTURE_TRANSCRIPT: &str =
     r#"[{"role": "user", "content": "learned to run the golden capture"}]"#;
-const GOLDEN_TASKS: [&str; 6] = [
-    "golden-catalog",
-    "golden-claim",
-    "golden-complete",
-    "golden-revise",
-    "golden-drop",
-    "golden-done",
-];
 const MEMORY_SEEDS: [&str; 6] = [
     "memory/raw/golden-raw-pair-one",
     "memory/raw/golden-raw-pair-two",
@@ -109,14 +101,6 @@ const COMMANDS: &[&[&str]] = &[
     &["impact", "--json", "search_symbols"],
     &["deps", "--json", "cairn"],
     &["tree", "cairn"],
-    &[
-        "pack",
-        "--json",
-        "--task",
-        "parse dispatch",
-        "--budget",
-        "512",
-    ],
     &["knowledge", "list", "--json"],
     &["search", "--scope", "docs", "--json", "golden capture"],
     &["knowledge", "islands", "--json"],
@@ -136,40 +120,7 @@ const COMMANDS: &[&[&str]] = &[
         "2",
         "golden reflect",
     ],
-    &["compass", "list"],
     &["search", "--scope", "docs", "golden capture"],
-    &["task", "list"],
-    &["task", "list", "--status", "pending"],
-    &["task", "list", "--status", "failed"],
-    &["task", "show", "golden-catalog"],
-    &["task", "show", "golden-done"],
-    &["task", "show", "no-such-task"],
-    &["task", "claim", "golden-claim"],
-    &["task", "claim", "golden-claim", "--as", "alice"],
-    &["task", "claim", "no-such-task"],
-    &[
-        "task",
-        "complete",
-        "golden-complete",
-        "--result",
-        r#"[{"module": "src/cairn/llm", "title": "Task queue"}]"#,
-    ],
-    &[
-        "task",
-        "complete",
-        "golden-revise",
-        "--result",
-        "See `no/such/file.py`.",
-    ],
-    &["task", "drop", "golden-drop"],
-    &["wiki", "generate"],
-    &["wiki", "generate", "--dry-run"],
-    &["wiki", "generate", "--llm"],
-    &["wiki", "generate", "--llm", "--dry-run"],
-    &["wiki", "status"],
-    &["wiki", "status", "--repo", "cairn"],
-    &["wiki", "retry"],
-    &["wiki", "enrich", "--all"],
     &["status"],
     &["version"],
     &["metrics"],
@@ -179,7 +130,7 @@ const COMMANDS: &[&[&str]] = &[
     &["metrics", "--contention"],
     &["metrics", "--tasks"],
     &["sync"],
-    // The mutating graph-analytics legs (dataflow build, embed) run last so the lookups keep pinned rows.
+    // The mutating embed leg runs late so the earlier reads keep pinned rows.
     &["grep", "--json", "DEFAULT_DB_PATH"],
     &["grep", "def resolve_store"],
     &["grep", "-i", "--json", "resolve_store"],
@@ -221,10 +172,6 @@ const COMMANDS: &[&[&str]] = &[
     &["blast", "--format", "mermaid"],
     &["blast", "--format", "json"],
     &["blast", "--base", "origin/main"],
-    &["dataflow", "lookup", "A"],
-    &["dataflow", "lookup", "--json", "Ae"],
-    &["dataflow", "lookup", "no_such_symbol"],
-    &["dataflow", "build", "--max-symbols", "3"],
     &["embed", "--limit", "5"],
     &["validate"],
     &["validate-paths"],
@@ -275,72 +222,32 @@ const COMMANDS: &[&[&str]] = &[
     &["memory", "embed"],
     &["memory", "batch-critic"],
     &["memory", "consolidate"],
-    // The read-only `compass gaps` relies on the preceding --use-llm leg leaving compass/ as seeded.
-    &["compass", "generate", "--dry-run", "src/cairn/graph"],
-    &["compass", "generate", "--dry-run", "cairn/graph"],
-    &["compass", "generate", "src/cairn/graph"],
-    &[
-        "compass",
-        "generate",
-        "--use-llm",
-        "--dry-run",
-        "src/cairn/graph",
-    ],
-    &["compass", "generate", "--use-llm", "src/cairn/graph"],
-    &["compass", "gaps"],
-    &["compass", "flow", "--dry-run", "build_pack"],
-    &["compass", "flow", "build_pack"],
-    &[
-        "compass",
-        "flow",
-        "--as-workflow",
-        "--max-steps",
-        "5",
-        "build_pack",
-    ],
-    &["compass", "flow", "main"],
-    &["compass", "flow", "NoSuchSymbol"],
-    &["compass", "flow", "--use-llm", "--dry-run", "build_pack"],
-    &["compass", "flow", "--use-llm", "build_pack"],
-    &["compass", "flow-gaps", "--min-edges", "15"],
-    &[
-        "compass",
-        "flow-gaps",
-        "--generate",
-        "--dry-run",
-        "--min-edges",
-        "15",
-        "--limit",
-        "2",
-    ],
-    &[
-        "compass",
-        "flow-gaps",
-        "--generate",
-        "--limit",
-        "1",
-        "--min-edges",
-        "25",
-    ],
-    &["search", "--all-stores", "--scope", "code", "resolve_store"],
-    &[
-        "search",
-        "--all-stores",
-        "--scope",
-        "code",
-        "--json",
-        "resolve_store",
-    ],
     &["context", "src/cairn/paths.py"],
     &["context", "rust/crates/cairn-build/src/builder.rs"],
-    &["review"],
-    &["review", "--gate"],
-    &["review", "--base", "x", "--pre-submit"],
-    &["review", "--base", "main"],
-    &["review", "--base", "main", "--format", "markdown"],
-    &["review", "--base", "origin/main"],
-    &["review", "--pre-submit"],
-    &["review", "--pre-submit", "--gate"],
+];
+
+/// One form per removed command, and per removed option and command; kept apart so none derives a help case.
+const REMOVED_NAMES: &[&[&str]] = &[
+    &["compass"],
+    &["compass", "flow"],
+    &["wiki", "generate", "--help"],
+    &["wiki", "status", "--help"],
+    &["wiki", "retry", "--help"],
+    &["wiki", "export"],
+    &["wiki", "enrich"],
+    &["task"],
+    &["dataflow"],
+    &["pack"],
+    &["review", "--pre-submit", "--help"],
+    &["callers", "--fuzzy"],
+    &["callees", "--fuzzy"],
+    &["impact", "--fuzzy"],
+    &["path", "--fuzzy"],
+    &["blast", "--fuzzy"],
+    &["search", "--all-stores"],
+    &["impact", "--guard"],
+    &["impact", "--threshold"],
+    &["skill", "generate", "--polish"],
 ];
 
 static ANSI_RE: LazyLock<Regex> =
@@ -470,9 +377,6 @@ fn prepare_store(scratch: &Path) -> Result<(), Halt> {
         &scratch.join("corpus").join(".git"),
         "gitdir: pinned-parity-corpus\n",
     )?;
-    for task_id in GOLDEN_TASKS {
-        seed_task(scratch, task_id)?;
-    }
     seed_wiki(scratch)?;
     seed_telemetry(scratch)?;
     seed_knowledge_extras(scratch)?;
@@ -560,20 +464,9 @@ fn wiki_row(page_id: &str, task_id: &str) -> Value {
     })
 }
 
-/// Reset leg-created wiki state, then seed a promoted, a failed and a dropped page plus a Notes report.
+/// Seed a promoted, a failed and a dropped wiki page plus a Notes report, as leftover files.
 fn seed_wiki(scratch: &Path) -> Result<(), Halt> {
     let knowledge = scratch.join(".knowledge");
-    remove_tree(&knowledge.join("reports"));
-    if let Ok(entries) = fs::read_dir(knowledge.join("_tasks")) {
-        for entry in entries.flatten() {
-            if !entry.file_name().to_string_lossy().starts_with("golden") {
-                remove_file(&entry.path())?;
-            }
-        }
-    }
-    for task_id in ["golden-page", "golden-failed", "golden-wdrop"] {
-        seed_task(scratch, task_id)?;
-    }
     write_seed(scratch, "wiki/pages/cairn/overview")?;
     write_seed(scratch, "reports/architecture/corpus")?;
     let manifest = json!({
@@ -710,34 +603,6 @@ fn reset_hooks_workspace(scratch: &Path, installed: bool) -> Result<(), Halt> {
     Ok(())
 }
 
-fn seed_compass_reset(scratch: &Path) -> Result<(), Halt> {
-    let compass = scratch.join(".knowledge").join("compass");
-    remove_tree(&compass);
-    Ok(parity::copy_tree(
-        &pinned_self().join("bundle").join("compass"),
-        &compass,
-    )?)
-}
-
-/// (Re)write a frozen fixed-id Task concept and its frozen result, dropping its claim marker.
-fn seed_task(scratch: &Path, task_id: &str) -> Result<(), Halt> {
-    write_seed(scratch, &format!("_tasks/{task_id}"))?;
-    remove_file(
-        &scratch
-            .join(".knowledge")
-            .join("_tasks")
-            .join(format!("{task_id}.claim")),
-    )?;
-    if seeds_dir()
-        .join("_tasks")
-        .join(format!("{task_id}.result.md"))
-        .is_file()
-    {
-        write_seed(scratch, &format!("_tasks/{task_id}.result"))?;
-    }
-    Ok(())
-}
-
 /// Re-materialize the pinned store with a git marker and one drifted indexed file.
 fn seed_sync_drift(scratch: &Path) -> Result<(), Halt> {
     let workspace = scratch.join("corpus");
@@ -779,15 +644,15 @@ fn git(workspace: &Path, args: &[&str]) -> Result<(), Halt> {
     .into())
 }
 
-/// Fresh pinned store + corpus (knowledge untouched) committed as a git repo, then a deletion and a rename.
-fn seed_git_corpus(scratch: &Path, init: &[&str]) -> Result<PathBuf, Halt> {
+/// Blast legs' corpus: a fresh pinned store and a git repo carrying one deletion and one rename.
+fn seed_blast_drift(scratch: &Path) -> Result<(), Halt> {
     let workspace = scratch.join("corpus");
     remove_tree(&workspace);
     remove_db(scratch)?;
     let pinned = pinned_self();
     parity::copy_file(&pinned.join(DB_NAME), &scratch.join(DB_NAME))?;
     parity::copy_tree(&pinned.join("corpus"), &workspace)?;
-    git(&workspace, init)?;
+    git(&workspace, &["init", "-q"])?;
     git(&workspace, &["config", "user.email", "golden@example.com"])?;
     git(&workspace, &["config", "user.name", "golden"])?;
     git(&workspace, &["add", "-A"])?;
@@ -800,23 +665,7 @@ fn seed_git_corpus(scratch: &Path, init: &[&str]) -> Result<PathBuf, Halt> {
             ".github/scripts/bench_compare.py",
             ".github/scripts/bench_compare_renamed.py",
         ],
-    )?;
-    Ok(workspace)
-}
-
-/// Blast legs' corpus: a git repo carrying one deletion and one rename.
-fn seed_blast_drift(scratch: &Path) -> Result<(), Halt> {
-    seed_git_corpus(scratch, &["init", "-q"]).map(drop)
-}
-
-/// Review legs' corpus: HEAD one commit ahead of main with a deletion, a rename and an edit.
-fn seed_review_drift(scratch: &Path) -> Result<(), Halt> {
-    let workspace = seed_git_corpus(scratch, &["init", "-q", "-b", "main"])?;
-    let target = workspace.join("src/cairn/paths.py");
-    let text = read_text(&target)?;
-    write_text(&target, &format!("{text}\n# golden edit\n"))?;
-    git(&workspace, &["add", "-A"])?;
-    git(&workspace, &["commit", "-qm", "feature"])
+    )
 }
 
 /// Register the corpus workspace (resolved path) with a copy of the store + bundle.
@@ -843,32 +692,11 @@ fn seed_registry(scratch: &Path) -> Result<(), Halt> {
     )
 }
 
-/// Review capture payloads: a resolved pattern-marker comment, an open comment, a malformed one.
-fn prepare_review_events(scratch: &Path) -> Result<PathBuf, Halt> {
-    let events = scratch.join("events");
-    mkdirs(&events)?;
-    write_text(
-        &events.join("resolved.json"),
-        r#"{"resolved": true, "file": "src/cairn/paths.py", "line": 10, "body": "Use resolve_store for the store paths cairn:pattern", "thread_url": "https://github.com/example/cairn/pull/42"}"#,
-    )?;
-    write_text(
-        &events.join("open.json"),
-        r#"{"resolved": false, "file": "src/cairn/paths.py", "line": null, "body": "Still open", "thread_url": "https://github.com/example/cairn/pull/43"}"#,
-    )?;
-    write_text(
-        &events.join("bad-payload.json"),
-        r#"{"resolved": "yes", "file": "src/cairn/paths.py", "line": null, "body": "bogus", "thread_url": ""}"#,
-    )?;
-    Ok(events)
-}
-
 // --- per-leg overrides ----------------------------------------------------------
 
 /// State a mutating leg restores before it runs.
 #[derive(Clone, Copy)]
 enum Reseed {
-    Task(&'static str),
-    Wiki,
     HooksFresh,
     HooksInstalled,
     SyncDrift,
@@ -878,9 +706,7 @@ enum Reseed {
     RestorePinned,
     WorkflowSync,
     MemoryReset,
-    CompassReset,
     Registry,
-    ReviewDrift,
     /// The quality legs see answered searches; `metrics --json` keeps the base rows.
     SearchCalls(bool),
 }
@@ -888,14 +714,6 @@ enum Reseed {
 impl Reseed {
     fn keyed(key: &[&str]) -> Option<Self> {
         Some(match key {
-            ["task", "claim", "golden-claim"] => Self::Task("golden-claim"),
-            ["task", "complete", "golden-complete"] => Self::Task("golden-complete"),
-            ["task", "complete", "golden-revise"] => Self::Task("golden-revise"),
-            ["task", "drop", "golden-drop"] => Self::Task("golden-drop"),
-            ["wiki", "generate"]
-            | ["wiki", "generate", "--llm"]
-            | ["wiki", "retry"]
-            | ["wiki", "enrich", "--all"] => Self::Wiki,
             ["hooks", "install", "--workspace"] => Self::HooksFresh,
             ["hooks", "uninstall", "--workspace"] => Self::HooksInstalled,
             ["sync", "--workspace"] => Self::SyncDrift,
@@ -907,11 +725,9 @@ impl Reseed {
             [
                 "memory",
                 "reflect" | "evolve" | "capture" | "embed" | "batch-critic" | "consolidate",
-            ]
-            | ["review", "--capture-event"] => Self::MemoryReset,
-            ["compass", "generate" | "flow" | "flow-gaps"] => Self::CompassReset,
-            ["search", "--all-stores"] => Self::Registry,
-            ["review", "--base" | "--pre-submit"] => Self::ReviewDrift,
+            ] => Self::MemoryReset,
+            // It measures the registered workspace's store folder.
+            ["uninstall", "--dry-run", "--graph-only"] => Self::Registry,
             ["metrics"] | ["metrics", "--quality"] => Self::SearchCalls(true),
             ["metrics", "--json"] => Self::SearchCalls(false),
             _ => return None,
@@ -931,8 +747,6 @@ impl Reseed {
 
     fn apply(self, scratch: &Path) -> Result<(), Halt> {
         match self {
-            Self::Task(task_id) => seed_task(scratch, task_id),
-            Self::Wiki => seed_wiki(scratch),
             Self::HooksFresh => reset_hooks_workspace(scratch, false),
             Self::HooksInstalled => reset_hooks_workspace(scratch, true),
             Self::SyncDrift => seed_sync_drift(scratch),
@@ -942,9 +756,7 @@ impl Reseed {
             Self::RestorePinned => restore_pinned(scratch),
             Self::WorkflowSync => seed_workflow_sync(scratch),
             Self::MemoryReset => seed_memory_reset(scratch),
-            Self::CompassReset => seed_compass_reset(scratch),
             Self::Registry => seed_registry(scratch),
-            Self::ReviewDrift => seed_review_drift(scratch),
             Self::SearchCalls(present) => seed_search_calls(scratch, present),
         }
     }
@@ -960,7 +772,6 @@ fn stdin_override(words: &[&str]) -> Option<&'static str> {
 /// The full ordered case list: the fixed COMMANDS plus the scratch-pathed legs.
 fn golden_commands(scratch: &Path) -> Result<Vec<Vec<String>>, Halt> {
     let path = |path: PathBuf| path.to_string_lossy().into_owned();
-    let events = prepare_review_events(scratch)?;
     let hooks_ws = prepare_hooks_workspace(scratch)?;
     let empty_knowledge = scratch.join("empty-knowledge");
     mkdirs(&empty_knowledge)?;
@@ -983,13 +794,6 @@ fn golden_commands(scratch: &Path) -> Result<Vec<Vec<String>>, Halt> {
             "install".into(),
             "--workspace".into(),
             path(hooks_ws.join("empty")),
-        ],
-        vec![
-            "wiki".into(),
-            "export".into(),
-            "--dir".into(),
-            path(scratch.join("export")),
-            "--force".into(),
         ],
         vec!["status".into(), "--knowledge".into(), path(empty_knowledge)],
         vec![
@@ -1027,27 +831,17 @@ fn golden_commands(scratch: &Path) -> Result<Vec<Vec<String>>, Halt> {
             "--out".into(),
             path(scratch.join("export").join("bundle.tar.gz")),
         ],
-        vec![
-            "review".into(),
-            "--capture-event".into(),
-            path(events.join("resolved.json")),
-        ],
-        vec![
-            "review".into(),
-            "--capture-event".into(),
-            path(events.join("open.json")),
-        ],
-        vec![
-            "review".into(),
-            "--capture-event".into(),
-            path(events.join("bad-payload.json")),
-        ],
     ];
     Ok(COMMANDS
         .iter()
         .map(|cmd| cmd.iter().map(|word| (*word).to_string()).collect())
         .chain(scratch_legs)
         .chain(help_commands())
+        .chain(
+            REMOVED_NAMES
+                .iter()
+                .map(|cmd| cmd.iter().map(|word| (*word).to_string()).collect()),
+        )
         .collect())
 }
 
@@ -1060,6 +854,10 @@ fn help_commands() -> Vec<Vec<String>> {
         if let Some(first) = cmd.first().filter(|word| !word.starts_with('-'))
             && !subs.contains(first)
         {
+            // No `wiki` form has a behaviour case; its help is listed ahead of `status`.
+            if *first == "status" {
+                subs.push("wiki");
+            }
             subs.push(*first);
         }
     }
@@ -1080,13 +878,13 @@ fn cli_env(scratch: &Path, workspace: &Path) -> Result<Env, Halt> {
     let userhome = scratch.join("userhome");
     mkdirs(&userhome)?;
     let pins: [(&str, OsString); 6] = [
-        // Pack costs are contracted on the heuristic tokenizer: no cached tokenizer can take over.
+        // No locally cached model may take over from the pinned backend.
         (
             "CAIRN_EMBED_LOCAL_MODEL",
             "cairn-golden-no-such-model".into(),
         ),
         ("CAIRN_TELEMETRY", "off".into()),
-        // memory capture takes the deterministic queue path, not a machine-local agent CLI.
+        // memory capture takes the deterministic skip path, not a machine-local agent CLI.
         ("CAIRN_LLM_BACKEND", "".into()),
         // Agent-config probes read $HOME; a scratch home makes every machine a bare runner.
         ("HOME", userhome.into()),

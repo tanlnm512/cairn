@@ -1,7 +1,6 @@
 //! Graph read commands: def, callers, callees, impact, deps, tree, path.
 
 use super::args::{CalleesArgs, CallersArgs, DefArgs, DepsArgs, ImpactArgs, PathArgs, TreeArgs};
-use super::dataflow_viz::{dataflow_json, missing_dataflow_message, print_dataflow};
 use super::shared::{
     TRAVERSAL_MAX_DEPTH, command_error, conn_store_workspace, fmt_int, fresh_or_exit,
     namespace_table, negative_answer, refresh_flag, shorten, usage_error,
@@ -179,7 +178,7 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
-    let precision = match precision_or_exit(&conn, args.fuzzy, args.strict) {
+    let precision = match precision_or_exit(&conn, args.strict) {
         Ok(precision) => precision,
         Err(code) => return code,
     };
@@ -273,13 +272,9 @@ fn print_older_index_note(conn: &Connection, symbol: &str) {
 }
 
 /// Stderr notices shared by the neighbor commands: staleness, the result cap, and with `fallback` the fuzzy fallback of a non-empty result.
-fn precision_or_exit(
-    conn: &rusqlite::Connection,
-    fuzzy: bool,
-    strict: bool,
-) -> Result<Precision, ExitCode> {
+fn precision_or_exit(conn: &rusqlite::Connection, strict: bool) -> Result<Precision, ExitCode> {
     if !strict {
-        return Ok(fuzzy.into());
+        return Ok(Precision::Precise);
     }
     if cairn_query::graph::strict_ready(conn) {
         return Ok(Precision::Strict);
@@ -314,8 +309,7 @@ pub(super) fn callees(args: CalleesArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
-    let data = match cairn_query::tools_nav::callees_data(&conn, &args.symbol, args.fuzzy, 200, "")
-    {
+    let data = match cairn_query::tools_nav::callees_data(&conn, &args.symbol, false, 200, "") {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
@@ -377,7 +371,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         Ok(conn) => conn,
         Err(code) => return code,
     };
-    let precision = match precision_or_exit(&conn, args.fuzzy, args.strict) {
+    let precision = match precision_or_exit(&conn, args.strict) {
         Ok(precision) => precision,
         Err(code) => return code,
     };
@@ -455,20 +449,9 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         .collect();
     let total = shown.len();
     let empty = result.impacted.is_empty() && inferred.is_empty();
-    let collision = args.guard && !result.cycles.is_empty() && total > args.threshold;
-    let fallback = if collision {
-        match cairn_build::dataflow::get_dataflow(&conn, &args.symbol) {
-            Ok(row) => row,
-            Err(message) => return command_error(&message),
-        }
-    } else {
-        None
-    };
     if args.as_json {
         let mut object = Map::new();
-        if !collision {
-            object.insert("impacted".into(), Value::Array(impacted));
-        }
+        object.insert("impacted".into(), Value::Array(impacted));
         object.insert("cycles".into(), Value::Array(cycles));
         object.insert("total".into(), Value::from(total as i64));
         if tests_excluded > 0 {
@@ -498,16 +481,6 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         if !inferred.is_empty() {
             object.insert("inferred".into(), inferred_impact_json(&inferred));
         }
-        if args.guard {
-            let mut guard = Map::new();
-            guard.insert("collision".into(), Value::from(collision));
-            guard.insert("threshold".into(), Value::from(args.threshold as i64));
-            if collision {
-                let dataflow = fallback.as_ref().map_or(Value::Null, dataflow_json);
-                guard.insert("dataflow".into(), dataflow);
-            }
-            object.insert("guard".into(), Value::Object(guard));
-        }
         if let Some(knowledge) = knowledge_json(&entries) {
             object.insert("knowledge".into(), knowledge);
         }
@@ -515,18 +488,6 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         if empty {
             return negative_answer();
         }
-        return ExitCode::SUCCESS;
-    }
-    if collision {
-        print_collision_warning(
-            &conn,
-            &args.symbol,
-            total,
-            &result.cycles,
-            fallback.as_ref(),
-        );
-        print_impact_section(&inferred);
-        print_knowledge_section(&entries);
         return ExitCode::SUCCESS;
     }
     if let Some(note) = substring_seed_note(&args.symbol, &result.substring_seeds) {
@@ -715,40 +676,6 @@ fn impact_caps(conn: &Connection, symbol: &str, total: usize) -> Vec<String> {
     caps
 }
 
-fn print_collision_warning(
-    conn: &Connection,
-    symbol: &str,
-    total: usize,
-    cycles: &[(String, i64)],
-    fallback: Option<&cairn_build::dataflow::DataflowRow>,
-) {
-    let shown: Vec<String> = cycles
-        .iter()
-        .take(8)
-        .map(|(s, _)| format!("'{s}'"))
-        .collect();
-    let more = if cycles.len() > 8 {
-        format!(" ... and {} more", cycles.len() - 8)
-    } else {
-        String::new()
-    };
-    println!(
-        "Warning: {symbol}: impact reports {} impacted symbols, but the traversal passed \
-         through common/colliding names [{}]{more} -- this reads as a name-collision \
-         artifact, not real coupling (Golden Rule 6). Not printing the raw dump.",
-        fmt_int(total as i64),
-        shown.join(", ")
-    );
-    println!("\nFalling back to the precomputed dataflow index:");
-    match fallback {
-        Some(row) => print_dataflow(row),
-        None => println!(
-            "{} Or re-run with a more specific qualified name.",
-            missing_dataflow_message(conn, symbol)
-        ),
-    }
-}
-
 /// deps handler.
 pub(super) fn deps(args: DepsArgs) -> ExitCode {
     let db = db_arg(&args.db);
@@ -928,7 +855,7 @@ pub(super) fn path(args: PathArgs) -> ExitCode {
         &conn,
         &from_ids,
         &to_ids,
-        args.fuzzy,
+        false,
         effective_depth,
         limit + 1,
     ) {

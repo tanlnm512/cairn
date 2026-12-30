@@ -1,0 +1,1640 @@
+[
+  {
+    "file": "collision.json",
+    "call": "impact resolve --json",
+    "keys": [
+      "cycles",
+      "cycles.[]",
+      "cycles.[].depth",
+      "cycles.[].symbol",
+      "impacted",
+      "impacted.[]",
+      "impacted.[].depth",
+      "impacted.[].file",
+      "impacted.[].repo",
+      "impacted.[].symbol",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "collision.json",
+    "call": "impact resolve --strict --json",
+    "keys": [
+      "cycles",
+      "cycles.[]",
+      "cycles.[].depth",
+      "cycles.[].symbol",
+      "impacted",
+      "impacted.[]",
+      "impacted.[].depth",
+      "impacted.[].file",
+      "impacted.[].repo",
+      "impacted.[].symbol",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "collision.json",
+    "call": "impact resolve --json",
+    "keys": [
+      "cycles",
+      "cycles.[]",
+      "cycles.[].depth",
+      "cycles.[].symbol",
+      "impacted",
+      "impacted.[]",
+      "impacted.[].depth",
+      "impacted.[].file",
+      "impacted.[].repo",
+      "impacted.[].symbol",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "collision.json",
+    "call": "impact resolve --strict --json",
+    "keys": [
+      "cycles",
+      "cycles.[]",
+      "cycles.[].depth",
+      "cycles.[].symbol",
+      "impacted",
+      "impacted.[]",
+      "impacted.[].depth",
+      "impacted.[].file",
+      "impacted.[].repo",
+      "impacted.[].symbol",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/editor/symbol?name=refund_card",
+    "keys": [
+      "blast_radius",
+      "blast_radius.depth",
+      "blast_radius.symbols",
+      "blast_radius.symbols.[]",
+      "blast_radius.symbols.[].depth",
+      "blast_radius.symbols.[].file",
+      "blast_radius.symbols.[].repo",
+      "blast_radius.symbols.[].symbol",
+      "blast_radius.total",
+      "blast_radius.truncated",
+      "callees",
+      "callees.count",
+      "callers",
+      "callers.count",
+      "file",
+      "found",
+      "kind",
+      "qualified_name",
+      "symbol"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/editor/status",
+    "keys": [
+      "files",
+      "indexed",
+      "indexed_at",
+      "symbols"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/graph/candidates?name=save",
+    "keys": [
+      "matches",
+      "matches.[]",
+      "matches.[].file",
+      "matches.[].kind",
+      "matches.[].name",
+      "matches.[].repo_id",
+      "truncated"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/graph/neighbors?name=refund_card",
+    "keys": [
+      "edges",
+      "edges.[]",
+      "edges.[].kind",
+      "edges.[].source",
+      "edges.[].target",
+      "metadata",
+      "metadata.edge_count",
+      "metadata.node_count",
+      "metadata.requested",
+      "metadata.requested.[]",
+      "metadata.scope",
+      "metadata.truncated",
+      "nodes",
+      "nodes.[]",
+      "nodes.[].file",
+      "nodes.[].id",
+      "nodes.[].kind",
+      "nodes.[].repo"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/history.json",
+    "keys": [
+      "[]",
+      "[].args_summary",
+      "[].duration_ms",
+      "[].error_message",
+      "[].est_req_tokens",
+      "[].est_resp_tokens",
+      "[].id",
+      "[].invoked_at",
+      "[].req_chars",
+      "[].resp_chars",
+      "[].session_id",
+      "[].source",
+      "[].status",
+      "[].tool_name"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/tokens.json",
+    "keys": [
+      "[]",
+      "[].calls",
+      "[].est_req_tokens",
+      "[].est_resp_tokens",
+      "[].mean_tokens",
+      "[].tool_name",
+      "[].total_tokens",
+      "[].truncated_calls",
+      "[].truncated_chars"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/editor/file?path=shop/payments.py",
+    "keys": [
+      "compass",
+      "compass.body",
+      "compass.found",
+      "compass.title",
+      "memories",
+      "memories.[]",
+      "memories.[].body",
+      "memories.[].id",
+      "memories.[].title",
+      "memories.[].type",
+      "module",
+      "path"
+    ]
+  },
+  {
+    "file": "dashboard.json",
+    "call": "/editor/file?path=web/order-client.ts",
+    "keys": [
+      "compass",
+      "compass.body",
+      "compass.found",
+      "compass.title",
+      "memories",
+      "module",
+      "path"
+    ]
+  },
+  {
+    "file": "generate-flow.json",
+    "call": "generate_flow {\"entry\":\"cancel_order\",\"as_workflow\":true}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "generate-flow.json",
+    "call": "generate_flow {\"entry\":\"cancel_order\",\"as_workflow\":true}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "generate-flow.json",
+    "call": "record_memory {\"type\":\"decision\",\"title\":\"Refused\",\"body\":\"Refused.\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callers refund_card --json",
+    "keys": [
+      "[]",
+      "[].caller_id",
+      "[].caller_kind",
+      "[].caller_name",
+      "[].edge_column",
+      "[].edge_kind",
+      "[].edge_line",
+      "[].file_path",
+      "[].repo",
+      "[].resolution"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callees refund_card --json",
+    "keys": []
+  },
+  {
+    "file": "graph.json",
+    "call": "impact refund_card --json",
+    "keys": [
+      "cycles",
+      "impacted",
+      "impacted.[]",
+      "impacted.[].depth",
+      "impacted.[].file",
+      "impacted.[].repo",
+      "impacted.[].symbol",
+      "knowledge",
+      "knowledge.rows",
+      "knowledge.rows.[]",
+      "knowledge.rows.[].id",
+      "knowledge.rows.[].origin",
+      "knowledge.rows.[].target",
+      "knowledge.rows.[].target_kind",
+      "knowledge.rows.[].title",
+      "knowledge.rows.[].type",
+      "knowledge.total",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callers release_stock --json",
+    "keys": [
+      "[]",
+      "[].caller_id",
+      "[].caller_kind",
+      "[].caller_name",
+      "[].edge_column",
+      "[].edge_kind",
+      "[].edge_line",
+      "[].file_path",
+      "[].repo",
+      "[].resolution"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callees release_stock --json",
+    "keys": [
+      "[]",
+      "[].callee_kind",
+      "[].callee_name",
+      "[].edge_column",
+      "[].edge_kind",
+      "[].edge_line",
+      "[].file_path",
+      "[].repo",
+      "[].resolution",
+      "[].resolved"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "impact release_stock --json",
+    "keys": [
+      "cycles",
+      "impacted",
+      "impacted.[]",
+      "impacted.[].depth",
+      "impacted.[].file",
+      "impacted.[].repo",
+      "impacted.[].symbol",
+      "knowledge",
+      "knowledge.rows",
+      "knowledge.rows.[]",
+      "knowledge.rows.[].id",
+      "knowledge.rows.[].origin",
+      "knowledge.rows.[].target",
+      "knowledge.rows.[].target_kind",
+      "knowledge.rows.[].title",
+      "knowledge.rows.[].type",
+      "knowledge.total",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callers save --json",
+    "keys": [
+      "[]",
+      "[].caller_id",
+      "[].caller_kind",
+      "[].caller_name",
+      "[].edge_column",
+      "[].edge_kind",
+      "[].edge_line",
+      "[].file_path",
+      "[].repo",
+      "[].resolution"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callees save --json",
+    "keys": [
+      "[]",
+      "[].callee_kind",
+      "[].callee_name",
+      "[].edge_column",
+      "[].edge_kind",
+      "[].edge_line",
+      "[].file_path",
+      "[].repo",
+      "[].resolution",
+      "[].resolved"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "impact save --json",
+    "keys": [
+      "cycles",
+      "impacted",
+      "knowledge",
+      "knowledge.rows",
+      "knowledge.rows.[]",
+      "knowledge.rows.[].id",
+      "knowledge.rows.[].origin",
+      "knowledge.rows.[].target",
+      "knowledge.rows.[].target_kind",
+      "knowledge.rows.[].title",
+      "knowledge.rows.[].type",
+      "knowledge.total",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callers persist --json",
+    "keys": [
+      "[]",
+      "[].caller_id",
+      "[].caller_kind",
+      "[].caller_name",
+      "[].edge_column",
+      "[].edge_kind",
+      "[].edge_line",
+      "[].file_path",
+      "[].repo",
+      "[].resolution"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callees persist --json",
+    "keys": [
+      "[]",
+      "[].callee_kind",
+      "[].callee_name",
+      "[].edge_column",
+      "[].edge_kind",
+      "[].edge_line",
+      "[].file_path",
+      "[].repo",
+      "[].resolution",
+      "[].resolved"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "impact persist --json",
+    "keys": [
+      "cycles",
+      "impacted",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "callers no_such_symbol --json",
+    "keys": []
+  },
+  {
+    "file": "graph.json",
+    "call": "callees no_such_symbol --json",
+    "keys": []
+  },
+  {
+    "file": "graph.json",
+    "call": "impact no_such_symbol --json",
+    "keys": [
+      "cycles",
+      "impacted",
+      "total",
+      "truncated"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "def refund_card --json",
+    "keys": [
+      "[]",
+      "[].column_end",
+      "[].column_start",
+      "[].docstring",
+      "[].file_id",
+      "[].file_path",
+      "[].id",
+      "[].kind",
+      "[].line_end",
+      "[].line_start",
+      "[].modifiers",
+      "[].name",
+      "[].qualified_name",
+      "[].repo"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "grep refund_card --json",
+    "keys": [
+      "dropped_groups",
+      "dropped_hits",
+      "groups",
+      "groups.[]",
+      "groups.[].hits",
+      "groups.[].hits.[]",
+      "groups.[].hits.[].column",
+      "groups.[].hits.[].line",
+      "groups.[].hits.[].text",
+      "groups.[].incoming",
+      "groups.[].kind",
+      "groups.[].path",
+      "groups.[].qualified_name",
+      "groups.[].repo",
+      "searched_files",
+      "truncated",
+      "unreadable_files"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "deps repo --json",
+    "keys": [
+      "dependencies",
+      "dependents"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "map --json",
+    "keys": [
+      "dropped_hotspots",
+      "hotspots",
+      "hotspots.[]",
+      "hotspots.[].incoming",
+      "hotspots.[].path",
+      "hotspots.[].qualified_name",
+      "hotspots.[].repo",
+      "repos",
+      "repos.[]",
+      "repos.[].clusters",
+      "repos.[].clusters.[]",
+      "repos.[].clusters.[].dropped_hubs",
+      "repos.[].clusters.[].edges",
+      "repos.[].clusters.[].files",
+      "repos.[].clusters.[].hubs",
+      "repos.[].clusters.[].hubs.[]",
+      "repos.[].clusters.[].hubs.[].incoming",
+      "repos.[].clusters.[].hubs.[].path",
+      "repos.[].clusters.[].hubs.[].qualified_name",
+      "repos.[].clusters.[].path",
+      "repos.[].clusters.[].symbols",
+      "repos.[].dropped_clusters",
+      "repos.[].repo"
+    ]
+  },
+  {
+    "file": "graph.json",
+    "call": "rationale --json",
+    "keys": []
+  },
+  {
+    "file": "graph.json",
+    "call": "blast --format json",
+    "keys": [
+      "areas",
+      "areas.[]",
+      "areas.[].name",
+      "areas.[].radius",
+      "areas.[].radius.[]",
+      "areas.[].radius.[].depends_on",
+      "areas.[].radius.[].depends_on.[]",
+      "areas.[].radius.[].depends_on_ids",
+      "areas.[].radius.[].depends_on_ids.[]",
+      "areas.[].radius.[].depth",
+      "areas.[].radius.[].file",
+      "areas.[].radius.[].repo",
+      "areas.[].radius.[].resolution",
+      "areas.[].radius.[].symbol",
+      "areas.[].radius.[].symbol_id",
+      "areas.[].seeds",
+      "areas.[].seeds.[]",
+      "areas.[].seeds.[].file_path",
+      "areas.[].seeds.[].hunks",
+      "areas.[].seeds.[].hunks.[]",
+      "areas.[].seeds.[].hunks.[].end",
+      "areas.[].seeds.[].hunks.[].start",
+      "areas.[].seeds.[].id",
+      "areas.[].seeds.[].kind",
+      "areas.[].seeds.[].line_end",
+      "areas.[].seeds.[].line_start",
+      "areas.[].seeds.[].name",
+      "areas.[].seeds.[].qualified_name",
+      "areas.[].seeds.[].repo",
+      "basis",
+      "basis.base",
+      "basis.kind",
+      "changed_files",
+      "changed_files.[]",
+      "changed_files.[].deleted",
+      "changed_files.[].hunks",
+      "changed_files.[].hunks.[]",
+      "changed_files.[].hunks.[].count",
+      "changed_files.[].hunks.[].end",
+      "changed_files.[].hunks.[].header",
+      "changed_files.[].hunks.[].start",
+      "changed_files.[].old_path",
+      "changed_files.[].path",
+      "changed_files.[].renamed",
+      "changed_files.[].repo",
+      "cycles",
+      "deleted_files",
+      "radius",
+      "radius.[]",
+      "radius.[].depends_on",
+      "radius.[].depends_on.[]",
+      "radius.[].depends_on_ids",
+      "radius.[].depends_on_ids.[]",
+      "radius.[].depth",
+      "radius.[].file",
+      "radius.[].repo",
+      "radius.[].resolution",
+      "radius.[].symbol",
+      "radius.[].symbol_id",
+      "seeds",
+      "seeds.[]",
+      "seeds.[].file_path",
+      "seeds.[].hunks",
+      "seeds.[].hunks.[]",
+      "seeds.[].hunks.[].end",
+      "seeds.[].hunks.[].start",
+      "seeds.[].id",
+      "seeds.[].kind",
+      "seeds.[].line_end",
+      "seeds.[].line_start",
+      "seeds.[].name",
+      "seeds.[].qualified_name",
+      "seeds.[].repo",
+      "stale_graph",
+      "truncated",
+      "unindexed_files"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge list --json",
+    "keys": [
+      "[]",
+      "[].concept_id",
+      "[].doc_status",
+      "[].doc_type",
+      "[].title"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge islands --json",
+    "keys": [
+      "[]",
+      "[].members",
+      "[].members.[]",
+      "[].task_id",
+      "[].task_status"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge related knowledge/spec/refund-policy --json",
+    "keys": [
+      "[]",
+      "[].created_at",
+      "[].direction",
+      "[].doc_id",
+      "[].kind",
+      "[].line",
+      "[].path",
+      "[].provenance",
+      "[].reason",
+      "[].ref",
+      "[].relation",
+      "[].target_kind",
+      "[].title"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge chain knowledge/spec/refund-policy --json",
+    "keys": [
+      "[]",
+      "[].concept_id",
+      "[].doc_status",
+      "[].relation",
+      "[].title"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge related knowledge/spec/cancel-window --json",
+    "keys": [
+      "[]",
+      "[].created_at",
+      "[].direction",
+      "[].doc_id",
+      "[].kind",
+      "[].line",
+      "[].path",
+      "[].provenance",
+      "[].reason",
+      "[].ref",
+      "[].relation",
+      "[].target_kind",
+      "[].title"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge chain knowledge/spec/cancel-window --json",
+    "keys": [
+      "[]",
+      "[].concept_id",
+      "[].doc_status",
+      "[].relation",
+      "[].title"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge related wiki/documents/returns --json",
+    "keys": [
+      "[]",
+      "[].created_at",
+      "[].direction",
+      "[].doc_id",
+      "[].kind",
+      "[].line",
+      "[].path",
+      "[].provenance",
+      "[].reason",
+      "[].ref",
+      "[].relation",
+      "[].target_kind",
+      "[].title"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge suggest --json",
+    "keys": [
+      "format",
+      "notice",
+      "pairs",
+      "pairs.[]",
+      "pairs.[].a",
+      "pairs.[].a.id",
+      "pairs.[].a.kind",
+      "pairs.[].a.text",
+      "pairs.[].a.title",
+      "pairs.[].b",
+      "pairs.[].b.id",
+      "pairs.[].b.kind",
+      "pairs.[].b.text",
+      "pairs.[].b.title",
+      "pairs.[].by",
+      "without_vectors"
+    ]
+  },
+  {
+    "file": "knowledge.json",
+    "call": "knowledge workflow trace Cancel an order --json",
+    "keys": [
+      "concept_id",
+      "doc_status",
+      "steps",
+      "steps.[]",
+      "steps.[].description",
+      "steps.[].file",
+      "steps.[].name",
+      "steps.[].symbol",
+      "title"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "find_definition {\"name\":\"refund_card\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callers {\"name\":\"refund_card\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callees {\"name\":\"refund_card\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "impact_analysis {\"name\":\"refund_card\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "explore {\"query\":\"refund_card\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "find_definition {\"name\":\"save\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callers {\"name\":\"save\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callees {\"name\":\"save\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "impact_analysis {\"name\":\"save\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "explore {\"query\":\"save\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "find_definition {\"name\":\"persist\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callers {\"name\":\"persist\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callees {\"name\":\"persist\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "impact_analysis {\"name\":\"persist\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "explore {\"query\":\"persist\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "find_definition {\"name\":\"no_such_symbol\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callers {\"name\":\"no_such_symbol\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callees {\"name\":\"no_such_symbol\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "impact_analysis {\"name\":\"no_such_symbol\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "explore {\"query\":\"no_such_symbol\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "get_callers {\"name\":\"refund_card\",\"compact\":true}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "explore {\"query\":\"cancel an order\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "path {\"from_pattern\":\"cancel_order\",\"to_pattern\":\"restock\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "trace_flow {\"entry\":\"cancel_order\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "trace_flow {\"story\":\"As a user I want to cancel an order\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "cross_repo_deps {\"repo\":\"repo\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "repo_map {}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "file_api {\"path\":\"shop/orders.py\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "visualize_graph {\"symbol\":\"cancel_order\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "search {\"query\":\"refund the card\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "search {\"query\":\"refund the card\",\"scope\":\"docs\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "wiki_read {\"page\":\"wiki/documents/returns\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "trace_workflow {\"ref\":\"cancel-an-order\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "knowledge_add {\"title\":\"Lockers\",\"body\":\"A locker keeps one parcel.\",\"doc_type\":\"spec\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "knowledge_status {\"doc_id\":\"knowledge/spec/store-hours\",\"new_status\":\"archived\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "record_memory {\"type\":\"decision\",\"title\":\"Agent note recorded here\",\"body\":\"Stock first.\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "record_memory {\"type\":\"flow\",\"title\":\"Cancel\",\"body\":\"As a user I want to cancel an order\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "mcp.json",
+    "call": "record_memory {\"type\":\"path\",\"title\":\"Where is the refund paid\",\"body\":\"refund_card\",\"tool\":\"explore\"}",
+    "keys": [
+      "result"
+    ]
+  },
+  {
+    "file": "reports.json",
+    "call": "metrics --json",
+    "keys": [
+      "[]",
+      "[].avg_ms",
+      "[].calls",
+      "[].errors",
+      "[].tool_name"
+    ]
+  },
+  {
+    "file": "reports.json",
+    "call": "knowledge islands --json",
+    "keys": [
+      "[]",
+      "[].members",
+      "[].members.[]",
+      "[].task_id",
+      "[].task_status"
+    ]
+  },
+  {
+    "file": "reports.json",
+    "call": "doctor --json",
+    "keys": [
+      "actions",
+      "checks",
+      "checks.[]",
+      "checks.[].detail",
+      "checks.[].hint",
+      "checks.[].name",
+      "checks.[].status",
+      "summary"
+    ]
+  },
+  {
+    "file": "reports.json",
+    "call": "report --json",
+    "keys": [
+      "config",
+      "config.embed_backend",
+      "config.read_only",
+      "config.telemetry",
+      "config.workers",
+      "doctor",
+      "doctor.[]",
+      "doctor.[].detail",
+      "doctor.[].hint",
+      "doctor.[].name",
+      "doctor.[].status",
+      "generated_at",
+      "recent_errors",
+      "recent_errors.events",
+      "recent_errors.tool_errors",
+      "resolution",
+      "resolution.python",
+      "resolution.python.ambiguous",
+      "resolution.python.ambiguous_pct",
+      "resolution.python.exact",
+      "resolution.python.exact_name_only",
+      "resolution.python.exact_pct",
+      "resolution.python.external",
+      "resolution.python.external_pct",
+      "resolution.python.total",
+      "resolution.python.unresolved",
+      "resolution.python.unresolved_pct",
+      "resolution.typescript",
+      "resolution.typescript.ambiguous",
+      "resolution.typescript.ambiguous_pct",
+      "resolution.typescript.exact",
+      "resolution.typescript.exact_name_only",
+      "resolution.typescript.exact_pct",
+      "resolution.typescript.external",
+      "resolution.typescript.external_pct",
+      "resolution.typescript.total",
+      "resolution.typescript.unresolved",
+      "resolution.typescript.unresolved_pct",
+      "versions",
+      "versions.cairn",
+      "versions.db_schema_user_version",
+      "versions.platform",
+      "versions.sqlite"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope all --json refund the card",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].boosted_by.[]",
+      "hits.[].boosted_by.[].id",
+      "hits.[].boosted_by.[].stance",
+      "hits.[].boosted_by.[].title",
+      "hits.[].excerpt",
+      "hits.[].file_path",
+      "hits.[].heading_path",
+      "hits.[].id",
+      "hits.[].kind",
+      "hits.[].layer",
+      "hits.[].line",
+      "hits.[].location",
+      "hits.[].name",
+      "hits.[].page_id",
+      "hits.[].qualified_name",
+      "hits.[].rank",
+      "hits.[].refs_verified",
+      "hits.[].repo",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].stance",
+      "hits.[].superseded",
+      "hits.[].tier",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope docs --json refund the card",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].heading_path",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].page_id",
+      "hits.[].rank",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope memory --json refund the card",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].rank",
+      "hits.[].refs_verified",
+      "hits.[].score",
+      "hits.[].stance",
+      "hits.[].superseded",
+      "hits.[].tier",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope code --json refund the card",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].boosted_by.[]",
+      "hits.[].boosted_by.[].id",
+      "hits.[].boosted_by.[].stance",
+      "hits.[].boosted_by.[].title",
+      "hits.[].excerpt",
+      "hits.[].file_path",
+      "hits.[].id",
+      "hits.[].kind",
+      "hits.[].layer",
+      "hits.[].line",
+      "hits.[].location",
+      "hits.[].name",
+      "hits.[].qualified_name",
+      "hits.[].rank",
+      "hits.[].repo",
+      "hits.[].score",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope all --json cancel an order",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].boosted_by.[]",
+      "hits.[].boosted_by.[].id",
+      "hits.[].boosted_by.[].stance",
+      "hits.[].boosted_by.[].title",
+      "hits.[].excerpt",
+      "hits.[].file_path",
+      "hits.[].heading_path",
+      "hits.[].id",
+      "hits.[].kind",
+      "hits.[].layer",
+      "hits.[].line",
+      "hits.[].location",
+      "hits.[].name",
+      "hits.[].page_id",
+      "hits.[].qualified_name",
+      "hits.[].rank",
+      "hits.[].refs_verified",
+      "hits.[].repo",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].stance",
+      "hits.[].superseded",
+      "hits.[].tier",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope docs --json cancel an order",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].heading_path",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].page_id",
+      "hits.[].rank",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope memory --json cancel an order",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].rank",
+      "hits.[].refs_verified",
+      "hits.[].score",
+      "hits.[].stance",
+      "hits.[].superseded",
+      "hits.[].tier",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope code --json cancel an order",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].boosted_by.[]",
+      "hits.[].boosted_by.[].id",
+      "hits.[].boosted_by.[].stance",
+      "hits.[].boosted_by.[].title",
+      "hits.[].excerpt",
+      "hits.[].file_path",
+      "hits.[].id",
+      "hits.[].kind",
+      "hits.[].layer",
+      "hits.[].line",
+      "hits.[].location",
+      "hits.[].name",
+      "hits.[].qualified_name",
+      "hits.[].rank",
+      "hits.[].repo",
+      "hits.[].score",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope all --json release the stock",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].boosted_by.[]",
+      "hits.[].boosted_by.[].id",
+      "hits.[].boosted_by.[].stance",
+      "hits.[].boosted_by.[].title",
+      "hits.[].excerpt",
+      "hits.[].file_path",
+      "hits.[].heading_path",
+      "hits.[].id",
+      "hits.[].kind",
+      "hits.[].layer",
+      "hits.[].line",
+      "hits.[].location",
+      "hits.[].name",
+      "hits.[].page_id",
+      "hits.[].qualified_name",
+      "hits.[].rank",
+      "hits.[].refs_verified",
+      "hits.[].repo",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].stance",
+      "hits.[].superseded",
+      "hits.[].tier",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope docs --json release the stock",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].heading_path",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].page_id",
+      "hits.[].rank",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope memory --json release the stock",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].rank",
+      "hits.[].refs_verified",
+      "hits.[].score",
+      "hits.[].stance",
+      "hits.[].superseded",
+      "hits.[].tier",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope code --json release the stock",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].boosted_by.[]",
+      "hits.[].boosted_by.[].id",
+      "hits.[].boosted_by.[].stance",
+      "hits.[].boosted_by.[].title",
+      "hits.[].excerpt",
+      "hits.[].file_path",
+      "hits.[].id",
+      "hits.[].kind",
+      "hits.[].layer",
+      "hits.[].line",
+      "hits.[].location",
+      "hits.[].name",
+      "hits.[].qualified_name",
+      "hits.[].rank",
+      "hits.[].repo",
+      "hits.[].score",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope all --json uncollected parcels",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].rank",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope docs --json uncollected parcels",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "hits.[]",
+      "hits.[].boosted_by",
+      "hits.[].excerpt",
+      "hits.[].id",
+      "hits.[].layer",
+      "hits.[].location",
+      "hits.[].rank",
+      "hits.[].score",
+      "hits.[].source",
+      "hits.[].title",
+      "hits.[].via",
+      "hits.[].via.[]",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope memory --json uncollected parcels",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "search.json",
+    "call": "search --scope code --json uncollected parcels",
+    "keys": [
+      "backend",
+      "cached",
+      "hits",
+      "mode",
+      "notes",
+      "notes.[]",
+      "query",
+      "scope"
+    ]
+  },
+  {
+    "file": "stories.json",
+    "call": "story As a user I want to cancel an order --json",
+    "keys": [
+      "candidates",
+      "candidates.[]",
+      "candidates.[].at",
+      "candidates.[].id",
+      "candidates.[].label",
+      "candidates.[].matched",
+      "candidates.[].matched.[]",
+      "candidates.[].score",
+      "criteria",
+      "entry",
+      "entry.at",
+      "entry.id",
+      "entry.label",
+      "entry.matched",
+      "entry.matched.[]",
+      "entry.picked",
+      "entry.score",
+      "exits",
+      "exits.[]",
+      "exits.[].at",
+      "exits.[].call",
+      "exits.[].count",
+      "exits.[].from",
+      "helpers",
+      "mermaid",
+      "steps",
+      "steps.[]",
+      "steps.[].depth",
+      "steps.[].file",
+      "steps.[].line",
+      "steps.[].n",
+      "steps.[].role",
+      "steps.[].symbol",
+      "story",
+      "story.criteria",
+      "story.title",
+      "truncated"
+    ]
+  },
+  {
+    "file": "stories.json",
+    "call": "term list --json",
+    "keys": [
+      "terms",
+      "terms.[]",
+      "terms.[].aliases",
+      "terms.[].code",
+      "terms.[].meaning",
+      "terms.[].term"
+    ]
+  }
+]

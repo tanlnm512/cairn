@@ -101,22 +101,22 @@
     <p class="eyebrow">Architecture · atlas</p>
     <h1>cairn, drawn</h1>
     <p class="lede">The HTML edition of the architecture docs: the text of architecture.md first, then every figure of architecture-diagrams.md drawn as an SVG. Read it top to bottom or jump in by zoom level below. The Mermaid sources and the files each figure was drawn from live in <a href="../architecture-diagrams.md">architecture-diagrams.md</a>.</p>
-<nav class="toc" aria-label="Contents"><div><h3>Spine</h3><ol><li><a href="#spine">architecture.md, in full</a></li></ol></div><div><h3>Orientation</h3><ol><li><a href="#context-surfaces">Cairn: three surfaces over one local store</a></li><li><a href="#context-externals">What the cairn binary talks to</a></li><li><a href="#crate-architecture">Eight crates, one direction of dependence</a></li></ol></div><div><h3>Data in</h3><ol><li><a href="#parser-architecture">Parser architecture</a></li><li><a href="#build-pipeline">A full build, lock to swap</a></li><li><a href="#resolver-tiers">How a reference gets its target</a></li><li><a href="#precise-vs-fuzzy">Precise versus fuzzy — what a query may follow</a></li><li><a href="#incremental-freshness">Keeping the graph fresh</a></li><li><a href="#scip-overlay">SCIP overlay — compiler-grade edges over tree-sitter</a></li><li><a href="#derived-indexes">Derived indexes — closure, dataflow, entry links</a></li></ol></div><div><h3>Data model</h3><ol><li><a href="#kg-store">Inside the .kg store</a></li><li><a href="#kg-knowledge-store">Knowledge, memory, derived and operational tables</a></li><li><a href="#on-disk-layout">Where cairn keeps its state</a></li><li><a href="#staged-swap">Staged build and atomic swap</a></li></ol></div><div><h3>Data out</h3><ol><li><a href="#query-layer-map">Query layer map — one core, three fronts</a></li><li><a href="#explore">explore: seven things in one answer</a></li><li><a href="#hybrid-retrieval">Hybrid retrieval: one search over every layer</a></li><li><a href="#embedding-backends">Embedding backend resolution</a></li><li><a href="#embedding-index-build">Embedding documents, knowledge and memories — cairn embed</a></li><li><a href="#lexical-ladder">Code search ladder — word_symbols</a></li><li><a href="#all-stores">One search across every registered store</a></li></ol></div><div><h3>Surfaces</h3><ol><li><a href="#daemon-lifecycle">Daemon lifecycle</a></li><li><a href="#connect-reuse">cairn connect — reuse, restart or start</a></li><li><a href="#mcp-call">One tools/call, end to end</a></li><li><a href="#write-gate">The write gate</a></li><li><a href="#agent-wiring">How coding agents get wired to cairn</a></li><li><a href="#dashboard">Dashboard: read-only by construction</a></li><li><a href="#context-pack">cairn pack — a token-budgeted context block</a></li></ol></div><div><h3>Knowledge</h3><ol><li><a href="#okf-bundle">The knowledge bundle and its indexes</a></li><li><a href="#memory-lifecycle">Memory lifecycle</a></li><li><a href="#knowledge-search">Searching the knowledge layers</a></li><li><a href="#critic-loop">The critic loop</a></li><li><a href="#wiki-lifecycle">Wiki page lifecycle</a></li><li><a href="#bundle-writers">Three more paths that write to the bundle</a></li></ol></div><div><h3>Operations</h3><ol><li><a href="#delivery-layers">From edit to main: three layers of gates</a></li><li><a href="#release">Shipping a release</a></li><li><a href="#config-knobs">Where configuration knobs land</a></li><li><a href="#tests-and-goldens">Tests, goldens and fixtures</a></li></ol></div></nav>
+<nav class="toc" aria-label="Contents"><div><h3>Spine</h3><ol><li><a href="#spine">architecture.md, in full</a></li></ol></div><div><h3>Orientation</h3><ol><li><a href="#context-surfaces">Cairn: three surfaces over one local store</a></li><li><a href="#context-externals">What the cairn binary talks to</a></li><li><a href="#crate-architecture">Eight crates, one direction of dependence</a></li></ol></div><div><h3>Data in</h3><ol><li><a href="#parser-architecture">Parser architecture</a></li><li><a href="#build-pipeline">A full build, lock to swap</a></li><li><a href="#resolver-tiers">How a reference gets its target</a></li><li><a href="#precise-vs-fuzzy">Precise versus name matches — what a query may follow</a></li><li><a href="#incremental-freshness">Keeping the graph fresh</a></li><li><a href="#scip-overlay">SCIP overlay — compiler-grade edges over tree-sitter</a></li><li><a href="#derived-indexes">Derived indexes — closure, entry links</a></li></ol></div><div><h3>Data model</h3><ol><li><a href="#kg-store">Inside the .kg store</a></li><li><a href="#kg-knowledge-store">Knowledge, memory, derived and operational tables</a></li><li><a href="#on-disk-layout">Where cairn keeps its state</a></li><li><a href="#staged-swap">Staged build and atomic swap</a></li></ol></div><div><h3>Data out</h3><ol><li><a href="#query-layer-map">Query layer map — one core, three fronts</a></li><li><a href="#explore">explore: seven things in one answer</a></li><li><a href="#hybrid-retrieval">Hybrid retrieval: one search over every layer</a></li><li><a href="#embedding-backends">Embedding backend resolution</a></li><li><a href="#embedding-index-build">Embedding documents, knowledge and memories — cairn embed</a></li><li><a href="#lexical-ladder">Code search ladder — word_symbols</a></li></ol></div><div><h3>Surfaces</h3><ol><li><a href="#daemon-lifecycle">Daemon lifecycle</a></li><li><a href="#connect-reuse">cairn connect — reuse, restart or start</a></li><li><a href="#mcp-call">One tools/call, end to end</a></li><li><a href="#write-gate">The write gate</a></li><li><a href="#agent-wiring">How coding agents get wired to cairn</a></li><li><a href="#dashboard">Dashboard: read-only by construction</a></li></ol></div><div><h3>Knowledge</h3><ol><li><a href="#okf-bundle">The knowledge bundle and its indexes</a></li><li><a href="#memory-lifecycle">Memory lifecycle</a></li><li><a href="#knowledge-search">Searching the knowledge layers</a></li><li><a href="#bundle-writers">Two more paths that write to the bundle</a></li></ol></div><div><h3>Operations</h3><ol><li><a href="#delivery-layers">From edit to main: three layers of gates</a></li><li><a href="#release">Shipping a release</a></li><li><a href="#config-knobs">Where configuration knobs land</a></li><li><a href="#tests-and-goldens">Tests, goldens and fixtures</a></li></ol></div></nav>
 <section id="spine">
 <p>Read this when you need the system shape: what the pieces are, where state lives, and which crate owns which job.</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme-architecture-dark.png">
-  <img src="readme-architecture.png" alt="cairn architecture: AI coding agents reach three surfaces — the MCP server over Streamable HTTP, the CLI and the dashboard — that share one local SQLite store; an LLM task queue runs off-path and writes only through a deterministic critic gate">
+  <img src="readme-architecture.png" alt="cairn architecture: AI coding agents reach three surfaces — the MCP server over Streamable HTTP, the CLI and the dashboard — that share one local SQLite store; an optional agent CLI runs off-path and extracts memory drafts that wait for the user to keep or drop them">
 </picture>
 <h2>What cairn is</h2>
-<p>Cairn is a local codebase-intelligence system for AI coding agents, shipped as one static <code>cairn</code> binary (PyPI <code>cairn-intel</code>, <code>scripts/install.sh</code>, <code>cargo binstall</code>, <code>cargo install</code>, or a release tarball). It parses a workspace into a SQLite symbol/call graph, searches code by words, and keeps durable knowledge (documents, memories, compass/wiki guides) in an Open Knowledge Format (OKF) bundle that is also searched by meaning. Everything is local; no LLM is called in-process — LLM-quality synthesis runs through a decoupled task queue. The platform direction is recorded in <a href="../adr/0001-ai-platform-architecture.md">ADR 0001</a>.</p>
+<p>Cairn is a local codebase-intelligence system for AI coding agents, shipped as one static <code>cairn</code> binary (PyPI <code>cairn-intel</code>, <code>scripts/install.sh</code>, <code>cargo binstall</code>, <code>cargo install</code>, or a release tarball). It parses a workspace into a SQLite symbol/call graph, searches code by words, and keeps durable knowledge (documents, memories) in an Open Knowledge Format (OKF) bundle that is also searched by meaning. Everything is local; no LLM is called in-process — only <code>cairn memory capture</code> drives an outside agent CLI, and the drafts it extracts wait for your review. The platform direction is recorded in <a href="../adr/0001-ai-platform-architecture.md">ADR 0001</a>.</p>
 <h2>The three tiers</h2>
 <h3>Surfaces — how agents and humans reach cairn</h3>
 <div class="table-scroll">
 <table>
 <thead><tr><th>Surface</th><th>Crate</th><th>Facts</th></tr></thead>
 <tbody>
-<tr><td>MCP server</td><td><code>cairn-daemon</code></td><td>Streamable HTTP daemon on <code>:9876</code> (one shared process, read-write default; <code>cairn connect</code> ensures it is running); exactly 19 tools; bearer-key middleware on non-loopback binds; <code>/healthz</code> payload consumed by the connect reuse-guard</td></tr>
+<tr><td>MCP server</td><td><code>cairn-daemon</code></td><td>Streamable HTTP daemon on <code>:9876</code> (one shared process, read-write default; <code>cairn connect</code> ensures it is running); exactly 18 tools; bearer-key middleware on non-loopback binds; <code>/healthz</code> payload consumed by the connect reuse-guard</td></tr>
 <tr><td>CLI</td><td><code>cairn-cli</code></td><td>entry point <code>cairn</code>; the clap command tree in <code>cmds_*.rs</code>, documented in <a href="../cli-reference.md">cli-reference.md</a></td></tr>
 <tr><td>Dashboard</td><td><code>cairn-cli</code> (<code>src/dashboard/</code> + <code>dashboard-assets/</code>, minijinja)</td><td>loopback-only <code>127.0.0.1:8765</code>; views use read-only SQLite connections, the Settings page persists the embedding knobs to <code>~/.cairn/config.json</code>; knowledge views — <code>/knowledge</code> catalog, <code>/knowledge/{family}/{slug}</code> detail with relationship panels, <code>/knowledge/graph</code> relationship canvas — render from the OKF bundle and the stored links (<code>knowledge_edges</code>, <code>knowledge_code_links</code>)</td></tr>
 </tbody>
@@ -128,9 +128,8 @@
 <thead><tr><th>Engine</th><th>Crates</th><th>Job</th></tr></thead>
 <tbody>
 <tr><td>Graph engine</td><td><code>cairn-store</code> (schema + connection factory), <code>cairn-build</code> (scanner, rayon builder, resolver, incremental/graft, streaming closure, SCIP import), <code>cairn-parse</code> (per-language tree-sitter extraction)</td><td>scan → parse → resolve → persist the symbol/call graph; see <a href="../indexing.md">indexing.md</a></td></tr>
-<tr><td>Retrieval</td><td><code>cairn-query</code> (<code>search.rs</code>, <code>search/</code>: the one search behind <code>cairn search</code> and MCP <code>search</code> — word search over code, and keyword and vector rankings of documents and memories, fused by RRF into one list, with memory votes and the route cache; <code>word_search.rs</code>: the code ranking, also behind <code>explore</code> and <code>pack</code>; <code>tools_search.rs</code>: symbol name and wildcard matching over FTS5, vector scan and fusion helpers; <code>tools_nav.rs</code>, <code>tools_flow.rs</code>, <code>tools_repo.rs</code>: definition lookup, callers/callees, impact, <code>explore</code>, <code>trace_flow</code>, pack; <code>tools_flow/story*.rs</code>: story → entry → flow → per-criterion gap report; <code>tools_flow/path_cache.rs</code>, <code>tools_flow/confirmed.rs</code>: confirmed flows and accepted answers reused until their symbols change, with the stored story rechecked by <code>cairn story --recheck</code>)</td><td>the query path; code is matched by words and has no vectors, while document, knowledge and memory vectors come from the <code>hash</code> embedder or an OpenAI-compatible embeddings server — default builds ship no local inference; in-process embedding lives behind the <code>local-embed</code> feature</td></tr>
-<tr><td>Knowledge &amp; memory</td><td><code>cairn-query</code> (<code>tools_km/</code>, <code>entry_links/</code>, <code>tools_documents/</code>, <code>ingest/</code>, <code>tasks/</code>), dispatched by <code>cairn-cli</code> <code>cmds_knowledge/</code></td><td>OKF document store, document import and staged ingestion, tiered agent memory with bi-temporal validity (session-captured drafts wait in a <code>pending</code> tier until reviewed), the <a href="../cli-reference.md#the-knowledge-graph">graph of entries and code</a> (<code>entry_links/</code> is the only writer of its links), the LLM task queue</td></tr>
-<tr><td>Compass &amp; wiki</td><td><code>cairn-query</code> (<code>tools_wiki.rs</code>, <code>tools_flow.rs</code>, <code>skillgen.rs</code>)</td><td>navigation guides, architecture pages, generated skills; LLM work runs via the task queue, fact-checked by a deterministic critic</td></tr>
+<tr><td>Retrieval</td><td><code>cairn-query</code> (<code>search.rs</code>, <code>search/</code>: the one search behind <code>cairn search</code> and MCP <code>search</code> — word search over code, and keyword and vector rankings of documents and memories, fused by RRF into one list, with memory votes and the route cache; <code>word_search.rs</code>: the code ranking, also behind <code>explore</code>; <code>tools_search.rs</code>: symbol name and wildcard matching over FTS5, vector scan and fusion helpers; <code>tools_nav.rs</code>, <code>tools_flow.rs</code>, <code>tools_repo.rs</code>: definition lookup, callers/callees, impact, <code>explore</code>, <code>trace_flow</code>; <code>tools_flow/story*.rs</code>: story → entry → flow → per-criterion gap report; <code>tools_flow/path_cache.rs</code>, <code>tools_flow/confirmed.rs</code>: confirmed flows and accepted answers reused until their symbols change, with the stored story rechecked by <code>cairn story --recheck</code>)</td><td>the query path; code is matched by words and has no vectors, while document, knowledge and memory vectors come from the <code>hash</code> embedder or an OpenAI-compatible embeddings server — default builds ship no local inference; in-process embedding lives behind the <code>local-embed</code> feature</td></tr>
+<tr><td>Knowledge &amp; memory</td><td><code>cairn-query</code> (<code>tools_km/</code>, <code>entry_links/</code>, <code>tools_documents/</code>, <code>ingest/</code>, <code>skillgen.rs</code>), dispatched by <code>cairn-cli</code> <code>cmds_knowledge/</code></td><td>OKF document store, document import and staged ingestion, tiered agent memory with bi-temporal validity (session-captured drafts wait in a <code>pending</code> tier until reviewed), the <a href="../cli-reference.md#the-knowledge-graph">graph of entries and code</a> (<code>entry_links/</code> is the only writer of its links), generated skills fact-checked by a deterministic critic</td></tr>
 </tbody>
 </table>
 </div>
@@ -155,7 +154,7 @@
 <thead><tr><th>Crate</th><th>Purpose</th></tr></thead>
 <tbody>
 <tr><td><code>cairn-store</code></td><td><code>.kg</code> schema DDL, connection factory (bundled SQLite + FTS5 + sqlite-vec), the build lock and staged-swap primitives, canonical dump for parity diffs (<code>conn.rs</code>, <code>schema.rs</code>, <code>swap.rs</code>, <code>dump.rs</code>)</td></tr>
-<tr><td><code>cairn-query</code></td><td>read path: the unified search over code, documents and memories (<code>search.rs</code>, <code>search/</code>), word search over symbols (<code>word_search.rs</code>), definition lookup, precise/fuzzy callers/callees, recursive impact, <code>explore</code> aggregation, flow/pack/federation tools (<code>tools_*.rs</code>); the knowledge, memory, wiki, task-queue and skill layers; document ingestion (<code>convert.rs</code>, <code>ingest/</code>); the imported-document library (<code>tools_documents/</code>: split, import, keyword tokenizer, passage search, read); the links of entries (<code>entry_links/</code>: what a text names, resolution against the index, update, reading, suggestions)</td></tr>
+<tr><td><code>cairn-query</code></td><td>read path: the unified search over code, documents and memories (<code>search.rs</code>, <code>search/</code>), word search over symbols (<code>word_search.rs</code>), definition lookup, precise callers/callees with name matches, recursive impact, <code>explore</code> aggregation, flow tools (<code>tools_*.rs</code>); the knowledge, memory and skill layers; document ingestion (<code>convert.rs</code>, <code>ingest/</code>); the imported-document library (<code>tools_documents/</code>: split, import, keyword tokenizer, passage search, read); the links of entries (<code>entry_links/</code>: what a text names, resolution against the index, update, reading, suggestions)</td></tr>
 <tr><td><code>cairn-embed</code></td><td>embedding backends for documents, knowledge and memories, shared by embedding and the query path: the hash embedder, the OpenAI-compatible server transport, and the in-process model behind the <code>local-embed</code> feature</td></tr>
 <tr><td><code>cairn-util</code></td><td><code>json.dumps</code>-compatible JSON rendering shared by the build and query crates</td></tr>
 <tr><td><code>cairn-parse</code></td><td>per-language tree-sitter symbol/edge extraction (15 languages; the Dart grammar is vendored and Kotlin is pinned to an upstream commit)</td></tr>
@@ -174,7 +173,7 @@
 <li><strong>Search</strong>: <code>symbols_fts</code> (FTS5 over symbols, trigger-synced). Word search needs no table of its own: it reads <code>symbols</code> and <code>files</code>.</li>
 <li><strong>Vectors</strong>: <code>knowledge_embeddings</code>, <code>memory_embeddings</code>, <code>document_embeddings</code> (one row per imported-document passage).</li>
 <li><strong>Unused</strong>: <code>embeddings</code>, <code>embeddings_mv</code> and <code>term_df</code> stay in the schema; a full build leaves them empty. The statically linked <code>sqlite-vec</code> extension stays registered so that a store with <code>vec_*</code> tables still opens.</li>
-<li><strong>Derived</strong>: <code>dataflow</code> (precomputed impact), <code>transitive_edges</code> (O(1) multi-hop calls), <code>closure_state</code> (closure staleness flag, and the files that a later sync must finish), <code>rationale</code> (marker-comment records).</li>
+<li><strong>Derived</strong>: <code>transitive_edges</code> (O(1) multi-hop calls), <code>closure_state</code> (closure staleness flag, and the files that a later sync must finish), <code>rationale</code> (marker-comment records).</li>
 <li><strong>Links of entries</strong>: <code>knowledge_edges</code> (entry → entry rows: <code>doc_id</code>, <code>related_id</code>, <code>relation</code>, <code>kind</code> = <code>extracted</code>/<code>inferred</code>, <code>provenance</code> = the link's origin, <code>created_at</code>) and <code>knowledge_code_links</code> (entry → code rows: <code>doc_id</code>, <code>target_kind</code> = <code>symbol</code>/<code>file</code>/<code>folder</code>, <code>path</code>, <code>name</code>, <code>line</code>, <code>origin</code>). The <code>entry_links</code> row of <code>schema_meta</code> records what the links were computed from, so an update with nothing changed writes nothing. The entry files are the durable record and these tables an index that <code>cairn knowledge rebuild</code> recreates. <code>knowledge_doc_refs</code> stays in the schema, unused. Suggestions waiting for review and dropped pairs are not in the store but in <code>.knowledge/knowledge/link-review.json</code>.</li>
 <li><strong>Memory bookkeeping</strong>: <code>memory_refs</code>, <code>memory_validity</code> (bi-temporal intervals), <code>memory_failure_signatures</code>.</li>
 <li><strong>Ops/telemetry</strong>: <code>build_runs</code>, <code>tool_metrics</code>, <code>events</code>, <code>skipped_files</code>, <code>parse_errors</code>, <code>repo_build_state</code>, <code>schema_meta</code>.</li>
@@ -291,7 +290,7 @@
         <rect x="88" y="262" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="108" y="271" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SURFACE</text>
         <text x="170" y="291" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MCP daemon</text>
-        <text x="170" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:9876 · 19 tools</text>
+        <text x="170" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:9876 · 18 tools</text>
 
         <rect x="360" y="256" width="240" height="64" rx="6" fill="#f5f5f5"/>
         <rect x="360" y="256" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
@@ -320,7 +319,7 @@
         <rect x="368" y="434" width="32" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="384" y="443" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
         <text x="480" y="463" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.knowledge bundle</text>
-        <text x="480" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">docs · wiki · memory</text>
+        <text x="480" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">docs · knowledge · memory</text>
 
         <rect x="640" y="428" width="240" height="64" rx="6" fill="#f5f5f5"/>
         <rect x="640" y="428" width="240" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
@@ -368,7 +367,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="context-externals-title context-externals-desc" id="context-externals-root">
         <title id="context-externals-title">What the cairn binary talks to</title>
-        <desc id="context-externals-desc">Architecture map of what the cairn binary talks to: it scans the source workspace, embeds documents, knowledge and memories via the built-in hash embedder or an optional OpenAI-compatible embeddings server, overlays optional SCIP indexers, while an agent claims tasks from and returns critic-checked results to the .knowledge bundle.</desc>
+        <desc id="context-externals-desc">Architecture map of what the cairn binary talks to: it scans the source workspace, embeds documents, knowledge and memories via the built-in hash embedder or an optional OpenAI-compatible embeddings server, and overlays optional SCIP indexers; memory capture asks an optional agent CLI, whose pending drafts land in the .knowledge bundle.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #context-externals-root { --color-paper:   #f5f5f5;   
@@ -395,8 +394,8 @@
         <line x1="280" y1="264" x2="360" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-externals-arrow)"/>
         <path d="M 212,304 V 336 Q 212,344 220,344 H 452 Q 460,344 460,352 V 392" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#context-externals-arrow-link)"/>
         <line x1="148" y1="304" x2="148" y2="392" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
-        <line x1="728" y1="152" x2="728" y2="232" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
-        <line x1="792" y1="232" x2="792" y2="152" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
+        <path d="M 248,224 V 212 Q 248,204 256,204 H 602 Q 610,204 610,212 V 256 Q 610,264 618,264 H 660" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
+        <line x1="760" y1="232" x2="760" y2="152" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
 
         <!-- arrow labels -->
         <rect x="188" y="182" width="68" height="12" rx="2" fill="#f5f5f5"/>
@@ -407,10 +406,10 @@
         <text x="336" y="333" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REAL VECTORS</text>
         <rect x="156" y="366" width="80" height="12" rx="2" fill="#f5f5f5"/>
         <text x="196" y="375" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SYMBOL OVERLAY</text>
-        <rect x="664" y="186" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="692" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK CLAIM</text>
-        <rect x="800" y="186" width="72" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="836" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RESULT·CRITIC</text>
+        <rect x="308" y="186" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="350" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">MEMORY CAPTURE</text>
+        <rect x="768" y="186" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="810" y="195" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PENDING DRAFTS</text>
 
         <!-- nodes -->
         <rect x="80" y="88" width="200" height="64" rx="6" fill="#f5f5f5"/>
@@ -425,7 +424,7 @@
         <rect x="668" y="94" width="40" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="688" y="103" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STORE</text>
         <text x="760" y="123" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.knowledge bundle</text>
-        <text x="760" y="139" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">tasks live here</text>
+        <text x="760" y="139" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">docs · memory</text>
 
         <rect x="80" y="224" width="200" height="80" rx="6" fill="#f5f5f5"/>
         <rect x="80" y="224" width="200" height="80" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
@@ -442,11 +441,11 @@
         <text x="460" y="283" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">built in · 256-d</text>
 
         <rect x="660" y="232" width="200" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="660" y="232" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <rect x="660" y="232" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.20"/>
         <rect x="668" y="238" width="56" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="696" y="247" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXTERNAL</text>
-        <text x="760" y="267" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Agent on the task queue</text>
-        <text x="760" y="283" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">LLM or human</text>
+        <text x="696" y="247" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OPTIONAL</text>
+        <text x="760" y="267" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Agent CLI</text>
+        <text x="760" y="283" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">droid · opencode · claude</text>
 
         <rect x="80" y="392" width="200" height="64" rx="6" fill="#f5f5f5"/>
         <rect x="80" y="392" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02" stroke-opacity="0.20"/>
@@ -470,9 +469,9 @@
 
         <path d="M 776,360 Q 768,332 762,308" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
         <circle cx="761" cy="305" r="2" fill="#2d3142"/>
-        <text x="760" y="376" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">No LLM runs in-process; the</text>
-        <text x="760" y="396" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">critic checks every result</text>
-        <text x="760" y="416" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">against the graph.</text>
+        <text x="760" y="376" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">No LLM runs in-process; memory</text>
+        <text x="760" y="396" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">capture asks an agent CLI, and</text>
+        <text x="760" y="416" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">its drafts wait for review.</text>
 
         <!-- legend -->
         <line x1="40" y1="552" x2="920" y2="552" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
@@ -491,10 +490,8 @@
         <text x="576" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">call</text>
         <line x1="620" y1="564" x2="652" y2="564" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#context-externals-arrow-link)"/>
         <text x="664" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">api call</text>
-        <line x1="736" y1="564" x2="768" y2="564" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#context-externals-arrow)"/>
-        <text x="780" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">queued</text>
-        <line x1="836" y1="564" x2="868" y2="564" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
-        <text x="880" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">result</text>
+        <line x1="736" y1="564" x2="768" y2="564" stroke="#bf4520" stroke-width="1.2" marker-end="url(#context-externals-arrow-accent)"/>
+        <text x="780" y="568" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">result</text>
       </svg>
   </div>
   <p class="caption"><a href="context-externals.svg">Standalone SVG</a></p>
@@ -1135,12 +1132,12 @@
 </section>
 <section class="diagram" id="precise-vs-fuzzy" aria-labelledby="precise-vs-fuzzy-heading">
   <p class="eyebrow">Data in · query contract</p>
-  <h2 id="precise-vs-fuzzy-heading">Precise versus fuzzy — what a query may follow</h2>
+  <h2 id="precise-vs-fuzzy-heading">Precise versus name matches — what a query may follow</h2>
   <p class="purpose">empty precise does not mean unused: it means no <em>resolvable</em> caller.</p>
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="precise-vs-fuzzy-title precise-vs-fuzzy-desc" id="precise-vs-fuzzy-root">
-      <title id="precise-vs-fuzzy-title">Precise versus fuzzy — what a query may follow</title>
-      <desc id="precise-vs-fuzzy-desc">The query tools run precise by default and follow only resolution = exact edges. get_callers and impact_analysis add calls through an interface or abstract class in an Inferred section. Only a query with neither precise nor inferred rows falls back to fuzzy name-matched edges, returning a candidate list rather than ground truth.</desc>
+      <title id="precise-vs-fuzzy-title">Precise versus name matches — what a query may follow</title>
+      <desc id="precise-vs-fuzzy-desc">The query tools run precise by default and follow only resolution = exact edges. get_callers and impact_analysis add calls through an interface or abstract class in an Inferred section. Only get_callers and get_callees with neither precise nor inferred rows fall back to name-matched edges, returning a candidate list rather than ground truth.</desc>
       <defs>
         <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
         #precise-vs-fuzzy-root { font-family: 'Geist', system-ui, sans-serif; color: #2d3142; }</style>
@@ -1202,13 +1199,13 @@
       <text x="376" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">interface, abstract class</text>
       <text x="376" y="495" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">may run, not proof</text>
 
-      <!-- fuzzy (optional) -->
+      <!-- name matches -->
       <rect x="528" y="296" width="176" height="80" rx="6" fill="#f5f5f5"/>
       <rect x="528" y="296" width="176" height="80" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-opacity="0.20" stroke-dasharray="4,3" fill-opacity="0.02"/>
       <rect x="536" y="302" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.30"/>
-      <text x="554" y="311" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">FUZZY</text>
-      <text x="616" y="331" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">fuzzy = true</text>
-      <text x="616" y="347" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">adds name-matched edges</text>
+      <text x="554" y="311" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">BY NAME</text>
+      <text x="616" y="331" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Name matches</text>
+      <text x="616" y="347" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">callers and callees only</text>
       <text x="616" y="363" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">unresolved or ambiguous</text>
 
       <!-- candidate list -->
@@ -1230,7 +1227,7 @@
       <line x1="108" y1="549" x2="136" y2="549" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#precise-vs-fuzzy-arrow)"/>
       <text x="144" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">QUERY FLOW</text>
       <line x1="252" y1="549" x2="280" y2="549" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#precise-vs-fuzzy-arrow)"/>
-      <text x="288" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">NO PRECISE OR INFERRED ROWS → FUZZY</text>
+      <text x="288" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">NO PRECISE OR INFERRED → BY NAME</text>
       <line x1="472" y1="549" x2="500" y2="549" stroke="#bf4520" stroke-width="1.2" marker-end="url(#precise-vs-fuzzy-arrow-accent)"/>
       <text x="508" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">GROUND-TRUTH PATH</text>
       <text x="920" y="552" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">the core contract of the query layer</text>
@@ -1558,12 +1555,12 @@
 </section>
 <section class="diagram" id="derived-indexes" aria-labelledby="derived-indexes-heading">
   <p class="eyebrow">Data in · derived indexes</p>
-  <h2 id="derived-indexes-heading">Derived indexes — closure, dataflow, entry links</h2>
-  <p class="purpose">closure and dataflow are not produced by a plain build; entry links follow every build and update.</p>
+  <h2 id="derived-indexes-heading">Derived indexes — closure, entry links</h2>
+  <p class="purpose">the closure is not produced by a plain build; entry links follow every build and update.</p>
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="derived-indexes-title derived-indexes-desc" id="derived-indexes-root">
-      <title id="derived-indexes-title">Derived indexes — closure, dataflow, entry links</title>
-      <desc id="derived-indexes-desc">Three derivations read the core graph tables — closure into transitive_edges, capped dataflow, and entry links from entry files into knowledge_code_links — and impact_analysis consumes the closure as its fast path, dataflow as a fallback and the code links for its Knowledge part.</desc>
+      <title id="derived-indexes-title">Derived indexes — closure, entry links</title>
+      <desc id="derived-indexes-desc">Two derivations read the core graph tables — closure into transitive_edges and entry links from entry files into knowledge_code_links — and impact_analysis consumes the closure as its fast path and the code links for its Knowledge part.</desc>
       <defs>
         <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
         #derived-indexes-root { font-family: 'Geist', system-ui, sans-serif; color: #2d3142; }</style>
@@ -1574,14 +1571,12 @@
 
       <rect width="100%" height="100%" fill="#f5f5f5"/>
 
+      <g transform="translate(0,72)">
       <!-- arrows (drawn before nodes) -->
       <g stroke="#4f5d75" stroke-width="1.2" fill="none">
         <line x1="176" y1="124" x2="212" y2="124" marker-end="url(#derived-indexes-arrow)"/>
-        <line x1="176" y1="412" x2="212" y2="412" marker-end="url(#derived-indexes-arrow)"/>
         <line x1="408" y1="124" x2="444" y2="124" marker-end="url(#derived-indexes-arrow)"/>
-        <line x1="408" y1="412" x2="444" y2="412" marker-end="url(#derived-indexes-arrow)"/>
         <path d="M 640,124 H 664 Q 672,124 672,132 V 236 Q 672,244 680,244 H 732" marker-end="url(#derived-indexes-arrow)"/>
-        <path d="M 640,412 H 696 Q 704,412 704,404 V 300 Q 704,292 712,292 H 732" marker-end="url(#derived-indexes-arrow)"/>
       </g>
 
       <g stroke="#4f5d75" stroke-width="1.2" fill="none">
@@ -1593,12 +1588,10 @@
       <!-- arrow labels -->
       <rect x="682" y="176" width="84" height="12" rx="2" fill="#f5f5f5"/>
       <text x="724" y="185" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">O(1) FAST PATH</text>
-      <rect x="714" y="344" width="80" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="754" y="353" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CLI FALLBACK</text>
 
       <!-- source store -->
-      <rect x="40" y="88" width="136" height="328" rx="6" fill="#f5f5f5"/>
-      <rect x="40" y="88" width="136" height="328" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
+      <rect x="40" y="88" width="136" height="216" rx="6" fill="#f5f5f5"/>
+      <rect x="40" y="88" width="136" height="216" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
       <rect x="48" y="94" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
       <text x="66" y="103" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STORE</text>
       <text x="108" y="123" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">edges · symbols</text>
@@ -1638,23 +1631,6 @@
       <text x="544" y="271" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">knowledge_code_links</text>
       <text x="544" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">entry → symbol · file · folder</text>
 
-      <!-- dataflow -->
-      <rect x="216" y="376" width="192" height="72" rx="6" fill="#f5f5f5"/>
-      <rect x="216" y="376" width="192" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <rect x="224" y="382" width="40" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-      <text x="244" y="391" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DERIVE</text>
-      <text x="312" y="411" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">dataflow.rs</text>
-      <text x="312" y="427" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">per-public-symbol impact</text>
-      <text x="312" y="443" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">capped at 2000 symbols</text>
-
-      <!-- dataflow table -->
-      <rect x="448" y="396" width="192" height="64" rx="6" fill="#f5f5f5"/>
-      <rect x="448" y="396" width="192" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-      <rect x="456" y="402" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
-      <text x="474" y="411" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TABLE</text>
-      <text x="544" y="431" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">dataflow</text>
-      <text x="544" y="447" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">within_repo · cross_repo</text>
-
       <!-- impact_analysis (focal) -->
       <rect x="736" y="224" width="184" height="88" rx="6" fill="#f5f5f5"/>
       <rect x="736" y="224" width="184" height="88" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
@@ -1665,8 +1641,10 @@
 
       <!-- callout -->
       <g font-family="'Instrument Serif', serif" font-size="14" font-style="italic" fill="#2d3142">
-        <text x="300" y="486">Closure needs the --staging hook or cairn closure, dataflow</text>
-        <text x="300" y="504">its own command; entry links follow every build and update.</text>
+        <text x="300" y="370">Closure needs the --staging hook or cairn closure;</text>
+        <text x="300" y="388">entry links follow every build and update.</text>
+      </g>
+
       </g>
 
       <!-- legend -->
@@ -1678,7 +1656,7 @@
       <text x="268" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">DERIVE STEP</text>
       <rect x="372" y="542" width="12" height="12" rx="2" fill="#bf4520" fill-opacity="0.08" stroke="#bf4520" stroke-width="1"/>
       <text x="392" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">CONSUMER</text>
-      <text x="920" y="552" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">three derived indexes, one consumer</text>
+      <text x="920" y="552" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">two derived indexes, one consumer</text>
     </svg>
   </div>
   <p class="caption"><a href="derived-indexes.svg">Standalone SVG</a></p>
@@ -2228,7 +2206,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="on-disk-layout-title on-disk-layout-desc" id="on-disk-layout-root">
         <title id="on-disk-layout-title">Where cairn keeps its state</title>
-        <desc id="on-disk-layout-desc">Nested diagram of cairn's on-disk state: ~/.cairn holds a per-workspace store directory containing the .kg SQLite store, the build lock, and the .knowledge bundle with its compass, wiki, memory, and task directories.</desc>
+        <desc id="on-disk-layout-desc">Nested diagram of cairn's on-disk state: ~/.cairn holds a per-workspace store directory containing the .kg SQLite store, the build lock, and the .knowledge bundle with its knowledge, imported-document and memory directories.</desc>
   <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #on-disk-layout-root { --color-paper:   #f5f5f5;
@@ -2280,20 +2258,17 @@
 
         <!-- Bundle children -->
         <rect x="120" y="256" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
-        <text x="136" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">compass/</text>
-        <text x="452" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">module guides</text>
+        <text x="136" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">knowledge/</text>
+        <text x="452" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">business documents</text>
 
         <rect x="492" y="256" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
-        <text x="508" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">wiki/pages/</text>
-        <text x="824" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">promoted pages</text>
+        <text x="508" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">wiki/documents/</text>
+        <text x="824" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">imported documents</text>
 
-        <rect x="120" y="344" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+        <rect x="120" y="344" width="720" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
         <text x="136" y="375" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">memory/</text>
-        <text x="452" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">raw · drafts · tribal · archived</text>
+        <text x="824" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">raw · drafts · tribal · archived</text>
 
-        <rect x="492" y="344" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
-        <text x="508" y="375" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">_tasks/</text>
-        <text x="824" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">task queue</text>
 
         <!-- Annotation: near ROOT, above the outer ring -->
         <text x="920" y="52" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">CAIRN_HOME moves the whole tree.</text>
@@ -2635,7 +2610,7 @@
   <rect x="624" y="196" width="200" height="56" rx="6" fill="#f5f5f5"/>
   <rect x="624" y="196" width="200" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
   <text x="636" y="216" fill="#2d3142" font-size="11" font-weight="600" font-family="'Geist', sans-serif">get_callers / get_callees</text>
-  <text x="636" y="232" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">precise by symbol id · fuzzy by name</text>
+  <text x="636" y="232" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">precise by symbol id · else by name</text>
 
   <!-- node: IMP -->
   <rect x="624" y="264" width="200" height="68" rx="6" fill="#f5f5f5"/>
@@ -2662,7 +2637,7 @@
   <text x="322" y="507" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
   <text x="560" y="528" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">.kg tables</text>
   <text x="560" y="546" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">symbols · files · edges · imports · transitive_edges</text>
-  <text x="560" y="558" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">dataflow · routes · inferred_links · knowledge_code_links</text>
+  <text x="560" y="558" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">routes · inferred_links · knowledge_code_links</text>
 
   <!-- legend -->
   <line x1="48" y1="584" x2="912" y2="584" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
@@ -2928,7 +2903,7 @@
         <rect x="264" y="254" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="280" y="263" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
         <text x="344" y="284" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Docs</text>
-        <text x="344" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">passages · knowledge · pages</text>
+        <text x="344" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">passages · knowledge</text>
 
         <!-- node: Memory layer (step) -->
         <rect x="464" y="248" width="176" height="64" rx="6" fill="#f5f5f5"/>
@@ -3338,7 +3313,7 @@
   <rect x="376" y="54" width="42" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
   <text x="397" y="63" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
   <text x="480" y="78" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">word_symbols</text>
-  <text x="480" y="95" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">query · kind · limit</text>
+  <text x="480" y="95" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">queries · kind · limit</text>
   <!-- node: one name with *? -->
   <rect x="368" y="128" width="224" height="72" rx="6" fill="#f5f5f5"/>
   <rect x="368" y="128" width="224" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
@@ -3397,7 +3372,7 @@
   <rect x="676" y="506" width="48" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
   <text x="700" y="515" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RESULT</text>
   <text x="790" y="528" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">code ranking</text>
-  <text x="790" y="545" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">search · explore · pack</text>
+  <text x="790" y="545" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">search · explore</text>
   <text x="790" y="559" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one name below the limit:</text>
   <text x="790" y="573" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">+ keyword_symbols rows</text>
 
@@ -3422,128 +3397,6 @@
 </svg>
   </div>
   <p class="caption"><a href="lexical-ladder.svg">Standalone SVG</a></p>
-</section>
-<section class="diagram" id="all-stores" aria-labelledby="all-stores-heading">
-  <p class="eyebrow">Data out · federation</p>
-  <h2 id="all-stores-heading">One search across every registered store</h2>
-  <p class="purpose">with all stores, each registered store's code layer is ranked by word search, then the rankings are fused.</p>
-  <div class="diagram-container">
-<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="all-stores-title all-stores-desc" id="all-stores-root">
-        <title id="all-stores-title">One search across every registered store</title>
-        <desc id="all-stores-desc">A search with all stores reads the workspace registry, opens each registered store read-only, ranks its code layer by word search, fuses every store's lists by weighted reciprocal rank into workspace-tagged hits, and names any store it could not search instead of failing.</desc>
-        <defs>
-      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
-      #all-stores-root { --color-paper:   #f5f5f5;
-      --color-ink:     #2d3142;
-      --color-muted:   #4f5d75;
-      --color-accent:  #bf4520;
-      --font-sans:     'Geist', system-ui, sans-serif;
-      --font-serif:    'Instrument Serif', serif;
-      --font-mono:     'Geist Mono', ui-monospace, monospace; }
-      #all-stores-root { font-family: var(--font-sans); color: var(--color-ink); }
-      #all-stores-root .diagram-container { width: 100%; overflow-x: auto; }
-      @media print {
-#all-stores-root .diagram-container { overflow-x: visible; }
-}</style>
-          <marker id="all-stores-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
-          <marker id="all-stores-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
-          <marker id="all-stores-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
-        </defs>
-
-        <rect width="100%" height="100%" fill="#f5f5f5"/>
-
-        <!-- connectors (drawn before nodes) -->
-        <line x1="188" y1="120" x2="228" y2="120" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#all-stores-arrow)"/>
-        <line x1="388" y1="120" x2="428" y2="120" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#all-stores-arrow)"/>
-        <line x1="484" y1="152" x2="484" y2="240" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#all-stores-arrow)"/>
-        <path d="M 608,120 H 812 Q 820,120 820,128 V 392"
-              fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#all-stores-arrow)"/>
-        <line x1="484" y1="304" x2="484" y2="392" stroke="#bf4520" stroke-width="1.2" marker-end="url(#all-stores-arrow-accent)"/>
-        <line x1="584" y1="424" x2="720" y2="424" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#all-stores-arrow)"/>
-
-        <!-- arrow labels -->
-        <rect x="666" y="100" width="88" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="710" y="110" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">DROPPED, NAMED</text>
-
-        <!-- callout near CLASS -->
-        <path d="M 228,190 Q 340,180 446,156" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
-        <circle cx="450" cy="153" r="2" fill="#2d3142"/>
-        <text x="64" y="196" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">A failing store is named</text>
-        <text x="64" y="216" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">and skipped, never fatal.</text>
-
-        <!-- callout near OUT -->
-        <path d="M 738,222 Q 700,290 708,376" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
-        <circle cx="709" cy="382" r="2" fill="#2d3142"/>
-        <text x="656" y="180" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">CLI and MCP run the same</text>
-        <text x="656" y="200" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">walk, so the two fronts</text>
-        <text x="656" y="220" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">cannot drift.</text>
-
-        <!-- node: search (input) -->
-        <rect x="48" y="88" width="140" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="48" y="88" width="140" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
-        <rect x="56" y="94" width="32" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.50"/>
-        <text x="72" y="103" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
-        <text x="118" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">search</text>
-        <text x="118" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">all_stores · code layer</text>
-
-        <!-- node: Read the registry (step) -->
-        <rect x="228" y="88" width="160" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="228" y="88" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="236" y="94" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="250" y="103" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
-        <text x="308" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Read the registry</text>
-        <text x="308" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">workspaces.json</text>
-
-        <!-- node: Open each store (gate) -->
-        <rect x="428" y="88" width="180" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="428" y="88" width="180" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
-        <rect x="436" y="94" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="450" y="103" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">GATE</text>
-        <text x="518" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Open each store</text>
-        <text x="518" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ok · missing · unindexed</text>
-
-        <!-- node: word_symbols (step) -->
-        <rect x="412" y="240" width="144" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="412" y="240" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="420" y="246" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="434" y="255" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
-        <text x="484" y="276" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">word_symbols</text>
-        <text x="484" y="292" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">hybrid · keyword</text>
-
-        <!-- node: Fuse rankings (focal) -->
-        <rect x="384" y="392" width="200" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="384" y="392" width="200" height="64" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
-        <rect x="392" y="398" width="32" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
-        <text x="408" y="407" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FOCAL</text>
-        <text x="484" y="428" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Fuse rankings</text>
-        <text x="484" y="444" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">weighted RRF · workspace tags</text>
-
-        <!-- node: Result (store) -->
-        <rect x="720" y="392" width="200" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="720" y="392" width="200" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <rect x="728" y="398" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.50"/>
-        <text x="746" y="407" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RESULT</text>
-        <text x="820" y="428" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Result</text>
-        <text x="820" y="444" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">truncated · errors per store</text>
-
-        <!-- legend -->
-        <line x1="48" y1="536" x2="912" y2="536" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
-        <text x="48" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
-        <rect x="110" y="548" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
-        <text x="132" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal</text>
-        <rect x="196" y="548" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="218" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">step</text>
-        <rect x="282" y="548" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,2" stroke-opacity="0.50"/>
-        <text x="304" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">gate</text>
-        <rect x="364" y="548" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
-        <text x="386" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">input</text>
-        <rect x="452" y="548" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <text x="474" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">result store</text>
-        <line x1="586" y1="553" x2="610" y2="553" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#all-stores-arrow)"/>
-        <text x="620" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">dropped, named</text>
-      </svg>
-  </div>
-  <p class="caption"><a href="all-stores.svg">Standalone SVG</a></p>
 </section>
 <section class="diagram" id="daemon-lifecycle" aria-labelledby="daemon-lifecycle-heading">
   <p class="eyebrow">Surfaces · MCP daemon</p>
@@ -3828,7 +3681,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="13-mcp-call-title 13-mcp-call-desc" id="mcp-call-root">
         <title id="13-mcp-call-title">One tools/call, end to end</title>
-        <desc id="13-mcp-call-desc">Sequence diagram of one MCP tools/call: an AI agent initializes a session over streamable HTTP, lists the 19 tool definitions, then calls explore, which CairnServer dispatches through tools.rs to an identity-checked pool connection and the cairn-query port function, returning text truncated at 60,000 characters.</desc>
+        <desc id="13-mcp-call-desc">Sequence diagram of one MCP tools/call: an AI agent initializes a session over streamable HTTP, lists the 18 tool definitions, then calls explore, which CairnServer dispatches through tools.rs to an identity-checked pool connection and the cairn-query port function, returning text truncated at 60,000 characters.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #mcp-call-root { --color-paper:   #f5f5f5;
@@ -3908,7 +3761,7 @@
         <text x="328" y="245" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">LIST_TOOLS</text>
 
         <rect x="124" y="260" width="96" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="172" y="269" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">19 DEFINITIONS</text>
+        <text x="172" y="269" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">18 DEFINITIONS</text>
 
         <rect x="124" y="304" width="96" height="12" rx="2" fill="#f5f5f5"/>
         <text x="172" y="313" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CALL · EXPLORE</text>
@@ -4016,7 +3869,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="write-gate-title write-gate-desc" id="write-gate-root">
         <title id="write-gate-title">The write gate</title>
-        <desc id="write-gate-desc">Flowchart of the MCP daemon write gate: of the 19 tools, the four write tools must hold a key or allow-writes and a writable store to reach a primary lease and land the write; all other calls take the read-only lease, and refused write calls end at one refused outcome.</desc>
+        <desc id="write-gate-desc">Flowchart of the MCP daemon write gate: of the 18 tools, the four write tools must hold a key or allow-writes and a writable store to reach a primary lease and land the write; all other calls take the read-only lease, and refused write calls end at one refused outcome.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #write-gate-root { --color-paper:   #f5f5f5;
@@ -4074,7 +3927,7 @@
         <rect x="288" y="46" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="306" y="55" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.85">INPUT</text>
         <text x="360" y="72" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">tools/call</text>
-        <text x="360" y="84" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">any of the 19 tools</text>
+        <text x="360" y="84" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">any of the 18 tools</text>
 
         <!-- READ · store -->
         <rect x="620" y="112" width="240" height="72" rx="6" fill="#f5f5f5"/>
@@ -4154,7 +4007,7 @@
         <rect x="540" y="552" width="24" height="12" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
         <text x="572" y="562" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">write (focal)</text>
 
-        <text x="920" y="562" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">19 tools · four can write</text>
+        <text x="920" y="562" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">18 tools · four can write</text>
       </svg>
   </div>
   <p class="caption"><a href="write-gate.svg">Standalone SVG</a></p>
@@ -4436,134 +4289,6 @@
   </div>
   <p class="caption"><a href="dashboard.svg">Standalone SVG</a></p>
 </section>
-<section class="diagram" id="context-pack" aria-labelledby="context-pack-heading">
-  <p class="eyebrow">Surfaces · context pack</p>
-  <h2 id="context-pack-heading">cairn pack — a token-budgeted context block</h2>
-  <p class="purpose">seeds are expanded one precise hop, enriched with capped source, blast radius, a compass excerpt and memories, then fitted to the token budget.</p>
-  <div class="diagram-container">
-<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="context-pack-title context-pack-desc" id="context-pack-root">
-        <title id="context-pack-title">cairn pack — a token-budgeted context block</title>
-        <desc id="context-pack-desc">Pipeline of cairn pack: seeds from word search are expanded one precise hop, ranked seeds-first in search order with neighbors by centrality, enriched with capped source, blast radius, a compass excerpt and top memories, fitted to the token budget in that rank order, and rendered as one context block.</desc>
-        <defs>
-      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
-      #context-pack-root { --color-paper:   #f5f5f5;
-      --color-ink:     #2d3142;
-      --color-muted:   #4f5d75;
-      --color-accent:  #bf4520;
-      --font-sans:     'Geist', system-ui, sans-serif;
-      --font-serif:    'Instrument Serif', serif;
-      --font-mono:     'Geist Mono', ui-monospace, monospace; }
-      #context-pack-root { font-family: var(--font-sans); color: var(--color-ink); }
-      #context-pack-root .diagram-container { width: 100%; overflow-x: auto; }
-      @media print {
-#context-pack-root .diagram-container { overflow-x: visible; }
-}</style>
-          <marker id="context-pack-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
-          <marker id="context-pack-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
-          <marker id="context-pack-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
-        </defs>
-
-        <rect width="100%" height="100%" fill="#f5f5f5"/>
-
-        <!-- ============ ARROWS (before nodes) ============ -->
-        <line x1="232" y1="140" x2="264" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
-        <line x1="464" y1="140" x2="496" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
-        <line x1="696" y1="140" x2="728" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
-        <line x1="828" y1="184" x2="828" y2="308" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
-        <line x1="728" y1="356" x2="664" y2="356" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
-        <line x1="460" y1="356" x2="400" y2="356" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
-
-        <!-- ============ NODES · ROW ONE ============ -->
-        <!-- cairn pack (input) -->
-        <rect x="32" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
-        <rect x="32" y="96" width="200" height="88" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
-        <rect x="40" y="102" width="32" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="56" y="111" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CMD</text>
-        <text x="132" y="144" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn pack</text>
-        <text x="132" y="162" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">--task T --budget N</text>
-
-        <!-- 1 seeds -->
-        <rect x="264" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
-        <rect x="264" y="96" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="272" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="286" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">1</text>
-        <text x="364" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Seeds</text>
-        <text x="364" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">first word-search hits for</text>
-        <text x="364" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">the task, in order · ≤10</text>
-
-        <!-- 2 expand -->
-        <rect x="496" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
-        <rect x="496" y="96" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="504" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="518" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">2</text>
-        <text x="596" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Expand</text>
-        <text x="596" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">precise 1-hop callers and</text>
-        <text x="596" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">callees · at most 8 each</text>
-
-        <!-- 3 rank -->
-        <rect x="728" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
-        <rect x="728" y="96" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="736" y="102" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="750" y="111" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">3</text>
-        <text x="828" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Rank</text>
-        <text x="828" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">seeds in search order, then</text>
-        <text x="828" y="166" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">neighbors by in-degree</text>
-
-        <!-- ============ NODES · ROW TWO (right to left) ============ -->
-        <!-- 4 enrich -->
-        <rect x="728" y="312" width="200" height="96" rx="6" fill="#f5f5f5"/>
-        <rect x="728" y="312" width="200" height="96" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="736" y="318" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="750" y="327" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">4</text>
-        <text x="828" y="352" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Enrich</text>
-        <text x="828" y="368" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">source (40-line cap) · blast</text>
-        <text x="828" y="382" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">radius to depth 2 · 1 compass</text>
-        <text x="828" y="396" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">excerpt · top-3 memories</text>
-
-        <!-- 5 fit the budget (focal, accent) -->
-        <rect x="460" y="312" width="200" height="96" rx="6" fill="#f5f5f5"/>
-        <rect x="460" y="312" width="200" height="96" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
-        <rect x="468" y="318" width="28" height="12" rx="2" fill="none" stroke="#bf4520" stroke-width="0.8" stroke-opacity="0.50"/>
-        <text x="482" y="327" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">5</text>
-        <text x="560" y="352" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Fit the budget</text>
-        <text x="560" y="368" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">chars / 4 per token · compass</text>
-        <text x="560" y="382" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">and memories first, then</text>
-        <text x="560" y="396" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">source by rank</text>
-
-        <!-- render -->
-        <rect x="196" y="312" width="200" height="88" rx="6" fill="#f5f5f5"/>
-        <rect x="196" y="312" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="204" y="318" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="220" y="327" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">OUT</text>
-        <text x="296" y="352" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Render</text>
-        <text x="296" y="368" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">header: task · budget · kept</text>
-        <text x="296" y="382" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">dropped · --json structure</text>
-
-        <!-- ============ CALLOUT ============ -->
-        <text x="560" y="448" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">The first item that does not fit</text>
-        <text x="560" y="466" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="middle">stops admission.</text>
-        <path d="M 546 472 Q 536 444 530 414" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
-        <circle cx="528" cy="408" r="2" fill="#2d3142"/>
-
-        <!-- ============ LEGEND ============ -->
-        <line x1="40" y1="532" x2="920" y2="532" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
-        <text x="40" y="548" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
-
-        <rect x="104" y="536" width="14" height="10" rx="2" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
-        <text x="126" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">cli input</text>
-
-        <rect x="216" y="536" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="238" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">stage</text>
-
-        <rect x="316" y="536" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
-        <text x="338" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">budget gate</text>
-
-        <line x1="452" y1="541" x2="480" y2="541" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#context-pack-arrow)"/>
-        <text x="490" y="546" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">flow</text>
-      </svg>
-  </div>
-  <p class="caption"><a href="context-pack.svg">Standalone SVG</a></p>
-</section>
 <section class="diagram" id="okf-bundle" aria-labelledby="okf-bundle-heading">
   <p class="eyebrow">Knowledge · OKF</p>
   <h2 id="okf-bundle-heading">The knowledge bundle and its indexes</h2>
@@ -4571,7 +4296,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="okf-bundle-title okf-bundle-desc" id="okf-bundle-root">
         <title id="okf-bundle-title">The knowledge bundle and its indexes</title>
-        <desc id="okf-bundle-desc">The .knowledge bundle holds the markdown record in five directories, beside the .kg SQLite tables that index knowledge, memory, and graph data and rebuild from it.</desc>
+        <desc id="okf-bundle-desc">The .knowledge bundle holds the markdown record in three directories, beside the .kg SQLite tables that index knowledge, memory, and graph data and rebuild from it.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #okf-bundle-root { --color-paper:   #f5f5f5;   
@@ -4602,18 +4327,16 @@
         <rect x="72" y="412" width="60" height="12" rx="2" fill="#f5f5f5"/>
         <text x="102" y="421" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">.KG INDEXES</text>
 
-        <!-- arrows: containment fan, bundle to its five directories -->
-        <path d="M 400,144 V 152 Q 400,160 392,160 H 160 Q 152,160 152,168 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
-        <path d="M 560,144 V 164 Q 560,172 552,172 H 800 Q 808,172 808,180 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
-        <path d="M 440,144 V 176 Q 440,184 432,184 H 324 Q 316,184 316,192 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <!-- arrows: containment fan, bundle to its three directories -->
+        <path d="M 400,144 V 168 Q 400,176 392,176 H 200 Q 192,176 192,184 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 560,144 V 168 Q 560,176 568,176 H 760 Q 768,176 768,184 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
         <line x1="480" y1="144" x2="480" y2="208" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
-        <path d="M 520,144 V 188 Q 520,196 528,196 H 636 Q 644,196 644,204 V 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
 
         <!-- arrows: directories rebuild their indexes -->
         <line x1="160" y1="272" x2="160" y2="440" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
-        <path d="M 300,272 V 328 Q 300,336 292,336 H 248 Q 240,336 240,344 V 440" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
-        <path d="M 644,272 V 360 Q 644,368 636,368 H 488 Q 480,368 480,376 V 440" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
-        <path d="M 808,272 V 392 Q 808,400 800,400 H 768 Q 760,400 760,408 V 440" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#okf-bundle-arrow-accent)"/>
+        <path d="M 440,272 V 328 Q 440,336 432,336 H 248 Q 240,336 240,344 V 440" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 736,272 V 360 Q 736,368 728,368 H 488 Q 480,368 480,376 V 440" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#okf-bundle-arrow)"/>
+        <path d="M 808,272 V 440" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#okf-bundle-arrow-accent)"/>
 
         <!-- arrow labels -->
         <rect x="238" y="316" width="52" height="12" rx="2" fill="#f5f5f5"/>
@@ -4622,8 +4345,8 @@
         <text x="188" y="357" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REBUILD</text>
         <rect x="522" y="348" width="80" height="12" rx="2" fill="#f5f5f5"/>
         <text x="562" y="357" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">EMBED · RECALL</text>
-        <rect x="728" y="340" width="72" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="764" y="349" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CRITIC CHECKS</text>
+        <rect x="816" y="340" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="848" y="349" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REF CHECKS</text>
 
         <!-- node: the bundle (focal) -->
         <rect x="360" y="88" width="240" height="56" rx="6" fill="#f5f5f5"/>
@@ -4634,40 +4357,26 @@
         <text x="480" y="133" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">markdown + frontmatter</text>
 
         <!-- nodes: bundle directories -->
-        <rect x="80" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="80" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="88" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="102" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
-        <text x="152" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">knowledge/</text>
-        <text x="152" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">business documents</text>
+        <rect x="96" y="208" width="192" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="96" y="208" width="192" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="104" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="118" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="192" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">knowledge/</text>
+        <text x="192" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">business documents</text>
 
-        <rect x="244" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="244" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="252" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="266" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
-        <text x="316" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">wiki/</text>
-        <text x="316" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">documents · pages</text>
+        <rect x="384" y="208" width="192" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="384" y="208" width="192" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="392" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="406" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="480" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">wiki/documents/</text>
+        <text x="480" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">imported documents</text>
 
-        <rect x="408" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="408" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="416" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="430" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
-        <text x="480" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">compass/</text>
-        <text x="480" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">module guides</text>
-
-        <rect x="572" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="572" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="580" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="594" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
-        <text x="644" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">memory/</text>
-        <text x="644" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">4 tier directories</text>
-
-        <rect x="736" y="208" width="144" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="736" y="208" width="144" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="744" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="758" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
-        <text x="808" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">_tasks/</text>
-        <text x="808" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">task and result concepts</text>
+        <rect x="672" y="208" width="192" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="672" y="208" width="192" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="680" y="214" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="694" y="223" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DIR</text>
+        <text x="768" y="243" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">memory/</text>
+        <text x="768" y="259" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">4 tier directories</text>
 
         <!-- nodes: .kg index tables (stores) -->
         <rect x="80" y="440" width="240" height="56" rx="6" fill="#f5f5f5"/>
@@ -4722,7 +4431,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="19-memory-lifecycle-title 19-memory-lifecycle-desc" id="memory-lifecycle-root">
         <title id="19-memory-lifecycle-title">Memory lifecycle</title>
-        <desc id="19-memory-lifecycle-desc">State machine of the cairn memory lifecycle: a new memory lands in raw, drafts, or tribal by score, recall reinforces and resets decay, critic moves memories between drafts and tribal, age or low score demotes them into archived, and archived memories leave by purge, promotion into compass or wiki, or explicit supersession.</desc>
+        <desc id="19-memory-lifecycle-desc">State machine of the cairn memory lifecycle: a new memory lands in raw, drafts, or tribal by score, recall reinforces and resets decay, critic moves memories between drafts and tribal, age or low score demotes them into archived, and memories leave by purge from archived, promotion into a knowledge document, or explicit supersession.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #memory-lifecycle-root { --color-paper:   #f5f5f5;
@@ -4836,7 +4545,7 @@
         <rect x="176" y="416" width="144" height="64" rx="8" fill="#f5f5f5"/>
         <rect x="176" y="416" width="144" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <text x="248" y="443" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Promoted</text>
-        <text x="248" y="461" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">into compass or wiki</text>
+        <text x="248" y="461" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">to knowledge/decision/</text>
 
         <!-- Start dot -->
         <circle cx="80" cy="232" r="6" fill="#2d3142"/>
@@ -4884,7 +4593,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="knowledge-search-title knowledge-search-desc" id="knowledge-search-root">
         <title id="knowledge-search-title">Searching the knowledge layers</title>
-        <desc id="knowledge-search-desc">The scope of one search picks its layers: code symbols; imported passages, knowledge documents and generated pages for docs; memories for memory. Code contributes a word-search ranking; documents and memories contribute keyword and, where they have vectors, vector rankings; verified tribal memories also vote for the code hits they reference; everything fuses into one list by weighted reciprocal rank, and each hit names its layer and id for the drill-down tools.</desc>
+        <desc id="knowledge-search-desc">The scope of one search picks its layers: code symbols; imported passages and knowledge documents for docs; memories for memory. Code contributes a word-search ranking; documents and memories contribute keyword and, where they have vectors, vector rankings; verified tribal memories also vote for the code hits they reference; everything fuses into one list by weighted reciprocal rank, and each hit names its layer and id for the drill-down tools.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #knowledge-search-root { --color-paper:   #f5f5f5;   
@@ -4909,20 +4618,18 @@
         <!-- connectors (drawn before nodes) -->
         <line x1="208" y1="88" x2="248" y2="88" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
         <line x1="336" y1="120" x2="336" y2="144" stroke="#4f5d75" stroke-width="1.2"/>
-        <line x1="112" y1="144" x2="828" y2="144" stroke="#4f5d75" stroke-width="1.2"/>
-        <line x1="112" y1="144" x2="112" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
-        <line x1="276" y1="144" x2="276" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
-        <line x1="460" y1="144" x2="460" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
-        <line x1="644" y1="144" x2="644" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="132" y1="144" x2="828" y2="144" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="132" y1="144" x2="132" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="364" y1="144" x2="364" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
+        <line x1="596" y1="144" x2="596" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
         <line x1="828" y1="144" x2="828" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
-        <line x1="112" y1="248" x2="112" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
-        <line x1="276" y1="248" x2="276" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
-        <line x1="460" y1="248" x2="460" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
-        <line x1="644" y1="248" x2="644" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="132" y1="248" x2="132" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="364" y1="248" x2="364" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="596" y1="248" x2="596" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
         <line x1="880" y1="248" x2="880" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
         <line x1="790" y1="248" x2="790" y2="280" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
         <line x1="742" y1="344" x2="742" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
-        <line x1="112" y1="376" x2="880" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
+        <line x1="132" y1="376" x2="880" y2="376" stroke="#4f5d75" stroke-width="1.2"/>
         <line x1="496" y1="376" x2="496" y2="400" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
         <line x1="596" y1="436" x2="640" y2="436" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#knowledge-search-arrow)"/>
 
@@ -4953,40 +4660,31 @@
         <text x="336" y="108" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">code · docs · memory · all</text>
 
         <!-- node: Code layer (step) -->
-        <rect x="48" y="176" width="128" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="48" y="176" width="128" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="48" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="56" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="73" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">CODE</text>
-        <text x="112" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Symbols</text>
-        <text x="112" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">sym:</text>
-        <text x="112" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">word search</text>
+        <text x="132" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Symbols</text>
+        <text x="132" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">sym:</text>
+        <text x="132" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">word search</text>
 
         <!-- node: Passages (step) -->
-        <rect x="192" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="192" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="200" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="217" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
-        <text x="276" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Imported passages</text>
-        <text x="276" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">doc:PAGE#N</text>
-        <text x="276" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword · vector</text>
+        <rect x="280" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="280" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="288" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="305" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
+        <text x="364" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Imported passages</text>
+        <text x="364" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">doc:PAGE#N</text>
+        <text x="364" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword · vector</text>
 
         <!-- node: Knowledge documents (step) -->
-        <rect x="376" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="376" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="384" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="401" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
-        <text x="460" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Knowledge documents</text>
-        <text x="460" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">know:</text>
-        <text x="460" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword · vector</text>
-
-        <!-- node: Generated pages (step) -->
-        <rect x="560" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="560" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="568" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="585" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
-        <text x="644" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Generated pages</text>
-        <text x="644" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">wiki: · wiki/ and compass/</text>
-        <text x="644" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword only</text>
+        <rect x="512" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="512" y="176" width="168" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="520" y="182" width="34" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="537" y="191" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">DOCS</text>
+        <text x="596" y="212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Knowledge documents</text>
+        <text x="596" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">know:</text>
+        <text x="596" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">keyword · vector</text>
 
         <!-- node: Memories (step) -->
         <rect x="744" y="176" width="168" height="72" rx="6" fill="#f5f5f5"/>
@@ -5020,7 +4718,7 @@
         <text x="671" y="415" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">RESULT</text>
         <text x="776" y="436" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Drill down</text>
         <text x="776" y="452" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">wiki_read opens a doc: hit</text>
-        <text x="776" y="466" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">get_compass · explore · find_definition</text>
+        <text x="776" y="466" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">explore · find_definition</text>
 
         <!-- legend -->
         <line x1="48" y1="562" x2="912" y2="562" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
@@ -5035,319 +4733,19 @@
         <text x="462" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal</text>
         <rect x="524" y="572" width="14" height="10" rx="2" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
         <text x="546" y="580" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">result</text>
-        <text x="912" y="580" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">search/ — docs · pages · memory · votes</text>
+        <text x="912" y="580" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">search/ — docs · memory · votes</text>
       </svg>
   </div>
   <p class="caption"><a href="knowledge-search.svg">Standalone SVG</a></p>
 </section>
-<section class="diagram" id="critic-loop" aria-labelledby="critic-loop-heading">
-  <p class="eyebrow">Knowledge · task queue</p>
-  <h2 id="critic-loop-heading">The critic loop</h2>
-  <div class="diagram-container">
-<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="20-critic-loop-title 20-critic-loop-desc" id="critic-loop-root">
-        <title id="20-critic-loop-title">The critic loop</title>
-        <desc id="20-critic-loop-desc">Sequence diagram of the critic loop: the CLI turns wiki generate into one queued task per page, the agent claims a task, writes the page with a Sources footer, completes it with a result file, and a deterministic critic checks every reference against the .kg graph before the task is promoted or a revise child task is queued.</desc>
-        <defs>
-      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
-      #critic-loop-root { --color-paper:   #f5f5f5;
-      --color-ink:     #2d3142;
-      --color-muted:   #4f5d75;
-      --color-accent:  #eb6c36;
-      --font-sans:     'Geist', system-ui, sans-serif;
-      --font-serif:    'Instrument Serif', serif;
-      --font-mono:     'Geist Mono', ui-monospace, monospace; }
-      #critic-loop-root { font-family: var(--font-sans); color: var(--color-ink); }
-      #critic-loop-root .diagram-container { width: 100%; overflow-x: auto; }
-      @media print {
-#critic-loop-root .diagram-container { overflow-x: visible; }
-}</style>
-          <marker id="critic-loop-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
-          <marker id="critic-loop-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
-          <marker id="critic-loop-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
-        </defs>
-
-        <rect width="100%" height="100%" fill="#f5f5f5"/>
-
-        <!-- ============ LIFELINES (x: 100, 264, 424, 608, 780) ============ -->
-        <line x1="100" y1="128" x2="100" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
-        <line x1="264" y1="128" x2="264" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
-        <line x1="424" y1="128" x2="424" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
-        <line x1="608" y1="128" x2="608" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
-        <line x1="780" y1="128" x2="780" y2="444" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
-
-        <!-- ============ ACTIVATION BARS ============ -->
-        <rect x="96"  y="184" width="8" height="132" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <rect x="260" y="156" width="8" height="76"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <rect x="260" y="296" width="8" height="132" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <rect x="420" y="156" width="8" height="28"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <rect x="420" y="212" width="8" height="28"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <rect x="420" y="408" width="8" height="28"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <rect x="604" y="324" width="8" height="76"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <rect x="776" y="352" width="8" height="24"  fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-
-        <!-- ============ MESSAGES (time top to bottom) ============ -->
-        <!-- 1 wiki generate: one task per page -->
-        <line x1="268" y1="164" x2="420" y2="164" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-        <!-- 2 task claim -->
-        <line x1="104" y1="192" x2="260" y2="192" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-        <!-- 3 pending to in_progress -->
-        <line x1="268" y1="220" x2="420" y2="220" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-        <!-- 4 write the page (self-message, U-loop) -->
-        <path d="M 104 244 L 148 244 Q 156 244 156 252 L 156 260 Q 156 268 148 268 L 104 268" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-        <!-- 5 task complete, result file -->
-        <line x1="104" y1="304" x2="260" y2="304" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-        <!-- 6 ownership check · scrub · run_critic -->
-        <line x1="268" y1="332" x2="604" y2="332" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-        <!-- 7 does every reference resolve? (focal, accent) -->
-        <line x1="612" y1="360" x2="776" y2="360" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#critic-loop-arrow-accent)"/>
-        <!-- 8 passed, or errors (return) -->
-        <line x1="604" y1="388" x2="268" y2="388" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#critic-loop-arrow)"/>
-        <!-- 9 done and promoted, or a -revise child task -->
-        <line x1="268" y1="416" x2="420" y2="416" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-
-        <!-- ============ MESSAGE LABELS (opaque paper masks, 8px gap) ============ -->
-        <rect x="304" y="144" width="80" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="344" y="153" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI_GENERATE</text>
-
-        <rect x="150" y="172" width="64" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="182" y="181" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK CLAIM</text>
-
-        <rect x="308" y="200" width="72" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="344" y="209" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">IN_PROGRESS</text>
-
-        <rect x="164" y="250" width="84" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="206" y="259" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PAGE + SOURCES</text>
-
-        <rect x="142" y="284" width="80" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="182" y="293" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK COMPLETE</text>
-
-        <rect x="484" y="312" width="64" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="516" y="321" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RUN_CRITIC</text>
-
-        <rect x="654" y="340" width="80" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="694" y="349" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REFS RESOLVE?</text>
-
-        <rect x="304" y="368" width="80" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="344" y="377" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PASS / ERRORS</text>
-
-        <rect x="320" y="396" width="48" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="344" y="405" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PROMOTED</text>
-
-        <!-- ============ ACTOR BOXES ============ -->
-        <!-- Agent (input) -->
-        <rect x="44" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="44" y="64" width="112" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
-        <rect x="52" y="70" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="70" y="79" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">AGENT</text>
-        <text x="100" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Agent</text>
-        <text x="100" y="118" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">llm or human</text>
-
-        <!-- cairn task · wiki (backend) -->
-        <rect x="194" y="64" width="140" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="194" y="64" width="140" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="202" y="70" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="216" y="79" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">CLI</text>
-        <text x="264" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn task · wiki</text>
-
-        <!-- _tasks/ (store) -->
-        <rect x="368" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="368" y="64" width="112" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <rect x="376" y="70" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="394" y="79" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">QUEUE</text>
-        <text x="424" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">_tasks/</text>
-        <text x="424" y="118" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">task queue</text>
-
-        <!-- Deterministic critic (focal, accent) -->
-        <rect x="528" y="64" width="160" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="528" y="64" width="160" height="64" rx="6" fill="#eb6c36" stroke="#eb6c36" stroke-width="1" fill-opacity="0.10"/>
-        <rect x="536" y="70" width="36" height="12" rx="2" fill="none" stroke="#eb6c36" stroke-width="0.8" stroke-opacity="0.50"/>
-        <text x="554" y="79" fill="#eb6c36" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CHECK</text>
-        <text x="608" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Deterministic critic</text>
-
-        <!-- .kg graph (store) -->
-        <rect x="724" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
-        <rect x="724" y="64" width="112" height="64" rx="6" fill="#2d3142" stroke="#4f5d75" stroke-width="1" fill-opacity="0.05"/>
-        <rect x="732" y="70" width="36" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="750" y="79" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
-        <text x="780" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">.kg graph</text>
-
-        <!-- ============ CALLOUTS (margin band, leaders land on lifeline ends) ============ -->
-        <text x="412" y="506" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">At most three revise cycles;</text>
-        <text x="412" y="524" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">a claim goes stale after an hour.</text>
-        <path d="M 418 510 Q 424 492 424 450" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
-        <circle cx="424" cy="444" r="2" fill="#2d3142"/>
-
-        <text x="620" y="514" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="start">The critic is code, not a model.</text>
-        <path d="M 614 518 Q 608 500 608 450" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
-        <circle cx="608" cy="444" r="2" fill="#2d3142"/>
-
-        <!-- ============ LEGEND ============ -->
-        <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
-        <text x="40" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
-
-        <rect x="104" y="550" width="8" height="16" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
-        <text x="120" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">activation</text>
-
-        <line x1="220" y1="556" x2="248" y2="556" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#critic-loop-arrow)"/>
-        <text x="256" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">call</text>
-
-        <line x1="320" y1="556" x2="348" y2="556" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#critic-loop-arrow)"/>
-        <text x="356" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">return</text>
-
-        <line x1="440" y1="556" x2="468" y2="556" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#critic-loop-arrow-accent)"/>
-        <text x="476" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">critic check</text>
-
-      </svg>
-  </div>
-  <p class="caption"><a href="critic-loop.svg">Standalone SVG</a></p>
-</section>
-<section class="diagram" id="wiki-lifecycle" aria-labelledby="wiki-lifecycle-heading">
-  <p class="eyebrow">Knowledge · task queue</p>
-  <h2 id="wiki-lifecycle-heading">Wiki page lifecycle</h2>
-  <p class="purpose">the manifest records intent; promoted <code>Wiki-Article</code> concepts are the only record of what exists.</p>
-  <div class="diagram-container">
-<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wiki-lifecycle-title wiki-lifecycle-desc" id="wiki-lifecycle-root">
-        <title id="wiki-lifecycle-title">Wiki page lifecycle</title>
-        <desc id="wiki-lifecycle-desc">State machine of a wiki page: wiki generate derives a planned page, one task per page queues in _tasks/, an agent claims it, completion plus a passing critic promotes the Wiki-Article, a failed critic with a spent revise budget marks it failed for retry, and any task may be dropped; the state is derived at read time, never stored.</desc>
-        <defs>
-      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
-      #wiki-lifecycle-root { --color-paper:   #f5f5f5;
-      --color-ink:     #2d3142;
-      --color-muted:   #4f5d75;
-      --color-accent:  #bf4520;
-      --font-sans:     'Geist', system-ui, sans-serif;
-      --font-serif:    'Instrument Serif', serif;
-      --font-mono:     'Geist Mono', ui-monospace, monospace; }
-      #wiki-lifecycle-root { font-family: var(--font-sans); color: var(--color-ink); }
-      #wiki-lifecycle-root .diagram-container { width: 100%; overflow-x: auto; }
-      @media print {
-#wiki-lifecycle-root .diagram-container { overflow-x: visible; }
-}</style>
-          <marker id="wiki-lifecycle-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
-          <marker id="wiki-lifecycle-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
-          <marker id="wiki-lifecycle-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
-        </defs>
-
-        <rect width="100%" height="100%" fill="#f5f5f5"/>
-
-        <!-- ============ TRANSITIONS (before nodes) ============ -->
-        <!-- start -> planned -->
-        <line x1="54" y1="264" x2="124" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-        <!-- planned -> queued -->
-        <line x1="248" y1="264" x2="340" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-        <!-- queued -> in_progress -->
-        <line x1="464" y1="264" x2="556" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-        <!-- in_progress -> promoted (focal, accent) -->
-        <line x1="680" y1="264" x2="792" y2="264" stroke="#bf4520" stroke-width="1.4" marker-end="url(#wiki-lifecycle-arrow-accent)"/>
-        <!-- promoted self-loop: wiki enrich -->
-        <path d="M 828 232 V 208 Q 828 200 836 200 H 876 Q 884 200 884 208 V 228" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-        <!-- in_progress -> failed -->
-        <line x1="604" y1="296" x2="604" y2="412" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-        <!-- in_progress -> dropped -->
-        <path d="M 664 296 V 380 Q 664 388 672 388 H 784 Q 792 388 792 396 V 412" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-        <!-- queued -> dropped -->
-        <path d="M 392 296 V 500 Q 392 508 400 508 H 784 Q 792 508 792 500 V 484" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-        <!-- failed -> queued: wiki retry -->
-        <path d="M 528 448 H 432 Q 424 448 424 440 V 300" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#wiki-lifecycle-arrow)"/>
-
-        <!-- ============ TRANSITION LABELS ============ -->
-        <rect x="55" y="244" width="68" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="89" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI_GENERATE</text>
-
-        <rect x="258" y="244" width="76" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="296" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK PER PAGE</text>
-
-        <rect x="474" y="244" width="72" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="510" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">AGENT CLAIMS</text>
-
-        <rect x="698" y="244" width="76" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="736" y="253" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CRITIC PASSES</text>
-
-        <rect x="786" y="180" width="133" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="852" y="189" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI ENRICH · APPEND-ONLY</text>
-
-        <text x="596" y="356" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.04em" text-anchor="end">CRITIC FAILS · BUDGET SPENT</text>
-
-        <rect x="700" y="368" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="728" y="377" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK DROP</text>
-
-        <rect x="568" y="490" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="596" y="499" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TASK DROP</text>
-
-        <rect x="452" y="430" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="480" y="439" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WIKI RETRY</text>
-
-        <!-- ============ STATES ============ -->
-        <!-- planned -->
-        <rect x="128" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
-        <rect x="128" y="232" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="188" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">planned</text>
-        <text x="188" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">derived at read time</text>
-
-        <!-- queued -->
-        <rect x="344" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
-        <rect x="344" y="232" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="404" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">queued</text>
-        <text x="404" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">task in _tasks/</text>
-
-        <!-- in_progress -->
-        <rect x="560" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
-        <rect x="560" y="232" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="620" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">in_progress</text>
-        <text x="620" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">agent holds claim</text>
-
-        <!-- promoted (focal, accent) -->
-        <rect x="796" y="232" width="120" height="64" rx="8" fill="#f5f5f5"/>
-        <rect x="796" y="232" width="120" height="64" rx="8" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
-        <text x="856" y="259" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">promoted</text>
-        <text x="856" y="277" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Wiki-Article concept</text>
-
-        <!-- failed -->
-        <rect x="528" y="416" width="120" height="64" rx="8" fill="#f5f5f5"/>
-        <rect x="528" y="416" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="588" y="443" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">failed</text>
-        <text x="588" y="461" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">revise budget spent</text>
-
-        <!-- dropped -->
-        <rect x="708" y="416" width="120" height="64" rx="8" fill="#f5f5f5"/>
-        <rect x="708" y="416" width="120" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="768" y="443" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">dropped</text>
-        <text x="768" y="461" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">out of the queue</text>
-
-        <!-- start dot -->
-        <circle cx="48" cy="264" r="6" fill="#2d3142"/>
-
-        <!-- ============ CALLOUT ============ -->
-        <text x="88" y="420" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">Derived at read time by cairn wiki</text>
-        <text x="88" y="438" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">status — the state is never stored.</text>
-        <path d="M 192 406 Q 194 356 190 306" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
-        <circle cx="189" cy="302" r="2" fill="#2d3142"/>
-
-        <!-- ============ LEGEND ============ -->
-        <line x1="40" y1="540" x2="920" y2="540" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
-        <text x="40" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
-        <circle cx="108" cy="553" r="5" fill="#2d3142"/>
-        <text x="120" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">start</text>
-        <rect x="180" y="548" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="202" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">state</text>
-        <rect x="264" y="548" width="14" height="10" rx="2" fill="#bf4520" stroke="#bf4520" stroke-width="1" fill-opacity="0.08"/>
-        <text x="286" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">focal state</text>
-        <line x1="376" y1="553" x2="406" y2="553" stroke="#4f5d75" stroke-width="1.2"/>
-        <text x="414" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">transition</text>
-        <line x1="508" y1="553" x2="538" y2="553" stroke="#bf4520" stroke-width="1.4"/>
-        <text x="546" y="558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">accent transition</text>
-      </svg>
-  </div>
-  <p class="caption"><a href="wiki-lifecycle.svg">Standalone SVG</a></p>
-</section>
 <section class="diagram" id="bundle-writers" aria-labelledby="bundle-writers-heading">
   <p class="eyebrow">Knowledge · bundle writers</p>
-  <h2 id="bundle-writers-heading">Three more paths that write to the bundle</h2>
-  <p class="purpose">each path ends in the same kind of check that guards the task queue: a critic gate, a link update with a dangling-pointer report, or a memory guard.</p>
+  <h2 id="bundle-writers-heading">Two more paths that write to the bundle</h2>
+  <p class="purpose">each path ends in a check: a pre-write critic gate, or a link update with a dangling-pointer report.</p>
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="bundle-writers-title bundle-writers-desc" id="bundle-writers-root">
-        <title id="bundle-writers-title">Three more paths that write to the bundle</title>
-        <desc id="bundle-writers-desc">Three bundle-writing commands side by side: cairn review computes the diff blast radius, enriches it and renders with the memory guard and capture-event paths joining the render; cairn skill generate resolves, ranks and drafts a skill that must pass the pre-write critic gate before it is written and queues a polish task; cairn knowledge ingest parses, classifies, stages into an outbox, executes the approved manifest, and links the entries.</desc>
+        <title id="bundle-writers-title">Two more paths that write to the bundle</title>
+        <desc id="bundle-writers-desc">Two bundle-writing commands side by side: cairn skill generate resolves, ranks and drafts a skill that must pass the pre-write critic gate before it is written; cairn knowledge ingest parses, classifies, stages into an outbox, executes the approved manifest, and links the entries.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #bundle-writers-root { --color-paper:   #f5f5f5;
@@ -5369,11 +4767,8 @@
 
         <rect width="100%" height="100%" fill="#f5f5f5"/>
 
+        <g transform="translate(-156,0)">
         <!-- ============ ZONES ============ -->
-        <rect x="32" y="48" width="296" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
-        <rect x="44" y="52" width="152" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="120" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CAIRN REVIEW · review.rs</text>
-
         <rect x="344" y="48" width="328" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
         <rect x="356" y="52" width="172" height="12" rx="2" fill="#f5f5f5"/>
         <text x="442" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">SKILL GENERATE · skillgen.rs</text>
@@ -5383,12 +4778,6 @@
         <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE INGEST · ingest/</text>
 
         <!-- ============ ARROWS (before nodes) ============ -->
-        <!-- review zone -->
-        <line x1="248" y1="132" x2="248" y2="152" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
-        <line x1="248" y1="240" x2="248" y2="260" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
-        <path d="M 180 104 H 108 Q 100 104 100 112 V 148" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
-        <line x1="156" y1="296" x2="176" y2="296" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
-
         <!-- skill zone -->
         <line x1="496" y1="104" x2="516" y2="104" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
         <line x1="590" y1="132" x2="590" y2="152" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
@@ -5396,7 +4785,6 @@
         <path d="M 426 212 V 224 Q 426 232 434 232 H 500 Q 508 232 508 238" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
         <path d="M 408 276 H 380 Q 372 276 372 284 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
         <path d="M 608 276 H 636 Q 644 276 644 284 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
-        <path d="M 426 392 V 424" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#bundle-writers-arrow)"/>
 
         <!-- ingest zone -->
         <line x1="808" y1="116" x2="808" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#bundle-writers-arrow)"/>
@@ -5410,52 +4798,6 @@
         <text x="348" y="311" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">YES</text>
         <rect x="652" y="302" width="24" height="12" rx="2" fill="#f5f5f5"/>
         <text x="664" y="311" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NO</text>
-
-        <!-- ============ NODES · REVIEW ============ -->
-        <!-- R1 diff blast radius -->
-        <rect x="180" y="76" width="136" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="180" y="76" width="136" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="188" y="82" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="202" y="91" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R1</text>
-        <text x="248" y="112" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Diff blast radius</text>
-
-        <!-- R2 enrich -->
-        <rect x="180" y="156" width="136" height="84" rx="6" fill="#f5f5f5"/>
-        <rect x="180" y="156" width="136" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="188" y="162" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="202" y="171" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R2</text>
-        <text x="248" y="194" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Enrich</text>
-        <text x="248" y="210" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">matching memories</text>
-        <text x="248" y="223" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">compass guides</text>
-        <text x="248" y="236" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">wiki pages</text>
-
-        <!-- R3 render -->
-        <rect x="180" y="264" width="136" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="180" y="264" width="136" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="188" y="270" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="202" y="279" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R3</text>
-        <text x="248" y="298" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Render</text>
-        <text x="248" y="314" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">text · markdown · JSON</text>
-
-        <!-- R4 memory guard -->
-        <rect x="44" y="156" width="120" height="84" rx="6" fill="#f5f5f5"/>
-        <rect x="44" y="156" width="120" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="52" y="162" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="66" y="171" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R4</text>
-        <text x="104" y="194" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Memory guard</text>
-        <text x="104" y="210" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">--pre-submit</text>
-        <text x="104" y="223" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">blocking memories</text>
-        <text x="104" y="236" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">become findings</text>
-
-        <!-- R5 capture event -->
-        <rect x="44" y="264" width="112" height="84" rx="6" fill="#f5f5f5"/>
-        <rect x="44" y="264" width="112" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="52" y="270" width="28" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="66" y="279" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">R5</text>
-        <text x="100" y="302" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Capture event</text>
-        <text x="100" y="318" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">--capture-event</text>
-        <text x="100" y="331" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">comment symbols</text>
-        <text x="100" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">vs the graph</text>
 
         <!-- ============ NODES · SKILL ============ -->
         <!-- K1 resolve selector -->
@@ -5507,14 +4849,6 @@
         <text x="592" y="372" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Rejected</text>
         <text x="592" y="388" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">names unresolved refs</text>
 
-        <!-- K8 polish stage -->
-        <rect x="356" y="428" width="152" height="68" rx="6" fill="#f5f5f5"/>
-        <rect x="356" y="428" width="152" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3"/>
-        <rect x="364" y="434" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
-        <text x="382" y="443" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">TASK</text>
-        <text x="432" y="464" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Polish stage</text>
-        <text x="432" y="480" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">skill-polish in the queue</text>
-
         <!-- ============ NODES · INGEST ============ -->
         <!-- G1 load config -->
         <rect x="704" y="72" width="208" height="48" rx="6" fill="#f5f5f5"/>
@@ -5562,6 +4896,8 @@
         <text x="808" y="488" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">entry links · code links</text>
         <text x="808" y="502" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">report dangling pointers</text>
 
+        </g>
+
         <!-- ============ LEGEND ============ -->
         <line x1="40" y1="544" x2="920" y2="544" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
         <text x="40" y="562" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
@@ -5575,9 +4911,7 @@
         <polygon points="356,556 366,551 376,556 366,561" fill="#bf4520" fill-opacity="0.08" stroke="#bf4520" stroke-width="1"/>
         <text x="384" y="562" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">critic gate</text>
 
-        <line x1="480" y1="556" x2="508" y2="556" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#bundle-writers-arrow)"/>
-        <text x="516" y="562" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">queued task</text>
-      </svg>
+        </svg>
   </div>
   <p class="caption"><a href="bundle-writers.svg">Standalone SVG</a></p>
 </section>
@@ -5659,7 +4993,7 @@
         <text x="216" y="329" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">HUMAN OR AGENT</text>
         <text x="176" y="358" fill="#2d3142" font-size="14" font-weight="600" font-family="'Geist', sans-serif">Review</text>
         <line x1="372" y1="324" x2="372" y2="364" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.12"/>
-        <text x="400" y="348" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">PR audit checklist · advisory cairn review comment · CODEOWNERS approval</text>
+        <text x="400" y="348" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">PR audit checklist · CODEOWNERS approval</text>
 
         <!-- merge node (focal) -->
         <rect x="380" y="432" width="200" height="56" rx="6" fill="#f5f5f5"/>
@@ -6045,7 +5379,7 @@
       <rect x="216" y="156" width="308" height="32" rx="4" fill="#f5f5f5"/>
       <rect x="216" y="156" width="308" height="32" rx="4" fill="#ffffff" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.60"/>
       <text x="228" y="176" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif">cairn-query</text>
-      <text x="512" y="176" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">nav · flow · search · km · federation</text>
+      <text x="512" y="176" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">nav · flow · search · km</text>
 
       <rect x="216" y="196" width="308" height="32" rx="4" fill="#f5f5f5"/>
       <rect x="216" y="196" width="308" height="32" rx="4" fill="#ffffff" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.60"/>
@@ -6055,7 +5389,7 @@
       <rect x="216" y="236" width="308" height="32" rx="4" fill="#f5f5f5"/>
       <rect x="216" y="236" width="308" height="32" rx="4" fill="#ffffff" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.60"/>
       <text x="228" y="256" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif">cairn-cli</text>
-      <text x="512" y="256" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">dashboard parity · impact guard · hooks</text>
+      <text x="512" y="256" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">dashboard parity · impact · hooks</text>
 
       <rect x="216" y="276" width="308" height="32" rx="4" fill="#f5f5f5"/>
       <rect x="216" y="276" width="308" height="32" rx="4" fill="#ffffff" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.60"/>

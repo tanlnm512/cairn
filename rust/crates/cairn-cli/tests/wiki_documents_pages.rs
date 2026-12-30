@@ -1,5 +1,5 @@
 // F4
-//! Document page contract: show, remove, status counting, redaction before
+//! Document page contract: show, remove, page counting, redaction before
 //! storage, and what text reaches the embedding backend.
 
 mod common;
@@ -17,7 +17,7 @@ fn remove_an_unknown_id_deletes_nothing() {
     fx.write("b.md", b"# B\n\nbody b\n");
     let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
     assert!(run.ok(), "{}", run.report());
-    let before = fx.status();
+    let before = fx.document_pages();
     let run = fx.wiki(&[], &["wiki", "remove", "wiki/documents/ghost"]);
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
@@ -27,8 +27,7 @@ fn remove_an_unknown_id_deletes_nothing() {
         run.stderr
     );
     assert!(run.stdout.is_empty(), "{}", run.stdout);
-    let after = fx.status();
-    assert_eq!(before.stdout, after.stdout, "nothing may change");
+    assert_eq!(fx.document_pages(), before, "nothing may change");
     let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/a"]);
     assert!(show.ok(), "{}", show.report());
 }
@@ -129,12 +128,7 @@ fn import_as_written_holds_the_text_and_records_it() {
         "{}",
         show.stdout
     );
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("imported-as-written=1"),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().as_written, 1);
 }
 
 #[test]
@@ -200,8 +194,8 @@ fn show_an_unknown_id_fails() {
 }
 
 #[test]
-fn status_reports_pages_passages_awaiting_and_as_written() {
-    let fx = DocFixture::new("docpg-status");
+fn import_counts_pages_passages_awaiting_and_as_written() {
+    let fx = DocFixture::new("docpg-counts");
     fx.write("d1.md", b"# D1\n\none\n\n## S\none two\n");
     fx.write("d2.md", b"# D2\n\none\n\n## S\none two\n");
     fx.write("d3.md", b"# D3\n\none\n");
@@ -230,13 +224,15 @@ fn status_reports_pages_passages_awaiting_and_as_written() {
         ],
     );
     assert!(run.ok(), "{}", run.report());
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 4  passages=7  awaiting-embedding=5  imported-as-written=1"),
-        "{}",
-        status.stdout
+    let pages = fx.document_pages();
+    assert_eq!(
+        (
+            pages.pages,
+            pages.passages,
+            pages.awaiting,
+            pages.as_written
+        ),
+        (4, 7, 5, 1)
     );
     let fifth = fx.write(
         "d5.md",
@@ -251,13 +247,15 @@ fn status_reports_pages_passages_awaiting_and_as_written() {
         "{}",
         run.stdout
     );
-    let status = fx.status();
-    assert!(
-        status.stdout.contains(
-            "Document pages: 5  passages=10  awaiting-embedding=8  imported-as-written=1"
+    let pages = fx.document_pages();
+    assert_eq!(
+        (
+            pages.pages,
+            pages.passages,
+            pages.awaiting,
+            pages.as_written
         ),
-        "{}",
-        status.stdout
+        (5, 10, 8, 1)
     );
 }
 
@@ -296,20 +294,7 @@ fn import_as_written_is_sent_to_the_embedding_backend_as_written() {
         everything
     );
     assert!(!everything.contains("[REDACTED"), "{}", everything);
-    let mut pairs: Vec<(&str, String)> = vec![("CAIRN_DB", fx.db.clone())];
-    pairs.extend(server.env());
-    let status = run_cairn(
-        &fx.home,
-        Some(&fx.ws),
-        &pairs,
-        &["wiki", "status", "--knowledge", &fx.knowledge],
-        None,
-    );
-    assert!(
-        status.stdout.contains("awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages_under(&server.model()).awaiting, 0);
 }
 
 #[test]
@@ -330,14 +315,8 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
     let docs = fx.docs.to_str().expect("docs");
     let run = fx.wiki(&[], &["wiki", "import", docs]);
     assert!(run.ok(), "{}", run.report());
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 3  passages=7  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (3, 7, 0));
     let vector_count = |doc_id: &str| -> i64 {
         let conn = rusqlite::Connection::open(&fx.db).expect("open store");
         conn.query_row(
@@ -354,14 +333,8 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
         run.stdout,
         "Removed document page 'wiki/documents/mid' and its 2 passage(s).\n"
     );
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 2  passages=5  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (2, 5, 0));
     assert_eq!(vector_count("wiki/documents/mid"), 0);
     assert_eq!(vector_count("wiki/documents/first"), 3);
     assert_eq!(vector_count("wiki/documents/last"), 2);
@@ -545,6 +518,6 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
     }
     let run = fx.status();
     assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("Document pages:"), "{}", run.stdout);
+    assert!(run.has_documents_row(1), "{}", run.stdout);
     assert!(run.stderr.is_empty(), "{}", run.stderr);
 }

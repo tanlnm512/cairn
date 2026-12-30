@@ -45,11 +45,10 @@ export class Receipt {
 }
 "#;
 
-/// Each answer except that of `dataflow build` would change if the inferred links were ordinary links.
-const QUESTIONS: [&[&str]; 18] = [
+/// Each answer would change if the inferred links were ordinary links.
+const QUESTIONS: [&[&str]; 12] = [
     &["stats"],
     &["callees", "create"],
-    &["callees", "create", "--fuzzy"],
     &["callees", "header", "--json"],
     &[
         "path",
@@ -59,8 +58,7 @@ const QUESTIONS: [&[&str]; 18] = [
         "SqlOrderRepo.save",
     ],
     &["blast", "--base", "HEAD~1"],
-    &["blast", "--base", "HEAD~1", "--fuzzy", "--format", "json"],
-    &["review", "--base", "HEAD~1"],
+    &["blast", "--base", "HEAD~1", "--format", "json"],
     &["report"],
     &["map", "--json"],
     &["viz", "--symbol", "save"],
@@ -73,10 +71,6 @@ const QUESTIONS: [&[&str]; 18] = [
         "--include-callers",
         "--json",
     ],
-    &["dataflow", "build"],
-    &["dataflow", "lookup", "save"],
-    &["compass", "generate", "src/orders", "--dry-run"],
-    &["compass", "flow", "priceOf", "--dry-run"],
     &TILL_STORY,
 ];
 

@@ -617,6 +617,8 @@ enum Seen {
     Written,
     Links,
     Vectors(&'static str),
+    /// The skill written to `skill/` in the workspace.
+    Skill,
     Served,
 }
 
@@ -652,16 +654,17 @@ impl Rule {
                       def close_day(order):\n    return cancel_order(order)\n\n\n\
                       def reopen_day(order):\n    return cancel_order(order)\n";
         fx.write_ws("repo/orders.py", orders.as_bytes());
-        for level in 0..MARKS.len() {
-            // A folder counts as a module from five symbols on.
-            let job: String = (0..5)
-                .map(|job| format!("def job_{level}_{job}():\n    return {job}\n\n\n"))
-                .collect();
-            fx.write_ws(&format!("repo/pkg/mods/mod{level}/job.py"), job.as_bytes());
-        }
         std::fs::create_dir(fx.ws.join("repo/.git")).expect("repository marker");
         fx.write_ws("src/one.md", b"# Delivery\n\nParcel delivery notes.\n");
         fx.write_ws("pages/two.md", b"# Returns\n\nParcel return notes.\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let agent = "#!/bin/sh\nprintf '%s\\n' \
+                         '{\"type\":\"decision\",\"title\":\"Cancel twice\",\"body\":\"Cancel twice.\"}'\n";
+            let path = fx.write_ws("bin/claude", agent.as_bytes());
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        }
         let named = fx.home.join("named/store.kg");
         let mut index = vec!["index", "--workspace", utf8(&fx.ws)];
         for db in [None, Some(utf8(&named))] {
@@ -754,22 +757,12 @@ impl Rule {
                 ),
                 "# Steps",
             );
-            for other in (0..MARKS.len()).filter(|other| *other != number) {
-                entry(
-                    &format!("compass/{mark}-covers{other}"),
-                    &format!("type: Compass\ntitle: {mark}\nresource: pkg/mods/mod{other}\n"),
-                    "Covered.",
-                );
-            }
         }
         let answer = format!(
             "knowledge/spec/{0}-spec relates-to knowledge/spec/{0}-other the same rule\n",
             MARKS[level]
         );
         self.fx.write_ws("answer.txt", answer.as_bytes());
-        let event = json!({"resolved": true, "file": "orders.py", "line": 1,
-            "body": "Parcel orders are cancelled once.", "thread_url": "https://example.invalid/t"});
-        self.fx.write_ws("event.json", event.to_string().as_bytes());
     }
 
     /// Arguments and environment at a step of the rule: every stronger source is left out.
@@ -782,10 +775,14 @@ impl Rule {
             let folder = utf8(&self.folders[BY_OPTION]).to_string();
             args.extend(["--knowledge".to_string(), folder]);
         }
-        let env = (level <= BY_ENV)
+        let mut env: Env = (level <= BY_ENV)
             .then(|| ("CAIRN_KNOWLEDGE", self.folders[BY_ENV].clone()))
             .into_iter()
             .collect();
+        if args.starts_with(&["memory".to_string(), "capture".to_string()]) {
+            env.push(("CAIRN_LLM_BACKEND", PathBuf::from("claude")));
+            env.push(("PATH", self.fx.ws.join("bin")));
+        }
         (args, env)
     }
 
@@ -831,6 +828,11 @@ impl Rule {
         let before = self.written();
         let (text, printed) = match step.seen {
             Seen::Served => (self.served(level, args), String::new()),
+            Seen::Skill => {
+                let run = self.run(level, step.option, args);
+                let skill = std::fs::read_to_string(self.fx.ws.join("skill/SKILL.md"));
+                (run.combined() + &skill.unwrap_or_default(), run.stdout)
+            }
             _ => {
                 let run = self.run(level, step.option, args);
                 (run.combined(), run.stdout)
@@ -848,9 +850,9 @@ impl Rule {
                 // The five named tribal memories and the counted ones.
                 let tribal = (6 + level).to_string();
                 let shows = shows.replace("{m}", mark).replace("{n}", &tribal);
-                printed.contains(&shows.replace("{i}", &level.to_string()))
+                printed.contains(&shows)
             }
-            Seen::Served => text.contains(mark),
+            Seen::Served | Seen::Skill => text.contains(mark),
             Seen::Written => content(&before[level]) != content(&after[level]),
             Seen::Links => {
                 let linked = column(&store, "SELECT doc_id FROM knowledge_code_links");
@@ -899,7 +901,6 @@ fn steps() -> Vec<Step> {
         reads(false, "doctor", "({n} total"),
         reads(true, "search parcel --scope memory --mode keyword", "{m}"),
         reads(true, "search parcel --scope docs --mode keyword", "{m}"),
-        reads(true, "pack --task parcel --budget 4000", "{m}"),
         reads(true, "knowledge rebuild", "{m}-gone.md"),
         reads(false, "impact cancel_order", "{m}"),
         reads(
@@ -916,8 +917,6 @@ fn steps() -> Vec<Step> {
         reads(true, "memory review", "{m}-pending"),
         reads(true, "memory purge --dry-run", "{m}-expired"),
         reads(true, "wiki show wiki/documents/{m}-page", "{m} page"),
-        reads(true, "compass validate", "compass/{m}"),
-        reads(true, "compass gaps", "mods/mod{i}"),
         reads(true, "term list", "{m}-word"),
         reads(true, "validate-paths", "{m}"),
         reads(true, "verify knowledge/spec/{m}-spec", "{m}-spec"),
@@ -945,13 +944,8 @@ fn steps() -> Vec<Step> {
         option("memory purge"),
         option("memory batch-critic"),
         option("memory capture --session-id s --session-transcript decided:cancel-twice"),
-        plain("review --capture-event event.json"),
         option("story --entry cancel_order --confirm parcel-{m}"),
         reads(true, "story --recheck --all", "{m}"),
-        option("compass flow close_day"),
-        option("compass flow-gaps --min-edges 1 --generate"),
-        option("compass generate pkg/mods/mod0"),
-        option("wiki generate"),
         option("wiki import src"),
         option("wiki remove wiki/documents/{m}-page"),
         option("knowledge import pages"),
@@ -959,33 +953,14 @@ fn steps() -> Vec<Step> {
         option("knowledge import --staged --file src/one.md --ingest"),
         option("knowledge workflow sync --all"),
         plain("knowledge remove knowledge/spec/{m}-other"),
-        option("skill generate cancel_order --polish --output skill"),
-        option("task complete {task} --as tester --result done"),
+        Step {
+            option: true,
+            line: "skill generate cancel_order --output skill",
+            seen: Seen::Skill,
+        },
         option("term add added-word --code close_day --meaning closing"),
         option("term remove {m}-word"),
     ]
-}
-
-/// The queued polish task of a folder, claimed so that it can be completed.
-fn claimed_task(rule: &Rule, level: usize) -> String {
-    let folder = &rule.folders[level];
-    let task = files(&folder.join("_tasks"))
-        .into_iter()
-        .find(|(_, bytes)| String::from_utf8_lossy(bytes).contains("skill-polish"))
-        .map(|(name, _)| name.trim_end_matches(".md").to_string())
-        .expect("a queued task");
-    let claim = [
-        "task",
-        "claim",
-        &task,
-        "--as",
-        "tester",
-        "--knowledge",
-        utf8(folder),
-    ];
-    let run = rule.fx.run(&[], &claim);
-    assert!(run.ok(), "{}", run.report());
-    task
 }
 
 #[test]
@@ -997,14 +972,10 @@ fn every_command_uses_the_same_knowledge_folder() {
         for step in steps()
             .into_iter()
             .filter(|step| level != BY_OPTION || step.option)
+            // the stand-in agent is a shell script
+            .filter(|step| cfg!(unix) || !step.line.starts_with("memory capture"))
         {
-            let mut line = step
-                .line
-                .replace("{m}", mark)
-                .replace("{i}", &level.to_string());
-            if line.contains("{task}") {
-                line = line.replace("{task}", &claimed_task(&rule, level));
-            }
+            let line = step.line.replace("{m}", mark);
             rule.step(level, &step, &line.split(' ').collect::<Vec<_>>());
         }
     }

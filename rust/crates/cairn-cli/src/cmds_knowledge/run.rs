@@ -1,11 +1,7 @@
 //! Knowledge-layer command dispatch.
 
 use super::args::{
-    CompassGroup, KnowledgeCommand, KnowledgeGroup, MemoryGroup, SkillGroup, TaskGroup, WikiGroup,
-    WorkflowGroup,
-};
-use super::compass::{
-    compass_flow, compass_flow_gaps, compass_gaps, compass_generate, compass_list, compass_validate,
+    KnowledgeCommand, KnowledgeGroup, MemoryGroup, SkillGroup, WikiGroup, WorkflowGroup,
 };
 use super::docs::{
     knowledge_add, knowledge_chain, knowledge_embed, knowledge_export, knowledge_impact,
@@ -21,9 +17,7 @@ use super::memory::{
     memory_purge, memory_record, memory_reflect, memory_review, memory_stats, memory_timeline,
 };
 use super::skill::skill_generate;
-use super::task_queue::{task_claim, task_complete, task_drop, task_list, task_show};
 use super::term::run_term;
-use super::wiki::{wiki_enrich, wiki_export, wiki_generate, wiki_retry, wiki_status};
 use super::wiki_documents::{wiki_import, wiki_remove, wiki_show};
 use super::workflow::{workflow_add, workflow_sync, workflow_trace};
 use crate::cli_paths::db_path;
@@ -58,9 +52,7 @@ fn entries_target(command: &KnowledgeCommand) -> Target<'_> {
         KnowledgeCommand::Knowledge { command } => knowledge_target(command),
         KnowledgeCommand::Memory { command } => memory_target(command),
         KnowledgeCommand::Wiki { command } => wiki_target(command),
-        KnowledgeCommand::Compass { command } => compass_target(command),
         KnowledgeCommand::Skill { .. }
-        | KnowledgeCommand::Task { .. }
         | KnowledgeCommand::Term { .. }
         | KnowledgeCommand::Validate { .. }
         | KnowledgeCommand::ValidatePaths { .. }
@@ -148,29 +140,7 @@ fn wiki_target(group: &WikiGroup) -> Target<'_> {
             ..
         } => (!dry_run).then_some((db.as_deref(), knowledge.as_deref())),
         WikiGroup::Remove { db, knowledge, .. } => Some((db.as_deref(), knowledge.as_deref())),
-        WikiGroup::Generate { .. }
-        | WikiGroup::Show { .. }
-        | WikiGroup::Status { .. }
-        | WikiGroup::Retry { .. }
-        | WikiGroup::Export { .. }
-        | WikiGroup::Enrich { .. } => None,
-    }
-}
-
-fn compass_target(group: &CompassGroup) -> Target<'_> {
-    match group {
-        CompassGroup::Flow {
-            dry_run,
-            as_workflow,
-            db,
-            knowledge,
-            ..
-        } => (*as_workflow && !dry_run).then_some((db.as_deref(), knowledge.as_deref())),
-        CompassGroup::Generate { .. }
-        | CompassGroup::List { .. }
-        | CompassGroup::Validate { .. }
-        | CompassGroup::Gaps { .. }
-        | CompassGroup::FlowGaps { .. } => None,
+        WikiGroup::Show { .. } => None,
     }
 }
 
@@ -179,7 +149,6 @@ fn dispatch(command: KnowledgeCommand) -> ExitCode {
         KnowledgeCommand::Knowledge { command } => run_knowledge(command),
         KnowledgeCommand::Memory { command } => run_memory(command),
         KnowledgeCommand::Wiki { command } => run_wiki(command),
-        KnowledgeCommand::Compass { command } => run_compass(command),
         KnowledgeCommand::Skill { command } => match command {
             SkillGroup::Generate {
                 selectors,
@@ -188,7 +157,6 @@ fn dispatch(command: KnowledgeCommand) -> ExitCode {
                 top_n,
                 repo,
                 db,
-                polish,
                 knowledge,
             } => skill_generate(
                 &selectors,
@@ -197,11 +165,9 @@ fn dispatch(command: KnowledgeCommand) -> ExitCode {
                 top_n,
                 repo.as_deref(),
                 db.as_deref(),
-                polish,
                 knowledge.as_deref(),
             ),
         },
-        KnowledgeCommand::Task { command } => run_task(command),
         KnowledgeCommand::Term { command } => run_term(command),
         KnowledgeCommand::Validate { knowledge } => validate_cmd(knowledge.as_deref()),
         KnowledgeCommand::ValidatePaths {
@@ -489,29 +455,6 @@ fn run_memory(group: MemoryGroup) -> ExitCode {
 
 fn run_wiki(group: WikiGroup) -> ExitCode {
     match group {
-        WikiGroup::Generate {
-            repo,
-            db,
-            knowledge,
-            dry_run,
-            show_rejections,
-            llm,
-            pages,
-            diagrams,
-            refine_catalog,
-            force,
-        } => wiki_generate(
-            repo.as_deref(),
-            db.as_deref(),
-            knowledge.as_deref(),
-            dry_run,
-            show_rejections,
-            llm,
-            pages,
-            diagrams,
-            refine_catalog,
-            force,
-        ),
         WikiGroup::Import {
             path,
             dry_run,
@@ -535,127 +478,5 @@ fn run_wiki(group: WikiGroup) -> ExitCode {
             db,
             knowledge,
         } => wiki_remove(&page_id, db.as_deref(), knowledge.as_deref()),
-        WikiGroup::Status { repo, knowledge } => wiki_status(repo.as_deref(), knowledge.as_deref()),
-        WikiGroup::Retry { repo, knowledge } => wiki_retry(repo.as_deref(), knowledge.as_deref()),
-        WikiGroup::Export {
-            out_dir,
-            force,
-            knowledge,
-        } => wiki_export(&out_dir, force, knowledge.as_deref()),
-        WikiGroup::Enrich {
-            page_id,
-            repo,
-            all,
-            knowledge,
-        } => wiki_enrich(
-            page_id.as_deref(),
-            repo.as_deref(),
-            all,
-            knowledge.as_deref(),
-        ),
-    }
-}
-
-fn run_compass(group: CompassGroup) -> ExitCode {
-    match group {
-        CompassGroup::List { knowledge } => compass_list(knowledge.as_deref()),
-        CompassGroup::Validate { db, knowledge } => {
-            compass_validate(db.as_deref(), knowledge.as_deref())
-        }
-        CompassGroup::Generate {
-            module,
-            repo,
-            use_llm,
-            db,
-            knowledge,
-            dry_run,
-            show_rejections,
-        } => compass_generate(
-            &module,
-            repo.as_deref(),
-            db.as_deref(),
-            knowledge.as_deref(),
-            use_llm,
-            dry_run,
-            show_rejections,
-        ),
-        CompassGroup::Gaps { db, knowledge } => compass_gaps(db.as_deref(), knowledge.as_deref()),
-        CompassGroup::Flow {
-            entry,
-            db,
-            knowledge,
-            dry_run,
-            as_workflow,
-            max_steps,
-            use_llm,
-            entry_id,
-        } => compass_flow(
-            &entry,
-            db.as_deref(),
-            knowledge.as_deref(),
-            dry_run,
-            as_workflow,
-            max_steps,
-            use_llm,
-            entry_id.as_deref(),
-        ),
-        CompassGroup::FlowGaps {
-            min_edges,
-            generate,
-            limit,
-            dry_run,
-            db,
-            knowledge,
-        } => compass_flow_gaps(
-            min_edges,
-            generate,
-            limit,
-            dry_run,
-            db.as_deref(),
-            knowledge.as_deref(),
-        ),
-    }
-}
-
-fn run_task(group: TaskGroup) -> ExitCode {
-    match group {
-        TaskGroup::List {
-            status,
-            kind,
-            kind_prefix,
-            knowledge,
-        } => task_list(
-            status.as_deref(),
-            kind.as_deref(),
-            kind_prefix.as_deref(),
-            knowledge.as_deref(),
-        ),
-        TaskGroup::Show { task_id, knowledge } => task_show(&task_id, knowledge.as_deref()),
-        TaskGroup::Claim {
-            task_id,
-            assigned_to,
-            knowledge,
-        } => task_claim(&task_id, &assigned_to, knowledge.as_deref()),
-        TaskGroup::Complete {
-            task_id,
-            result,
-            result_file,
-            claimer,
-            db,
-            knowledge,
-        } => task_complete(
-            &task_id,
-            result.as_deref(),
-            result_file.as_deref(),
-            &claimer,
-            db.as_deref(),
-            knowledge.as_deref(),
-        ),
-        TaskGroup::Drop {
-            task_id,
-            by,
-            force,
-            knowledge,
-        } => task_drop(&task_id, &by, force, knowledge.as_deref()),
     }
 }

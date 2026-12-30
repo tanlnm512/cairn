@@ -13,8 +13,8 @@ use crate::convert::{EMPTY_EXTRACTION, convert_document, document_title};
 use crate::ingest::INGEST_MAX_FILE_SIZE;
 use crate::tools_documents::split::{Passage, TocEntry, split_passages};
 use crate::tools_km::{
-    Bundle, Concept, DOCUMENT_PAGES_PREFIX, ToolError, configured_embed_model, delete_doc_vectors,
-    iso_utc_now, keep_accepted_links, slug_segment, strip_private_data_counted, ys,
+    Bundle, Concept, DOCUMENT_PAGES_PREFIX, ToolError, delete_doc_vectors, iso_utc_now,
+    keep_accepted_links, slug_segment, strip_private_data_counted, ys,
 };
 use crate::tools_search::{
     DEFAULT_DIM, EffectiveBackend, SemanticEnv, floats_to_blob, hash_vec, native_embed_texts,
@@ -93,15 +93,6 @@ impl std::fmt::Display for ImportError {
             }
         }
     }
-}
-
-/// The document line of `cairn wiki status` (FR-020).
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct DocumentStatus {
-    pub pages: usize,
-    pub passages: usize,
-    pub awaiting: usize,
-    pub as_written: usize,
 }
 
 /// A removed page: its id and the passage count its vectors carried.
@@ -995,30 +986,6 @@ pub fn remove_document(
         page_id: page_id.to_string(),
         passages,
     })
-}
-
-/// Page, passage, awaiting-embedding and as-written counts for `cairn wiki
-/// status` (FR-020); the model is read without probing any backend.
-pub fn document_status(conn: &Connection, bundle: &Bundle) -> Result<DocumentStatus, ToolError> {
-    let ids = bundle.list_concepts(Some(DOCUMENT_PAGES_PREFIX));
-    let model = configured_embed_model();
-    let mut status = DocumentStatus {
-        pages: ids.len(),
-        ..DocumentStatus::default()
-    };
-    for cid in &ids {
-        let Ok(concept) = bundle.read_concept(cid) else {
-            continue;
-        };
-        if concept.ext_bool("doc_redacted") == Some(false) {
-            status.as_written += 1;
-        }
-        let kept = split_passages(&concept.body).passages.len();
-        status.passages += kept;
-        let embedded = count_stored_vectors(conn, cid, &model, kept);
-        status.awaiting += kept.saturating_sub(embedded);
-    }
-    Ok(status)
 }
 
 #[cfg(test)]

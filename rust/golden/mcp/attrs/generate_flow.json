@@ -56,11 +56,11 @@
   "content": [
    {
     "type": "text",
-    "text": "Compass: compass/flow-fields (quality=1.00)\n```cairn-critic\n{\n  \"passed\": true,\n  \"quality_score\": 1.0,\n  \"errors\": [],\n  \"warnings\": []\n}\n```"
+    "text": "Workflow: knowledge/workflow/flow-fields (20 steps max)"
    }
   ],
   "structuredContent": {
-   "result": "Compass: compass/flow-fields (quality=1.00)\n```cairn-critic\n{\n  \"passed\": true,\n  \"quality_score\": 1.0,\n  \"errors\": [],\n  \"warnings\": []\n}\n```"
+   "result": "Workflow: knowledge/workflow/flow-fields (20 steps max)"
   }
  },
  "replay_store": "rust/golden/stores/attrs/store.kg",

@@ -1,16 +1,15 @@
 # cairn — code intelligence for VS Code
 
 Codebase intelligence from the local cairn server, inline in the editor:
-blast radius, compass context, and project memory with zero manual
-configuration.
+blast radius and project memory with zero manual configuration.
 
 ## Features
 
 - **Symbol hover** — precise caller/callee counts and a depth-limited blast
   radius for the symbol under the cursor.
 - **Code lens** — caller/callee counts above declarations.
-- **Compass panel** — the active file's module compass excerpt and relevant
-  memories in a dockable webview, refreshed as you switch files.
+- **Memory panel** (`cairn memory`) — the memories relevant to the active file
+  in a dockable webview, refreshed as you switch files.
 - **Status item** — one honest indicator for the local server's state:
   connected, starting, unindexed workspace, or offline.
 

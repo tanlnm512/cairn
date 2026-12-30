@@ -16,17 +16,18 @@ registry drift. The debt still tolerated lives in
   every command module; commands import `cli.shared` and the engine crates,
   never each other and never `cli.app`.
 - `query.graph` is the base of the query crate. Navigation, flow, repo,
-  federation, blast and search may point at it — never the reverse. The
+  blast and search may point at it — never the reverse. The
   knowledge layer (`query.km` and its satellites) may reach across the query
-  crate; nothing reaches back into it except `query.tasks`,
-  `query.entry_links` and the wiki / ingest / skillgen trio it serves.
+  crate; nothing reaches back into it except `query.unified_search`,
+  `query.entry_links`, `query.documents`, `query.ingest` and
+  `query.skillgen`.
 - `query.entry_links` computes, stores, reads and suggests the links of
   knowledge entries; `query.flow`, `query.ingest`, the CLI and the daemon
   import it.
 - `query.unified_search` (`search.rs` and `search/`) sits on top of the
   query crate: it fuses the layer rankings of `query.search`, `query.km`,
-  `query.documents`, `query.flow` and `query.federation`, and only the CLI
-  and the daemon import it.
+  `query.documents` and `query.flow`, and only the CLI and the daemon import
+  it.
 - `cairn-build` flows parse → scan → graph → (resolver, scip, incremental,
   derived, embed). Scan and util sit at the bottom; nothing below imports
   anything above.
@@ -66,14 +67,14 @@ registry drift. The debt still tolerated lives in
 ## Directory modules
 
 A large module is a directory module: the root file (`graph.rs`,
-`tools_km.rs`, `tasks.rs`, `ingest.rs` in `cairn-query`;
+`tools_km.rs`, `ingest.rs` in `cairn-query`;
 `cmds_core.rs`, `cmds_knowledge.rs`, `cmds_lifecycle.rs`, `cmds_doctor.rs`,
 `agent_install.rs` in `cairn-cli`) keeps the `mod` declarations and `pub use`
 re-exports, so call sites do not change, and the code lives in
 `<name>/*.rs` next to it. The root and every file under `<name>/` belong to
 the same module id; a new file there must be registered in `modules.json`
 under that id before it is created. Name a file for its one behavior
-(`tools_km/memory_capture.rs`, `tasks/queue.rs`), not for the size it reached.
+(`tools_km/memory_capture.rs`, `ingest/pointers.rs`), not for the size it reached.
 
 ## Shrinking the baseline
 
@@ -93,7 +94,7 @@ agree. A PR that lands a fix must land the smaller baseline with it.
 2. **Daemon and agents.** Split `lifecycle.rs`. Move the shell helpers
    commands reach for (display, paths) into `cli.shared`, which breaks the
    command-module cycle.
-3. **Knowledge and memory.** Break the two query cycles.
+3. **Knowledge and memory.** Break the query cycles.
 4. **CLI and dashboard.** Split `dashboard/mod.rs`; point the dashboard at
    query functions instead of its own SQL.
 5. **Parsers and blast.** Split `parser_script.rs`, `parser_sys.rs` and

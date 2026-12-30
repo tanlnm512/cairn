@@ -1,7 +1,7 @@
 //! Read the stored links for symbols and for entries.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cairn_store::schema::link_state;
@@ -127,47 +127,80 @@ struct Reach {
     origin: String,
 }
 
+/// The stored links to one file and to its symbols, each as (entry, origin).
+#[derive(Default)]
+struct PlaceLinks {
+    of_file: Vec<(String, String)>,
+    of_symbols: HashMap<String, Vec<(String, String)>>,
+    /// The rank under which `of_file` was last offered; a higher one changes nothing.
+    file_rank: Option<usize>,
+}
+
+fn place_links(conn: &Connection, place: &str) -> rusqlite::Result<PlaceLinks> {
+    let mut statement = conn.prepare_cached(
+        "SELECT doc_id, target_kind, name, origin FROM knowledge_code_links WHERE path = ?1",
+    )?;
+    let mut rows = statement.query([place])?;
+    let mut links = PlaceLinks::default();
+    while let Some(row) = rows.next()? {
+        let link = (row.get(0)?, row.get(3)?);
+        match row.get::<_, String>(1)?.as_str() {
+            "symbol" => links.of_symbols.entry(row.get(2)?).or_default().push(link),
+            "file" => links.of_file.push(link),
+            _ => {}
+        }
+    }
+    Ok(links)
+}
+
+fn keep_first(
+    first: &mut BTreeMap<String, Reach>,
+    (doc_id, origin): &(String, String),
+    (of_file, symbol_rank): (bool, usize),
+    target: &str,
+) {
+    let comes_first = first
+        .get(doc_id)
+        .is_none_or(|held| (of_file, symbol_rank) < (held.of_file, held.symbol_rank));
+    if comes_first {
+        let reach = Reach {
+            of_file,
+            symbol_rank,
+            target: target.to_string(),
+            origin: origin.clone(),
+        };
+        first.insert(doc_id.clone(), reach);
+    }
+}
+
 /// The first link of each entry to the symbols or their files.
 fn reached(conn: &Connection, symbol_ids: &[String]) -> rusqlite::Result<BTreeMap<String, Reach>> {
     let mut first: BTreeMap<String, Reach> = BTreeMap::new();
     // Definitions of one name count as one symbol in the order.
-    let mut names: Vec<String> = Vec::new();
-    let mut statement = conn.prepare(
-        "SELECT doc_id, target_kind, name, origin FROM knowledge_code_links \
-         WHERE path = ?1 ORDER BY doc_id, target_kind, name",
-    )?;
+    let mut ranks: HashMap<String, usize> = HashMap::new();
+    let mut places: HashMap<String, PlaceLinks> = HashMap::new();
     for symbol_id in symbol_ids {
         let Some(definition) = definition(conn, symbol_id)? else {
             continue;
         };
-        let symbol_rank = match names.iter().position(|name| *name == definition.name) {
-            Some(rank) => rank,
-            None => {
-                names.push(definition.name.clone());
-                names.len() - 1
+        let next_rank = ranks.len();
+        let symbol_rank = *ranks.entry(definition.name).or_insert(next_rank);
+        let place = definition.place;
+        if !places.contains_key(&place) {
+            places.insert(place.clone(), place_links(conn, &place)?);
+        }
+        let links = places.get_mut(&place).expect("read above");
+        let mut names: Vec<&String> = definition.qualified.iter().collect();
+        names.sort();
+        for name in names {
+            for link in links.of_symbols.get(name).into_iter().flatten() {
+                keep_first(&mut first, link, (false, symbol_rank), name);
             }
-        };
-        let mut rows = statement.query([&definition.place])?;
-        while let Some(row) = rows.next()? {
-            let doc_id: String = row.get(0)?;
-            let target_kind: String = row.get(1)?;
-            let name: String = row.get(2)?;
-            let (of_file, target) = match target_kind.as_str() {
-                "symbol" if definition.qualified.contains(&name) => (false, name),
-                "file" => (true, definition.place.clone()),
-                _ => continue,
-            };
-            let comes_first = first
-                .get(&doc_id)
-                .is_none_or(|held| (of_file, symbol_rank) < (held.of_file, held.symbol_rank));
-            if comes_first {
-                let reach = Reach {
-                    of_file,
-                    symbol_rank,
-                    target,
-                    origin: row.get(3)?,
-                };
-                first.insert(doc_id, reach);
+        }
+        if links.file_rank.is_none_or(|rank| symbol_rank < rank) {
+            links.file_rank = Some(symbol_rank);
+            for link in &links.of_file {
+                keep_first(&mut first, link, (true, symbol_rank), &place);
             }
         }
     }
@@ -184,12 +217,54 @@ pub fn entries_for_symbols(
     if link_state(conn)?.is_none() {
         return Ok(Vec::new());
     }
+    Ok(current_entries(bundle, reached(conn, symbol_ids)?))
+}
+
+/// `entries_for_symbols` over the symbols of an indexed file, then the entries linked to a file
+/// of that path that has none.
+pub fn entries_for_file(
+    conn: &Connection,
+    bundle: &Bundle,
+    path: &str,
+) -> rusqlite::Result<Vec<CodeEntry>> {
+    if link_state(conn)?.is_none() {
+        return Ok(Vec::new());
+    }
+    let symbol_ids = conn
+        .prepare(
+            "SELECT s.id FROM symbols s JOIN files f ON f.id = s.file_id \
+             WHERE f.path = ?1 ORDER BY s.line_start, f.repo_id, s.id",
+        )?
+        .query_map([path], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    let mut first = reached(conn, &symbol_ids)?;
+    for place in places_of(conn, path)? {
+        for link in place_links(conn, &place)?.of_file {
+            keep_first(&mut first, &link, (true, usize::MAX), &place);
+        }
+    }
+    Ok(current_entries(bundle, first))
+}
+
+/// The stored places of a path, one per repository that has it.
+fn places_of(conn: &Connection, path: &str) -> rusqlite::Result<Vec<String>> {
+    conn.prepare(
+        "SELECT COALESCE(r.path, '.'), f.path FROM files f \
+         LEFT JOIN repos r ON r.id = f.repo_id WHERE f.path = ?1 ORDER BY 1",
+    )?
+    .query_map([path], |row| {
+        Ok(place(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?))
+    })?
+    .collect()
+}
+
+fn current_entries(bundle: &Bundle, first: BTreeMap<String, Reach>) -> Vec<CodeEntry> {
     let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64);
     let now = instant_key(since_epoch);
     let mut entries = Vec::new();
-    for (id, reach) in reached(conn, symbol_ids)? {
+    for (id, reach) in first {
         if id.starts_with(RAW_PREFIX) {
             continue;
         }
@@ -221,7 +296,7 @@ pub fn entries_for_symbols(
         entries.push((order, entry));
     }
     entries.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(entries.into_iter().map(|(_, entry)| entry).collect())
+    entries.into_iter().map(|(_, entry)| entry).collect()
 }
 
 fn cut_title(title: &str) -> String {
@@ -521,7 +596,8 @@ mod tests {
         conn.execute_batch(
             "INSERT INTO repos (id, name, path) VALUES ('', 'w', '.'), ('shop', 'shop', '.');
              INSERT INTO files (id, repo_id, path, language, hash) VALUES
-                 ('p1', '', 'src/pay.py', 'python', 'h'), ('p2', 'shop', 'src/pay.py', 'python', 'h');
+                 ('p1', '', 'src/pay.py', 'python', 'h'), ('p2', 'shop', 'src/pay.py', 'python', 'h'),
+                 ('p3', '', 'src/bare.py', 'python', 'h');
              INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start) VALUES
                  ('1', 'p1', 'refund', 'refund', 'function', 1),
                  ('2', 'p2', 'refund', 'Pay.refund', 'function', 1);",
@@ -604,6 +680,54 @@ mod tests {
             json["rows"][6],
             json!({"id": "memory/tribal/file", "title": "memory/tribal/file", "type": "memory, decision",
                    "target": "src/pay.py", "target_kind": "file", "origin": "resource"})
+        );
+    }
+
+    #[test]
+    fn a_file_without_symbols_lists_the_entries_linked_to_it() {
+        let (_dir, bundle, conn) = store(&[("knowledge/spec/bare", "", "`src/bare.py`")]);
+
+        let entries = entries_for_file(&conn, &bundle, "src/bare.py").expect("entries");
+
+        let listed: Vec<_> = entries
+            .iter()
+            .map(|entry| (entry.id.as_str(), entry.target.as_str(), entry.target_kind))
+            .collect();
+        assert_eq!(listed, [("knowledge/spec/bare", "src/bare.py", "file")]);
+    }
+
+    #[test]
+    fn a_copy_without_symbols_in_another_repository_keeps_its_entries() {
+        let (dir, bundle, conn) = store(&[
+            ("knowledge/spec/symbol", "", "`refund()`"),
+            ("knowledge/spec/copy", "", "`lib/src/pay.py`"),
+        ]);
+        conn.execute_batch(
+            "INSERT INTO repos (id, name, path) VALUES ('lib', 'lib', 'lib');
+             INSERT INTO files (id, repo_id, path, language, hash) VALUES
+                 ('p4', 'lib', 'src/pay.py', 'python', 'h');",
+        )
+        .expect("rows");
+        update_store(
+            &dir.path().join("store.kg"),
+            &bundle,
+            dir.path(),
+            Mode::Always,
+        )
+        .expect("update");
+
+        let entries = entries_for_file(&conn, &bundle, "src/pay.py").expect("entries");
+
+        let listed: Vec<_> = entries
+            .iter()
+            .map(|entry| (entry.id.as_str(), entry.target.as_str()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("knowledge/spec/symbol", "refund"),
+                ("knowledge/spec/copy", "lib/src/pay.py"),
+            ]
         );
     }
 

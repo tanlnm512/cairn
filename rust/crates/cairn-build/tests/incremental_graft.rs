@@ -86,7 +86,6 @@ fn normalize_dump(lines: &[String]) -> NormTables {
         "build_runs",
         "events",
         "tool_metrics",
-        "dataflow",
         // Lifecycle metadata, not graph content: a graft marks the closure
         // stale over surviving rows; a rebuild has neither rows nor marker.
         "closure_state",

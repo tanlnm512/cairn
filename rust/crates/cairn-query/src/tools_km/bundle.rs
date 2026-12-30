@@ -1,5 +1,7 @@
 //! The `.knowledge/` bundle: concept storage, search and the mutation lock.
 
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::concept::Concept;
@@ -142,11 +144,31 @@ impl Bundle {
             .collect())
     }
 
+    /// Every match of `search`, taking the concepts in `known`, by id, instead of reading their files.
+    pub fn search_known(
+        &self,
+        query: &str,
+        known: &HashMap<&str, &Concept>,
+    ) -> Result<Vec<Concept>, ToolError> {
+        let scored = self.score_concepts(query, None, None, known)?;
+        Ok(scored.into_iter().map(|(_, c)| c).collect())
+    }
+
     pub(super) fn search_scored(
         &self,
         query: &str,
         prefix: Option<&str>,
         limit: Option<usize>,
+    ) -> Result<Vec<(usize, Concept)>, ToolError> {
+        self.score_concepts(query, prefix, limit, &HashMap::new())
+    }
+
+    fn score_concepts(
+        &self,
+        query: &str,
+        prefix: Option<&str>,
+        limit: Option<usize>,
+        known: &HashMap<&str, &Concept>,
     ) -> Result<Vec<(usize, Concept)>, ToolError> {
         let query_lower = query.to_lowercase();
         let mut results: Vec<(usize, Concept)> = Vec::new();
@@ -161,9 +183,12 @@ impl Bundle {
             if !documents_asked && self.is_document_page(&cid) {
                 continue;
             }
-            let concept = match self.read_concept(&cid) {
-                Ok(c) => c,
-                Err(_) => continue,
+            let concept = match known.get(cid.as_str()) {
+                Some(concept) => Cow::Borrowed(*concept),
+                None => match self.read_concept(&cid) {
+                    Ok(concept) => Cow::Owned(concept),
+                    Err(_) => continue,
+                },
             };
             let tags_str = concept.tags.join(" ").to_lowercase();
             let score = count_sub(
@@ -179,7 +204,7 @@ impl Bundle {
             ) + count_sub(&concept.body.to_lowercase(), &query_lower)
                 + count_sub(&tags_str, &query_lower);
             if score > 0 {
-                results.push((score, concept));
+                results.push((score, concept.into_owned()));
             }
         }
         results.sort_by_key(|(score, _)| std::cmp::Reverse(*score));

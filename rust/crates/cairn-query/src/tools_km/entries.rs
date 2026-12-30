@@ -8,7 +8,6 @@ use yaml_rust2::yaml::Hash;
 use yaml_rust2::{Yaml, YamlLoader};
 
 use super::bundle::{Bundle, DOCUMENT_PAGES_PREFIX};
-use super::compass_module::is_promoted_memory;
 use super::concept::Concept;
 use super::link_review::LinkReview;
 use super::memory::{rel_cid, set_ext};
@@ -17,6 +16,9 @@ use super::util::{ToolError, format_iso_utc, ys};
 
 const ARCHIVED_PREFIX: &str = "memory/archived/";
 const MEMORY_PREFIXES: &[&str] = &["memory/raw/", "memory/tribal/", ARCHIVED_PREFIX];
+/// Concept-id prefixes of promoted memories, which live beside the guides
+/// they are not.
+const PROMOTED_MEMORY_PREFIXES: &[&str] = &["compass/promoted-", "wiki/features/promoted-"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
@@ -24,6 +26,21 @@ pub enum EntryKind {
     Knowledge,
     Memory,
     Promoted,
+}
+
+/// True for a promoted memory's concept id, relative or absolute.
+pub fn is_promoted_memory(concept_id: &str) -> bool {
+    // Callers ask this for every word of a text.
+    if !concept_id.contains("promoted-") {
+        return false;
+    }
+    let id = concept_id.strip_suffix(".md").unwrap_or(concept_id);
+    PROMOTED_MEMORY_PREFIXES.iter().any(|prefix| {
+        id.strip_prefix(prefix).is_some_and(|rest| !rest.is_empty())
+            || id
+                .split_once(&format!("/{prefix}"))
+                .is_some_and(|(_, rest)| !rest.is_empty())
+    })
 }
 
 /// The kind of the entry an id names; None for every other concept.

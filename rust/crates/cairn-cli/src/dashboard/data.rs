@@ -17,9 +17,6 @@ pub const HEURISTIC_MODE: &str = "heuristic (chars/4)";
 
 pub const GRAPH_SCOPES: [&str; 5] = ["symbol", "module", "impact", "deps", "repo"];
 
-/// Task status vocabulary — the /tasks filter's allowed values.
-pub const TASK_STATUSES: [&str; 5] = ["pending", "in-progress", "done", "failed", "dropped"];
-
 /// Agent-memory type vocabulary — the /memory filter's allowed values.
 pub const MEMORY_TYPES: [&str; 4] = ["decision", "pattern", "mistake", "workaround"];
 

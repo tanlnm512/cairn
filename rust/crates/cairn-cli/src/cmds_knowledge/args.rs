@@ -24,25 +24,15 @@ pub enum KnowledgeCommand {
         #[command(subcommand)]
         command: MemoryGroup,
     },
-    /// Architectural wiki.
+    /// Imported documents.
     Wiki {
         #[command(subcommand)]
         command: WikiGroup,
-    },
-    /// Compass module navigation files.
-    Compass {
-        #[command(subcommand)]
-        command: CompassGroup,
     },
     /// Generated codebase skills.
     Skill {
         #[command(subcommand)]
         command: SkillGroup,
-    },
-    /// LLM task queue: any agent with the skill processes queued work.
-    Task {
-        #[command(subcommand)]
-        command: TaskGroup,
     },
     /// Business terms: words people say, read as the words the code uses in stories.
     Term {
@@ -147,7 +137,7 @@ pub enum KnowledgeGroup {
         #[arg(long)]
         knowledge: Option<String>,
     },
-    /// List isolated doc components and their doc-link tasks.
+    /// List isolated doc components.
     Islands {
         /// Emit JSON.
         #[arg(long = "json")]
@@ -481,7 +471,7 @@ pub enum MemoryGroup {
         #[arg(long, default_value = None)]
         knowledge: Option<String>,
     },
-    /// Capture from a review or session event file.
+    /// Capture from a session transcript.
     Capture {
         /// JSON transcript of the session.
         #[arg(long = "session-transcript")]
@@ -536,7 +526,7 @@ pub enum MemoryGroup {
         #[arg(long, default_value = None)]
         knowledge: Option<String>,
     },
-    /// Promote a memory out of memory/ into a compass or wiki concept.
+    /// Promote a memory to a knowledge document.
     Promote {
         /// Memory path.
         path: String,
@@ -617,37 +607,6 @@ pub enum MemoryGroup {
 
 #[derive(Subcommand)]
 pub enum WikiGroup {
-    /// Plan the wiki and queue page-writing tasks.
-    Generate {
-        /// Repo name (all repos if omitted).
-        #[arg(long)]
-        repo: Option<String>,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-        /// Run generation + the critic and print each verdict; write nothing.
-        #[arg(long = "dry-run")]
-        dry_run: bool,
-        /// Print the critic errors/warnings for each generated concept.
-        #[arg(long = "show-rejections")]
-        show_rejections: bool,
-        /// Queue one wiki-page task per planned page for agent-decoupled writing.
-        #[arg(long = "llm")]
-        llm: bool,
-        /// With --llm, max pages to plan, overview included (at least 1).
-        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(i64).range(1..))]
-        pages: i64,
-        /// With --llm, instruct writers to include Mermaid diagrams.
-        #[arg(long)]
-        diagrams: bool,
-        /// With --llm, queue a wiki-catalog refinement task first.
-        #[arg(long = "refine-catalog")]
-        refine_catalog: bool,
-        /// With --llm, re-queue every planned page even when unchanged and promoted.
-        #[arg(long)]
-        force: bool,
-    },
     /// Import documents as wiki pages: markdown, PDF and DOCX.
     Import {
         /// File or directory to import; a directory includes its subfolders.
@@ -685,131 +644,6 @@ pub enum WikiGroup {
         #[arg(long, default_value = None)]
         knowledge: Option<String>,
     },
-    /// Per-page wiki state.
-    Status {
-        /// Only pages of this repo.
-        #[arg(long)]
-        repo: Option<String>,
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-    /// Re-queue failed pages.
-    Retry {
-        #[arg(long)]
-        repo: Option<String>,
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-    /// Export promoted pages as markdown.
-    Export {
-        /// Directory to write the exported pages into.
-        #[arg(long = "dir")]
-        out_dir: String,
-        /// Overwrite files in an existing non-empty target directory.
-        #[arg(long)]
-        force: bool,
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-    /// Queue an append-only extension of a promoted page.
-    Enrich {
-        /// Page id (or --all).
-        page_id: Option<String>,
-        /// Scope the enrichment to one repo.
-        #[arg(long)]
-        repo: Option<String>,
-        /// Queue one enrichment per promoted page across repos.
-        #[arg(long)]
-        all: bool,
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-}
-
-#[derive(Subcommand)]
-pub enum CompassGroup {
-    /// Generate a compass from a call-graph trace.
-    Generate {
-        /// Module path.
-        module: String,
-        /// Repo name (auto-inferred if omitted).
-        #[arg(long)]
-        repo: Option<String>,
-        /// Agent-decoupled synthesis with revise loop.
-        #[arg(long = "use-llm")]
-        use_llm: bool,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-        /// Run generation + the critic and print the result; write nothing.
-        #[arg(long = "dry-run")]
-        dry_run: bool,
-        /// With --use-llm, print every revise cycle's critic verdict.
-        #[arg(long = "show-rejections")]
-        show_rejections: bool,
-    },
-    /// List compass guides.
-    List {
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
-    /// Validate compass references against the graph.
-    Validate {
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
-    /// Report modules without compass coverage.
-    Gaps {
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
-    /// Generate a flow compass from a call-graph trace.
-    Flow {
-        /// Entry symbol.
-        entry: String,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-        #[arg(long = "dry-run")]
-        dry_run: bool,
-        #[arg(long = "as-workflow")]
-        as_workflow: bool,
-        /// Cap the --as-workflow steps (at least 1).
-        #[arg(long = "max-steps", default_value = "20",
-              value_parser = clap::value_parser!(i64).range(1..))]
-        max_steps: Option<i64>,
-        #[arg(long = "use-llm")]
-        use_llm: bool,
-        /// Symbol database ID for collision-safe entry resolution.
-        #[arg(long = "entry-id")]
-        entry_id: Option<String>,
-    },
-    /// Report flow-compass gaps.
-    #[command(name = "flow-gaps")]
-    FlowGaps {
-        /// Minimum resolved outgoing edges to qualify as a flow (at least 1).
-        #[arg(long = "min-edges", default_value_t = 5,
-              value_parser = clap::value_parser!(i64).range(1..))]
-        min_edges: i64,
-        /// Generate a flow compass for each undocumented flow.
-        #[arg(long)]
-        generate: bool,
-        /// With --generate, cap the number of flows generated (0 = all).
-        #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(i64).range(0..))]
-        limit: i64,
-        #[arg(long = "dry-run")]
-        dry_run: bool,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
 }
 
 #[derive(Subcommand)]
@@ -834,76 +668,8 @@ pub enum SkillGroup {
         /// SQLite DB path (default: resolved store).
         #[arg(long)]
         db: Option<String>,
-        /// Queue a polish task through the LLM task queue; the completed
-        /// result replaces SKILL.md only after the critic gate accepts it.
-        #[arg(long)]
-        polish: bool,
-        /// Knowledge bundle for the packaged memories and the --polish task
-        /// (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-}
-
-#[derive(Subcommand)]
-pub enum TaskGroup {
-    /// List queued tasks.
-    List {
-        /// pending|in-progress|done|failed|dropped
-        #[arg(long, value_parser = crate::dashboard::data::TASK_STATUSES)]
-        status: Option<String>,
-        /// Filter by task kind.
-        #[arg(long)]
-        kind: Option<String>,
-        /// Filter by task kind prefix (e.g. wiki-page).
-        #[arg(long = "kind-prefix")]
-        kind_prefix: Option<String>,
-        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-    /// Show one task.
-    Show {
-        task_id: String,
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-    /// Claim a task.
-    Claim {
-        task_id: String,
-        /// Who/what is claiming this task.
-        #[arg(long = "as", default_value = "")]
-        assigned_to: String,
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-    /// Complete a claimed task with a result file.
-    Complete {
-        task_id: String,
-        /// Result text (alternative to --result-file).
-        #[arg(long)]
-        result: Option<String>,
-        /// Read result from this file.
-        #[arg(long = "result-file", conflicts_with = "result")]
-        result_file: Option<String>,
-        /// Claimer identity; must match the task's --as at claim time.
-        #[arg(long = "as", default_value = "")]
-        claimer: String,
-        /// SQLite DB path (default: the resolved store).
-        #[arg(long)]
-        db: Option<String>,
-        #[arg(long)]
-        knowledge: Option<String>,
-    },
-    /// Drop a claimed task.
-    Drop {
-        task_id: String,
-        /// Dropper identity; must match the claimant (or use --force).
-        #[arg(long = "as", default_value = "")]
-        by: String,
-        /// Drop another agent's claimed task.
-        #[arg(long)]
-        force: bool,
+        /// Knowledge bundle for the packaged memories (default: CAIRN_KNOWLEDGE
+        /// or the store-adjacent .knowledge).
         #[arg(long)]
         knowledge: Option<String>,
     },

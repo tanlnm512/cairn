@@ -1,0 +1,329 @@
+{
+  "cases": [
+    {
+      "args": [
+        "story",
+        "As a user I want to cancel an order"
+      ],
+      "exit": 0,
+      "stdout": "Story: As a user I want to cancel an order\nEntry: cancelOrder  web/order-client.ts:7  [auto; id=0000000000000000000000000000018e]\nOther candidates (pick with --entry-id / entry_id):\n  36.35  handle_cancel  shop/api.py:5  id=00000000000000000000000000000152  [cancel, order]\n  19.47  cancel_order  shop/orders.py:9  id=00000000000000000000000000000169  [cancel, order]\nSteps:\n  1. cancelOrder  web/order-client.ts:7  entry\nLeaves the repo (unresolved calls): fetch (cancelOrder web/order-client.ts:8)\nDiagram:\nflowchart TD\n  s1[\"1. cancelOrder\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "story",
+        "As a user I want to cancel an order",
+        "--json"
+      ],
+      "exit": 0,
+      "json": {
+        "story": {
+          "title": "As a user I want to cancel an order",
+          "criteria": 0
+        },
+        "entry": {
+          "id": "0000000000000000000000000000018e",
+          "label": "cancelOrder",
+          "at": "web/order-client.ts:7",
+          "score": 38.93,
+          "matched": [
+            "cancel",
+            "order"
+          ],
+          "picked": "auto"
+        },
+        "candidates": [
+          {
+            "id": "00000000000000000000000000000152",
+            "label": "handle_cancel",
+            "at": "shop/api.py:5",
+            "score": 36.35,
+            "matched": [
+              "cancel",
+              "order"
+            ]
+          },
+          {
+            "id": "00000000000000000000000000000169",
+            "label": "cancel_order",
+            "at": "shop/orders.py:9",
+            "score": 19.47,
+            "matched": [
+              "cancel",
+              "order"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "n": 1,
+            "symbol": "cancelOrder",
+            "file": "web/order-client.ts",
+            "line": 7,
+            "role": "entry",
+            "depth": 0
+          }
+        ],
+        "helpers": [],
+        "exits": [
+          {
+            "call": "fetch",
+            "from": "cancelOrder",
+            "at": "web/order-client.ts:8",
+            "count": 1
+          }
+        ],
+        "criteria": [],
+        "truncated": false,
+        "mermaid": "flowchart TD\n  s1[\"1. cancelOrder\"]"
+      },
+      "stderr": ""
+    },
+    {
+      "args": [
+        "story",
+        "an order is cancelled"
+      ],
+      "exit": 0,
+      "stdout": "Story: an order is cancelled\nEntry: cancelOrder  web/order-client.ts:7  [auto; id=0000000000000000000000000000018e]\nOther candidates (pick with --entry-id / entry_id):\n  8.74  cancel_order  shop/orders.py:9  id=00000000000000000000000000000169  [order]\nSteps:\n  1. cancelOrder  web/order-client.ts:7  entry\nLeaves the repo (unresolved calls): fetch (cancelOrder web/order-client.ts:8)\nWords not in the code: cancelled\nDiagram:\nflowchart TD\n  s1[\"1. cancelOrder\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "story",
+        "--recheck",
+        "--all"
+      ],
+      "exit": 0,
+      "stdout": "unchanged: an order is cancelled  (cairn-flow-an-order-is-cancelled; memory/tribal/path-an-order-is-cancelled-619013)\n  no stored story or fingerprint: confirm the story again to record one\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "term",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "Storno = cancel_order  Cancelling an order\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "term",
+        "list",
+        "--json"
+      ],
+      "exit": 0,
+      "json": {
+        "terms": [
+          {
+            "term": "Storno",
+            "code": "cancel_order",
+            "aliases": [],
+            "meaning": "Cancelling an order"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "args": [
+        "term",
+        "add",
+        "Reimbursement",
+        "--code",
+        "refund_card",
+        "--alias",
+        "payback",
+        "--meaning",
+        "Money back to the card"
+      ],
+      "exit": 0,
+      "stdout": "Added term: Reimbursement = refund_card  (also: payback)  Money back to the card\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "story",
+        "As a user I want a reimbursement"
+      ],
+      "exit": 0,
+      "stdout": "Story: As a user I want a reimbursement\nEntry: refund_card  shop/payments.py:4  [auto; id=00000000000000000000000000000176]\nTerms used: reimbursement = refund_card\nSteps:\n  1. refund_card  shop/payments.py:4  entry\nDiagram:\nflowchart TD\n  s1[\"1. refund_card\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "story",
+        "As a user I want to cancel an order",
+        "--entry",
+        "cancel_order",
+        "--confirm",
+        "--no-cache"
+      ],
+      "exit": 0,
+      "stdout": "Story: As a user I want to cancel an order\nEntry: cancel_order  shop/orders.py:9  [entry; id=00000000000000000000000000000169]\nOther candidates (pick with --entry-id / entry_id):\n  38.93  cancelOrder  web/order-client.ts:7  id=0000000000000000000000000000018e  [cancel, order]\n  36.35  handle_cancel  shop/api.py:5  id=00000000000000000000000000000152  [cancel, order]\nSteps:\n  1. cancel_order  shop/orders.py:9  entry\n  2.   release_stock  shop/stock.py:1\n  3.     restock  shop/stock.py:6\n  4.   refund_card  shop/payments.py:4\nLeaves the repo (unresolved calls): pop (cancel_order shop/orders.py:10)\nDiagram:\nflowchart TD\n  s1[\"1. cancel_order\"]\n  s2[\"2. release_stock\"]\n  s3[\"3. restock\"]\n  s4[\"4. refund_card\"]\n  s1 --> s2\n  s2 --> s3\n  s1 --> s4\nConfirmed story flow -> memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID> (4 steps, confirmed 1x)\nFlow skill cairn-flow-an-order-is-cancelled: rendered .agents/skills/cairn-flow-an-order-is-cancelled/SKILL.md\nFlow skill cairn-flow-as-a-user-i-want-to-cancel-an-order: rendered .agents/skills/cairn-flow-as-a-user-i-want-to-cancel-an-order/SKILL.md\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "story",
+        "As a user I want to cancel an order"
+      ],
+      "exit": 0,
+      "stdout": "Story: As a user I want to cancel an order\nEntry: cancel_order  shop/orders.py:9  [cached; id=00000000000000000000000000000169]\nCached: accepted story path memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID> (match 1.00, confirmed 1x, reused 0x, since <TIME>); --no-cache (cache=false) searches afresh\nSteps:\n  1. cancel_order  shop/orders.py:9  entry\n  2.   release_stock  shop/stock.py:1\n  3.     restock  shop/stock.py:6\n  4.   refund_card  shop/payments.py:4\nDiagram:\nflowchart TD\n  s1[\"1. cancel_order\"]\n  s2[\"2. release_stock\"]\n  s3[\"3. restock\"]\n  s4[\"4. refund_card\"]\n  s1 --> s2\n  s2 --> s3\n  s1 --> s4\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "story",
+        "--recheck",
+        "--all"
+      ],
+      "exit": 0,
+      "stdout": "unchanged: an order is cancelled  (cairn-flow-an-order-is-cancelled; memory/tribal/path-an-order-is-cancelled-619013)\n  no stored story or fingerprint: confirm the story again to record one\nunchanged: As a user I want to cancel an order  (cairn-flow-as-a-user-i-want-to-cancel-an-order; memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID>)\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "term",
+        "remove",
+        "Reimbursement"
+      ],
+      "exit": 0,
+      "stdout": "Removed term: Reimbursement\n",
+      "stderr": ""
+    }
+  ],
+  "flow_skills": [
+    {
+      "path": "cairn-flow-an-order-is-cancelled/SKILL.md",
+      "content": "---\nname: cairn-flow-an-order-is-cancelled\ndescription: 'Business flow \"an order is cancelled\" (entry cancel_order, 3 steps). Use for questions about it: how it works, where its business rules are enforced, what breaks if its code changes, or whether a story or requirement matches it.'\ncairn-flow-memory: memory/tribal/path-an-order-is-cancelled-619013\ncairn-flow-fingerprint: 3df4a1b23de2fcb1fc050b48dd31d2788fead87c3df496366d5503a8962d2018\ncairn-version: <VERSION>\n---\n\n<!-- cairn:generated -->\n\n# cairn-flow-an-order-is-cancelled\n\n## Flow\n\nEntry: cancel_order\n\n```mermaid\nflowchart TD\n  s1[\"1. cancel_order\"]\n  s2[\"2. release_stock\"]\n  s3[\"3. refund_card\"]\n  s1 --> s2\n  s1 --> s3\n```\n\n## Steps\n\n1. `cancel_order` [shop/orders.py:9](../../../repo/shop/orders.py#L9) — entry\n   2. `release_stock` [shop/stock.py:1](../../../repo/shop/stock.py#L1)\n   3. `refund_card` [shop/payments.py:4](../../../repo/shop/payments.py#L4)\n\n## Keeping it current\n\nRendered by cairn from the confirmed flow memory/tribal/path-an-order-is-cancelled-619013. `cairn update` re-renders it when the code changes; `cairn story --recheck an-order-is-cancelled` reports drift and new gaps against the story.\n"
+    },
+    {
+      "path": "cairn-flow-as-a-user-i-want-to-cancel-an-order/SKILL.md",
+      "content": "---\nname: cairn-flow-as-a-user-i-want-to-cancel-an-order\ndescription: 'Business flow \"As a user I want to cancel an order\" (entry cancel_order, 4 steps). Use for questions about it: how it works, where its business rules are enforced, what breaks if its code changes, or whether a story or requirement matches it.'\ncairn-flow-memory: memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID>\ncairn-flow-fingerprint: 71d369c6edc7c57fb44cc2c67482f3f56f6cabe09d03a3888c10df1d53b3cc1b\ncairn-version: <VERSION>\n---\n\n<!-- cairn:generated -->\n\n# cairn-flow-as-a-user-i-want-to-cancel-an-order\n\n## Flow\n\nEntry: cancel_order\n\n```mermaid\nflowchart TD\n  s1[\"1. cancel_order\"]\n  s2[\"2. release_stock\"]\n  s3[\"3. restock\"]\n  s4[\"4. refund_card\"]\n  s1 --> s2\n  s2 --> s3\n  s1 --> s4\n```\n\n## Steps\n\n1. `cancel_order` [shop/orders.py:9](../../../repo/shop/orders.py#L9) — entry\n   2. `release_stock` [shop/stock.py:1](../../../repo/shop/stock.py#L1)\n      3. `restock` [shop/stock.py:6](../../../repo/shop/stock.py#L6)\n   4. `refund_card` [shop/payments.py:4](../../../repo/shop/payments.py#L4)\n\n## Story\n\n```text\nAs a user I want to cancel an order\n```\n\n## Keeping it current\n\nRendered by cairn from the confirmed flow memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID>. `cairn update` re-renders it when the code changes; `cairn story --recheck as-a-user-i-want-to-cancel-an-order` reports drift and new gaps against the story.\n"
+    }
+  ],
+  "knowledge": [
+    {
+      "path": "compass/promoted-promotion-recorded-here-<ID>.md",
+      "content": "---\ntype: Compass\ntitle: Promotion recorded here\ndescription: Promotion recorded here\nresource: shop/payments.py\ntags:\n- decision\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: canonical\nmemory_score: 0.615\nmemory_signals:\n  graph_verification: 1.0\n  cross_session_refs: 0.0\n  agent_confidence: 0.95\n  critic_score: 0.5\n  freshness: 1.0\n  reinforcement: 0.0\n  authority: 0.5\ntier: asserted\nmemory_type: decision\nsession_origin: ''\npromotion_history:\n- date: '<TIME>'\n  action: captured\n  score: 0.95\n  tier: tribal\n- date: '<TIME>'\n  action: force_promote\n  score: 0.615\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nmemory_refs_baseline: 1.0\nvalid_from: '<TIME>'\n---\n\nCard refunds are paid by `refund_card`."
+    },
+    {
+      "path": "compass/promoted-retry-the-refund-13c091.md",
+      "content": "---\ntype: Compass\ntitle: Retry the refund\ndescription: Retry the refund\nresource: shop/payments.py\ntags:\n- workaround\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: canonical\nmemory_score: 0.615\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\ntier: asserted\nmemory_type: workaround\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nThe card service drops the first call to `refund_card`.\n"
+    },
+    {
+      "path": "knowledge/business-rule/stock-first.md",
+      "content": "---\ntype: Knowledge-business-rule\ntitle: Stock goes back first\ndescription: Stock goes back first\ntags:\n- orders\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: manual\nepic_link: ''\naffects_modules: []\naffects_repos: []\nrelates_to:\n- concept_id: knowledge/spec/refund-policy\n  relation: references\n  kind: extracted\n---\n\nRelease the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`.\nWhen it is `done`, the order is closed.\n"
+    },
+    {
+      "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+      "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0001-keep-parcels-md — Keep parcels for a week\ndescription: Uncollected parcels wait seven days.\nresource: workspace/adr/0001-keep-parcels.md\ntags:\n- workspace-adr-0001-keep-parcels-md\n- workspace\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th\n  relation: superseded-by\n  kind: extracted\n---\n\n# Keep parcels for a week\n\nUncollected parcels wait seven days.\n\nSource: workspace/adr/0001-keep-parcels.md\n"
+    },
+    {
+      "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+      "content": "---\ntype: Knowledge-decision\ntitle: workspace-adr-0002-return-parcels-md — Return parcels after th\ndescription: Supersedes ADR-0001. Uncollected parcels go back after three days.\nresource: workspace/adr/0002-return-parcels.md\ntags:\n- workspace-adr-0002-return-parcels-md\n- workspace\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules:\n- adr\naffects_repos:\n- workspace\nrelates_to:\n- concept_id: knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week\n  relation: supersedes\n  kind: extracted\n---\n\n# Return parcels after three days\n\nSupersedes ADR-0001. Uncollected parcels go back after three days.\n\nSource: workspace/adr/0002-return-parcels.md\n"
+    },
+    {
+      "path": "knowledge/spec/cancel-window-v1.md",
+      "content": "---\ntype: Knowledge-spec\ntitle: 'Cancel window, first version'\ndescription: 'Cancel window, first version'\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: superseded\ndoc_owner: ''\ndoc_source: manual\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\nAn order can be cancelled for one hour.\n"
+    },
+    {
+      "path": "knowledge/spec/cancel-window.md",
+      "content": "---\ntype: Knowledge-spec\ntitle: Cancel window\ndescription: Cancel window\ntags:\n- orders\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: manual\nepic_link: ''\naffects_modules: []\naffects_repos: []\nrelates_to:\n- concept_id: knowledge/spec/refund-policy\n  relation: relates-to\n  kind: inferred\n- concept_id: knowledge/spec/cancel-window-v1\n  relation: supersedes\n  kind: extracted\n---\n\nAn order can be cancelled until it is packed. `OrderBook.cancel_order` does it.\n"
+    },
+    {
+      "path": "knowledge/spec/order-view.md",
+      "content": "---\ntype: Knowledge-spec\ntitle: Order view\ndescription: Order view\nresource: OrderView\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: manual\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\nThe web client reads `OrderView` and cancels with `OrderClient.cancelOrder`.\nDefaults live in `shop/config.py`, not in `config.py`.\n"
+    },
+    {
+      "path": "knowledge/spec/refund-policy.md",
+      "content": "---\ntype: Knowledge-spec\ntitle: Refund policy\ndescription: Refund policy\ntags:\n- orders\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: manual\nepic_link: ''\naffects_modules: []\naffects_repos: []\nrelates_to:\n- concept_id: knowledge/spec/cancel-window\n  relation: relates-to\n  kind: inferred\n---\n\nA refund is paid within five days after the cancel. `refund_card` pays the card back.\nSee wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n"
+    },
+    {
+      "path": "knowledge/spec/store-hours.md",
+      "content": "---\ntype: Knowledge-spec\ntitle: Store hours\ndescription: Store hours\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: manual\nepic_link: ''\naffects_modules: []\naffects_repos: []\n---\n\nThe store answers from nine to five.\n"
+    },
+    {
+      "path": "knowledge/spec/workspace-packing-md-packing.md",
+      "content": "---\ntype: Knowledge-spec\ntitle: workspace-packing-md — Packing\ndescription: Parcels are closed with paper tape.\nresource: workspace/packing.md\ntags:\n- workspace-packing-md\n- workspace\n- fed\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: imported\nepic_link: ''\naffects_modules: []\naffects_repos:\n- workspace\n---\n\n# Packing\n\nParcels are closed with paper tape.\n\nSource: workspace/packing.md\n"
+    },
+    {
+      "path": "knowledge/workflow/cancel-an-order.md",
+      "content": "---\ntype: Knowledge-workflow\ntitle: Cancel an order\ndescription: Cancel an order\nresource: OrderBook.cancel_order\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: manual\nepic_link: ''\naffects_modules: []\naffects_repos: []\nsteps:\n- name: Release stock\n  description: Put the lines back\n  symbol: release_stock\n  file: shop/stock.py\n- name: Refund\n  description: Pay the card back\n  symbol: refund_card\n  file: shop/payments.py\n---\n\n# Cancel an order\n\n1. **Release stock**\n   Put the lines back\n   - symbol: `release_stock`\n   - file: `shop/stock.py`\n2. **Refund**\n   Pay the card back\n   - symbol: `refund_card`\n   - file: `shop/payments.py`\n"
+    },
+    {
+      "path": "memory/archived/old-cancel-rules-77ab01.md",
+      "content": "---\ntype: Archived-decision\ntitle: Old cancel rules\ndescription: Old cancel rules\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: archived\nmemory_score: 0.3\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: archived\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\n`cancel_order` once kept the stock; see knowledge/spec/cancel-window-v1.\n"
+    },
+    {
+      "path": "memory/drafts/refund-sent-twice-a68e96.md",
+      "content": "---\ntype: Draft-mistake\ntitle: Refund sent twice\ndescription: Refund sent twice\ntags:\n- mistake\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: draft\nmemory_score: 0.415\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: drafts\ntier: asserted\nmemory_type: mistake\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nA retry paid the card twice in `refund_card`.\n"
+    },
+    {
+      "path": "memory/pending/no-refund-before-the-release-2c7f31.md",
+      "content": "---\ntype: Pending-decision\ntitle: No refund before the release\ndescription: No refund before the release\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: pending\nmemory_score: 0.5\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: pending\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nDo not call `refund_card` before `release_stock`.\n"
+    },
+    {
+      "path": "memory/raw/2026-04-06-card-service-timeout-1a2b3c.md",
+      "content": "---\ntype: Raw-mistake\ntitle: Card service timeout\ndescription: Card service timeout\ntags:\n- mistake\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: raw\nmemory_score: 0.2\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: raw\ntier: asserted\nmemory_type: mistake\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nThe card service timed out once inside `refund_card`.\n"
+    },
+    {
+      "path": "memory/tribal/cancel-in-one-step-77aa10.md",
+      "content": "---\ntype: Tribal-decision\ntitle: Cancel in one step\ndescription: Cancel in one step\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.6\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: false\nmemory_supersedes: []\nmemory_superseded_by: memory/tribal/cancel-in-two-steps-c4d5e6\nvalid_from: '<TIME>'\n---\n\n`cancel_order` cancels and refunds at once.\n"
+    },
+    {
+      "path": "memory/tribal/cancel-in-two-steps-c4d5e6.md",
+      "content": "---\ntype: Tribal-decision\ntitle: Cancel in two steps\ndescription: Cancel in two steps\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.7\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes:\n- memory/tribal/cancel-in-one-step-77aa10\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\n`cancel_order` releases the stock and then refunds the card.\n"
+    },
+    {
+      "path": "memory/tribal/holiday-refunds-are-slow-9b4c21.md",
+      "content": "---\ntype: Tribal-decision\ntitle: Holiday refunds are slow\ndescription: Holiday refunds are slow\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.6\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\nvalid_until: '<TIME>'\n---\n\nDuring the holidays `refund_card` may take ten days.\n"
+    },
+    {
+      "path": "memory/tribal/order-numbers-are-never-reused-5d2e90.md",
+      "content": "---\ntype: Tribal-decision\ntitle: Order numbers are never reused\ndescription: Order numbers are never reused\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.6\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nA cancelled order keeps its number.\n\nHow to apply: keep cancelled orders in the table.\n"
+    },
+    {
+      "path": "memory/tribal/path-an-order-is-cancelled-619013.md",
+      "content": "---\ntype: Tribal-path\ntitle: 'Path: an order is cancelled'\ndescription: 'Path: an order is cancelled'\ntags:\n- path\n- story\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.9\nmemory_signals:\n  agent_confidence: 0.9\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: path\nsession_origin: path-cache\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\npath_tool: story\npath_intent: an order is cancelled\npath_entry: cancel_order\npath_terms:\n  order: 1.0\n  cancel: 1.0\npath_steps:\n- symbol: cancel_order\n  qualified: OrderBook.cancel_order\n  file: shop/orders.py\n  line: 9\n  role: entry\n  depth: 0\n  id: '00000000000000000000000000000012'\n  hash: b92c0653353635eaeaa01fccbb9e1fe2177b217b3ea3f73796cc0646877f2e63\n- symbol: release_stock\n  qualified: release_stock\n  file: shop/stock.py\n  line: 1\n  role: call\n  depth: 1\n  parent: 1\n  id: '00000000000000000000000000000028'\n  hash: d46f5e4772355e35c7181f7bc623ab4af6132a1a52f9b9753b0a9735c462b10e\n- symbol: refund_card\n  qualified: refund_card\n  file: shop/payments.py\n  line: 4\n  role: call\n  depth: 1\n  parent: 1\n  id: '0000000000000000000000000000001f'\n  hash: be992afaeb7e4c9322cab2f3a3254c48f3395063eb6300789864c13bfb1fe099\npath_confirmations: 1\npath_reuses: 0\nvalid_from: '<TIME>'\n---\n\nAccepted story path for: an order is cancelled\nEntry: cancel_order\n\n1. `cancel_order` in `shop/orders.py`\n2. `release_stock` in `shop/stock.py`\n3. `refund_card` in `shop/payments.py`\n"
+    },
+    {
+      "path": "memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID>.md",
+      "content": "---\ntype: Tribal-path\ntitle: 'Path: As a user I want to cancel an order'\ndescription: 'Path: As a user I want to cancel an order'\ntags:\n- path\n- story\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.9\nmemory_signals:\n  agent_confidence: 0.9\n  freshness: 1.0\n  staleness_days: 0\nmemory_tier: tribal\ntier: asserted\nmemory_type: path\nsession_origin: path-cache\npromotion_history:\n- date: '<TIME>'\n  action: captured\n  score: 0.9\n  tier: tribal\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\npath_tool: story\npath_intent: As a user I want to cancel an order\npath_entry: cancel_order\npath_terms:\n  cancel: 3.0\n  sort: 3.0\npath_steps:\n- symbol: cancel_order\n  qualified: OrderBook.cancel_order\n  file: shop/orders.py\n  line: 9\n  role: entry\n  depth: 0\n  id: '00000000000000000000000000000169'\n  hash: b92c0653353635eaeaa01fccbb9e1fe2177b217b3ea3f73796cc0646877f2e63\n- symbol: release_stock\n  qualified: release_stock\n  file: shop/stock.py\n  line: 1\n  role: call\n  depth: 1\n  parent: 1\n  id: 0000000000000000000000000000017f\n  hash: d46f5e4772355e35c7181f7bc623ab4af6132a1a52f9b9753b0a9735c462b10e\n- symbol: restock\n  qualified: restock\n  file: shop/stock.py\n  line: 6\n  role: call\n  depth: 2\n  parent: 2\n  id: '00000000000000000000000000000180'\n  hash: 58ef56af5c83c590afd5f59e5b57cdd9b475df390524bed0a06d330f9fe7ec9d\n- symbol: refund_card\n  qualified: refund_card\n  file: shop/payments.py\n  line: 4\n  role: call\n  depth: 1\n  parent: 1\n  id: '00000000000000000000000000000176'\n  hash: be992afaeb7e4c9322cab2f3a3254c48f3395063eb6300789864c13bfb1fe099\npath_confirmations: 1\npath_reuses: 0\npath_story: As a user I want to cancel an order\npath_criteria: []\npath_fingerprint: 71d369c6edc7c57fb44cc2c67482f3f56f6cabe09d03a3888c10df1d53b3cc1b\nvalid_from: '<TIME>'\n---\n\nAccepted story path for: As a user I want to cancel an order\nEntry: cancel_order\n\n1. `cancel_order` in `shop/orders.py` (entry)\n2. `release_stock` in `shop/stock.py`\n3. `restock` in `shop/stock.py`\n4. `refund_card` in `shop/payments.py`"
+    },
+    {
+      "path": "memory/tribal/path-how-is-the-card-paid-back-1371ca.md",
+      "content": "---\ntype: Tribal-path\ntitle: 'Path: how is the card paid back'\ndescription: 'Path: how is the card paid back'\ntags:\n- path\n- explore\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.9\nmemory_signals:\n  agent_confidence: 0.9\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: path\nsession_origin: path-cache\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\npath_tool: explore\npath_intent: how is the card paid back\npath_entry: refund_card\npath_terms:\n  card: 1.0\n  paid: 1.0\npath_steps:\n- symbol: refund_card\n  qualified: refund_card\n  file: shop/payments.py\n  line: 4\n  role: entry\n  depth: 0\n  id: '0000000000000000000000000000001f'\n  hash: be992afaeb7e4c9322cab2f3a3254c48f3395063eb6300789864c13bfb1fe099\n- symbol: cancel_order\n  qualified: OrderBook.cancel_order\n  file: shop/orders.py\n  line: 9\n  role: call\n  depth: 1\n  parent: 1\n  id: '00000000000000000000000000000012'\n  hash: b92c0653353635eaeaa01fccbb9e1fe2177b217b3ea3f73796cc0646877f2e63\npath_confirmations: 1\npath_reuses: 0\nvalid_from: '<TIME>'\n---\n\nAccepted explore path for: how is the card paid back\nEntry: refund_card\n\n1. `refund_card` in `shop/payments.py`\n2. `cancel_order` in `shop/orders.py`\n"
+    },
+    {
+      "path": "memory/tribal/refunds-go-to-the-first-card-a01b77.md",
+      "content": "---\ntype: Tribal-decision\ntitle: Refunds go to the first card\ndescription: Refunds go to the first card\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.7\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nWe never refund to another card; `refund_card()` takes the card of the order.\n\nHow to apply: keep the card on the order.\n"
+    },
+    {
+      "path": "memory/tribal/restock-counts-twice-5a1c0e.md",
+      "content": "---\ntype: Tribal-mistake\ntitle: Restock counts twice\ndescription: Restock counts twice\nresource: shop/stock.py\ntags:\n- mistake\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.8\nmemory_signals:\n  agent_confidence: 0.8\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: mistake\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nA second call to `restock` adds the line again. `restock_everything` in `shop/stock.py` does not exist.\n"
+    },
+    {
+      "path": "memory/tribal/stock-goes-back-3f0c1a.md",
+      "content": "---\ntype: Tribal-decision\ntitle: Stock goes back before the refund\ndescription: Stock goes back before the refund\nresource: shop/stock.py\ntags:\n- decision\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: tribal\nmemory_score: 0.8\nmemory_signals:\n  agent_confidence: 0.7\n  freshness: 1\nmemory_tier: tribal\ntier: asserted\nmemory_type: decision\nsession_origin: ''\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\nstance: preferred\n---\n\n`release_stock` runs before the refund of a cancelled order.\n\nHow to apply: release the stock first, then call the payment service.\n"
+    },
+    {
+      "path": "terms/storno.md",
+      "content": "---\ntype: Business Term\ntitle: Storno\ndescription: Cancelling an order\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nterm_code: cancel_order\nterm_aliases: []\n---\n\nIn the code: cancel_order\n"
+    },
+    {
+      "path": "wiki/documents/cancel-rules.md",
+      "content": "---\ntype: Document\ntitle: Cancel rules\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ndoc_source: <DIR>/docs/linked/cancel-rules.md\ndoc_rel: cancel-rules.md\ndoc_format: markdown\ndoc_redacted: true\ndoc_passages: 1\ndoc_toc: []\n---\n\n# Cancel rules\n\nAn order can be cancelled until it is packed. See [returns](returns.md#later) and\n[the order code](../../repo/shop/orders.py). `cancel_order` does the work and\n`refund_card()` pays the card back.\n\nThe policy is knowledge/spec/refund-policy. The [old rules](old-rules.md) are gone.\n"
+    },
+    {
+      "path": "wiki/documents/returns.md",
+      "content": "---\ntype: Document\ntitle: Returns\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ndoc_source: <DIR>/docs/linked/returns.md\ndoc_rel: returns.md\ndoc_format: markdown\ndoc_redacted: true\ndoc_passages: 1\ndoc_toc: []\n---\n\n# Returns\n\nReturns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n"
+    },
+    {
+      "path": "wiki/features/promoted-path-stock-comes-back-602f73.md",
+      "content": "---\ntype: Wiki-Feature\ntitle: 'Path: stock comes back'\ndescription: 'Path: stock comes back'\ntags:\n- path\n- explore\ngenerated:\n  by: cairn/0.28.0\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: canonical\nmemory_score: 0.9\nmemory_signals:\n  agent_confidence: 0.9\n  freshness: 1\ntier: asserted\nmemory_type: path\nsession_origin: path-cache\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\npath_tool: explore\npath_intent: stock comes back\npath_entry: release_stock\npath_terms:\n  stock: 1.0\n  back: 1.0\npath_steps:\n- symbol: release_stock\n  qualified: release_stock\n  file: shop/stock.py\n  line: 1\n  role: entry\n  depth: 0\n  id: '00000000000000000000000000000028'\n  hash: d46f5e4772355e35c7181f7bc623ab4af6132a1a52f9b9753b0a9735c462b10e\npath_confirmations: 1\npath_reuses: 0\nvalid_from: '<TIME>'\n---\n\nAccepted explore path for: stock comes back\nEntry: release_stock\n\n1. `release_stock` in `shop/stock.py`\n"
+    }
+  ]
+}

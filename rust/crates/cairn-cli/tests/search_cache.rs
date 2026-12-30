@@ -323,7 +323,7 @@ fn no_cache_and_cache_false_search_afresh() {
 }
 
 #[test]
-fn keyword_docs_memory_and_all_stores_never_consult_the_cache() {
+fn keyword_docs_and_memory_never_consult_the_cache() {
     let ws = Ws::new("cache-skip");
     ws.write("repo/mod.py", &functions(CHECKOUT));
     let root = ws.root.to_str().expect("utf8 root").to_string();
@@ -343,7 +343,6 @@ fn keyword_docs_memory_and_all_stores_never_consult_the_cache() {
         vec!["checkout flow", "--mode", "keyword"],
         vec!["checkout flow", "--scope", "docs"],
         vec!["checkout flow", "--scope", "memory"],
-        vec!["checkout flow", "--all-stores", "--scope", "code"],
     ] {
         let mut all = vec!["search"];
         all.extend_from_slice(&args);

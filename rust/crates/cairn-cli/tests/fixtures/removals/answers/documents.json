@@ -1,0 +1,81 @@
+{
+  "cases": [
+    {
+      "args": [
+        "wiki",
+        "import",
+        "<DIR>/docs/linked",
+        "--dry-run"
+      ],
+      "exit": 0,
+      "stdout": "would create  cancel-rules.md  page wiki/documents/cancel-rules, 1 passage(s), 0 embedded\nwould create  returns.md  page wiki/documents/returns, 1 passage(s), 0 embedded\nDry-run: 2 document(s) would be imported: 2 created, 0 updated, 0 unchanged, 0 skipped; nothing was written.\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "wiki",
+        "import",
+        "<DIR>/docs/linked"
+      ],
+      "exit": 0,
+      "stdout": "created  cancel-rules.md  page wiki/documents/cancel-rules, 1 passage(s), 1 embedded\ncreated  returns.md  page wiki/documents/returns, 1 passage(s), 1 embedded\nImported 2 document(s): 2 created, 0 updated, 0 unchanged, 0 skipped, 0 failed.\nEmbedded 2 passage(s).\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "wiki",
+        "import",
+        "<DIR>/docs/linked"
+      ],
+      "exit": 0,
+      "stdout": "unchanged  cancel-rules.md  page wiki/documents/cancel-rules\nunchanged  returns.md  page wiki/documents/returns\nImported 2 document(s): 0 created, 0 updated, 2 unchanged, 0 skipped, 0 failed.\nEmbedded 0 passage(s).\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "wiki",
+        "show",
+        "wiki/documents/returns"
+      ],
+      "exit": 0,
+      "stdout": "Returns\nSource: <DIR>/docs/linked/returns.md\n\n# Returns\n\nReturns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "wiki",
+        "remove",
+        "wiki/documents/returns"
+      ],
+      "exit": 0,
+      "stdout": "Removed document page 'wiki/documents/returns' and its 1 passage(s).\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "wiki",
+        "show",
+        "wiki/documents/returns"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Error: no document page with id 'wiki/documents/returns'.\n"
+    }
+  ],
+  "imported": [
+    {
+      "path": "wiki/documents/cancel-rules.md",
+      "content": "---\ntype: Document\ntitle: Cancel rules\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ndoc_source: <DIR>/docs/linked/cancel-rules.md\ndoc_rel: cancel-rules.md\ndoc_format: markdown\ndoc_redacted: true\ndoc_passages: 1\ndoc_toc: []\n---\n\n# Cancel rules\n\nAn order can be cancelled until it is packed. See [returns](returns.md#later) and\n[the order code](../../repo/shop/orders.py). `cancel_order` does the work and\n`refund_card()` pays the card back.\n\nThe policy is knowledge/spec/refund-policy. The [old rules](old-rules.md) are gone.\n"
+    },
+    {
+      "path": "wiki/documents/returns.md",
+      "content": "---\ntype: Document\ntitle: Returns\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ndoc_source: <DIR>/docs/linked/returns.md\ndoc_rel: returns.md\ndoc_format: markdown\ndoc_redacted: true\ndoc_passages: 1\ndoc_toc: []\n---\n\n# Returns\n\nReturns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n"
+    }
+  ],
+  "after_remove": {
+    "written": [],
+    "removed": [
+      "wiki/documents/returns.md"
+    ]
+  }
+}

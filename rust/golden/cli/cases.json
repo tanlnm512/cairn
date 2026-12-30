@@ -10,15 +10,15 @@
   "refreshed": {
    "wiki --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-21T06:04:05.017486+00:00"
+    "captured_at": "2026-12-29T17:11:43.506829+00:00"
    },
    "callers --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-14T07:23:09.692765+00:00"
+    "captured_at": "2026-12-29T17:11:22.091954+00:00"
    },
    "impact --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-14T07:23:12.860093+00:00"
+    "captured_at": "2026-12-29T17:11:32.588367+00:00"
    },
    "search resolve the store path": {
     "reference": "rust/target/release/cairn",
@@ -42,23 +42,15 @@
    },
    "search --scope docs --json golden capture": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-21T08:03:50.562868+00:00"
+    "captured_at": "2026-12-29T17:10:52.108114+00:00"
    },
    "search --scope docs golden capture": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-21T08:03:50.562868+00:00"
-   },
-   "search --all-stores --scope code resolve_store": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-25T17:02:10.088649+00:00"
-   },
-   "search --all-stores --scope code --json resolve_store": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-25T17:02:13.622295+00:00"
+    "captured_at": "2026-12-29T17:10:52.108114+00:00"
    },
    "search --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-25T17:02:40.376653+00:00"
+    "captured_at": "2026-12-29T17:11:28.773160+00:00"
    },
    "search zzzqqqxyzzy": {
     "reference": "rust/target/release/cairn",
@@ -70,15 +62,15 @@
    },
    "--help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-25T17:02:34.474553+00:00"
+    "captured_at": "2026-12-29T17:11:18.518388+00:00"
    },
    "knowledge --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-28T15:04:47.307083+00:00"
+    "captured_at": "2026-12-29T17:11:36.310246+00:00"
    },
    "memory --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-21T06:04:02.008652+00:00"
+    "captured_at": "2026-12-29T20:02:49.707873+00:00"
    },
    "metrics": {
     "reference": "rust/target/release/cairn",
@@ -87,10 +79,6 @@
    "metrics --quality": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-21T06:04:08.182702+00:00"
-   },
-   "pack --json --task parse dispatch --budget 512": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-25T17:02:03.048853+00:00"
    },
    "embed --limit 5": {
     "reference": "rust/target/release/cairn",
@@ -119,6 +107,138 @@
    "knowledge ingest --dir <STORE_HOME>/fed --ingest": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-28T15:04:43.774069+00:00"
+   },
+   "status": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:10:57.151897+00:00"
+   },
+   "status --knowledge <STORE_HOME>/empty-knowledge": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:10:57.151897+00:00"
+   },
+   "status --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:10:57.151897+00:00"
+   },
+   "metrics --tasks": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:00.620865+00:00"
+   },
+   "validate-paths": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:05.633386+00:00"
+   },
+   "validate-paths --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:05.633386+00:00"
+   },
+   "memory capture --session-transcript [{\"role\": \"user\", \"content\": \"learned to run the golden capture\"}]": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:10.397994+00:00"
+   },
+   "memory capture --session-transcript-stdin": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:10.397994+00:00"
+   },
+   "context src/cairn/paths.py": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:14.979003+00:00"
+   },
+   "callees --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:25.420172+00:00"
+   },
+   "metrics --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:46.863091+00:00"
+   },
+   "blast --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:50.285485+00:00"
+   },
+   "context --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:53.455445+00:00"
+   },
+   "compass": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:56.713815+00:00"
+   },
+   "compass flow": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:56.713815+00:00"
+   },
+   "wiki generate --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:11:59.929352+00:00"
+   },
+   "wiki status --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:03.349181+00:00"
+   },
+   "wiki retry --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:06.631931+00:00"
+   },
+   "wiki export": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:09.724614+00:00"
+   },
+   "wiki enrich": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:13.023942+00:00"
+   },
+   "task": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:16.524633+00:00"
+   },
+   "dataflow": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:19.664703+00:00"
+   },
+   "pack": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:23.389410+00:00"
+   },
+   "review --pre-submit --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:26.990553+00:00"
+   },
+   "callers --fuzzy": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:30.100722+00:00"
+   },
+   "callees --fuzzy": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:33.387863+00:00"
+   },
+   "impact --fuzzy": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:37.124542+00:00"
+   },
+   "path --fuzzy": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:40.112384+00:00"
+   },
+   "blast --fuzzy": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:43.326838+00:00"
+   },
+   "search --all-stores": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:46.557576+00:00"
+   },
+   "impact --guard": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:49.787365+00:00"
+   },
+   "impact --threshold": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:53.160078+00:00"
+   },
+   "skill generate --polish": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-29T17:12:56.688287+00:00"
    }
   }
  },
@@ -243,12 +363,6 @@
    "stderr": "No data for repo 'cairn'.\n"
   },
   {
-   "label": "pack --json --task parse dispatch --budget 512",
-   "exit": 0,
-   "stdout": "{\n  \"task\": \"parse dispatch\",\n  \"budget\": 512,\n  \"symbols\": [\n    {\n      \"symbol_id\": \"d7de7f1f00044e31a14c614d1d04e5c9\",\n      \"name\": \"dispatch\",\n      \"qualified_name\": \"dispatch\",\n      \"kind\": \"function\",\n      \"file_path\": \"rust/crates/cairn-daemon/src/tools.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"7cfadf01efc9470ebff477d8b8daf093\",\n      \"name\": \"parse\",\n      \"qualified_name\": \"KotlinParser.parse\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"c5fb77c27dff4bb38e3bae65647ef711\",\n      \"name\": \"parse\",\n      \"qualified_name\": \"JavaParser.parse\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"c06063ca3d204ea6ad72d482ca05efb3\",\n      \"name\": \"parse_source\",\n      \"qualified_name\": \"KotlinParser.parse_source\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"070f7f21c5a24cbcb7132066577eccd2\",\n      \"name\": \"parse_function\",\n      \"qualified_name\": \"KotlinParser.parse_function\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"376bfb0eb48048c7b353463803498600\",\n      \"name\": \"parse_property\",\n      \"qualified_name\": \"KotlinParser.parse_property\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"429cdcd228354bf5babd4e42dec28b17\",\n      \"name\": \"parse_import\",\n      \"qualified_name\": \"KotlinParser.parse_import\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"7f3a687005c24d28aaa7fc21840f36cc\",\n      \"name\": \"parse_inheritance\",\n      \"qualified_name\": \"KotlinParser.parse_inheritance\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"6d28079440e94607a1764ed3d01a717b\",\n      \"name\": \"parse_call\",\n      \"qualified_name\": \"KotlinParser.parse_call\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    },\n    {\n      \"symbol_id\": \"351b5343baf24383a20ab54c42a8dab4\",\n      \"name\": \"parse_source\",\n      \"qualified_name\": \"JavaParser.parse_source\",\n      \"kind\": \"method\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"is_seed\": true\n    }\n  ],\n  \"items\": [\n    {\n      \"kind\": \"memory\",\n      \"rank\": 0,\n      \"text\": \"\\n\\n## Memories\\n\\n<DATE> audit fix campaign: 141 findings landed on fix/audit-findings-10-02, S3 app-dir probe left as-is\\n<DATE> audit fix campaign: 141 findings landed on fix/audit-findings-10-02, S3 app-dir probe left as-is\\n\\nDocs lead with the cairn binary; PyPI CLI is the transition-window full surface\\nDocs lead with the cairn binary; PyPI CLI is the transition-window full surface\\n\\n2a parser ports validate against Python expected.json goldens\\n2a parser ports validate against Python expected.json goldens\",\n      \"cost\": 129\n    }\n  ],\n  \"dropped\": {\n    \"symbols\": 10,\n    \"compass\": 0,\n    \"memories\": 0\n  }\n}\n",
-   "stderr": ""
-  },
-  {
    "label": "knowledge list --json",
    "exit": 0,
    "stdout": "[\n  {\n    \"concept_id\": \"knowledge/business-rule/golden-capture-rollback-rule\",\n    \"title\": \"golden capture rollback rule\",\n    \"doc_type\": \"business-rule\",\n    \"doc_status\": \"active\"\n  },\n  {\n    \"concept_id\": \"knowledge/workflow/golden-capture-workflow\",\n    \"title\": \"golden capture workflow\",\n    \"doc_type\": \"workflow\",\n    \"doc_status\": \"active\"\n  },\n  {\n    \"concept_id\": \"knowledge/workflow/golden-sync-workflow\",\n    \"title\": \"golden sync workflow\",\n    \"doc_type\": \"workflow\",\n    \"doc_status\": \"active\"\n  }\n]\n",
@@ -257,7 +371,7 @@
   {
    "label": "search --scope docs --json golden capture",
    "exit": 0,
-   "stdout": "{\n  \"query\": \"golden capture\",\n  \"scope\": \"docs\",\n  \"mode\": \"hybrid\",\n  \"backend\": \"hash\",\n  \"cached\": null,\n  \"hits\": [\n    {\n      \"rank\": 1,\n      \"layer\": \"docs\",\n      \"id\": \"know:knowledge/workflow/golden-capture-workflow\",\n      \"title\": \"golden capture workflow\",\n      \"location\": \"knowledge/workflow/golden-capture-workflow\",\n      \"score\": 0.0164,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": \"golden capture workflow Capture the MCP goldens, then diff every tool response.\",\n      \"source\": \"knowledge\"\n    },\n    {\n      \"rank\": 2,\n      \"layer\": \"docs\",\n      \"id\": \"wiki:compass/golden-capture\",\n      \"title\": \"golden capture compass\",\n      \"location\": \"compass/golden-capture\",\n      \"score\": 0.0164,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": \"Navigation guide for the golden capture corpus.\",\n      \"source\": \"page\"\n    },\n    {\n      \"rank\": 3,\n      \"layer\": \"docs\",\n      \"id\": \"know:knowledge/business-rule/golden-capture-rollback-rule\",\n      \"title\": \"golden capture rollback rule\",\n      \"location\": \"knowledge/business-rule/golden-capture-rollback-rule\",\n      \"score\": 0.0161,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": \"golden capture rollback rule Rollbacks must replay the golden MCP fixtures before promotion.\",\n      \"source\": \"knowledge\"\n    },\n    {\n      \"rank\": 4,\n      \"layer\": \"docs\",\n      \"id\": \"know:knowledge/workflow/golden-sync-workflow\",\n      \"title\": \"golden sync workflow\",\n      \"location\": \"knowledge/workflow/golden-sync-workflow\",\n      \"score\": 0.0159,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": \"golden sync workflow # golden sync workflow  1. **Stale**\",\n      \"source\": \"knowledge\"\n    }\n  ],\n  \"notes\": [\n    \"vector ranking unavailable (backend hash: no vectors for model hash-256-v1); results are keyword only.\",\n    \"the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\"\n  ]\n}\n",
+   "stdout": "{\n  \"query\": \"golden capture\",\n  \"scope\": \"docs\",\n  \"mode\": \"hybrid\",\n  \"backend\": \"hash\",\n  \"cached\": null,\n  \"hits\": [\n    {\n      \"rank\": 1,\n      \"layer\": \"docs\",\n      \"id\": \"know:knowledge/workflow/golden-capture-workflow\",\n      \"title\": \"golden capture workflow\",\n      \"location\": \"knowledge/workflow/golden-capture-workflow\",\n      \"score\": 0.0164,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": \"golden capture workflow Capture the MCP goldens, then diff every tool response.\",\n      \"source\": \"knowledge\"\n    },\n    {\n      \"rank\": 2,\n      \"layer\": \"docs\",\n      \"id\": \"know:knowledge/business-rule/golden-capture-rollback-rule\",\n      \"title\": \"golden capture rollback rule\",\n      \"location\": \"knowledge/business-rule/golden-capture-rollback-rule\",\n      \"score\": 0.0161,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": \"golden capture rollback rule Rollbacks must replay the golden MCP fixtures before promotion.\",\n      \"source\": \"knowledge\"\n    },\n    {\n      \"rank\": 3,\n      \"layer\": \"docs\",\n      \"id\": \"know:knowledge/workflow/golden-sync-workflow\",\n      \"title\": \"golden sync workflow\",\n      \"location\": \"knowledge/workflow/golden-sync-workflow\",\n      \"score\": 0.0159,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": \"golden sync workflow # golden sync workflow  1. **Stale**\",\n      \"source\": \"knowledge\"\n    }\n  ],\n  \"notes\": [\n    \"vector ranking unavailable (backend hash: no vectors for model hash-256-v1); results are keyword only.\",\n    \"the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\"\n  ]\n}\n",
    "stderr": ""
   },
   {
@@ -285,141 +399,15 @@
    "stderr": ""
   },
   {
-   "label": "compass list",
-   "exit": 0,
-   "stdout": "  golden capture compass                   compass/golden-capture\n  golden pass compass                      compass/golden-pass\n",
-   "stderr": ""
-  },
-  {
    "label": "search --scope docs golden capture",
    "exit": 0,
-   "stdout": "=== search: \"golden capture\" (scope docs, mode hybrid, 4 hit(s)) ===\n1. [docs] golden capture workflow  knowledge/workflow/golden-capture-workflow\n   id know:knowledge/workflow/golden-capture-workflow · score 0.0164 · via keyword\n   > golden capture workflow Capture the MCP goldens, then diff every tool response.\n2. [docs] golden capture compass  compass/golden-capture\n   id wiki:compass/golden-capture · score 0.0164 · via keyword\n   > Navigation guide for the golden capture corpus.\n3. [docs] golden capture rollback rule  knowledge/business-rule/golden-capture-rollback-rule\n   id know:knowledge/business-rule/golden-capture-rollback-rule · score 0.0161 · via keyword\n   > golden capture rollback rule Rollbacks must replay the golden MCP fixtures before promotion.\n4. [docs] golden sync workflow  knowledge/workflow/golden-sync-workflow\n   id know:knowledge/workflow/golden-sync-workflow · score 0.0159 · via keyword\n   > golden sync workflow # golden sync workflow  1. **Stale**\n\nNote: vector ranking unavailable (backend hash: no vectors for model hash-256-v1); results are keyword only.\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
-   "stderr": ""
-  },
-  {
-   "label": "task list",
-   "exit": 0,
-   "stdout": "  [pending    ] wiki-catalog         golden-catalog  cairn\n  [pending    ] wiki-page            golden-claim  cairn/overview\n  [in-progress] wiki-catalog         golden-complete  cairn\n  [done       ] compass-synthesize   golden-done  src/cairn/llm\n  [pending    ] doc-link             golden-drop  cairn\n  [done       ] wiki-page            golden-failed  cairn/failed-page\n  [done       ] wiki-page            golden-page  cairn/overview\n  [in-progress] compass-synthesize   golden-revise  src/cairn/llm\n  [dropped    ] wiki-page            golden-wdrop  cairn/dropped-page\n",
-   "stderr": ""
-  },
-  {
-   "label": "task list --status pending",
-   "exit": 0,
-   "stdout": "  [pending    ] wiki-catalog         golden-catalog  cairn\n  [pending    ] wiki-page            golden-claim  cairn/overview\n  [pending    ] doc-link             golden-drop  cairn\n",
-   "stderr": ""
-  },
-  {
-   "label": "task list --status failed",
-   "exit": 0,
-   "stdout": "No tasks.\n",
-   "stderr": ""
-  },
-  {
-   "label": "task show golden-catalog",
-   "exit": 0,
-   "stdout": "# Task golden-catalog\nkind: wiki-catalog   status: pending   attempt: 1\nresource: cairn\n\n## Facts\n  repo: cairn\n\n## Output spec\nRefine the deterministic wiki outline provided in the facts: you may reorder, retitle, or merge entries, but every entry must name a module that exists in the graph. Output the refined outline as JSON with the same fields as the input.\n\nTo process: `cairn task claim golden-catalog`\n",
-   "stderr": ""
-  },
-  {
-   "label": "task show golden-done",
-   "exit": 0,
-   "stdout": "# Task golden-done\nkind: compass-synthesize   status: done   attempt: 1\nresource: src/cairn/llm\n\n## Facts\n  key_files: ['src/graph/queries.py']\n\n## Output spec\nWrite a 25-35 line compass file with exactly these 5 sections:\n# What Does This Module Do? / # Common Modification Patterns / # Build-Failure Patterns / # Cross-Module Dependencies / # Tribal Knowledge\nOnly reference files/symbols listed in the facts. Use backticks for code.\n\n## Result\nCompass body for src/cairn/llm.\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "task show no-such-task",
-   "exit": 1,
-   "stdout": "",
-   "stderr": "No task 'no-such-task'.\n"
-  },
-  {
-   "label": "task claim golden-claim",
-   "exit": 0,
-   "stdout": "Claimed golden-claim. Write your result, then:\n  cairn task complete golden-claim --as <your-id> --result-file <path>\n",
-   "stderr": "Note: the claim is unowned; any agent can complete or reclaim it. Pass --as <id> to hold it.\n"
-  },
-  {
-   "label": "task claim golden-claim --as alice",
-   "exit": 0,
-   "stdout": "Claimed golden-claim. Write your result, then:\n  cairn task complete golden-claim --as alice --result-file <path>\n",
-   "stderr": ""
-  },
-  {
-   "label": "task claim no-such-task",
-   "exit": 1,
-   "stdout": "",
-   "stderr": "Could not claim 'no-such-task' (not pending or not found).\n"
-  },
-  {
-   "label": "task complete golden-complete --result [{\"module\": \"src/cairn/llm\", \"title\": \"Task queue\"}]",
-   "exit": 0,
-   "stdout": "Task golden-complete completed. Result stored.\nQuality score: 1.00\n",
-   "stderr": ""
-  },
-  {
-   "label": "task complete golden-revise --result See `no/such/file.py`.",
-   "exit": 0,
-   "stdout": "Task golden-revise had errors. A revise task has been spawned.\nQuality score: 0.00\n",
-   "stderr": "Errors:\n  - Hallucinated/unresolved file path: no/such/file.py\n  - Missing required section(s): # What Does This Module Do?, # Subsystems, # Common Modification Patterns, # Build-Failure Patterns, # Cross-Module Dependencies, # What Does This Flow Do?, # Call Sequence, # Failure-Prone Steps, # Modules Spanned, # Tribal Knowledge\n"
-  },
-  {
-   "label": "task drop golden-drop",
-   "exit": 0,
-   "stdout": "Dropped golden-drop.\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki generate",
-   "exit": 0,
-   "stdout": "  generated wiki: reports/architecture/corpus\nGenerated 1 wiki concepts.\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki generate --dry-run",
-   "exit": 0,
-   "stdout": "--- reports/architecture/corpus (dry-run; not written) ---\n  passed: True  quality: 1.00  errors: 0  warnings: 0\nDry-run: examined 1 wiki concept(s); wrote nothing.\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki generate --llm",
-   "exit": 0,
-   "stdout": "Queued wiki-page task <ID>: corpus architecture overview (corpus)\nQueued wiki-page task <ID>: src/cairn (corpus)\nQueued wiki-page task <ID>: rust/crates/cairn-cli (corpus)\nQueued wiki-page task <ID>: src/cairn/graph (corpus)\nQueued wiki-page task <ID>: rust/crates/cairn-build (corpus)\nQueued wiki-page task <ID>: src/cairn/memory (corpus)\nQueued wiki-page task <ID>: src/cairn/agent_install (corpus)\nQueued wiki-page task <ID>: src/cairn/knowledge (corpus)\nQueued wiki-page task <ID>: src/cairn/parsers (corpus)\nQueued wiki-page task <ID>: src/cairn/cli (corpus)\nQueued 10 new wiki-page task(s); 0 page(s) already up to date. Any agent with the cairn skill can process them:\n  cairn task list --kind wiki-page --status pending\n  cairn task claim <id> --as <your-id> && cairn task complete <id> --as <your-id> --result-file <path>\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki generate --llm --dry-run",
-   "exit": 0,
-   "stdout": "--- corpus (dry-run; nothing queued) ---\n  overview: corpus architecture overview [module ]\n  src-cairn: src/cairn [module src/cairn]\n  rust-crates-cairn-cli: rust/crates/cairn-cli [module rust/crates/cairn-cli]\n  src-cairn-graph: src/cairn/graph [module src/cairn/graph]\n  rust-crates-cairn-build: rust/crates/cairn-build [module rust/crates/cairn-build]\n  src-cairn-memory: src/cairn/memory [module src/cairn/memory]\n  src-cairn-agent-install: src/cairn/agent_install [module src/cairn/agent_install]\n  src-cairn-knowledge: src/cairn/knowledge [module src/cairn/knowledge]\n  src-cairn-parsers: src/cairn/parsers [module src/cairn/parsers]\n  src-cairn-cli: src/cairn/cli [module src/cairn/cli]\nDry-run: planned 10 wiki page(s); queued nothing.\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki status",
-   "exit": 0,
-   "stdout": "  cairn/dropped-page                   dropped      unknown  queue_attempts=1\n  cairn/failed-page                    failed       unknown  queue_attempts=1\n  cairn/overview                       promoted     unknown  queue_attempts=1\nWiki pages: 3  planned=0  queued=0  in-progress=0  promoted=1  failed=1  dropped=1  fresh=0  stale=0  unknown=3\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki status --repo cairn",
-   "exit": 0,
-   "stdout": "  cairn/dropped-page                   dropped      unknown  queue_attempts=1\n  cairn/failed-page                    failed       unknown  queue_attempts=1\n  cairn/overview                       promoted     unknown  queue_attempts=1\nWiki pages: 3  planned=0  queued=0  in-progress=0  promoted=1  failed=1  dropped=1  fresh=0  stale=0  unknown=3\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki retry",
-   "exit": 0,
-   "stdout": "Re-queued wiki-page task <ID>: cairn/failed-page (attempt 2)\nRe-queued 1 failed wiki page(s). Any agent with the cairn skill can process them:\n  cairn task list --kind wiki-page --status pending\n  cairn task claim <id> --as <your-id> && cairn task complete <id> --as <your-id> --result-file <path>\n",
-   "stderr": ""
-  },
-  {
-   "label": "wiki enrich --all",
-   "exit": 0,
-   "stdout": "Nothing to enrich: no wiki pages to enrich.\n",
+   "stdout": "=== search: \"golden capture\" (scope docs, mode hybrid, 3 hit(s)) ===\n1. [docs] golden capture workflow  knowledge/workflow/golden-capture-workflow\n   id know:knowledge/workflow/golden-capture-workflow · score 0.0164 · via keyword\n   > golden capture workflow Capture the MCP goldens, then diff every tool response.\n2. [docs] golden capture rollback rule  knowledge/business-rule/golden-capture-rollback-rule\n   id know:knowledge/business-rule/golden-capture-rollback-rule · score 0.0161 · via keyword\n   > golden capture rollback rule Rollbacks must replay the golden MCP fixtures before promotion.\n3. [docs] golden sync workflow  knowledge/workflow/golden-sync-workflow\n   id know:knowledge/workflow/golden-sync-workflow · score 0.0159 · via keyword\n   > golden sync workflow # golden sync workflow  1. **Stale**\n\nNote: vector ranking unavailable (backend hash: no vectors for model hash-256-v1); results are keyword only.\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).\n",
    "stderr": ""
   },
   {
    "label": "status",
    "exit": 0,
-   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ncompass        2 files\nwiki           1 articles\n  raw             4 (avg 0.60)\n  drafts          3 (avg 0.45)\n  tribal        509 (avg 0.62)\n  archived       25 (avg 0.57)\n  pending         0 (avg 0.00)\n",
+   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ndocuments      0 pages\n  raw             4 (avg 0.60)\n  drafts          3 (avg 0.45)\n  tribal        509 (avg 0.62)\n  archived       25 (avg 0.57)\n  pending         0 (avg 0.00)\n",
    "stderr": ""
   },
   {
@@ -460,9 +448,9 @@
   },
   {
    "label": "metrics --tasks",
-   "exit": 0,
-   "stdout": "Task queue lifecycle\nevents (total) 3\nby event       queued: 2, completed: 1\nby kind        wiki-page: 3\n",
-   "stderr": ""
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--tasks' was removed; nothing replaces it.\n"
   },
   {
    "label": "sync",
@@ -609,30 +597,6 @@
    "stderr": "Error: Unknown base ref 'origin/main'. Fetch the ref and full history (git fetch <remote> <ref>; in CI avoid shallow clones or use fetch-depth: 0).\n"
   },
   {
-   "label": "dataflow lookup A",
-   "exit": 0,
-   "stdout": "Symbol: A  (repo: corpus)\nWithin-repo impact (6 symbols):\n  Ln\n  chunk-DZP67EKU\n  ae\n  Wt\n  timeline-definition-GS45XAXW\n  qt\nCross-repo consumers: (none)\n",
-   "stderr": ""
-  },
-  {
-   "label": "dataflow lookup --json Ae",
-   "exit": 0,
-   "stdout": "{\n  \"symbol\": \"Ae\",\n  \"repo\": \"corpus\",\n  \"within_repo\": [\n    \"chunk-DZP67EKU\"\n  ],\n  \"cross_repo\": [],\n  \"updated\": <EPOCH>\n}\n",
-   "stderr": ""
-  },
-  {
-   "label": "dataflow lookup no_such_symbol",
-   "exit": 1,
-   "stdout": "",
-   "stderr": "No dataflow entry for 'no_such_symbol'. Run `cairn dataflow build` first.\n"
-  },
-  {
-   "label": "dataflow build --max-symbols 3",
-   "exit": 0,
-   "stdout": "Dataflow index built: 3 public symbols indexed.\n",
-   "stderr": "warning: dataflow index is partial -- 1061 public symbols found, capping at 3. Set CAIRN_DATAFLOW_MAX_SYMBOLS (or --max-symbols on `cairn dataflow build`) above 1061 for full coverage.\n"
-  },
-  {
    "label": "embed --limit 5",
    "exit": 2,
    "stdout": "",
@@ -647,7 +611,7 @@
   {
    "label": "validate-paths",
    "exit": 1,
-   "stdout": "  [STALE] compass/golden-capture  (verified: 0.5)\n  [STALE] memory/archived/archify-chrome-must-point-at-playwright-s-chrome-for-testing-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/bench-env-snapshot-restore-lives-in-cairn-bench-env-py-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/cairn-rationale-json-rows-are-helper-dicts-plus-a-path-key-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/import-level-scip-tests-need-a-tree-sitter-only-build-once-t-<ID6>  (verified: 0.25)\n  [STALE] memory/archived/neighbor-rows-dedupe-dropped-the-caller-fuzzy-flag-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/pipx-cairn-intel-install-is-stale-vs-repo-venv-<ID6>  (verified: 0.0)\n  [STALE] memory/drafts/find-symbol-paths-fork-tie-break-flips-across-rebuilds-<ID6>  (verified: 0.667)\n  [STALE] memory/drafts/mcp-tool-keyword-only-params-are-schema-safe-<ID6>  (verified: 0.0)\n  [STALE] memory/drafts/spec-code-review-saved-workflow-has-args-base-compile-error-<ID6>  (verified: 0.0)\n  [STALE] memory/tribal/gh-subprocess-boundary-one-allowlisted-wrapper-in-graph-prs--<ID6>  (verified: 0.0)\n  [STALE] memory/tribal/golden-reflect-tentative  (verified: 0.0)\n  [STALE] memory/tribal/search-symbols-goldens-flake-on-bm25-ties-across-rebuilds-<ID6>  (verified: 0.0)\n  [STALE] memory/tribal/slim-checked-in-kg-fixtures-make-rust-parity-tests-hermetic-<ID6>  (verified: 0.333)\n  [STALE] memory/tribal/swe-bench-loader-offline-seam-<ID6>  (verified: 0.0)\n\nfound 15 stale concept(s).\n",
+   "stdout": "  [STALE] memory/archived/archify-chrome-must-point-at-playwright-s-chrome-for-testing-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/bench-env-snapshot-restore-lives-in-cairn-bench-env-py-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/cairn-rationale-json-rows-are-helper-dicts-plus-a-path-key-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/import-level-scip-tests-need-a-tree-sitter-only-build-once-t-<ID6>  (verified: 0.25)\n  [STALE] memory/archived/neighbor-rows-dedupe-dropped-the-caller-fuzzy-flag-<ID6>  (verified: 0.0)\n  [STALE] memory/archived/pipx-cairn-intel-install-is-stale-vs-repo-venv-<ID6>  (verified: 0.0)\n  [STALE] memory/drafts/find-symbol-paths-fork-tie-break-flips-across-rebuilds-<ID6>  (verified: 0.667)\n  [STALE] memory/drafts/mcp-tool-keyword-only-params-are-schema-safe-<ID6>  (verified: 0.0)\n  [STALE] memory/drafts/spec-code-review-saved-workflow-has-args-base-compile-error-<ID6>  (verified: 0.0)\n  [STALE] memory/tribal/gh-subprocess-boundary-one-allowlisted-wrapper-in-graph-prs--<ID6>  (verified: 0.0)\n  [STALE] memory/tribal/golden-reflect-tentative  (verified: 0.0)\n  [STALE] memory/tribal/search-symbols-goldens-flake-on-bm25-ties-across-rebuilds-<ID6>  (verified: 0.0)\n  [STALE] memory/tribal/slim-checked-in-kg-fixtures-make-rust-parity-tests-hermetic-<ID6>  (verified: 0.333)\n  [STALE] memory/tribal/swe-bench-loader-offline-seam-<ID6>  (verified: 0.0)\n\nfound 14 stale concept(s).\n",
    "stderr": ""
   },
   {
@@ -767,13 +731,13 @@
   {
    "label": "memory capture --session-transcript [{\"role\": \"user\", \"content\": \"learned to run the golden capture\"}]",
    "exit": 0,
-   "stdout": "No agent available; queued memory-extract task <ID>.\n",
+   "stdout": "Skipped memory extraction: no agent is available. Set CAIRN_LLM_BACKEND to droid, opencode or claude.\n",
    "stderr": ""
   },
   {
    "label": "memory capture --session-transcript-stdin",
    "exit": 0,
-   "stdout": "No agent available; queued memory-extract task <ID>.\n",
+   "stdout": "Skipped memory extraction: no agent is available. Set CAIRN_LLM_BACKEND to droid, opencode or claude.\n",
    "stderr": ""
   },
   {
@@ -795,171 +759,15 @@
    "stderr": ""
   },
   {
-   "label": "compass generate --dry-run src/cairn/graph",
-   "exit": 0,
-   "stdout": "--- critic verdict (dry-run; nothing written) ---\n  passed: True  quality: 1.00  errors: 0  warnings: 0\n\n--- body (not written) ---\n\n# What Does This Module Do?\n- 66 symbols: function(40), method(12), class(9), module(5)\n\n# Common Modification Patterns\n- `taint.py` - corpus (refs: 89; e.g. TaintRegistry, source_names, sink_names)\n- `__init__.py` - corpus (refs: 55; e.g. __getattr__, __init__)\n- `repo_map.py` - corpus (refs: 25; e.g. _SymbolRow, _Projection, _validate_cap)\n- `lexical.py` - corpus (refs: 24; e.g. _is_fts_prefix_pattern, _pattern_to_fts, _terms_to_fts)\n- `embed_backends.py` - corpus (refs: 17; e.g. EmbeddingBackend, canonical_name, fallback_name)\n\n# Build-Failure Patterns\n- `taint.py` is a high-traffic file (89 incoming refs); changes ripple widely — check `cairn impact` before modifying.\n- Large module (66 symbols); consider splitting if adding features.\n\n# Cross-Module Dependencies\n- (no cross-module references found)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass generate --dry-run cairn/graph",
-   "exit": 0,
-   "stdout": "--- critic verdict (dry-run; nothing written) ---\n  passed: True  quality: 1.00  errors: 0  warnings: 0\n\n--- body (not written) ---\n\n# What Does This Module Do?\n- 66 symbols: function(40), method(12), class(9), module(5)\n\n# Common Modification Patterns\n- `taint.py` - corpus (refs: 89; e.g. TaintRegistry, source_names, sink_names)\n- `__init__.py` - corpus (refs: 55; e.g. __getattr__, __init__)\n- `repo_map.py` - corpus (refs: 25; e.g. _SymbolRow, _Projection, _validate_cap)\n- `lexical.py` - corpus (refs: 24; e.g. _is_fts_prefix_pattern, _pattern_to_fts, _terms_to_fts)\n- `embed_backends.py` - corpus (refs: 17; e.g. EmbeddingBackend, canonical_name, fallback_name)\n\n# Build-Failure Patterns\n- `taint.py` is a high-traffic file (89 incoming refs); changes ripple widely — check `cairn impact` before modifying.\n- Large module (66 symbols); consider splitting if adding features.\n\n# Cross-Module Dependencies\n- (no cross-module references found)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass generate src/cairn/graph",
-   "exit": 0,
-   "stdout": "Generated compass: compass/src-cairn-graph\n  quality: 1.00, errors: 0\n\n--- body ---\n\n# What Does This Module Do?\n- 66 symbols: function(40), method(12), class(9), module(5)\n\n# Common Modification Patterns\n- `taint.py` - corpus (refs: 89; e.g. TaintRegistry, source_names, sink_names)\n- `__init__.py` - corpus (refs: 55; e.g. __getattr__, __init__)\n- `repo_map.py` - corpus (refs: 25; e.g. _SymbolRow, _Projection, _validate_cap)\n- `lexical.py` - corpus (refs: 24; e.g. _is_fts_prefix_pattern, _pattern_to_fts, _terms_to_fts)\n- `embed_backends.py` - corpus (refs: 17; e.g. EmbeddingBackend, canonical_name, fallback_name)\n\n# Build-Failure Patterns\n- `taint.py` is a high-traffic file (89 incoming refs); changes ripple widely — check `cairn impact` before modifying.\n- Large module (66 symbols); consider splitting if adding features.\n\n# Cross-Module Dependencies\n- (no cross-module references found)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass generate --use-llm --dry-run src/cairn/graph",
-   "exit": 0,
-   "stdout": "--- dry-run: task not queued ---\nWould queue compass-synthesize task for `src/cairn/graph` (66 symbols, 5 key file(s)).\nRe-run without --dry-run to enqueue it.\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass generate --use-llm src/cairn/graph",
-   "exit": 0,
-   "stdout": "Queued compass task: <ID>\nAny agent with the cairn skill can process it:\n  cairn task show <ID>        # view the task + facts\n  cairn task claim <ID>       # claim it\n  cairn task complete <ID> --result-file <path>   # submit result\nOn completion, run: cairn compass validate  (deterministic critic)\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass gaps",
-   "exit": 0,
-   "stdout": "22 modules without compass coverage:\n  corpus/.github/scripts\n  corpus/extensions/vscode/src\n  corpus/rust/crates/cairn-build\n  corpus/rust/crates/cairn-cli\n  corpus/rust/crates/cairn-daemon\n  corpus/rust/crates/cairn-parse\n  corpus/rust/crates/cairn-query\n  corpus/rust/crates/cairn-store\n  corpus/src/cairn\n  corpus/src/cairn/agent_install\n  corpus/src/cairn/bench\n  corpus/src/cairn/cli\n  corpus/src/cairn/dashboard\n  corpus/src/cairn/graph\n  corpus/src/cairn/knowledge\n  corpus/src/cairn/mcp_server\n  corpus/src/cairn/memory\n  corpus/src/cairn/parsers\n  corpus/src/cairn/telemetry\n  corpus/src/cairn/viz\n  corpus/tests/fixtures/golden\n  corpus/tests/fixtures/scip-indexing\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow --dry-run build_pack",
-   "exit": 0,
-   "stdout": "Traced 28 step(s) from `build_pack` across 2 module(s).\n  branch points: 8\n  terminal calls: 15\n\n--- flow trace ---\n  - `build_pack` (function, pack.py:corpus)\n    - `PackResult` (class, pack.py:corpus)\n    - `_class_counts` (function, pack.py:corpus)\n    - `_header_reserve` (function, pack.py:corpus)\n    - `_require_budget` (function, pack.py:corpus)\n    - `_require_task` (function, pack.py:corpus)\n    - `_reserved_items` (function, pack.py:corpus)\n    - `_symbol_items` (function, pack.py:corpus)\n    - `expand_symbols` (function, pack.py:corpus)\n    - `fit_items` (function, pack.py:corpus)\n    - `rank_symbols` (function, pack.py:corpus)\n    - `seed_symbols` (function, pack.py:corpus)\n      - `PackSymbol` (class, pack.py:corpus)\n      - `_embeddings_present` (function, pack.py:corpus)\n      - `_header_lines` (function, pack.py:corpus)\n      - `_hop_ids` (function, pack.py:corpus)\n      - `_symbol_lines` (function, pack.py:corpus)\n      - `create` (method, pack.py:corpus)\n      - `item_cost` (function, pack.py:corpus)\n      - `search_symbols` (function, lexical.py:corpus)\n      - `search_symbols_terms` (function, lexical.py:corpus)\n        - `_counts_fragment` (function, pack.py:corpus)\n        - `_fts_search_or_like` (function, lexical.py:corpus)\n        - `_is_fts_prefix_pattern` (function, lexical.py:corpus)\n        - `_pattern_to_fts` (function, lexical.py:corpus)\n        - `_search_like` (function, lexical.py:corpus)\n        - `_terms_to_fts` (function, lexical.py:corpus)\n          - `_fts_symbol_rows` (function, lexical.py:corpus)\n\n--- critic verdict (dry-run; nothing written) ---\n  passed: True  quality: 1.00  errors: 0  warnings: 0\n\n--- body (not written) ---\n\n# What Does This Flow Do?\n- Entry point: `build_pack`\n- Traces 28 call step(s) across 2 module(s).\n\n# Call Sequence\n- `build_pack` (function, pack.py:corpus)\n  - `PackResult` (class, pack.py:corpus)\n  - `_class_counts` (function, pack.py:corpus)\n  - `_header_reserve` (function, pack.py:corpus)\n  - `_require_budget` (function, pack.py:corpus)\n  - `_require_task` (function, pack.py:corpus)\n  - `_reserved_items` (function, pack.py:corpus)\n  - `_symbol_items` (function, pack.py:corpus)\n  - `expand_symbols` (function, pack.py:corpus)\n  - `fit_items` (function, pack.py:corpus)\n  - `rank_symbols` (function, pack.py:corpus)\n  - `seed_symbols` (function, pack.py:corpus)\n    - `PackSymbol` (class, pack.py:corpus)\n    - `_embeddings_present` (function, pack.py:corpus)\n    - `_header_lines` (function, pack.py:corpus)\n    - `_hop_ids` (function, pack.py:corpus)\n    - `_symbol_lines` (function, pack.py:corpus)\n    - `create` (method, pack.py:corpus)\n    - `item_cost` (function, pack.py:corpus)\n    - `search_symbols` (function, lexical.py:corpus)\n- ... (+8 more steps omitted)\n\n# Failure-Prone Steps\n- `expand_symbols` branches to `_hop_ids`, `PackSymbol` -- a change here ripples to multiple downstream paths.\n- `_fts_search_or_like` branches to `_fts_symbol_rows`, `_search_like` -- a change here ripples to multiple downstream paths.\n- `search_symbols_terms` branches to `_terms_to_fts`, `_search_like`, `_fts_search_or_like` -- a change here ripples to multiple downstream paths.\n- `search_symbols` branches to `_pattern_to_fts`, `_search_like`, `_fts_search_or_like`, `_is_fts_prefix_pattern` -- a change here ripples to multiple downstream paths.\n- `seed_symbols` branches to `_embeddings_present`, `search_symbols_terms`, `search_symbols`, `PackSymbol` -- a change here ripples to multiple downstream paths.\n- Terminal calls (no outgoing structural edges): `PackResult`, `PackSymbol`, `_class_counts`, `_counts_fragment`, `_embeddings_present`.\n\n# Modules Spanned\n- `lexical.py` (`src/cairn/graph/lexical.py`)\n- `pack.py` (`src/cairn/pack.py`)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow build_pack",
-   "exit": 0,
-   "stdout": "Traced 28 step(s) from `build_pack` across 2 module(s).\n  branch points: 8\n  terminal calls: 15\n\nGenerated flow compass: compass/flow-build_pack\n  quality: 1.00, errors: 0\n\n--- body ---\n\n# What Does This Flow Do?\n- Entry point: `build_pack`\n- Traces 28 call step(s) across 2 module(s).\n\n# Call Sequence\n- `build_pack` (function, pack.py:corpus)\n  - `PackResult` (class, pack.py:corpus)\n  - `_class_counts` (function, pack.py:corpus)\n  - `_header_reserve` (function, pack.py:corpus)\n  - `_require_budget` (function, pack.py:corpus)\n  - `_require_task` (function, pack.py:corpus)\n  - `_reserved_items` (function, pack.py:corpus)\n  - `_symbol_items` (function, pack.py:corpus)\n  - `expand_symbols` (function, pack.py:corpus)\n  - `fit_items` (function, pack.py:corpus)\n  - `rank_symbols` (function, pack.py:corpus)\n  - `seed_symbols` (function, pack.py:corpus)\n    - `PackSymbol` (class, pack.py:corpus)\n    - `_embeddings_present` (function, pack.py:corpus)\n    - `_header_lines` (function, pack.py:corpus)\n    - `_hop_ids` (function, pack.py:corpus)\n    - `_symbol_lines` (function, pack.py:corpus)\n    - `create` (method, pack.py:corpus)\n    - `item_cost` (function, pack.py:corpus)\n    - `search_symbols` (function, lexical.py:corpus)\n- ... (+8 more steps omitted)\n\n# Failure-Prone Steps\n- `expand_symbols` branches to `_hop_ids`, `PackSymbol` -- a change here ripples to multiple downstream paths.\n- `_fts_search_or_like` branches to `_fts_symbol_rows`, `_search_like` -- a change here ripples to multiple downstream paths.\n- `search_symbols_terms` branches to `_terms_to_fts`, `_search_like`, `_fts_search_or_like` -- a change here ripples to multiple downstream paths.\n- `search_symbols` branches to `_pattern_to_fts`, `_search_like`, `_fts_search_or_like`, `_is_fts_prefix_pattern` -- a change here ripples to multiple downstream paths.\n- `seed_symbols` branches to `_embeddings_present`, `search_symbols_terms`, `search_symbols`, `PackSymbol` -- a change here ripples to multiple downstream paths.\n- Terminal calls (no outgoing structural edges): `PackResult`, `PackSymbol`, `_class_counts`, `_counts_fragment`, `_embeddings_present`.\n\n# Modules Spanned\n- `lexical.py` (`src/cairn/graph/lexical.py`)\n- `pack.py` (`src/cairn/pack.py`)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow --as-workflow --max-steps 5 build_pack",
-   "exit": 0,
-   "stdout": "Traced 28 step(s) from `build_pack` across 2 module(s).\n  branch points: 8\n  terminal calls: 15\n\nGenerated flow compass: compass/flow-build_pack\n  quality: 1.00, errors: 0\n\n--- body ---\n\n# What Does This Flow Do?\n- Entry point: `build_pack`\n- Traces 28 call step(s) across 2 module(s).\n\n# Call Sequence\n- `build_pack` (function, pack.py:corpus)\n  - `PackResult` (class, pack.py:corpus)\n  - `_class_counts` (function, pack.py:corpus)\n  - `_header_reserve` (function, pack.py:corpus)\n  - `_require_budget` (function, pack.py:corpus)\n  - `_require_task` (function, pack.py:corpus)\n  - `_reserved_items` (function, pack.py:corpus)\n  - `_symbol_items` (function, pack.py:corpus)\n  - `expand_symbols` (function, pack.py:corpus)\n  - `fit_items` (function, pack.py:corpus)\n  - `rank_symbols` (function, pack.py:corpus)\n  - `seed_symbols` (function, pack.py:corpus)\n    - `PackSymbol` (class, pack.py:corpus)\n    - `_embeddings_present` (function, pack.py:corpus)\n    - `_header_lines` (function, pack.py:corpus)\n    - `_hop_ids` (function, pack.py:corpus)\n    - `_symbol_lines` (function, pack.py:corpus)\n    - `create` (method, pack.py:corpus)\n    - `item_cost` (function, pack.py:corpus)\n    - `search_symbols` (function, lexical.py:corpus)\n- ... (+8 more steps omitted)\n\n# Failure-Prone Steps\n- `expand_symbols` branches to `_hop_ids`, `PackSymbol` -- a change here ripples to multiple downstream paths.\n- `_fts_search_or_like` branches to `_fts_symbol_rows`, `_search_like` -- a change here ripples to multiple downstream paths.\n- `search_symbols_terms` branches to `_terms_to_fts`, `_search_like`, `_fts_search_or_like` -- a change here ripples to multiple downstream paths.\n- `search_symbols` branches to `_pattern_to_fts`, `_search_like`, `_fts_search_or_like`, `_is_fts_prefix_pattern` -- a change here ripples to multiple downstream paths.\n- `seed_symbols` branches to `_embeddings_present`, `search_symbols_terms`, `search_symbols`, `PackSymbol` -- a change here ripples to multiple downstream paths.\n- Terminal calls (no outgoing structural edges): `PackResult`, `PackSymbol`, `_class_counts`, `_counts_fragment`, `_embeddings_present`.\n\n# Modules Spanned\n- `lexical.py` (`src/cairn/graph/lexical.py`)\n- `pack.py` (`src/cairn/pack.py`)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n\nGenerated flow workflow: knowledge/workflow/flow-build-pack (6 steps)\n  Trace with: cairn knowledge workflow trace \"Flow: build_pack\"\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow main",
-   "exit": 1,
-   "stdout": "`main` is ambiguous: 6 symbols share the name.\n  a886390f31b343b3b4c40f32d87b7ff6  .github/scripts/bench_compare.py (corpus)\n  9742824948d04920815b88c79d68534c  scripts/rust_migration/flow_golden.py (corpus)\n  ef3be4400bf049f6b9eadc744be88685  scripts/rust_migration/semantic_golden.py (corpus)\n  5e3c6057411b447eadc0b20550d073ae  scripts/measure_warm_time.py (corpus)\n  3041d78628494c088c221066d2f92add  tests/fixtures/golden/rust/sample.rs (corpus)\n  aa940755fa7c41fa8803b01a1c8e2997  tests/fixtures/scip-indexing/generate_heavy.py (corpus)\nRe-run with --entry-id <id>, or use `cairn compass flow-gaps --generate` for the batch path.\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow NoSuchSymbol",
-   "exit": 1,
-   "stdout": "No outgoing calls traced from `NoSuchSymbol` -- nothing to document.\nVerify the symbol exists and has resolved callees (run `cairn build` first).\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow --use-llm --dry-run build_pack",
-   "exit": 0,
-   "stdout": "(--as-workflow and --max-steps are ignored with --use-llm: the queue promotes a compass, not a workflow)\n--- dry-run: task not queued ---\nWould queue flow-synthesize task for `build_pack` (28 step(s)).\nRe-run without --dry-run to enqueue it.\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow --use-llm build_pack",
-   "exit": 0,
-   "stdout": "(--as-workflow and --max-steps are ignored with --use-llm: the queue promotes a compass, not a workflow)\nTraced 28 step(s) from `build_pack` across 2 module(s).\nQueued flow task: <ID>\nAny agent with the cairn skill can process it:\n  cairn task show <ID>        # view the task + facts\n  cairn task claim <ID>       # claim it\n  cairn task complete <ID> --result-file <path>   # submit result\nOn completion, the critic auto-promotes to compass/flow-build_pack.\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow-gaps --min-edges 15",
-   "exit": 0,
-   "stdout": "9 undocumented flow(s) (min-edges=15, 0 already documented):\n  renderRepetition                         out= 29  chunk-SLDQ463B.mjs\n  embed                                    out= 25  embed.py\n  renderChoice                             out= 19  chunk-SLDQ463B.mjs\n  renderOptional                           out= 19  chunk-SLDQ463B.mjs\n  parseMarkdown                            out= 19  chunk-DZP67EKU.mjs\n  _process_siblings                        out= 18  dart.py\n  _seed_max_corpus                         out= 17  test_multivector_query.py\n  test_enrich_propagates_the_row_diagrams_flag out= 15  test_wiki_enrich.py\n  test_enrich_all_then_repo_scopes_the_queue out= 15  test_wiki_enrich.py\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow-gaps --generate --dry-run --min-edges 15 --limit 2",
-   "exit": 0,
-   "stdout": "Generating 2 flow compass(es) (min-edges=15, 0 already documented)...\n(dry-run: nothing will be written)\n\n  WOULD  Flow: renderRepetition\n  WOULD  Flow: embed (embed)\n\nBatch complete: would generate 2, 0 rejected, 0 skipped, 0 error(s).\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass flow-gaps --generate --limit 1 --min-edges 25",
-   "exit": 0,
-   "stdout": "Generating 1 flow compass(es) (min-edges=25, 0 already documented)...\n\n  OK    Flow: renderRepetition  (steps=14, quality=1.00)\n\nBatch complete: generated 1, 0 rejected, 0 skipped, 0 error(s).\n",
-   "stderr": ""
-  },
-  {
-   "label": "search --all-stores --scope code resolve_store",
-   "exit": 0,
-   "stdout": "=== search: \"resolve_store\" (scope code, mode hybrid, 20 hit(s)) ===\n1. [code] function resolve_store  src/cairn/paths.py:395  [corpus]\n   id sym:f9b67a28f2b24e8b863697cc03ba3ad9 · score 0.0164 · via keyword\n   workspace <WORKSPACE>\n2. [code] function _resolve_store_target  src/cairn/cli/uninstall.py:109  [corpus]\n   id sym:115e1f1be67e4c1dbe5179a05eecd8f0 · score 0.0161 · via keyword\n   workspace <WORKSPACE>\n3. [code] function _resolve_adopted_model  src/cairn/cli/embed.py:72  [corpus]\n   id sym:e66438fe8bb14be2864298234516c042 · score 0.0159 · via keyword\n   workspace <WORKSPACE>\n4. [code] class StorePaths  src/cairn/paths.py:132  [corpus]\n   id sym:2b6d923aba814e8b93ee32d21cb30f70 · score 0.0156 · via keyword\n   workspace <WORKSPACE>\n5. [code] method TestNormalizeDocId.test_source_path_pointer_resolves_via_resource  tests/test_knowledge_index.py:682  [corpus]\n   id sym:28b084dbfedf4e1f87007e86f9280eb7 · score 0.0154 · via keyword\n   workspace <WORKSPACE>\n6. [code] function resolve_workspace  src/cairn/paths.py:375  [corpus]\n   id sym:0e57c81e06454a2fbfc376363c650c10 · score 0.0152 · via keyword\n   workspace <WORKSPACE>\n7. [code] function dump_store  rust/crates/cairn-store/src/dump.rs:126  [corpus]\n   id sym:bcb9905a9e5b458f9e64debde415f095 · score 0.0149 · via keyword\n   workspace <WORKSPACE>\n8. [code] function store_memory  src/cairn/memory/store.py:191  [corpus]\n   id sym:38e8584979b948719f3c64a33d3668a6 · score 0.0147 · via keyword\n   workspace <WORKSPACE>\n9. [code] function resolve_target  rust/crates/cairn-build/src/scip/importer.rs:223  [corpus]\n   id sym:268ec52b3dd24e2e9d48547f3c4580ab · score 0.0145 · via keyword\n   workspace <WORKSPACE>\n10. [code] function resolve_workspace  rust/crates/cairn-cli/src/cmds_agents.rs:28  [corpus]\n   id sym:ff795141ef734320b4bb575e30417a92 · score 0.0143 · via keyword\n   workspace <WORKSPACE>\n11. [code] function resolve_window  rust/crates/cairn-cli/src/dashboard/data.rs:59  [corpus]\n   id sym:71016cc5670842b29af5dad38b59ca38 · score 0.0141 · via keyword\n   workspace <WORKSPACE>\n12. [code] function resolve_embedding_backend  src/cairn/graph/embed_backends.py:82  [corpus]\n   id sym:d5592e67e5434263ac0adc815bc1954a · score 0.0139 · via keyword\n   workspace <WORKSPACE>\n13. [code] function resolve_effective_backend  src/cairn/graph/embed_backends.py:87  [corpus]\n   id sym:fa68af956ef949948badc5f1b77afbe9 · score 0.0137 · via keyword\n   workspace <WORKSPACE>\n14. [code] function resolve_pattern_symbols  src/cairn/graph/taint.py:187  [corpus]\n   id sym:423e4e0405fa4b1eb54404c567dfd7e5 · score 0.0135 · via keyword\n   workspace <WORKSPACE>\n15. [code] function resolve_api_key  src/cairn/mcp_server/auth.py:8  [corpus]\n   id sym:b050832f97c44e5cb300d8783503e8fe · score 0.0133 · via keyword\n   workspace <WORKSPACE>\n16. [code] function _seed_store  tests/test_dashboard_editor_contract.py:38  [corpus]\n   id sym:dad93ee501e2472385fef18b47020193 · score 0.0132 · via keyword\n   workspace <WORKSPACE>\n17. [code] function _in_memory_namespace  src/cairn/memory/store.py:130  [corpus]\n   id sym:8b436dc40e65484298d3c2ff019a63c9 · score 0.0130 · via keyword\n   workspace <WORKSPACE>\n18. [code] method KotlinParser.resolve_bare_name_type  rust/crates/cairn-parse/src/parser_jvm.rs:706  [corpus]\n   id sym:584bdd7c99dc47e69f505d264a5fce0f · score 0.0128 · via keyword\n   workspace <WORKSPACE>\n19. [code] function resolve_relative_dart_import  src/cairn/parsers/dart.py:25  [corpus]\n   id sym:d728de6f660847c99cad0642e8d206a3 · score 0.0127 · via keyword\n   workspace <WORKSPACE>\n20. [code] function test_cross_document_target_resolves_exact  tests/test_scip_import.py:452  [corpus]\n   id sym:47b510a6ca9a452b987161e1b29f1494 · score 0.0125 · via keyword\n   workspace <WORKSPACE>\n",
-   "stderr": ""
-  },
-  {
-   "label": "search --all-stores --scope code --json resolve_store",
-   "exit": 0,
-   "stdout": "{\n  \"query\": \"resolve_store\",\n  \"scope\": \"code\",\n  \"mode\": \"hybrid\",\n  \"backend\": null,\n  \"cached\": null,\n  \"hits\": [\n    {\n      \"rank\": 1,\n      \"layer\": \"code\",\n      \"id\": \"sym:f9b67a28f2b24e8b863697cc03ba3ad9\",\n      \"title\": \"function resolve_store\",\n      \"location\": \"src/cairn/paths.py:395  [corpus]\",\n      \"score\": 0.0164,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_store\",\n      \"qualified_name\": \"resolve_store\",\n      \"file_path\": \"src/cairn/paths.py\",\n      \"line\": 395,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 2,\n      \"layer\": \"code\",\n      \"id\": \"sym:115e1f1be67e4c1dbe5179a05eecd8f0\",\n      \"title\": \"function _resolve_store_target\",\n      \"location\": \"src/cairn/cli/uninstall.py:109  [corpus]\",\n      \"score\": 0.0161,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"_resolve_store_target\",\n      \"qualified_name\": \"_resolve_store_target\",\n      \"file_path\": \"src/cairn/cli/uninstall.py\",\n      \"line\": 109,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 3,\n      \"layer\": \"code\",\n      \"id\": \"sym:e66438fe8bb14be2864298234516c042\",\n      \"title\": \"function _resolve_adopted_model\",\n      \"location\": \"src/cairn/cli/embed.py:72  [corpus]\",\n      \"score\": 0.0159,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"_resolve_adopted_model\",\n      \"qualified_name\": \"_resolve_adopted_model\",\n      \"file_path\": \"src/cairn/cli/embed.py\",\n      \"line\": 72,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 4,\n      \"layer\": \"code\",\n      \"id\": \"sym:2b6d923aba814e8b93ee32d21cb30f70\",\n      \"title\": \"class StorePaths\",\n      \"location\": \"src/cairn/paths.py:132  [corpus]\",\n      \"score\": 0.0156,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"class\",\n      \"name\": \"StorePaths\",\n      \"qualified_name\": \"StorePaths\",\n      \"file_path\": \"src/cairn/paths.py\",\n      \"line\": 132,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 5,\n      \"layer\": \"code\",\n      \"id\": \"sym:28b084dbfedf4e1f87007e86f9280eb7\",\n      \"title\": \"method TestNormalizeDocId.test_source_path_pointer_resolves_via_resource\",\n      \"location\": \"tests/test_knowledge_index.py:682  [corpus]\",\n      \"score\": 0.0154,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"method\",\n      \"name\": \"test_source_path_pointer_resolves_via_resource\",\n      \"qualified_name\": \"TestNormalizeDocId.test_source_path_pointer_resolves_via_resource\",\n      \"file_path\": \"tests/test_knowledge_index.py\",\n      \"line\": 682,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 6,\n      \"layer\": \"code\",\n      \"id\": \"sym:0e57c81e06454a2fbfc376363c650c10\",\n      \"title\": \"function resolve_workspace\",\n      \"location\": \"src/cairn/paths.py:375  [corpus]\",\n      \"score\": 0.0152,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_workspace\",\n      \"qualified_name\": \"resolve_workspace\",\n      \"file_path\": \"src/cairn/paths.py\",\n      \"line\": 375,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 7,\n      \"layer\": \"code\",\n      \"id\": \"sym:bcb9905a9e5b458f9e64debde415f095\",\n      \"title\": \"function dump_store\",\n      \"location\": \"rust/crates/cairn-store/src/dump.rs:126  [corpus]\",\n      \"score\": 0.0149,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"dump_store\",\n      \"qualified_name\": \"dump_store\",\n      \"file_path\": \"rust/crates/cairn-store/src/dump.rs\",\n      \"line\": 126,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 8,\n      \"layer\": \"code\",\n      \"id\": \"sym:38e8584979b948719f3c64a33d3668a6\",\n      \"title\": \"function store_memory\",\n      \"location\": \"src/cairn/memory/store.py:191  [corpus]\",\n      \"score\": 0.0147,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"store_memory\",\n      \"qualified_name\": \"store_memory\",\n      \"file_path\": \"src/cairn/memory/store.py\",\n      \"line\": 191,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 9,\n      \"layer\": \"code\",\n      \"id\": \"sym:268ec52b3dd24e2e9d48547f3c4580ab\",\n      \"title\": \"function resolve_target\",\n      \"location\": \"rust/crates/cairn-build/src/scip/importer.rs:223  [corpus]\",\n      \"score\": 0.0145,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_target\",\n      \"qualified_name\": \"resolve_target\",\n      \"file_path\": \"rust/crates/cairn-build/src/scip/importer.rs\",\n      \"line\": 223,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 10,\n      \"layer\": \"code\",\n      \"id\": \"sym:ff795141ef734320b4bb575e30417a92\",\n      \"title\": \"function resolve_workspace\",\n      \"location\": \"rust/crates/cairn-cli/src/cmds_agents.rs:28  [corpus]\",\n      \"score\": 0.0143,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_workspace\",\n      \"qualified_name\": \"resolve_workspace\",\n      \"file_path\": \"rust/crates/cairn-cli/src/cmds_agents.rs\",\n      \"line\": 28,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 11,\n      \"layer\": \"code\",\n      \"id\": \"sym:71016cc5670842b29af5dad38b59ca38\",\n      \"title\": \"function resolve_window\",\n      \"location\": \"rust/crates/cairn-cli/src/dashboard/data.rs:59  [corpus]\",\n      \"score\": 0.0141,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_window\",\n      \"qualified_name\": \"resolve_window\",\n      \"file_path\": \"rust/crates/cairn-cli/src/dashboard/data.rs\",\n      \"line\": 59,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 12,\n      \"layer\": \"code\",\n      \"id\": \"sym:d5592e67e5434263ac0adc815bc1954a\",\n      \"title\": \"function resolve_embedding_backend\",\n      \"location\": \"src/cairn/graph/embed_backends.py:82  [corpus]\",\n      \"score\": 0.0139,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_embedding_backend\",\n      \"qualified_name\": \"resolve_embedding_backend\",\n      \"file_path\": \"src/cairn/graph/embed_backends.py\",\n      \"line\": 82,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 13,\n      \"layer\": \"code\",\n      \"id\": \"sym:fa68af956ef949948badc5f1b77afbe9\",\n      \"title\": \"function resolve_effective_backend\",\n      \"location\": \"src/cairn/graph/embed_backends.py:87  [corpus]\",\n      \"score\": 0.0137,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_effective_backend\",\n      \"qualified_name\": \"resolve_effective_backend\",\n      \"file_path\": \"src/cairn/graph/embed_backends.py\",\n      \"line\": 87,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 14,\n      \"layer\": \"code\",\n      \"id\": \"sym:423e4e0405fa4b1eb54404c567dfd7e5\",\n      \"title\": \"function resolve_pattern_symbols\",\n      \"location\": \"src/cairn/graph/taint.py:187  [corpus]\",\n      \"score\": 0.0135,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_pattern_symbols\",\n      \"qualified_name\": \"resolve_pattern_symbols\",\n      \"file_path\": \"src/cairn/graph/taint.py\",\n      \"line\": 187,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 15,\n      \"layer\": \"code\",\n      \"id\": \"sym:b050832f97c44e5cb300d8783503e8fe\",\n      \"title\": \"function resolve_api_key\",\n      \"location\": \"src/cairn/mcp_server/auth.py:8  [corpus]\",\n      \"score\": 0.0133,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_api_key\",\n      \"qualified_name\": \"resolve_api_key\",\n      \"file_path\": \"src/cairn/mcp_server/auth.py\",\n      \"line\": 8,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 16,\n      \"layer\": \"code\",\n      \"id\": \"sym:dad93ee501e2472385fef18b47020193\",\n      \"title\": \"function _seed_store\",\n      \"location\": \"tests/test_dashboard_editor_contract.py:38  [corpus]\",\n      \"score\": 0.0132,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"_seed_store\",\n      \"qualified_name\": \"_seed_store\",\n      \"file_path\": \"tests/test_dashboard_editor_contract.py\",\n      \"line\": 38,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 17,\n      \"layer\": \"code\",\n      \"id\": \"sym:8b436dc40e65484298d3c2ff019a63c9\",\n      \"title\": \"function _in_memory_namespace\",\n      \"location\": \"src/cairn/memory/store.py:130  [corpus]\",\n      \"score\": 0.013,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"_in_memory_namespace\",\n      \"qualified_name\": \"_in_memory_namespace\",\n      \"file_path\": \"src/cairn/memory/store.py\",\n      \"line\": 130,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 18,\n      \"layer\": \"code\",\n      \"id\": \"sym:584bdd7c99dc47e69f505d264a5fce0f\",\n      \"title\": \"method KotlinParser.resolve_bare_name_type\",\n      \"location\": \"rust/crates/cairn-parse/src/parser_jvm.rs:706  [corpus]\",\n      \"score\": 0.0128,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"method\",\n      \"name\": \"resolve_bare_name_type\",\n      \"qualified_name\": \"KotlinParser.resolve_bare_name_type\",\n      \"file_path\": \"rust/crates/cairn-parse/src/parser_jvm.rs\",\n      \"line\": 706,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 19,\n      \"layer\": \"code\",\n      \"id\": \"sym:d728de6f660847c99cad0642e8d206a3\",\n      \"title\": \"function resolve_relative_dart_import\",\n      \"location\": \"src/cairn/parsers/dart.py:25  [corpus]\",\n      \"score\": 0.0127,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"resolve_relative_dart_import\",\n      \"qualified_name\": \"resolve_relative_dart_import\",\n      \"file_path\": \"src/cairn/parsers/dart.py\",\n      \"line\": 25,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    },\n    {\n      \"rank\": 20,\n      \"layer\": \"code\",\n      \"id\": \"sym:47b510a6ca9a452b987161e1b29f1494\",\n      \"title\": \"function test_cross_document_target_resolves_exact\",\n      \"location\": \"tests/test_scip_import.py:452  [corpus]\",\n      \"score\": 0.0125,\n      \"via\": [\n        \"keyword\"\n      ],\n      \"boosted_by\": [],\n      \"excerpt\": null,\n      \"kind\": \"function\",\n      \"name\": \"test_cross_document_target_resolves_exact\",\n      \"qualified_name\": \"test_cross_document_target_resolves_exact\",\n      \"file_path\": \"tests/test_scip_import.py\",\n      \"line\": 452,\n      \"repo\": \"corpus\",\n      \"workspace\": \"<WORKSPACE>\"\n    }\n  ],\n  \"notes\": [],\n  \"errors\": {}\n}\n",
-   "stderr": ""
-  },
-  {
    "label": "context src/cairn/paths.py",
    "exit": 0,
-   "stdout": "Context for src/cairn/paths.py:\n  inferred module: src/cairn/paths.py\n\n# Memory: Stored graph paths remain repo-relative\n  Stored graph paths remain repo-relative\n",
+   "stdout": "Context for src/cairn/paths.py:\n  inferred module: src/cairn/paths.py\n\nKnowledge (4):\n  golden raw pair  [memory, decision]\n      memory/tribal/golden-raw-pair-<ID6>  names resolve_store (code name)\n  golden evolve me  [memory, decision]\n      memory/tribal/golden-evolve-me  names resolve_store (code name)\n  golden reflect new  [memory, decision]\n      memory/tribal/golden-reflect-new  names resolve_store (code name)\n  golden reflect old  [memory, decision]\n      memory/tribal/golden-reflect-old  names resolve_store (code name)\n\n# Memory: Stored graph paths remain repo-relative\n  Stored graph paths remain repo-relative\n",
    "stderr": ""
   },
   {
    "label": "context rust/crates/cairn-build/src/builder.rs",
    "exit": 0,
    "stdout": "Context for rust/crates/cairn-build/src/builder.rs:\n  inferred module: rust/crates/cairn-build/src\n\n# Memory: cross_repo_deps is repo-keyed; cache per repo when looping symbols (dataflow builder/maintainer)\n  cross_repo_deps is repo-keyed; cache per repo when looping symbols (dataflow builder/maintainer)\n",
-   "stderr": ""
-  },
-  {
-   "label": "review",
-   "exit": 2,
-   "stdout": "",
-   "stderr": "Usage: cairn review [OPTIONS]\nTry 'cairn review --help' for help.\n\nError: Pass exactly one mode: --base <ref>, --pre-submit, or --capture-event <file>.\n"
-  },
-  {
-   "label": "review --gate",
-   "exit": 2,
-   "stdout": "",
-   "stderr": "Usage: cairn review [OPTIONS]\nTry 'cairn review --help' for help.\n\nError: Pass exactly one mode: --base <ref>, --pre-submit, or --capture-event <file>.\n"
-  },
-  {
-   "label": "review --base x --pre-submit",
-   "exit": 2,
-   "stdout": "",
-   "stderr": "Usage: cairn review [OPTIONS]\nTry 'cairn review --help' for help.\n\nError: --base, --pre-submit are mutually exclusive; pass exactly one.\n"
-  },
-  {
-   "label": "review --base main",
-   "exit": 0,
-   "stdout": "Blast radius\nBasis: merge-base (main)\n\nDependents:\n  No dependents\n\nStale graph: 4 file(s) not refreshed: <WORKSPACE>/.github/scripts/bench_compare.py, <WORKSPACE>/.github/scripts/bench_compare_renamed.py, <WORKSPACE>/src/cairn/agent_install/clients/omp.py, +1 more\n\n\nMemories:\n  No changed symbols to key memories on.\n\nModule guides:\n  No changed modules to look up.\n\nWiki pages:\n  No changed modules to look up.\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "review --base main --format markdown",
-   "exit": 0,
-   "stdout": "# Blast radius\n\n## Dependents\n\n- No dependents\n\n\n_Stale graph: 4 file(s) not refreshed: <WORKSPACE>/.github/scripts/bench_compare.py, <WORKSPACE>/.github/scripts/bench_compare_renamed.py, <WORKSPACE>/src/cairn/agent_install/clients/omp.py, +1 more_\n\n\n## Memories\n\n_No changed symbols to key memories on._\n\n## Module guides\n\n_No changed modules to look up._\n\n## Wiki\n\n_No changed modules to look up._\n\n",
-   "stderr": ""
-  },
-  {
-   "label": "review --base origin/main",
-   "exit": 1,
-   "stdout": "",
-   "stderr": "Error: Unknown base ref 'origin/main'. Fetch the ref and full history (git fetch <remote> <ref>; in CI avoid shallow clones or use fetch-depth: 0).\n"
-  },
-  {
-   "label": "review --pre-submit",
-   "exit": 0,
-   "stdout": "",
-   "stderr": ""
-  },
-  {
-   "label": "review --pre-submit --gate",
-   "exit": 0,
-   "stdout": "",
    "stderr": ""
   },
   {
@@ -981,15 +789,9 @@
    "stderr": "Error: No git repositories found in this workspace — run `git init` in your repository root first; cairn installs its git hooks where each repository runs them from (its own .git/hooks, or a core.hooksPath the repository itself sets).\n"
   },
   {
-   "label": "wiki export --dir <STORE_HOME>/export --force",
-   "exit": 0,
-   "stdout": "Exported 1 page(s) to <STORE_HOME>/export\n",
-   "stderr": ""
-  },
-  {
    "label": "status --knowledge <STORE_HOME>/empty-knowledge",
    "exit": 0,
-   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ncompass        0 files\nwiki           0 articles\n  raw             0 (avg 0.00)\n  drafts          0 (avg 0.00)\n  tribal          0 (avg 0.00)\n  archived        0 (avg 0.00)\n  pending         0 (avg 0.00)\n",
+   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ndocuments      0 pages\n  raw             0 (avg 0.00)\n  drafts          0 (avg 0.00)\n  tribal          0 (avg 0.00)\n  archived        0 (avg 0.00)\n  pending         0 (avg 0.00)\n",
    "stderr": ""
   },
   {
@@ -1029,27 +831,9 @@
    "stderr": ""
   },
   {
-   "label": "review --capture-event <STORE_HOME>/events/resolved.json",
-   "exit": 0,
-   "stdout": "Recorded pattern 'src/cairn/paths.py pull/42: Use resolve_store for the store paths cairn:pattern' -> memory/drafts/src-cairn-paths-py-pull-42-use-resolve-store-for-the-store-p-<ID6> (tier=drafts)\n",
-   "stderr": ""
-  },
-  {
-   "label": "review --capture-event <STORE_HOME>/events/open.json",
-   "exit": 0,
-   "stdout": "Comment is not resolved; nothing recorded.\n",
-   "stderr": ""
-  },
-  {
-   "label": "review --capture-event <STORE_HOME>/events/bad-payload.json",
-   "exit": 1,
-   "stdout": "",
-   "stderr": "Error: event payload field 'resolved' must be a boolean\n"
-  },
-  {
    "label": "--help",
    "exit": 0,
-   "stdout": "cairn: local codebase intelligence system.\n\nUsage: cairn [OPTIONS] <COMMAND>\n\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n  -V, --version       Print version\n\nGraph store\n  init              Register this workspace with cairn's central store\n  index             Index the workspace step by step, ending with route and link counts\n  census            Preview what an index would cover and suggest excludes; creates no index\n  build             Build (or rebuild) the code graph\n  update            Incremental graph update from git diff (or a single changed file)\n  sync              Manually re-index size/mtime-drifted files\n  import-scip       Import a SCIP index into an already-built graph as an edges-only overlay\n  checkpoint        Checkpoint the graph DB's WAL into the main file (TRUNCATE)\n  embed             Embed documents, knowledge and memories for semantic search\n  dataflow          Precomputed dataflow index for public symbols\n\nQuery the graph\n  def               Find where a SYMBOL is defined\n  callers           Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched\n                    sites\n  callees           Find what a SYMBOL calls\n  search            Search code, documents and memories as one ranked list\n  grep              Search indexed files and group matches by enclosing symbol\n  path              Print shortest structural paths between two symbols\n  impact            Recursive impact analysis: what breaks if SYMBOL changes\n  blast             Show reverse dependents for symbols touched by a git diff\n  deps              Cross-repo dependencies for REPO\n  map               Show directory clusters, hubs, and workspace hotspots\n  tree              Directory/package structure of REPO with symbol counts\n  stats             Show graph statistics\n\nUnderstand & review\n  context           Load relevant context (compass + memory + wiki) for a file\n  story             Map a user story to its flow: entry candidates, numbered steps, diagram,\n                    criteria gaps\n  pack              Build a deterministic, token-budgeted context pack for a task\n  rationale         Print rationale comments (NOTE/WHY/HACK), ordered by file and line\n  review            Review-context pack and review-loop hooks for a change\n  viz               Generate visual diagrams from the graph\n\nKnowledge & memory\n  knowledge         Business knowledge document ingestion and search\n  memory            Agent memory: decisions, patterns, mistakes, workarounds\n  wiki              Architectural wiki\n  compass           Compass module navigation files\n  skill             Generated codebase skills\n  task              LLM task queue: any agent with the skill processes queued work\n  term              Business terms: words people say, read as the words the code uses in stories\n  validate          Check OKF conformance of the .knowledge/ bundle\n  validate-paths    Check all concepts for stale file/symbol references\n  verify            Run the deterministic critic on one knowledge document\n\nSystem\n  config            Show resolved store paths for this workspace (or all registered ones)\n  doctor            Run system health checks; exits 0 on PASS/WARN-only\n  status            System status and health across all layers\n  metrics           Report tool metrics by default;\n                    --builds/--quality/--contention/--tasks/--tokens/--unused render telemetry\n                    sections (combinable)\n  report            Print a redacted diagnostic bundle (versions, doctor checks, recent errors,\n                    config); never uploads\n  connect           Start or reuse the shared HTTP daemon and print its URL\n  dashboard         Start the loopback-only web dashboard\n  serve             Start the HTTP MCP server daemon in the foreground, or manage the shared daemon\n  hooks             Hook management: git hooks, and the agent hook entrypoints\n  install-agents    Wire cairn into AI coding clients\n  uninstall-agents  Remove cairn entries from AI client configs\n  uninstall         Uninstall cairn: agent wiring, hooks, graph store; the binary step reports its\n                    removal\n  upgrade           Detect how this binary was installed and upgrade it to the latest release\n  version           Print the installed cairn version\n\nRun 'cairn <command> --help' for more information on a command.\n",
+   "stdout": "cairn: local codebase intelligence system.\n\nUsage: cairn [OPTIONS] <COMMAND>\n\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n  -V, --version       Print version\n\nGraph store\n  init              Register this workspace with cairn's central store\n  index             Index the workspace step by step, ending with route and link counts\n  census            Preview what an index would cover and suggest excludes; creates no index\n  build             Build (or rebuild) the code graph\n  update            Incremental graph update from git diff (or a single changed file)\n  sync              Manually re-index size/mtime-drifted files\n  import-scip       Import a SCIP index into an already-built graph as an edges-only overlay\n  checkpoint        Checkpoint the graph DB's WAL into the main file (TRUNCATE)\n  embed             Embed documents, knowledge and memories for semantic search\n\nQuery the graph\n  def               Find where a SYMBOL is defined\n  callers           Find callers of SYMBOL; precise by default\n  callees           Find what a SYMBOL calls\n  search            Search code, documents and memories as one ranked list\n  grep              Search indexed files and group matches by enclosing symbol\n  path              Print shortest structural paths between two symbols\n  impact            Recursive impact analysis: what breaks if SYMBOL changes\n  blast             Show reverse dependents for symbols touched by a git diff\n  deps              Cross-repo dependencies for REPO\n  map               Show directory clusters, hubs, and workspace hotspots\n  tree              Directory/package structure of REPO with symbol counts\n  stats             Show graph statistics\n\nUnderstand & review\n  context           Load linked knowledge and memory for a file\n  story             Map a user story to its flow: entry candidates, numbered steps, diagram,\n                    criteria gaps\n  rationale         Print rationale comments (NOTE/WHY/HACK), ordered by file and line\n  viz               Generate visual diagrams from the graph\n\nKnowledge & memory\n  knowledge         Business knowledge document ingestion and search\n  memory            Agent memory: decisions, patterns, mistakes, workarounds\n  wiki              Imported documents\n  skill             Generated codebase skills\n  term              Business terms: words people say, read as the words the code uses in stories\n  validate          Check OKF conformance of the .knowledge/ bundle\n  validate-paths    Check all concepts for stale file/symbol references\n  verify            Run the deterministic critic on one knowledge document\n\nSystem\n  config            Show resolved store paths for this workspace (or all registered ones)\n  doctor            Run system health checks; exits 0 on PASS/WARN-only\n  status            System status and health across all layers\n  metrics           Report tool metrics by default;\n                    --builds/--quality/--contention/--tokens/--unused render telemetry sections\n                    (combinable)\n  report            Print a redacted diagnostic bundle (versions, doctor checks, recent errors,\n                    config); never uploads\n  connect           Start or reuse the shared HTTP daemon and print its URL\n  dashboard         Start the loopback-only web dashboard\n  serve             Start the HTTP MCP server daemon in the foreground, or manage the shared daemon\n  hooks             Hook management: git hooks, and the agent hook entrypoints\n  install-agents    Wire cairn into AI coding clients\n  uninstall-agents  Remove cairn entries from AI client configs\n  uninstall         Uninstall cairn: agent wiring, hooks, graph store; the binary step reports its\n                    removal\n  upgrade           Detect how this binary was installed and upgrade it to the latest release\n  version           Print the installed cairn version\n\nRun 'cairn <command> --help' for more information on a command.\n",
    "stderr": ""
   },
   {
@@ -1067,25 +851,25 @@
   {
    "label": "callers --help",
    "exit": 0,
-   "stdout": "Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched sites\n\nUsage: cairn callers [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --fuzzy         Also match unresolved edges by name\n      --strict        Leave out edges pinned on name uniqueness alone\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n\nExamples:\n  cairn callers build_graph\n  cairn callers --fuzzy invoke\n",
+   "stdout": "Find callers of SYMBOL; precise by default\n\nUsage: cairn callers [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --strict        Leave out edges pinned on name uniqueness alone\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n\nExamples:\n  cairn callers build_graph\n",
    "stderr": ""
   },
   {
    "label": "callees --help",
    "exit": 0,
-   "stdout": "Find what a SYMBOL calls\n\nUsage: cairn callees [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --fuzzy         Also include unresolved outgoing calls (named-only)\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n",
+   "stdout": "Find what a SYMBOL calls\n\nUsage: cairn callees [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to look up\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>       SQLite DB path\n      --json          Emit JSON\n      --refresh       Reindex drifted files before answering\n      --no-refresh    Answer from the current graph without reindexing\n  -h, --help          Print help\n",
    "stderr": ""
   },
   {
    "label": "search --help",
    "exit": 0,
-   "stdout": "Search code, documents and memories as one ranked list\n\nUsage: cairn search [OPTIONS] <QUERY>\n\nArguments:\n  <QUERY>  Search text; `*` wildcards match code names\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --mode <MODE>            hybrid: code by words, documents and memories by words and meaning;\n                               semantic: documents and memories by meaning; keyword: words only \n                               [default: hybrid] [possible values: hybrid, semantic, keyword]\n      --scope <SCOPE>          Layers searched: code, docs (passages, knowledge documents, generated\n                               pages), memory or all [default: all] [possible values: code, docs, \n                               memory, all]\n      --all-stores             Search the code of every registered workspace store (with --scope\n                               code)\n      --limit <LIMIT>          Max hits in the whole list (1-1000) [default: 20]\n      --threshold <THRESHOLD>  Min cosine similarity of a docs vector match (0.0-1.0) [default: 0.3]\n      --no-cache               Search afresh even when an accepted path matches the query\n      --include-callers        Attach each code hit's own 1-hop callers/callees (precise-only,\n                               capped at 5 each; --scope code)\n      --kind <KIND>            Keep only code hits of this kind: class|function|method|... (--scope\n                               code)\n      --tier <TIER>            Memory tier: raw|drafts|tribal|archived|pending (--scope memory)\n      --as-of <AS_OF>          Memories as of this ISO-8601 date or date-time (--scope memory)\n      --include-superseded     Include superseded memory revisions (--scope memory)\n      --json                   Emit JSON\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge bundle searched for documents and memories (default: the\n                               store's `.knowledge`)\n  -h, --help                   Print help\n\nExamples:\n  cairn search \"how the store path is resolved\"\n  cairn search --scope code --mode keyword --kind function \"build_graph*\"\n  cairn search --scope memory --tier tribal --json \"release flow\"\n",
+   "stdout": "Search code, documents and memories as one ranked list\n\nUsage: cairn search [OPTIONS] <QUERY>\n\nArguments:\n  <QUERY>  Search text; `*` wildcards match code names\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --mode <MODE>            hybrid: code by words, documents and memories by words and meaning;\n                               semantic: documents and memories by meaning; keyword: words only \n                               [default: hybrid] [possible values: hybrid, semantic, keyword]\n      --scope <SCOPE>          Layers searched: code, docs (imported document passages and knowledge\n                               documents), memory or all [default: all] [possible values: code, docs\n                               , memory, all]\n      --limit <LIMIT>          Max hits in the whole list (1-1000) [default: 20]\n      --threshold <THRESHOLD>  Min cosine similarity of a docs vector match (0.0-1.0) [default: 0.3]\n      --no-cache               Search afresh even when an accepted path matches the query\n      --include-callers        Attach each code hit's own 1-hop callers/callees (precise-only,\n                               capped at 5 each; --scope code)\n      --kind <KIND>            Keep only code hits of this kind: class|function|method|... (--scope\n                               code)\n      --tier <TIER>            Memory tier: raw|drafts|tribal|archived|pending (--scope memory)\n      --as-of <AS_OF>          Memories as of this ISO-8601 date or date-time (--scope memory)\n      --include-superseded     Include superseded memory revisions (--scope memory)\n      --json                   Emit JSON\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge bundle searched for documents and memories (default: the\n                               store's `.knowledge`)\n  -h, --help                   Print help\n\nExamples:\n  cairn search \"how the store path is resolved\"\n  cairn search --scope code --mode keyword --kind function \"build_graph*\"\n  cairn search --scope memory --tier tribal --json \"release flow\"\n",
    "stderr": ""
   },
   {
    "label": "impact --help",
    "exit": 0,
-   "stdout": "Recursive impact analysis: what breaks if SYMBOL changes\n\nUsage: cairn impact [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to analyze\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --depth <DEPTH>          Max traversal depth (1-100) [default: 10]\n      --db <DB>                SQLite DB path\n      --json                   Emit JSON\n      --refresh                Reindex drifted files before answering\n      --no-refresh             Answer from the current graph without reindexing\n      --fuzzy                  Also traverse unresolved name-only edges\n      --strict                 Leave out edges pinned on name uniqueness alone\n      --include-tests          List test symbols among the impacted (hidden by default)\n      --guard                  Flag cycle-carrying results above --threshold as name collisions and\n                               fall back to the dataflow index\n      --threshold <THRESHOLD>  Impacted-symbol count above which --guard treats a cycle-carrying\n                               result as a collision [default: 100]\n  -h, --help                   Print help\n",
+   "stdout": "Recursive impact analysis: what breaks if SYMBOL changes\n\nUsage: cairn impact [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to analyze\n\nOptions:\n      --color <WHEN>   Color output mode: auto, always, or never (always/never override env\n                       detection) [default: auto] [possible values: auto, always, never]\n      --depth <DEPTH>  Max traversal depth (1-100) [default: 10]\n      --db <DB>        SQLite DB path\n      --json           Emit JSON\n      --refresh        Reindex drifted files before answering\n      --no-refresh     Answer from the current graph without reindexing\n      --strict         Leave out edges pinned on name uniqueness alone\n      --include-tests  List test symbols among the impacted (hidden by default)\n  -h, --help           Print help\n",
    "stderr": ""
   },
   {
@@ -1101,39 +885,21 @@
    "stderr": ""
   },
   {
-   "label": "pack --help",
-   "exit": 0,
-   "stdout": "Build a deterministic, token-budgeted context pack for a task\n\nUsage: cairn pack [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --task <TASK>            Task description to pack context for\n      --budget <BUDGET>        Token budget for the rendered pack\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge store directory\n      --json                   Emit the pack result as JSON\n  -h, --help                   Print help\n\nExamples:\n  cairn pack --task \"parse dispatch\" --budget 512\n  cairn pack --json --task \"review the graph builder\" --budget 1024\n",
-   "stderr": ""
-  },
-  {
    "label": "knowledge --help",
    "exit": 0,
-   "stdout": "Business knowledge document ingestion and search\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nCommands:\n  add       Store a document as knowledge\n  import    Import documents: markdown, PDF and DOCX\n  ingest    Ingest sources into the knowledge bundle\n  rebuild   Rebuild the knowledge index tables\n  islands   List isolated doc components and their doc-link tasks\n  related   List what an entry is linked to: entries and code\n  suggest   List likely unlinked entries for an agent, or store its suggestions\n  review    List suggested links, or accept and drop them\n  chain     Print the doc's upstream/downstream chain\n  list      List knowledge documents\n  embed     Embed knowledge docs into the per-model vector tables\n  impact    Rank docs by graph impact for a query\n  remove    Remove a knowledge document\n  status    Update a document's lifecycle status\n  export    Export the knowledge bundle as a directory copy or tarball\n  workflow  Workflow documents: ordered, editable procedural knowledge\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stdout": "Business knowledge document ingestion and search\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nCommands:\n  add       Store a document as knowledge\n  import    Import documents: markdown, PDF and DOCX\n  ingest    Ingest sources into the knowledge bundle\n  rebuild   Rebuild the knowledge index tables\n  islands   List isolated doc components\n  related   List what an entry is linked to: entries and code\n  suggest   List likely unlinked entries for an agent, or store its suggestions\n  review    List suggested links, or accept and drop them\n  chain     Print the doc's upstream/downstream chain\n  list      List knowledge documents\n  embed     Embed knowledge docs into the per-model vector tables\n  impact    Rank docs by graph impact for a query\n  remove    Remove a knowledge document\n  status    Update a document's lifecycle status\n  export    Export the knowledge bundle as a directory copy or tarball\n  workflow  Workflow documents: ordered, editable procedural knowledge\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
    "stderr": ""
   },
   {
    "label": "memory --help",
    "exit": 0,
-   "stdout": "Agent memory: decisions, patterns, mistakes, workarounds\n\nUsage: cairn memory [OPTIONS] <COMMAND>\n\nCommands:\n  record        Capture a learning\n  reflect       Recompute each memory's reference baseline and stance\n  evolve        Evolve drafts into tribal memories\n  timeline      Per-symbol history of memories\n  capture       Capture from a review or session event file\n  review        List auto-captured drafts awaiting review, or keep and drop them\n  list          List memories\n  stats         Memory store statistics\n  digest        Digest memories for a context window\n  promote       Promote a memory out of memory/ into a compass or wiki concept\n  decay         Run the decay pass\n  embed         Embed memories for semantic recall\n  batch-critic  Batch quality review of drafts\n  forget        Forget a memory\n  demote        Move a memory to a strictly lower tier\n  purge         Purge expired memories\n  consolidate   Consolidate overlapping memories\n  help          Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
-   "stderr": ""
-  },
-  {
-   "label": "compass --help",
-   "exit": 0,
-   "stdout": "Compass module navigation files\n\nUsage: cairn compass [OPTIONS] <COMMAND>\n\nCommands:\n  generate   Generate a compass from a call-graph trace\n  list       List compass guides\n  validate   Validate compass references against the graph\n  gaps       Report modules without compass coverage\n  flow       Generate a flow compass from a call-graph trace\n  flow-gaps  Report flow-compass gaps\n  help       Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
-   "stderr": ""
-  },
-  {
-   "label": "task --help",
-   "exit": 0,
-   "stdout": "LLM task queue: any agent with the skill processes queued work\n\nUsage: cairn task [OPTIONS] <COMMAND>\n\nCommands:\n  list      List queued tasks\n  show      Show one task\n  claim     Claim a task\n  complete  Complete a claimed task with a result file\n  drop      Drop a claimed task\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stdout": "Agent memory: decisions, patterns, mistakes, workarounds\n\nUsage: cairn memory [OPTIONS] <COMMAND>\n\nCommands:\n  record        Capture a learning\n  reflect       Recompute each memory's reference baseline and stance\n  evolve        Evolve drafts into tribal memories\n  timeline      Per-symbol history of memories\n  capture       Capture from a session transcript\n  review        List auto-captured drafts awaiting review, or keep and drop them\n  list          List memories\n  stats         Memory store statistics\n  digest        Digest memories for a context window\n  promote       Promote a memory to a knowledge document\n  decay         Run the decay pass\n  embed         Embed memories for semantic recall\n  batch-critic  Batch quality review of drafts\n  forget        Forget a memory\n  demote        Move a memory to a strictly lower tier\n  purge         Purge expired memories\n  consolidate   Consolidate overlapping memories\n  help          Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
    "stderr": ""
   },
   {
    "label": "wiki --help",
    "exit": 0,
-   "stdout": "Architectural wiki\n\nUsage: cairn wiki [OPTIONS] <COMMAND>\n\nCommands:\n  generate  Plan the wiki and queue page-writing tasks\n  import    Import documents as wiki pages: markdown, PDF and DOCX\n  show      Print an imported document page\n  remove    Remove an imported document page with its passages\n  status    Per-page wiki state\n  retry     Re-queue failed pages\n  export    Export promoted pages as markdown\n  enrich    Queue an append-only extension of a promoted page\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stdout": "Imported documents\n\nUsage: cairn wiki [OPTIONS] <COMMAND>\n\nCommands:\n  import  Import documents as wiki pages: markdown, PDF and DOCX\n  show    Print an imported document page\n  remove  Remove an imported document page with its passages\n  help    Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
    "stderr": ""
   },
   {
@@ -1151,7 +917,7 @@
   {
    "label": "metrics --help",
    "exit": 0,
-   "stdout": "Report tool metrics by default; --builds/--quality/--contention/--tasks/--tokens/--unused render\ntelemetry sections (combinable)\n\nUsage: cairn metrics [OPTIONS]\n\nOptions:\n      --color <WHEN>      Color output mode: auto, always, or never (always/never override env\n                          detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>           SQLite DB path\n      --tool <TOOL_NAME>  Filter by tool name\n      --json              Emit JSON\n      --builds            Recent build-run trend with the resolution mix\n      --quality           Retrieval quality: empty-result rate, truncations, backend mix\n      --contention        Lock-contention events grouped by site\n      --tasks             LLM task-queue lifecycle: events by kind and task type\n      --tokens            Estimated token usage (request/response/mean/truncations) per tool\n      --unused            MCP catalog tools with no recorded calls\n  -h, --help              Print help\n",
+   "stdout": "Report tool metrics by default; --builds/--quality/--contention/--tokens/--unused render telemetry\nsections (combinable)\n\nUsage: cairn metrics [OPTIONS]\n\nOptions:\n      --color <WHEN>      Color output mode: auto, always, or never (always/never override env\n                          detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>           SQLite DB path\n      --tool <TOOL_NAME>  Filter by tool name\n      --json              Emit JSON\n      --builds            Recent build-run trend with the resolution mix\n      --quality           Retrieval quality: empty-result rate, truncations, backend mix\n      --contention        Lock-contention events grouped by site\n      --tokens            Estimated token usage (request/response/mean/truncations) per tool\n      --unused            MCP catalog tools with no recorded calls\n  -h, --help              Print help\n",
    "stderr": ""
   },
   {
@@ -1187,13 +953,7 @@
   {
    "label": "blast --help",
    "exit": 0,
-   "stdout": "Show reverse dependents for symbols touched by a git diff\n\nUsage: cairn blast [OPTIONS]\n\nOptions:\n      --color <WHEN>            Color output mode: auto, always, or never (always/never override env\n                                detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                 SQLite DB path\n      --base <BASE>             Compare against this ref's merge base\n      --format <OUTPUT_FORMAT>  Output format [default: text] [possible values: text, markdown, \n                                mermaid, json]\n      --fuzzy                   Also traverse unresolved name-only edges\n      --refresh                 Reindex drifted files before diffing\n      --no-refresh              Answer from the current graph without reindexing\n      --output <OUTPUT>         Write to file instead of stdout\n  -h, --help                    Print help\n",
-   "stderr": ""
-  },
-  {
-   "label": "dataflow --help",
-   "exit": 0,
-   "stdout": "Precomputed dataflow index for public symbols\n\nUsage: cairn dataflow [OPTIONS] <COMMAND>\n\nCommands:\n  build   Build the dataflow index\n  lookup  Look up a symbol's dataflow facts\n  help    Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stdout": "Show reverse dependents for symbols touched by a git diff\n\nUsage: cairn blast [OPTIONS]\n\nOptions:\n      --color <WHEN>            Color output mode: auto, always, or never (always/never override env\n                                detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                 SQLite DB path\n      --base <BASE>             Compare against this ref's merge base\n      --format <OUTPUT_FORMAT>  Output format [default: text] [possible values: text, markdown, \n                                mermaid, json]\n      --refresh                 Reindex drifted files before diffing\n      --no-refresh              Answer from the current graph without reindexing\n      --output <OUTPUT>         Write to file instead of stdout\n  -h, --help                    Print help\n",
    "stderr": ""
   },
   {
@@ -1229,14 +989,128 @@
   {
    "label": "context --help",
    "exit": 0,
-   "stdout": "Load relevant context (compass + memory + wiki) for a file\n\nUsage: cairn context [OPTIONS] <FILE_PATH>\n\nArguments:\n  <FILE_PATH>  File to load context for\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --knowledge <KNOWLEDGE>  Knowledge bundle path\n      --refresh                Reindex drifted files before answering\n      --no-refresh             Answer from the current graph without reindexing\n  -h, --help                   Print help\n",
+   "stdout": "Load linked knowledge and memory for a file\n\nUsage: cairn context [OPTIONS] <FILE_PATH>\n\nArguments:\n  <FILE_PATH>  File to load context for\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --knowledge <KNOWLEDGE>  Knowledge bundle path\n      --refresh                Reindex drifted files before answering\n      --no-refresh             Answer from the current graph without reindexing\n  -h, --help                   Print help\n",
    "stderr": ""
   },
   {
-   "label": "review --help",
-   "exit": 0,
-   "stdout": "Review-context pack and review-loop hooks for a change\n\nUsage: cairn review [OPTIONS]\n\nOptions:\n      --color <WHEN>                   Color output mode: auto, always, or never (always/never\n                                       override env detection) [default: auto] [possible values: \n                                       auto, always, never]\n      --db <DB>                        SQLite DB path\n      --base <BASE>                    Build the review pack for the diff against this ref's merge\n                                       base\n      --pre-submit                     Check the diff against recorded mistake and pattern memories\n      --capture-event <CAPTURE_EVENT>  Record a resolved review-comment event JSON as a memory (uses\n                                       none of the diff flags)\n      --gate                           With --pre-submit, exit non-zero when a mistake or pattern\n                                       matches the diff\n      --format <OUTPUT_FORMAT>         Pack rendering format [default: text] [possible values: text, \n                                       markdown]\n      --fuzzy                          Also traverse unresolved name-only edges\n      --refresh                        Reindex drifted files before diffing\n      --no-refresh                     Diff against the current graph without reindexing\n  -h, --help                           Print help\n\nExamples:\n  cairn review --base main\n  cairn review --pre-submit\n",
-   "stderr": ""
+   "label": "compass",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn compass' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "compass flow",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn compass flow' was removed; use the MCP tool generate_flow or 'cairn knowledge workflow add'.\n"
+  },
+  {
+   "label": "wiki generate --help",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki generate' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "wiki status --help",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki status' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "wiki retry --help",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki retry' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "wiki export",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki export' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "wiki enrich",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki enrich' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "task",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn task' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "dataflow",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn dataflow' was removed; use 'cairn impact SYMBOL' or 'cairn callers SYMBOL'.\n"
+  },
+  {
+   "label": "pack",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn pack' was removed; use 'cairn search', or the MCP tool explore.\n"
+  },
+  {
+   "label": "review --pre-submit --help",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn review' was removed; use 'cairn blast --base REF', and 'cairn memory record' for what a review taught.\n"
+  },
+  {
+   "label": "callers --fuzzy",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--fuzzy' was removed; name matches already show when nothing precise is found.\n"
+  },
+  {
+   "label": "callees --fuzzy",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--fuzzy' was removed; name matches already show when nothing precise is found.\n"
+  },
+  {
+   "label": "impact --fuzzy",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--fuzzy' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "path --fuzzy",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--fuzzy' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "blast --fuzzy",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--fuzzy' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "search --all-stores",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--all-stores' was removed; run 'cairn search' in each workspace.\n"
+  },
+  {
+   "label": "impact --guard",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--guard' was removed; use a qualified name or '--strict'.\n"
+  },
+  {
+   "label": "impact --threshold",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--threshold' was removed; use a qualified name or '--strict'.\n"
+  },
+  {
+   "label": "skill generate --polish",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: '--polish' was removed; nothing replaces it.\n"
   }
  ]
 }

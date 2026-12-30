@@ -438,21 +438,18 @@
     },
     {
       "id": "build.derived",
-      "title": "Derived indexes: transitive closure, dataflow",
+      "title": "Derived indexes: transitive closure",
       "paths": [
-        "rust/crates/cairn-build/src/closure.rs",
-        "rust/crates/cairn-build/src/dataflow.rs"
+        "rust/crates/cairn-build/src/closure.rs"
       ],
       "flows": [
         "F1",
         "F2"
       ],
       "surfaces": [
-        "cairn closure",
-        "cairn dataflow build"
+        "cairn closure"
       ],
       "writes": [
-        "dataflow",
         "transitive_edges"
       ],
       "may_import": [
@@ -640,30 +637,6 @@
       "tests": []
     },
     {
-      "id": "query.federation",
-      "title": "Registered-store registry walked by search --all-stores",
-      "paths": [
-        "rust/crates/cairn-query/src/tools_federation.rs"
-      ],
-      "flows": [
-        "F7"
-      ],
-      "surfaces": [
-        "MCP search all_stores",
-        "cairn search --all-stores"
-      ],
-      "writes": [],
-      "may_import": [
-        "query.search",
-        "query.graph",
-        "query.util",
-        "store.*"
-      ],
-      "tests": [
-        "rust/crates/cairn-query/tests/federation_walk.rs"
-      ]
-    },
-    {
       "id": "query.search",
       "title": "Symbol word search and keyword ranking, embedder selection, rank fusion",
       "paths": [
@@ -676,8 +649,7 @@
       ],
       "surfaces": [
         "search code-layer ranking",
-        "MCP explore seeds",
-        "cairn pack seeds"
+        "MCP explore seeds"
       ],
       "writes": [],
       "may_import": [
@@ -703,16 +675,13 @@
         "rust/crates/cairn-query/src/search/fuse.rs",
         "rust/crates/cairn-query/src/search/memory.rs",
         "rust/crates/cairn-query/src/search/neighbors.rs",
-        "rust/crates/cairn-query/src/search/pages.rs",
         "rust/crates/cairn-query/src/search/render.rs",
         "rust/crates/cairn-query/src/search/request.rs",
-        "rust/crates/cairn-query/src/search/stores.rs",
         "rust/crates/cairn-query/src/search/votes.rs"
       ],
       "flows": [
         "F3",
-        "F6",
-        "F7"
+        "F6"
       ],
       "surfaces": [
         "MCP search",
@@ -724,7 +693,6 @@
         "query.km",
         "query.documents",
         "query.flow",
-        "query.federation",
         "query.graph",
         "query.util",
         "store.*"
@@ -735,8 +703,8 @@
         "rust/crates/cairn-cli/tests/search_cli.rs",
         "rust/crates/cairn-cli/tests/search_memory.rs",
         "rust/crates/cairn-cli/tests/search_ranking.rs",
-        "rust/crates/cairn-cli/tests/search_stores.rs",
         "rust/crates/cairn-cli/tests/search_surfaces.rs",
+        "rust/crates/cairn-cli/tests/search_without_generated_pages.rs",
         "rust/crates/cairn-daemon/tests/search_mcp.rs",
         "rust/crates/xtask/tests/search_bench.rs"
       ]
@@ -767,15 +735,14 @@
     },
     {
       "id": "query.km",
-      "title": "Knowledge and memory: OKF docs, compass, memory lifecycle",
+      "title": "Knowledge and memory: OKF docs, memory lifecycle, workflows",
       "paths": [
         "rust/crates/cairn-query/src/tools_km.rs",
         "rust/crates/cairn-query/src/tools_km/bundle.rs",
-        "rust/crates/cairn-query/src/tools_km/compass_flow.rs",
-        "rust/crates/cairn-query/src/tools_km/compass_module.rs",
         "rust/crates/cairn-query/src/tools_km/concept.rs",
         "rust/crates/cairn-query/src/tools_km/critic.rs",
         "rust/crates/cairn-query/src/tools_km/entries.rs",
+        "rust/crates/cairn-query/src/tools_km/flow_workflow.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_docs.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_index.rs",
         "rust/crates/cairn-query/src/tools_km/knowledge_rank.rs",
@@ -784,6 +751,7 @@
         "rust/crates/cairn-query/src/tools_km/memory_capture.rs",
         "rust/crates/cairn-query/src/tools_km/memory_lifecycle.rs",
         "rust/crates/cairn-query/src/tools_km/memory_search.rs",
+        "rust/crates/cairn-query/src/tools_km/modules.rs",
         "rust/crates/cairn-query/src/tools_km/refs.rs",
         "rust/crates/cairn-query/src/tools_km/scoring.rs",
         "rust/crates/cairn-query/src/tools_km/tests.rs",
@@ -798,8 +766,8 @@
         "F6"
       ],
       "surfaces": [
-        "MCP knowledge_*/record_memory/get_compass/trace_workflow/generate_flow",
-        "cairn knowledge/memory/compass"
+        "MCP knowledge_*/record_memory/trace_workflow/generate_flow",
+        "cairn knowledge/memory"
       ],
       "writes": [
         "knowledge_embeddings",
@@ -813,16 +781,15 @@
         "query.search",
         "query.flow",
         "query.repo",
-        "query.federation",
         "query.blast",
-        "query.wiki",
         "query.ingest",
         "query.skillgen",
-        "query.review",
         "query.util",
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/generate_flow_workflow.rs",
+        "rust/crates/cairn-cli/tests/memory_promote_document.rs",
         "rust/crates/cairn-query/tests/km_golden.rs"
       ]
     },
@@ -867,57 +834,6 @@
       ]
     },
     {
-      "id": "query.tasks",
-      "title": "LLM task queue and declared-relationship checks",
-      "paths": [
-        "rust/crates/cairn-query/src/tasks.rs",
-        "rust/crates/cairn-query/src/tasks/complete.rs",
-        "rust/crates/cairn-query/src/tasks/index_rebuild.rs",
-        "rust/crates/cairn-query/src/tasks/queue.rs",
-        "rust/crates/cairn-query/src/tasks/record.rs",
-        "rust/crates/cairn-query/src/tasks/specs_doclink.rs",
-        "rust/crates/cairn-query/src/tasks/tests.rs"
-      ],
-      "flows": [
-        "F4",
-        "F5"
-      ],
-      "surfaces": [
-        "cairn wiki generate (queue)",
-        "cairn task"
-      ],
-      "writes": [],
-      "may_import": [
-        "query.km",
-        "query.util",
-        "store.*"
-      ],
-      "tests": []
-    },
-    {
-      "id": "query.wiki",
-      "title": "Wiki generation pages and critic workflow",
-      "paths": [
-        "rust/crates/cairn-query/src/tools_wiki.rs"
-      ],
-      "flows": [
-        "F5"
-      ],
-      "surfaces": [
-        "cairn wiki"
-      ],
-      "writes": [],
-      "may_import": [
-        "query.tasks",
-        "query.km",
-        "query.util",
-        "store.*"
-      ],
-      "tests": [
-        "rust/crates/cairn-query/tests/wiki_plan.rs"
-      ]
-    },
-    {
       "id": "query.ingest",
       "title": "Document ingestion and conversion to OKF",
       "paths": [
@@ -930,6 +846,7 @@
         "rust/crates/cairn-query/src/ingest/executor.rs",
         "rust/crates/cairn-query/src/ingest/identity.rs",
         "rust/crates/cairn-query/src/ingest/parse.rs",
+        "rust/crates/cairn-query/src/ingest/pointers.rs",
         "rust/crates/cairn-query/src/ingest/staging.rs",
         "rust/crates/cairn-query/src/ingest/tests.rs"
       ],
@@ -941,7 +858,6 @@
       ],
       "writes": [],
       "may_import": [
-        "query.tasks",
         "query.km",
         "query.entry_links",
         "query.util",
@@ -965,9 +881,9 @@
         "F4"
       ],
       "surfaces": [
-        "cairn wiki import/show/remove/status",
+        "cairn wiki import/show/remove",
         "MCP wiki_read",
-        "dashboard wiki catalog and reading view"
+        "dashboard Documents page and reading view"
       ],
       "writes": [
         "document_embeddings"
@@ -997,30 +913,7 @@
       ],
       "writes": [],
       "may_import": [
-        "query.tasks",
         "query.km",
-        "query.util",
-        "store.*"
-      ],
-      "tests": []
-    },
-    {
-      "id": "query.review",
-      "title": "Review pack assembly over the diff context",
-      "paths": [
-        "rust/crates/cairn-query/src/review.rs"
-      ],
-      "flows": [
-        "F2"
-      ],
-      "surfaces": [
-        "cairn review"
-      ],
-      "writes": [],
-      "may_import": [
-        "query.km",
-        "query.blast",
-        "query.graph",
         "query.util",
         "store.*"
       ],
@@ -1090,16 +983,17 @@
     },
     {
       "id": "daemon.tools",
-      "title": "The 19 MCP tools and the connection pool",
+      "title": "The 18 MCP tools and the connection pool",
       "paths": [
         "rust/crates/cairn-daemon/src/conn_pool.rs",
+        "rust/crates/cairn-daemon/src/removed.rs",
         "rust/crates/cairn-daemon/src/tools.rs"
       ],
       "flows": [
         "F8"
       ],
       "surfaces": [
-        "MCP tools/call (19 tools)"
+        "MCP tools/call (18 tools)"
       ],
       "writes": [
         "events",
@@ -1118,7 +1012,7 @@
     },
     {
       "id": "cli.app",
-      "title": "CLI shell: clap tree, display, help, picker, rail",
+      "title": "CLI shell: clap tree, display, help, removed-name answers, picker, rail",
       "paths": [
         "rust/crates/cairn-cli/src/cli.rs",
         "rust/crates/cairn-cli/src/cli_paths.rs",
@@ -1127,7 +1021,8 @@
         "rust/crates/cairn-cli/src/lib.rs",
         "rust/crates/cairn-cli/src/main.rs",
         "rust/crates/cairn-cli/src/picker.rs",
-        "rust/crates/cairn-cli/src/rail.rs"
+        "rust/crates/cairn-cli/src/rail.rs",
+        "rust/crates/cairn-cli/src/removed.rs"
       ],
       "flows": [],
       "surfaces": [
@@ -1143,7 +1038,11 @@
         "store.*"
       ],
       "tests": [
-        "rust/crates/cairn-cli/tests/config_display.rs"
+        "rust/crates/cairn-cli/tests/config_display.rs",
+        "rust/crates/cairn-cli/tests/kept_behaviour.rs",
+        "rust/crates/cairn-cli/tests/removals_repository.rs",
+        "rust/crates/cairn-cli/tests/removals_upgrade.rs",
+        "rust/crates/cairn-cli/tests/removed_names.rs"
       ]
     },
     {
@@ -1204,7 +1103,6 @@
         "rust/crates/cairn-cli/src/cmds_core/ask_context_review.rs",
         "rust/crates/cairn-cli/src/cmds_core/build_update.rs",
         "rust/crates/cairn-cli/src/cmds_core/census.rs",
-        "rust/crates/cairn-cli/src/cmds_core/dataflow_viz.rs",
         "rust/crates/cairn-cli/src/cmds_core/dispatch.rs",
         "rust/crates/cairn-cli/src/cmds_core/graph_read.rs",
         "rust/crates/cairn-cli/src/cmds_core/grep_map_rationale_blast.rs",
@@ -1214,7 +1112,8 @@
         "rust/crates/cairn-cli/src/cmds_core/semantic_embed.rs",
         "rust/crates/cairn-cli/src/cmds_core/shared.rs",
         "rust/crates/cairn-cli/src/cmds_core/story.rs",
-        "rust/crates/cairn-cli/src/cmds_core/tests.rs"
+        "rust/crates/cairn-cli/src/cmds_core/tests.rs",
+        "rust/crates/cairn-cli/src/cmds_core/viz.rs"
       ],
       "flows": [
         "F1",
@@ -1235,6 +1134,9 @@
       "tests": [
         "rust/crates/cairn-cli/tests/build_workspace.rs",
         "rust/crates/cairn-cli/tests/cli_tool_metrics.rs",
+        "rust/crates/cairn-cli/tests/context_links.rs",
+        "rust/crates/cairn-cli/tests/dataflow_removed.rs",
+        "rust/crates/cairn-cli/tests/name_matches.rs",
         "rust/crates/cairn-cli/tests/review_core_b.rs",
         "rust/crates/cairn-cli/tests/review_core_reads.rs"
       ]
@@ -1272,17 +1174,17 @@
       ],
       "tests": [
         "rust/crates/cairn-cli/tests/init_hooks.rs",
+        "rust/crates/cairn-cli/tests/leftover_files.rs",
         "rust/crates/cairn-cli/tests/review_lifecycle_doctor.rs",
         "rust/crates/cairn-cli/tests/update_file.rs"
       ]
     },
     {
       "id": "cli.knowledge",
-      "title": "Knowledge, memory, task, wiki and skill commands",
+      "title": "Knowledge, memory, wiki-document and skill commands",
       "paths": [
         "rust/crates/cairn-cli/src/cmds_knowledge.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/args.rs",
-        "rust/crates/cairn-cli/src/cmds_knowledge/compass.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/docs.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/helpers.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/import.rs",
@@ -1290,20 +1192,17 @@
         "rust/crates/cairn-cli/src/cmds_knowledge/memory.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/run.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/skill.rs",
-        "rust/crates/cairn-cli/src/cmds_knowledge/task_queue.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/term.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/tests.rs",
-        "rust/crates/cairn-cli/src/cmds_knowledge/wiki.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/wiki_documents.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/workflow.rs"
       ],
       "flows": [
         "F4",
-        "F5",
         "F6"
       ],
       "surfaces": [
-        "cairn knowledge/memory/task/term/wiki/skill"
+        "cairn knowledge/memory/term/wiki/skill"
       ],
       "writes": [
         "memory_failure_signatures"
@@ -1319,6 +1218,7 @@
       "tests": [
         "rust/crates/cairn-cli/tests/knowledge_guidance.rs",
         "rust/crates/cairn-cli/tests/knowledge_import.rs",
+        "rust/crates/cairn-cli/tests/memory_capture_skip.rs",
         "rust/crates/cairn-cli/tests/review_knowledge_cli.rs",
         "rust/crates/cairn-cli/tests/review_knowledge_memory.rs"
       ]
@@ -1382,6 +1282,7 @@
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/dashboard_documents.rs",
         "rust/crates/cairn-cli/tests/dashboard_parity.rs",
         "rust/crates/cairn-cli/tests/knowledge_links_dashboard.rs",
         "rust/crates/cairn-cli/tests/wiki_documents_dashboard.rs"
@@ -1428,6 +1329,7 @@
         "store.*"
       ],
       "tests": [
+        "rust/crates/cairn-cli/tests/agent_files_refresh.rs",
         "rust/crates/cairn-cli/tests/review_agents_hooks.rs"
       ]
     },
@@ -1459,31 +1361,6 @@
       "tests": [
         "rust/crates/cairn-cli/tests/embedding_reports.rs",
         "rust/crates/cairn-cli/tests/review_lifecycle_doctor.rs"
-      ]
-    },
-    {
-      "id": "cli.pack",
-      "title": "Context pack command",
-      "paths": [
-        "rust/crates/cairn-cli/src/pack.rs"
-      ],
-      "flows": [
-        "F2"
-      ],
-      "surfaces": [
-        "cairn pack"
-      ],
-      "writes": [],
-      "may_import": [
-        "cli.shared",
-        "query.*",
-        "build.*",
-        "parse.*",
-        "daemon.*",
-        "store.*"
-      ],
-      "tests": [
-        "rust/crates/cairn-cli/tests/explore_pack_seeds.rs"
       ]
     }
   ]

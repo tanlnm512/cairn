@@ -990,14 +990,10 @@ fn restore(fx: &DocFixture, saved: &Path) {
     copy_tree(&saved.join("knowledge"), &fx.knowledge_path());
 }
 
-/// Entry texts without the times and the random id ending, which differ between two runs.
+/// Entry texts without the times, which differ between two runs.
 fn masked(fx: &DocFixture) -> BTreeMap<String, String> {
     let times = Regex::new(r"\d{4}-\d\d-\d\d(T[0-9:.+Z-]+)?").expect("times");
-    let ending = Regex::new(r"(promoted-[a-z-]*mover)-[0-9a-f]{6}").expect("ending");
-    let mask = |text: &str| {
-        let text = times.replace_all(text, "TIME");
-        ending.replace_all(&text, "$1-N").into_owned()
-    };
+    let mask = |text: &str| times.replace_all(text, "TIME").into_owned();
     entry_files(fx)
         .into_iter()
         .map(|(id, (text, _))| (mask(&id), mask(&text)))
@@ -1095,7 +1091,7 @@ fn a_stopped_write_leaves_whole_files() {
             for id in old.keys().filter(|id| !now.contains_key(*id)) {
                 assert!(id == mover, "{when}: {id} is missing");
                 assert!(
-                    now.keys().any(|id| id.contains("promoted")),
+                    now.contains_key("knowledge/decision/t-mover"),
                     "{when}: {id} is gone"
                 );
             }

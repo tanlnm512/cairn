@@ -23,20 +23,9 @@ const STOP_WORDS: &[&str] = &[
     "when", "where", "which", "who", "why", "will", "with", "you", "your",
 ];
 
-/// Symbols matching any word of `query` in their name, qualified name, path or doc comment,
-/// best first; exact names lead.
-pub fn word_symbols(
-    conn: &Connection,
-    query: &str,
-    kind: Option<&str>,
-    limit: usize,
-) -> rusqlite::Result<Vec<SymbolRow>> {
-    let found = word_symbols_of_each(conn, &[query], kind, limit)?;
-    Ok(found.into_iter().next().unwrap_or_default())
-}
-
-/// `word_symbols` for several queries, with one pass over the symbols for all of them.
-pub(crate) fn word_symbols_of_each<Q: AsRef<str>>(
+/// For each query, the symbols matching any of its words in their name, qualified name, path or
+/// doc comment, best first; exact names lead. One pass over the symbols serves all queries.
+pub(crate) fn word_symbols<Q: AsRef<str>>(
     conn: &Connection,
     queries: &[Q],
     kind: Option<&str>,
@@ -362,8 +351,13 @@ mod tests {
         (dir, conn)
     }
 
+    fn found(conn: &Connection, query: &str, kind: Option<&str>, limit: usize) -> Vec<SymbolRow> {
+        let mut of_each = word_symbols(conn, &[query], kind, limit).expect(query);
+        of_each.remove(0)
+    }
+
     fn names(conn: &Connection, query: &str) -> Vec<String> {
-        let rows = word_symbols(conn, query, None, 10).expect("search");
+        let rows = found(conn, query, None, 10);
         rows.into_iter().map(|row| row.name).collect()
     }
 
@@ -391,7 +385,7 @@ mod tests {
         }
         assert_eq!(names(&conn, "parse http request"), ["parseHTTPRequest"]);
         // No word of this spelling is in `deleteArticle`, yet it is the name asked for.
-        let first = word_symbols(&conn, "DELETEARTICLE", None, 1).expect("search");
+        let first = found(&conn, "DELETEARTICLE", None, 1);
         assert_eq!(first[0].name, "deleteArticle");
     }
 
@@ -431,7 +425,7 @@ mod tests {
             ("a.py", "function", "user_load", ""),
             ("a.py", "function", "load_user", ""),
         ]);
-        let rows = word_symbols(&conn, "load user", None, 10).expect("search");
+        let rows = found(&conn, "load user", None, 10);
         let places: Vec<(&str, i64)> = rows
             .iter()
             .map(|r| (r.file_path.as_str(), r.line_start.unwrap_or_default()))
@@ -455,9 +449,9 @@ mod tests {
         assert_eq!(names(&conn, "UNSAVED"), ["unsaved"]);
         assert_eq!(names(&conn, "nsav"), ["unsaved"]);
         assert_eq!(names(&conn, "uns*"), ["unsaved"]);
-        let classes = word_symbols(&conn, "save all", Some("class"), 10).expect("search");
+        let classes = found(&conn, "save all", Some("class"), 10);
         assert!(classes.is_empty(), "no class holds either word");
-        let limited = word_symbols(&conn, "save", None, 2).expect("search");
+        let limited = found(&conn, "save", None, 2);
         assert_eq!(limited.len(), 2);
     }
 
@@ -467,7 +461,7 @@ mod tests {
         assert_eq!(names(&conn, "where is the article"), ["articles"]);
         assert_eq!(names(&conn, "to do"), ["to_do"]);
         for query in ["the", "???", "? !", ""] {
-            word_symbols(&conn, query, None, 10).expect(query);
+            found(&conn, query, None, 10);
         }
         assert_eq!(names(&conn, "? !"), [""; 0]);
         let (_dir, empty) = store(&[]);

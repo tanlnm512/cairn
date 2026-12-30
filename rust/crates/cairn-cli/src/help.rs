@@ -52,7 +52,6 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "import-scip",
             "checkpoint",
             "embed",
-            "dataflow",
         ],
     ),
     (
@@ -64,7 +63,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ),
     (
         "Understand & review",
-        &["context", "story", "pack", "rationale", "review", "viz"],
+        &["context", "story", "rationale", "viz"],
     ),
     (
         "Knowledge & memory",
@@ -72,9 +71,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "knowledge",
             "memory",
             "wiki",
-            "compass",
             "skill",
-            "task",
             "term",
             "validate",
             "validate-paths",
@@ -128,21 +125,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "def",
         "Examples:\n  cairn def build_graph\n  cairn def --json build_graph",
     ),
-    (
-        "callers",
-        "Examples:\n  cairn callers build_graph\n  cairn callers --fuzzy invoke",
-    ),
+    ("callers", "Examples:\n  cairn callers build_graph"),
     (
         "story",
         "Examples:\n  cairn story --file story.md\n  cairn story --json --entry-id <id> \"As a reader I want to comment on an article\"",
-    ),
-    (
-        "pack",
-        "Examples:\n  cairn pack --task \"parse dispatch\" --budget 512\n  cairn pack --json --task \"review the graph builder\" --budget 1024",
-    ),
-    (
-        "review",
-        "Examples:\n  cairn review --base main\n  cairn review --pre-submit",
     ),
     (
         "install-agents",

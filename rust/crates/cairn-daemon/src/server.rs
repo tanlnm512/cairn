@@ -73,7 +73,7 @@ Tool routing:
 - before an edit: search, file_api
 - callers, callees, blast radius: get_callers, get_callees, impact_analysis, cross_repo_deps
 - past decisions (scope memory): search
-- docs, specs, wiki, compass, imported documents (scope docs): search; open a docs hit: wiki_read
+- docs, specs, imported documents (scope docs): search; open a docs hit: wiki_read
 - call flow: trace_flow
 - does the code match a story or requirement (story argument): trace_flow
 - the user accepted a story flow or an answer (type=flow or type=path; matching queries reuse it): record_memory";
@@ -210,7 +210,6 @@ fn is_empty_tool_result(_tool: &str, text: &str) -> bool {
         "No outgoing calls traced ",
         "No matches across ",
         "No indexed symbols in ",
-        "No compass file found ",
         "No workflow found matching ",
         "0 results matching ",
         "0 symbols matching ",
@@ -240,9 +239,9 @@ fn truncate_result_at(name: &str, result: String, cap: usize) -> (String, Option
     }
     let text = format!(
         "{head}\n\n[TRUNCATED: '{name}' returned {char_count} chars, over the \
-         {cap}-char cap. Narrow the query -- e.g. pass a smaller `limit`, use \
-         fuzzy=False, a more specific pattern, or a lower `depth` -- rather \
-         than relying on this truncated output.]"
+         {cap}-char cap. Narrow the query -- e.g. pass a smaller `limit`, \
+         a more specific pattern, or a lower `depth` -- rather than \
+         relying on this truncated output.]"
     );
     let to_chars = text.chars().count();
     (text, Some((char_count, to_chars)))

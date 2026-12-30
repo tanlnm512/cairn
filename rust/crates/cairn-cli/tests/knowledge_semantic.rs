@@ -22,6 +22,8 @@ type Env<'a> = [(&'a str, &'a str)];
 const HASH_NOTE: &str = "the hash embedder's vectors reflect token overlap only; \
                          configure an embedding backend for meaning search (see cairn doctor).";
 
+const PAGE_NOTE: &str = "generated pages have no vectors and were not searched in semantic mode.";
+
 fn recorded() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/split-search")
 }
@@ -34,6 +36,17 @@ fn read_json(path: &Path) -> Value {
 fn recorded_cases(file: &str) -> Vec<Value> {
     let cases = read_json(&recorded().join("answers").join(file));
     cases.as_array().expect("recorded cases").clone()
+}
+
+/// A recorded case without the note about a layer that is no longer searched.
+fn without_page_note(mut case: Value) -> Value {
+    if let Some(notes) = case
+        .pointer_mut("/json/notes")
+        .and_then(Value::as_array_mut)
+    {
+        notes.retain(|note| note != PAGE_NOTE);
+    }
+    case
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -329,7 +342,10 @@ fn server_env(server: &FakeServer) -> Vec<(&'static str, String)> {
 #[test]
 fn docs_and_memory_answers_match_recorded_baseline() {
     let project = Project::baseline("semantic-answers");
-    let cases = recorded_cases("knowledge.json");
+    let cases: Vec<Value> = recorded_cases("knowledge.json")
+        .into_iter()
+        .map(without_page_note)
+        .collect();
     assert_eq!(cases.len(), 60, "recorded searches");
 
     for case in &cases {
@@ -477,9 +493,8 @@ fn semantic_mode_over_code_only_is_refused() {
         };
         let flags: &[&str] = if read_only { &["--read-only"] } else { &[] };
         let mut daemon = Daemon::start(&project, env, flags);
-        let combinations: [(&[&str], Value); 4] = [
+        let combinations: [(&[&str], Value); 3] = [
             (&[], json!({})),
-            (&["--all-stores"], json!({"all_stores": true})),
             (&["--kind", "function"], json!({"kind": "function"})),
             (&["--include-callers"], json!({"include_callers": true})),
         ];
@@ -646,20 +661,6 @@ fn code_only_workspace_contacts_no_server() {
         run.report()
     );
 
-    let pack = project.ok(
-        &env,
-        &[
-            "pack",
-            "--db",
-            &project.db,
-            "--task",
-            "delete article",
-            "--budget",
-            "4000",
-        ],
-    );
-    assert!(pack.stdout.contains("delete_article"), "{}", pack.stdout);
-
     let mut daemon = Daemon::start(&project, &env, &[]);
     let (error, explored) = daemon.call("explore", json!({"query": "delete article"}));
     assert!(!error && explored.contains("delete_article"), "{explored}");
@@ -809,14 +810,11 @@ fn key_shapes<'a>(
 #[test]
 fn search_options_and_json_keys_match_recorded_baseline() {
     let project = Project::embedded("semantic-surfaces", &[]);
-    // A store at its default place is registered, which `--all-stores` needs.
-    let workspace = utf8(&project.fx.ws);
-    project.ok(&[], &["index", "--workspace", &workspace]);
-
     let help = project.ok(&[], &["search", "--help"]).stdout;
     let recorded_help = recorded_cases("help.json");
-    let options = option_shapes(text(&recorded_help[0], "stdout"));
-    assert_eq!(options.len(), 16, "{options:?}");
+    let mut options = option_shapes(text(&recorded_help[0], "stdout"));
+    options.retain(|option| option != "--all-stores");
+    assert_eq!(options.len(), 15, "{options:?}");
     assert_eq!(option_shapes(&help), options);
 
     let knowledge = utf8(&project.knowledge);
@@ -826,7 +824,6 @@ fn search_options_and_json_keys_match_recorded_baseline() {
             "--color" => &["--color", "never"],
             "--mode" => &["--mode", "keyword"],
             "--scope" => &["--scope", "docs"],
-            "--all-stores" => &["--scope", "code", "--all-stores"],
             "--limit" => &["--limit", "5"],
             "--threshold" => &["--threshold", "0.5"],
             "--no-cache" => &["--no-cache"],
@@ -849,12 +846,12 @@ fn search_options_and_json_keys_match_recorded_baseline() {
     let tools = daemon.client.list_tools_raw();
     let search = tools.iter().find(|tool| tool["name"] == "search");
     let recorded_tool = read_json(&recorded().join("answers/mcp.json"));
-    let parameters = parameter_shapes(&recorded_tool["search_tool"]);
+    let mut parameters = parameter_shapes(&recorded_tool["search_tool"]);
+    parameters.retain(|parameter| !parameter.starts_with("all_stores "));
     assert_eq!(parameter_shapes(search.expect("search tool")), parameters);
 
     for arguments in [
         json!({"mode": "keyword", "limit": 5, "threshold": 0.5, "cache": false}),
-        json!({"scope": "code", "all_stores": true}),
         json!({"scope": "code", "include_callers": true, "kind": "method"}),
         json!({"scope": "memory", "tier": "tribal", "as_of": "2999-01-01",
             "include_superseded": true}),

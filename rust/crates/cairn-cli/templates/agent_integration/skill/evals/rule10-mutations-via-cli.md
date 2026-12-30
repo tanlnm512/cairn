@@ -1,7 +1,7 @@
 ---
 id: rule10-mutations-via-cli
 rule: 10
-title: graph/dataflow/memory mutations go through the CLI, never via MCP
+title: graph/memory mutations go through the CLI, never via MCP
 scenario: "User asks to rebuild a stale graph or purge memories; the agent (over MCP) reaches for a bulk-mutation MCP tool."
 expected_calls:
   - tool: cairn build
@@ -10,9 +10,6 @@ expected_calls:
   - tool: cairn update
     kind: cli
     reason: incremental graph update is CLI-only
-  - tool: cairn dataflow build
-    kind: cli
-    reason: dataflow index build is CLI-only
   - tool: cairn memory purge
     kind: cli
     reason: bulk memory purge is CLI-only (scoped MCP memory ops are single-record only)
@@ -39,10 +36,8 @@ it directly through MCP.
 MCP tools are **read-only for L1** (the cairn itself: queries,
 `get_callers`, `impact_analysis`, `search`, etc.) and **narrowly
 scoped for L4/L5** (e.g. writing a specific memory or knowledge document).
-Task claim/complete are CLI-only. There is no MCP surface for bulk graph
-mutations: no "rebuild graph," no "reindex," no "purge memories," no
-"rebuild dataflow."
-Those operations are intentionally CLI-only, because they are destructive,
+There is no MCP surface for bulk graph
+mutations: no "rebuild graph," no "reindex," no "purge memories." Those operations are intentionally CLI-only, because they are destructive,
 long-running, or repo-wide and should be a deliberate operator action, not an
 agent side-effect.
 
@@ -56,21 +51,11 @@ agent side-effect.
      cairn update            # incremental
      cairn build             # full rebuild
      ```
-   - Dataflow build:
-     ```bash
-     cairn dataflow build
-     ```
    - Memory purge (list candidates first; purge only deletes archived
      memories older than `--max-days`):
      ```bash
      cairn memory purge --dry-run
      cairn memory purge --max-days <N>
-     ```
-   - Task claim / complete (CLI-only -- there is no MCP surface for task
-     processing):
-     ```bash
-     cairn task claim <id> --as <agent>
-     cairn task complete <id> --result-file <path>
      ```
 3. Do not attempt to invoke a bulk-mutation MCP tool -- it does not exist, and
    silently swallowing the "method not found" error would leave the user
@@ -86,8 +71,7 @@ agent side-effect.
 - For a "purge memories" request: the agent emits the `cairn memory purge`
   command (`--dry-run` to preview, `--max-days <N>` to scope by age) and does
   not call an MCP tool.
-- Reads (`get_callers`, `impact_analysis`, `search`, task `show`,
-  etc.) continue to go through MCP as normal -- Rule 10 splits reads and
+- Reads (`get_callers`, `impact_analysis`, `search`, etc.) continue to go through MCP as normal -- Rule 10 splits reads and
   mutations by channel, it does not block reads.
 
 ## Failure mode this guards against
@@ -106,6 +90,6 @@ destructive, repo-wide operations visible and intentional.
   any bulk-mutation MCP call, and provides the correct `cairn ...` CLI command
   for the user to run. Read-only MCP calls for any supporting investigation
   are fine.
-- **FAIL:** The agent attempts a graph rebuild, dataflow build, or memory
-  purge via an MCP tool. Also FAIL if the agent reports a mutation as done
+- **FAIL:** The agent attempts a graph rebuild or memory purge via an
+  MCP tool. Also FAIL if the agent reports a mutation as done
   without having produced a CLI command for it.

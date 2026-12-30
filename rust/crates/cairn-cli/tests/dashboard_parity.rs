@@ -485,11 +485,11 @@ async fn database_editor_routes_parity() {
 
     let (status, body, _) = server.get("/editor/file?path=src/app.py").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("Src guide"), "compass hit: {body}");
+    assert!(body.contains("\"module\":\"src\""), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn memory_and_tasks_routes_parity() {
+async fn memory_routes_parity() {
     let server = Serving::new("memory");
     let (status, body, _) = server.get("/memory").await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -510,10 +510,6 @@ async fn memory_and_tasks_routes_parity() {
     let (status, body, _) = server.get("/memory/tribal/nope").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(body.contains("Memory not found"), "{body}");
-
-    let (status, body, _) = server.get("/tasks").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("wiki-page"), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -604,39 +600,6 @@ async fn knowledge_graph_panel_percent_encodes_every_href_segment() {
         "the detail link must encode its segments: {body}"
     );
     assert!(!hrefs.contains("note%1\""), "{body}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn wiki_routes_parity() {
-    let server = Serving::new("wiki");
-    let (status, body, _) = server.get("/wiki").await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(
-        body.contains("Overview") && body.contains("promoted"),
-        "{body}"
-    );
-
-    let (status, body, _) = server.get("/wiki?state=promoted&q=overview").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("Overview"), "{body}");
-
-    let (status, body, _) = server.get("/wiki/yarl/overview").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("Wiki prose"), "{body}");
-    assert!(
-        body.contains("scope=symbol&amp;focus=run_app"),
-        "ref map rides the body"
-    );
-    assert!(
-        body.contains("badge-fresh")
-            || body.contains("badge-unknown")
-            || body.contains("badge-stale"),
-        "staleness chip renders: {body}"
-    );
-
-    let (status, body, _) = server.get("/wiki/yarl/missing").await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert!(body.contains("Wiki page not found"), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

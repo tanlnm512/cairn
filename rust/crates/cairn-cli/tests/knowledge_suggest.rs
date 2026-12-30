@@ -659,7 +659,7 @@ fn moved_to(fx: &DocFixture, args: &[&str]) -> String {
     let id = run
         .stdout
         .split_whitespace()
-        .find(|word| word.starts_with("memory/") || word.starts_with("compass/"));
+        .find(|word| word.starts_with("memory/") || word.starts_with("knowledge/"));
     id.unwrap_or_else(|| panic!("{}", run.report())).to_string()
 }
 
@@ -1294,7 +1294,7 @@ fn decisions_live_in_the_knowledge_folder() {
 }
 
 #[test]
-fn old_link_tasks_end_in_the_review_list() {
+fn waiting_link_tasks_stay_and_their_entries_are_suggested_again() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/knowledge-graph");
     let mut fx = DocFixture::new("review-tasks");
     let dir = fx.ws.to_str().expect("utf8").to_string();
@@ -1343,75 +1343,20 @@ fn old_link_tasks_end_in_the_review_list() {
         assert_eq!(keys, ["members", "task_id", "task_status"]);
     }
 
-    let entries = |fx: &DocFixture| {
-        ["compass", "knowledge", "memory", "wiki"].map(|folder| files_below(fx, folder))
+    let files = |fx: &DocFixture| {
+        ["_tasks", "compass", "knowledge", "memory", "wiki"].map(|folder| files_below(fx, folder))
     };
-    let before = entries(&fx);
-    let tasks = [
-        (
-            "7c85d2c15d41",
-            "knowledge/business-rule/stock-first",
-            "knowledge/workflow/cancel-an-order",
-        ),
-        (
-            "32f59c67ffcb",
-            "knowledge/spec/order-view",
-            "knowledge/spec/store-hours",
-        ),
-    ];
-    for (task, from, to) in tasks {
-        ok(cairn(&fx, &["task", "claim", task]));
-        let result = format!("{from} relates-to {to}");
-        let done = ok(cairn(
-            &fx,
-            &[
-                "task", "complete", task, "--result", &result, "--db", &fx.db,
-            ],
-        ));
-        assert!(
-            done.stdout
-                .contains("1 pair(s) wait for review: cairn knowledge review\n"),
-            "{}",
-            done.stdout
-        );
-    }
-    let task = fx.knowledge_path().join("_tasks/9632db3c547a.md");
-    let members = std::fs::read_to_string(&task)
-        .expect("task")
-        .replace(
-            "knowledge/business-rule/stock-first",
-            "knowledge/spec/cancel-window",
-        )
-        .replace(
-            "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week",
-            "knowledge/spec/refund-policy",
-        );
-    std::fs::write(&task, members).expect("task members");
-    ok(cairn(&fx, &["task", "claim", "9632db3c547a"]));
-    let linked = "knowledge/spec/cancel-window relates-to knowledge/spec/refund-policy";
-    let done = ok(cairn(
-        &fx,
-        &[
-            "task",
-            "complete",
-            "9632db3c547a",
-            "--result",
-            linked,
-            "--db",
-            &fx.db,
-        ],
-    ));
+    let before = files(&fx);
+    // both are members of one waiting task
+    let held_back = [
+        "knowledge/business-rule/stock-first",
+        "knowledge/workflow/cancel-an-order",
+    ]
+    .map(str::to_string);
+    let listed = pairs(&fx, &["--limit", "20"]);
     assert!(
-        done.stdout.contains("1 pair(s) skipped") && !done.stdout.contains("wait for review"),
-        "{}",
-        done.stdout
+        listed.iter().any(|(_, ids)| *ids == held_back),
+        "{listed:?}"
     );
-    assert_eq!(
-        waiting_pairs(&fx),
-        tasks.map(|(_, a, b)| [a, b].map(str::to_string))
-    );
-    assert!(
-        entries(&fx) == before,
-        "a completed task changed an entry file"
-    );
+    assert!(files(&fx) == before, "suggest changed a file");
 }

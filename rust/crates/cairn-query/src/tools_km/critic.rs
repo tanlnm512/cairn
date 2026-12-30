@@ -1,10 +1,8 @@
-//! Deterministic critic and Notes-section preservation.
+//! Deterministic critic.
 
 use rusqlite::Connection;
 
-use super::bundle::Bundle;
 use super::concept::Concept;
-use super::memory::fmt_score;
 use super::refs::{extract_file_refs, extract_symbol_refs, file_exists, symbol_exists};
 use super::util::ToolError;
 
@@ -45,52 +43,18 @@ fn section_end(body: &str, start: usize) -> usize {
     body.len()
 }
 
-/// `(Notes section, body without Notes)` with bytes intact.
-pub fn split_notes(body: &str) -> (String, String) {
+/// Body with its `## Notes` section removed (bytes intact elsewhere).
+fn without_notes(body: &str) -> String {
     let mut offset = 0usize;
-    let mut heading: Option<usize> = None;
     for line in body.split_inclusive('\n') {
         let bare = line.strip_suffix('\n').unwrap_or(line);
         if bare.trim_end_matches([' ', '\t', '\r']) == "## Notes" {
-            heading = Some(offset);
-            break;
+            let end = section_end(body, offset + "## Notes".len());
+            return format!("{}{}", &body[..offset], &body[end..]);
         }
         offset += line.len();
     }
-    let Some(start) = heading else {
-        return (String::new(), body.to_string());
-    };
-    let end = section_end(body, offset + "## Notes".len());
-    (
-        body[start..end].to_string(),
-        format!("{}{}", &body[..start], &body[end..]),
-    )
-}
-
-/// Body with its `## Notes` section removed (bytes intact elsewhere).
-fn without_notes(body: &str) -> String {
-    split_notes(body).1
-}
-
-/// Splice the existing Notes section verbatim into generated content.
-pub fn splice_notes(existing_body: &str, generated_body: &str) -> String {
-    let (notes, _) = split_notes(existing_body);
-    if notes.is_empty() {
-        return generated_body.to_string();
-    }
-    let mut content = without_notes(generated_body);
-    if !content.is_empty() && !content.ends_with(['\n', '\r']) {
-        content.push('\n');
-    }
-    format!("{content}{notes}")
-}
-
-/// Read an existing concept and splice its Notes into generated content.
-pub fn preserved_concept_notes(bundle: &Bundle, concept_id: &str, generated_body: &str) -> String {
-    match bundle.read_concept(concept_id) {
-        Ok(existing) => splice_notes(&existing.body, generated_body),
-        Err(_) => generated_body.to_string(),
-    }
+    body.to_string()
 }
 
 pub struct CriticResult {
@@ -98,10 +62,6 @@ pub struct CriticResult {
     pub quality_score: f64,
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
-}
-
-pub fn critic_concept(concept: &Concept, conn: &Connection) -> Result<CriticResult, ToolError> {
-    critic_concept_opts(concept, conn, None, false)
 }
 
 /// Headings the deterministic critic scores for compass and flow concepts.
@@ -120,8 +80,8 @@ const COMPASS_SECTION_VOCAB: &[&str] = &[
 
 const WIKI_SECTION_VOCAB: &[&str] = &["## Sources"];
 
-/// `(scored headings, headings for full quality)` for a concept type when no
-/// vocabulary is supplied; `None` scores references only.
+/// `(scored headings, headings for full quality)` for a concept type;
+/// `None` scores references only.
 fn type_section_vocab(concept: &Concept) -> Option<(&'static [&'static str], f64)> {
     if concept.ext("memory_type").is_some() {
         return None;
@@ -134,20 +94,8 @@ fn type_section_vocab(concept: &Concept) -> Option<(&'static [&'static str], f64
         .then_some((WIKI_SECTION_VOCAB, 1.0))
 }
 
-/// `critic_concept` with the task-queue knobs: `section_vocab` replaces the
-/// scored headings; `include_notes` also checks the `## Notes` section (task
-/// results are promoted raw, unlike spliced regeneration bodies).
-pub fn critic_concept_opts(
-    concept: &Concept,
-    conn: &Connection,
-    section_vocab: Option<&[&str]>,
-    include_notes: bool,
-) -> Result<CriticResult, ToolError> {
-    let body = if include_notes {
-        concept.body.clone()
-    } else {
-        without_notes(&concept.body)
-    };
+pub fn critic_concept(concept: &Concept, conn: &Connection) -> Result<CriticResult, ToolError> {
+    let body = without_notes(&concept.body);
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     let file_refs = extract_file_refs(&body);
@@ -165,10 +113,7 @@ pub fn critic_concept_opts(
     if let Some(w) = prose_heavy_warning(&body, file_refs.len() + symbol_refs.len()) {
         warnings.push(w);
     }
-    let (vocab, total) = match section_vocab {
-        Some(vocab) => (vocab, vocab.len().max(1) as f64),
-        None => type_section_vocab(concept).unwrap_or((&[] as &[&str], 1.0)),
-    };
+    let (vocab, total) = type_section_vocab(concept).unwrap_or((&[] as &[&str], 1.0));
     let missing: Vec<&str> = vocab
         .iter()
         .copied()
@@ -214,21 +159,4 @@ fn prose_heavy_warning(body: &str, verified_ref_count: usize) -> Option<String> 
         ));
     }
     None
-}
-
-pub(super) fn critic_verdict_block(result: &CriticResult) -> String {
-    let json_str = |items: &[String]| -> String {
-        items
-            .iter()
-            .map(|e| serde_json::to_string(e).unwrap_or_default())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    format!(
-        "```cairn-critic\n{{\n  \"passed\": {},\n  \"quality_score\": {},\n  \"errors\": [{}],\n  \"warnings\": [{}]\n}}\n```",
-        result.passed,
-        fmt_score(result.quality_score),
-        json_str(&result.errors),
-        json_str(&result.warnings),
-    )
 }

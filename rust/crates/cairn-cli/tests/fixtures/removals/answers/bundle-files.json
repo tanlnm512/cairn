@@ -1,0 +1,170 @@
+[
+  {
+    "path": "_tasks/06e403995eec.md",
+    "sha256": "f3fa54ae357b9f7e281f5c737c5971f5d5a66a882c23aed94704c616b9480edc"
+  },
+  {
+    "path": "_tasks/32f59c67ffcb.md",
+    "sha256": "c31d9cfea4402d927d069b71ae41f9584f6f30af08d451b97dc5ecf33cebf452"
+  },
+  {
+    "path": "_tasks/6f42f6271408.md",
+    "sha256": "bae581bc71714d9974453b63ae5bae580bbfe59da729ff3bcd07eb04e9a7c7d4"
+  },
+  {
+    "path": "_tasks/6f42f6271408.result.md",
+    "sha256": "2535390e58d8bcf34b31e6bf4181a3a1ed7e2075150ac64f521d77da8a6492f5"
+  },
+  {
+    "path": "_tasks/a32f9afe8ac5.claim",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "_tasks/a32f9afe8ac5.md",
+    "sha256": "5f502b81b06b960ce9b83cdca775a97b2a87b3c47e0b16e247337c79fc77f8e5"
+  },
+  {
+    "path": "_tasks/b7d1c2a09f14.md",
+    "sha256": "ed29aae7c04ecfa986ab2f6f2cdf28c7d06388c9d96dc5794947a79f0f251682"
+  },
+  {
+    "path": "_tasks/ec934c66f35d.md",
+    "sha256": "4c7ac6256204899e9e5714762196fb61fe69f224583ae0dc4cfe0d3120071945"
+  },
+  {
+    "path": "_tasks/ec934c66f35d.result.md",
+    "sha256": "94b3204d7f04c5e6b2f1517be639285312a3c7db4f7ded87885dc07ae2baaa6c"
+  },
+  {
+    "path": "_wiki/manifest.json",
+    "sha256": "3586576c4a61492df63afe0f6997f41fd9d4a5ce4ebd0131b7b58b88dcd24c9c"
+  },
+  {
+    "path": "compass/promoted-promotion-recorded-here-59ff53.md",
+    "sha256": "663074d3a345563f3db3d0ededbc4777bf930dd812a1873656235b075f15eb91"
+  },
+  {
+    "path": "compass/promoted-retry-the-refund-13c091.md",
+    "sha256": "3e7a0fdc70cf16579d60c35f978da546fd74948147496ca3029582c9af9a84f1"
+  },
+  {
+    "path": "compass/shop.md",
+    "sha256": "ee584f762ec2106629400646b1a20766e981bf8c58e136468224c88cdf296bb6"
+  },
+  {
+    "path": "knowledge/business-rule/stock-first.md",
+    "sha256": "69455b59255f90a0855ea8d06c6d0b3384b8c907db7065705594eb58470d2acc"
+  },
+  {
+    "path": "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week.md",
+    "sha256": "618469865317d8d038218aec9199a9231a17018138a63a4a1c6ba6721aa31a68"
+  },
+  {
+    "path": "knowledge/decision/workspace-adr-0002-return-parcels-md-return-parcels-after-th.md",
+    "sha256": "1a9264ba253f2d73dcbddd8e7438ba98d46be402ad97697f4a0ac99d83815267"
+  },
+  {
+    "path": "knowledge/spec/cancel-window-v1.md",
+    "sha256": "eeb28876088c23773546cbb5bd1fdaa94559ddf1327f3237283d2f8b8b0a36bc"
+  },
+  {
+    "path": "knowledge/spec/cancel-window.md",
+    "sha256": "a99a590d147cf6054a22b0326d3133478f6b55792382818786d4e06fe6200362"
+  },
+  {
+    "path": "knowledge/spec/order-view.md",
+    "sha256": "960786014c47168ecd597b979c7f5b4258fad504e4a4a919d636a3d5659fcc40"
+  },
+  {
+    "path": "knowledge/spec/refund-policy.md",
+    "sha256": "f730033d7506a8fc2febaf3d5a926c5ddc4e64fb4f6ed2a05b93afc2fa0ce728"
+  },
+  {
+    "path": "knowledge/spec/store-hours.md",
+    "sha256": "46ee2229a1eb070d1f225a43151191b8cc1629d2fd400851fdac1085d3c1dff8"
+  },
+  {
+    "path": "knowledge/spec/workspace-packing-md-packing.md",
+    "sha256": "92fe0d487666e334e910288ab0f734ffe255c69c776f138876911858183902f8"
+  },
+  {
+    "path": "knowledge/workflow/cancel-an-order.md",
+    "sha256": "562481e7d1e2791fbd2039057023b9d25a7e3895e5fbabdf92e0d7c8953aa169"
+  },
+  {
+    "path": "memory/archived/old-cancel-rules-77ab01.md",
+    "sha256": "f297af69d9c32521c2aa021acd92165bab1813c18e018aa2fcf6f060b2c96301"
+  },
+  {
+    "path": "memory/drafts/refund-sent-twice-a68e96.md",
+    "sha256": "06bcb3f1e22d921f75f458bcaf6843e46480bc54d476a53e474df78eeafe5112"
+  },
+  {
+    "path": "memory/pending/no-refund-before-the-release-2c7f31.md",
+    "sha256": "99a157eec1ace935210739cc8f0ec0cd09003eee45543eefd687b1cfdb19b56c"
+  },
+  {
+    "path": "memory/raw/2026-04-06-card-service-timeout-1a2b3c.md",
+    "sha256": "14972ac6c2a5d13922a827cd77589df1eecdfb180010aa10003ac3d6535f3f10"
+  },
+  {
+    "path": "memory/tribal/cancel-in-one-step-77aa10.md",
+    "sha256": "7f9172aed3903e16dfc0796e658a370faffc2f936d2335e0664818b9a7a2d76d"
+  },
+  {
+    "path": "memory/tribal/cancel-in-two-steps-c4d5e6.md",
+    "sha256": "74378003240cd553a9bf0939de23eb14a8612042a722057cf497a4d947d1a1aa"
+  },
+  {
+    "path": "memory/tribal/holiday-refunds-are-slow-9b4c21.md",
+    "sha256": "65e9ae0336199291415b91465841efa43defb2cbf80c74e16ed3b2e7fd682186"
+  },
+  {
+    "path": "memory/tribal/order-numbers-are-never-reused-5d2e90.md",
+    "sha256": "4b1f393bebc8fc84695bc26287db70e402dd768df1c5d4b9b99eeb0fa58f67e6"
+  },
+  {
+    "path": "memory/tribal/path-an-order-is-cancelled-619013.md",
+    "sha256": "0ebbdf4877e64462287c498591f3ea5a1569983b61f98cbdf2b84fcea1ce1cef"
+  },
+  {
+    "path": "memory/tribal/path-how-is-the-card-paid-back-1371ca.md",
+    "sha256": "b6c75567fb5c7bf37f716a8cb39db443ace2f556ec6f8dbe3c6b0be6d636520f"
+  },
+  {
+    "path": "memory/tribal/refunds-go-to-the-first-card-a01b77.md",
+    "sha256": "710868cada7a022eab557a4d579d58df5c55c4b878a22b7d26b7770668b15489"
+  },
+  {
+    "path": "memory/tribal/restock-counts-twice-5a1c0e.md",
+    "sha256": "3438459bed28ec0efc12fb26822bf4f77ded5a94b1b0e4dd9a54bc83582226a5"
+  },
+  {
+    "path": "memory/tribal/stock-goes-back-3f0c1a.md",
+    "sha256": "8fee3956499201c2159299d90bf7df94c6255688f4954e19aaf80bf87b5aceb9"
+  },
+  {
+    "path": "reports/architecture/repo.md",
+    "sha256": "251036c82f9a1e046e380a7e9b7b729a4510708959a6abaa15ce8328507a4cb1"
+  },
+  {
+    "path": "terms/storno.md",
+    "sha256": "2eb06b617b5cdb3cd4f90d73e3e1ac8bd6fbe460d7d45fa31ade5fc2c9971fe7"
+  },
+  {
+    "path": "wiki/documents/cancel-rules.md",
+    "sha256": "b8d0cb6b9724f45a6e7e5a7d049aace9aa9574d0262139611df5e2c04f7c99f5"
+  },
+  {
+    "path": "wiki/documents/returns.md",
+    "sha256": "21edff668a762db72b93ea951ce5dc1784e7750f1b9ec558c92b3429af34deec"
+  },
+  {
+    "path": "wiki/features/promoted-path-stock-comes-back-602f73.md",
+    "sha256": "4e81680e9e75b51fb554fcd6d00cf0adafe45b3a7cd8fc6a2339bba7e2c0f966"
+  },
+  {
+    "path": "wiki/pages/repo/overview.md",
+    "sha256": "22fd9bb0f85152bd9de1943d9348d261451562eb09aa04f7d6ee612bde09dd7f"
+  }
+]

@@ -243,9 +243,6 @@ const GOLDEN_CASES: &[(&str, &str, ToolCall)] = &[
         km::trace_workflow_tool(&fx.bundle, "knowledge/workflow/golden-capture-workflow")
             .expect("trace_workflow")
     }),
-    ("compass", "get_compass", |fx| {
-        km::get_compass(&fx.bundle, "golden-capture").expect("get_compass")
-    }),
     ("record", "record_memory", |fx| {
         km::record_memory(
             &fx.conn,
@@ -643,37 +640,19 @@ fn memory_demote_delete_decay_promote_lifecycle() {
     let (expired, _archived) = km::decay(&fx.bundle, 7, 90, None).expect("decay expired");
     assert_eq!(expired, 1, "old raw entry expired to archived");
 
-    // Promote moves the memory into the compass namespace as canonical.
+    // Promote turns the memory into a knowledge document.
     let promoted = km::promote_memory(&fx.bundle, &new_path, None)
         .expect("promote")
         .expect("promoted id");
-    assert!(
-        promoted.starts_with("compass/promoted-lifecycle-probe-memory-"),
-        "{promoted}"
-    );
-    assert!(
-        fx.bundle.root.join(format!("{promoted}.md")).exists(),
-        "promoted file written"
-    );
+    assert_eq!(promoted, "knowledge/decision/lifecycle-probe-memory");
     assert!(
         !fx.bundle.root.join(format!("{new_path}.md")).exists(),
         "source file removed"
     );
-    let canonical = fx.bundle.read_concept(&promoted).expect("promoted concept");
-    assert_eq!(canonical.type_, "Compass");
-    assert_eq!(canonical.ext_str("memory_status"), Some("canonical"));
+    let document = fx.bundle.read_concept(&promoted).expect("promoted concept");
+    assert_eq!(document.type_, "Knowledge-decision");
+    assert_eq!(document.ext_str("memory_tier"), None);
 
-    // delete_memory only manages memory/-namespace concepts: a promoted memory
-    // now lives under compass/ and is refused.
-    assert!(
-        !fx.bundle
-            .read_concept(&promoted)
-            .expect("promoted survives")
-            .body
-            .is_empty()
-            && fx.bundle.root.join(format!("{promoted}.md")).exists(),
-        "promoted doc untouched by delete_memory"
-    );
     let msg2 = km::record_memory(
         &fx.conn,
         &fx.bundle,

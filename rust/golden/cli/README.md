@@ -9,8 +9,8 @@ The Rust binary must keep matching them.
   Paths, timestamps, durations and store keys are already scrubbed
   (`normalization` names the rule set).
 - `seeds/` — the OKF concepts the harness seeds into the scratch bundle
-  before each leg (tasks, wiki pages, memories, workflow, compass), one file
-  per concept id. `_tasks/*.result.md` are the frozen task results.
+  before each leg (wiki pages, memories, workflow, compass), one file per
+  concept id.
 
 Replay (the gate): `cargo xtask cli-golden` rebuilds the release binary and
 diffs every case; `--rust-bin` points at a prebuilt binary.

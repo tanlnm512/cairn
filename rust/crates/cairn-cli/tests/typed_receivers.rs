@@ -99,10 +99,10 @@ fn write_files(repo: &Path, files: &[(&str, &str)]) {
     }
 }
 
-fn callers(project: &Fixture, symbol: &str, options: &[&str]) -> String {
-    let args = [&["callers", symbol, "--db", &project.db], options].concat();
+fn callers(project: &Fixture, symbol: &str) -> String {
+    let args = ["callers", symbol, "--db", &project.db];
     let (ok, out) = cairn(&project.home, Some(&project.ws), None, &args);
-    assert!(ok, "callers {symbol} {options:?}: {out}");
+    assert!(ok, "callers {symbol}: {out}");
     out
 }
 
@@ -169,9 +169,9 @@ fn controller_call_reaches_injected_service_not_itself() {
     project.build();
 
     let call = "src/items/items.controller.ts:11  method findAll  (repo)  [calls exact]";
-    let service = callers(&project, "items.service.ItemsService.findAll", &[]);
+    let service = callers(&project, "items.service.ItemsService.findAll");
     assert!(service.contains(call), "{service}");
-    let controller = callers(&project, "items.controller.ItemsController.findAll", &[]);
+    let controller = callers(&project, "items.controller.ItemsController.findAll");
     assert!(controller.contains("class ItemsController"), "{controller}");
     assert!(!controller.contains("method findAll"), "{controller}");
 }
@@ -232,12 +232,10 @@ fn known_type_without_indexed_method_is_unresolved() {
         "viaOutsideName",
         "viaGeneric",
     ];
-    let precise = callers(&project, "archive", &[]);
-    let fuzzy = callers(&project, "archive", &["--fuzzy"]);
+    let precise = callers(&project, "archive");
     assert!(precise.contains("class Shelf"), "{precise}");
     for caller in callers_in_desk {
         assert!(!precise.contains(caller), "{precise}");
-        assert!(fuzzy.contains(caller), "{caller} is missing: {fuzzy}");
     }
     assert_eq!(
         calls_of(&project, "archive"),
@@ -248,4 +246,17 @@ fn known_type_without_indexed_method_is_unresolved() {
         .query_row("SELECT COUNT(*) FROM inferred_links", [], |row| row.get(0))
         .expect("count");
     assert_eq!(inferred, 0);
+
+    // Name matches show only when nothing is precise, and each class contains its `archive`.
+    Connection::open(&project.db)
+        .expect("open store")
+        .execute("DELETE FROM edges WHERE kind = 'contains'", [])
+        .expect("drop containers");
+    let name_matches = callers(&project, "archive");
+    for caller in callers_in_desk {
+        assert!(
+            name_matches.contains(caller),
+            "{caller} is missing: {name_matches}"
+        );
+    }
 }

@@ -23,12 +23,12 @@ pub mod dashboard;
 pub mod display;
 pub(crate) mod env_vars;
 pub mod help;
-pub mod pack;
 pub(crate) mod parity;
 pub mod picker;
 pub use cairn_query::json_compat;
 pub(crate) mod link_update;
 pub mod rail;
+mod removed;
 pub mod store_paths;
 pub mod targz;
 

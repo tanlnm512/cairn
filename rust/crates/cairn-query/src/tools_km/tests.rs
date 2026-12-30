@@ -10,21 +10,11 @@ use yaml_rust2::yaml::Hash;
 use crate::tools_search::semantic_env;
 
 use super::bundle::{Bundle, DOCUMENT_PAGES_PREFIX};
-use super::compass_flow::{
-    FlowFacts, coverage_resource, flow_coverage_key, flow_template_body, flow_to_workflow,
-    gather_flow_facts, generate_flow_workflow,
-};
-use super::compass_module::{
-    cross_module_deps, detect_gaps, find_compass_concept, gather_module_facts, generate_compass,
-    is_promoted_memory, resolve_module, symbols_in_module,
-};
 use super::concept::{Concept, str_of};
-use super::critic::{CriticResult, critic_concept, critic_concept_opts, splice_notes, split_notes};
-use super::entries::{accept_link, hash_str, normalize_relationships};
-use super::knowledge_docs::{
-    add_document, delete_document, drop_doc_link_tasks_for_member, get_document,
-    resolve_doc_concept_id,
-};
+use super::critic::{CriticResult, critic_concept};
+use super::entries::{accept_link, hash_str, is_promoted_memory, normalize_relationships};
+use super::flow_workflow::{coverage_resource, flow_to_workflow, gather_flow_facts};
+use super::knowledge_docs::{add_document, delete_document, get_document, resolve_doc_concept_id};
 use super::knowledge_index::{doc_islands, supersede_chain};
 use super::knowledge_rank::{
     keyword_knowledge_docs, knowledge_vectors_exist, search_knowledge_docs,
@@ -39,14 +29,14 @@ use super::memory_lifecycle::{
     batch_critic, consolidate_memories, evolve_memory, purge_archived, reflect_store,
 };
 use super::memory_search::{
-    MemoryFilter, rank_memories, record_references_batch, search_memory, unembedded_memory_hint,
+    MemoryFilter, rank_memories, recall_for_code, record_references_batch, unembedded_memory_hint,
 };
+use super::modules::resolve_module;
 use super::refs::{
     SYMBOL_IN_FILE_EXACT, SYMBOL_IN_FILE_SELECT, extract_file_refs, extract_symbol_refs,
     symbol_exists_in_file,
 };
 use super::scoring::score_memory;
-use super::tools::get_compass;
 use super::util::{
     RedactionCounts, failure_signature, format_iso_utc, parse_iso_ts, slugify, strip_private_data,
     strip_private_data_counted, unique_ref_id, ys,
@@ -219,40 +209,34 @@ fn critic_excludes_fence_aware_notes_section() {
     )
     .expect("schema");
     let body = "# Title\n\n## Overview\nprose\n\n## Notes\nkept note\n\n\
-                    ~~~sh\n# a shell comment, not a heading\n`no/such/file.py`\n~~~\n";
+                    ~~~sh\n# a shell comment, not a heading\n`no/such/file.py`\n~~~\n\
+                    ## After\n`gone/after.py`\n";
     let concept = Concept {
         type_: "Wiki-Article".into(),
         concept_id: "wiki/pages/r1/p".into(),
         body: body.into(),
         ..Default::default()
     };
-    let result =
-        critic_concept_opts(&concept, &conn, Some(&["## Sources"]), false).expect("critic");
-    assert!(
-        result
-            .errors
-            .iter()
-            .all(|e| e.starts_with("Missing required section")),
-        "the Notes section (fence included) must be excluded from the critic: {:?}",
-        result.errors
-    );
-    let (notes, rest) = split_notes(body);
+    let result = critic_concept(&concept, &conn).expect("critic");
     assert_eq!(
-        notes,
-        "## Notes\nkept note\n\n~~~sh\n# a shell comment, not a heading\n`no/such/file.py`\n~~~\n"
+        result.errors,
+        vec![
+            "Hallucinated/unresolved file path: gone/after.py".to_string(),
+            "Missing required section(s): ## Sources".to_string(),
+        ],
+        "the Notes section (fence included) is excluded up to the next heading"
     );
-    assert_eq!(rest, "# Title\n\n## Overview\nprose\n\n");
-    assert_eq!(
-        splice_notes("# Old\n\n## Notes\nold note\n", "# Fresh\n\nbody line"),
-        "# Fresh\n\nbody line\n## Notes\nold note\n"
-    );
-    assert_eq!(
-        splice_notes(
-            "# Old\n\n## Notes\nold note\n",
-            "# Fresh\n\nbody line\n\n## Notes\nnew note\n"
-        ),
-        "# Fresh\n\nbody line\n\n## Notes\nold note\n"
-    );
+}
+
+#[test]
+fn flow_string_relationship_entries_expand() {
+    let raw = ys("['knowledge/a','knowledge/b']");
+    let entries = normalize_relationships(Some(&raw));
+    let ids: Vec<&str> = entries
+        .iter()
+        .filter_map(|e| hash_str(e, "concept_id"))
+        .collect();
+    assert_eq!(ids, vec!["knowledge/a", "knowledge/b"]);
 }
 
 #[test]
@@ -561,7 +545,7 @@ fn consolidate_merges_same_title_raws_into_tribal() {
     std::fs::remove_dir_all(&bundle.root).ok();
 }
 
-fn compass_conn() -> Connection {
+fn graph_conn() -> Connection {
     let conn = Connection::open_in_memory().expect("mem db");
     conn.execute_batch(
             "CREATE TABLE repos (id TEXT, path TEXT);
@@ -576,7 +560,7 @@ fn compass_conn() -> Connection {
 
 #[test]
 fn resolve_module_infers_repo_and_errors_on_ambiguity() {
-    let conn = compass_conn();
+    let conn = graph_conn();
     conn.execute_batch(
         "INSERT INTO repos VALUES ('ra', '/x/ra'), ('rb', '/x/rb');
              INSERT INTO files VALUES (1, 'ra', 'app/mod/a.py');
@@ -625,202 +609,21 @@ fn coverage_resource_collision_classes() {
     );
 }
 
-/// Two five-symbol modules under repo `ra`: `app/foo` and `app/foobar`.
-fn seed_gap_modules(conn: &Connection) {
-    let mut seed = String::from("INSERT INTO repos VALUES ('ra', '/x/ra');");
-    for i in 0..5 {
-        seed.push_str(&format!(
-            "INSERT INTO files VALUES ({}, 'ra', 'app/foo/a{}.py');",
-            i + 1,
-            i
-        ));
-        seed.push_str(&format!(
-            "INSERT INTO symbols VALUES ('s{}', {}, 'sym{}', 'function', 'sym{}', 1);",
-            i,
-            i + 1,
-            i,
-            i
-        ));
-    }
-    for i in 0..5 {
-        seed.push_str(&format!(
-            "INSERT INTO files VALUES ({}, 'ra', 'app/foobar/b{}.py');",
-            i + 10,
-            i
-        ));
-        seed.push_str(&format!(
-            "INSERT INTO symbols VALUES ('t{}', {}, 'tym{}', 'function', 'tym{}', 1);",
-            i,
-            i + 10,
-            i,
-            i
-        ));
-    }
-    conn.execute_batch(&seed).expect("seed modules");
-}
-
-fn guide(resource: &str) -> Concept {
-    Concept {
-        type_: "Compass".to_string(),
-        title: Some("app / foo".into()),
-        resource: Some(resource.to_string()),
-        tags: vec!["ra".to_string()],
-        concept_id: "compass/app-foo".into(),
-        body: String::new(),
-        ..Default::default()
-    }
-}
-
-#[test]
-fn detect_gaps_matches_coverage_on_segment_boundaries() {
-    let conn = compass_conn();
-    seed_gap_modules(&conn);
-    let (_bundle_dir, bundle) = scratch_bundle("gaps");
-    let mut concept = guide("app/foo");
-    bundle.write_concept(&mut concept).expect("write");
-
-    let gaps = detect_gaps(&conn, &bundle);
-    assert_eq!(
-        gaps,
-        vec!["ra/app/foobar".to_string()],
-        "app/foo covers only its own segment: {gaps:?}"
-    );
-    std::fs::remove_dir_all(&bundle.root).ok();
-}
-
-#[test]
-fn promoted_memories_are_neither_coverage_nor_guides() {
-    let conn = compass_conn();
-    seed_gap_modules(&conn);
-    let (_bundle_dir, bundle) = scratch_bundle("promoted");
-    // A promoted memory carries its source path as the resource, like a guide.
-    let mut promoted = guide("app/foo");
-    promoted.title = Some("Refund rule".into());
-    promoted.tags = vec!["decision".to_string()];
-    promoted.concept_id = "compass/promoted-refund-rule-1a2b3c".into();
-    set_ext(&mut promoted.extensions, "memory_status", ys("canonical"));
-    bundle.write_concept(&mut promoted).expect("write");
-
-    assert_eq!(
-        detect_gaps(&conn, &bundle),
-        vec!["ra/app/foo".to_string(), "ra/app/foobar".to_string()],
-        "a promoted memory covers no module"
-    );
-    assert!(
-        find_compass_concept(&bundle, "app/foo")
-            .expect("find")
-            .is_none()
-    );
-    assert!(
-        get_compass(&bundle, "app/foo")
-            .expect("compass")
-            .starts_with("No compass file found for 'app/foo'")
-    );
-
-    let mut concept = guide("app/foo");
-    bundle.write_concept(&mut concept).expect("write");
-    assert_eq!(
-        find_compass_concept(&bundle, "app/foo")
-            .expect("find")
-            .map(|c| rel_cid(&bundle, &c.concept_id)),
-        Some("compass/app-foo".to_string())
-    );
-    assert!(
-        get_compass(&bundle, "app/foo")
-            .expect("compass")
-            .starts_with("# app / foo")
-    );
-    std::fs::remove_dir_all(&bundle.root).ok();
-}
-
-#[test]
-fn generate_compass_builds_identity_and_kind_summary() {
-    let conn = compass_conn();
-    let mut seed = String::from("INSERT INTO repos VALUES ('ra', '/x/ra');");
-    let mut edges = String::new();
-    for i in 0..4 {
-        seed.push_str(&format!(
-            "INSERT INTO files VALUES ({}, 'ra', 'app/mod/a{}.py');",
-            i + 1,
-            i
-        ));
-        let kind = if i == 3 { "class" } else { "function" };
-        seed.push_str(&format!(
-            "INSERT INTO symbols VALUES ('s{}', {}, 'sym{}', '{}', 'sym{}', 1);",
-            i,
-            i + 1,
-            i,
-            kind,
-            i
-        ));
-        for e in 0..(if i == 0 { 21 } else { 6 }) {
-            edges.push_str(&format!(
-                "INSERT INTO edges VALUES (NULL, 'ext{}', 's{}', 'calls');",
-                e, i
-            ));
-        }
-    }
-    conn.execute_batch(&seed).expect("seed");
-    conn.execute_batch(&edges).expect("edges");
-    let (_bundle_dir, bundle) = scratch_bundle("gencompass");
-    let concept = generate_compass(&conn, &bundle, "app/mod", None).expect("generate");
-    assert_eq!(concept.concept_id, "compass/app-mod");
-    assert_eq!(concept.title.as_deref(), Some("app / mod"));
-    assert_eq!(concept.tags, vec!["ra", "app", "mod"]);
-    assert!(concept.body.contains("- 4 symbols: function(3), class(1)"));
-    assert!(
-        concept
-            .body
-            .contains("- `a0.py` - ra (refs: 21; e.g. sym0)")
-    );
-    assert!(
-        concept
-            .body
-            .contains("- `a0.py` is a high-traffic file (21 incoming refs); changes ripple")
-    );
-    assert!(concept.body.contains("# Tribal Knowledge"));
-    std::fs::remove_dir_all(&bundle.root).ok();
-}
-
 #[test]
 fn module_match_is_segment_anchored_mid_path() {
-    let conn = compass_conn();
+    let conn = graph_conn();
     conn.execute_batch(
-        "INSERT INTO repos VALUES ('ra', '/x/ra');
+        "INSERT INTO repos VALUES ('ra', '/x/ra'), ('rb', '/x/rb');
              INSERT INTO files VALUES (1, 'ra', 'src/cairn/graph/a.py');
-             INSERT INTO files VALUES (2, 'ra', 'other/mod/b.py');
-             INSERT INTO symbols VALUES ('s1', 1, 'sym1', 'function', 'sym1', 1);
-             INSERT INTO symbols VALUES ('s2', 2, 'sym2', 'function', 'sym2', 1);",
+             INSERT INTO files VALUES (2, 'rb', 'src/xcairn/graph/b.py');",
     )
     .expect("seed");
     let (repo, module) = resolve_module(&conn, "cairn/graph", None).expect("resolve");
     assert_eq!(repo.as_deref(), Some("ra"));
     assert_eq!(module, "cairn/graph");
-    let symbols = symbols_in_module(&conn, "cairn/graph", repo.as_deref()).expect("symbols");
-    assert_eq!(
-        symbols.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
-        vec!["sym1"],
-        "the mid-path `%/{module}/%` arm must match src/cairn/graph/a.py"
-    );
 }
 
-#[test]
-fn cross_module_deps_survives_single_segment_targets() {
-    let conn = compass_conn();
-    conn.execute_batch(
-        "INSERT INTO repos VALUES ('ra', '/x/ra');
-             INSERT INTO files VALUES (1, 'ra', 'src/app/mod/a.py');
-             INSERT INTO files VALUES (2, 'ra', 'conftest.py');
-             INSERT INTO symbols VALUES ('s1', 1, 'in_mod', 'function', 'in_mod', 1);
-             INSERT INTO symbols VALUES ('s2', 2, 'conf_fn', 'function', 'conf_fn', 1);
-             INSERT INTO edges VALUES (1, 's1', 's2', 'calls');",
-    )
-    .expect("seed");
-    let deps = cross_module_deps(&conn, "src/app/mod", Some("ra")).expect("deps");
-    assert_eq!(deps, vec!["ra/conftest.py".to_string()]);
-}
-
-// --- memory lifecycle, ids, critic, compass ---
+// --- memory lifecycle, ids, critic ---
 
 /// Pins the embed backend and config home until dropped; serializes on the env lock.
 struct EmbedEnvPin {
@@ -1028,16 +831,14 @@ fn recalled_tribal_memory_survives_decay_with_relative_ref_rows() {
         "s0",
     );
 
-    search_memory(
+    record_references_batch(
         &conn,
-        &bundle,
-        "probe used memory",
-        None,
-        Some("s1"),
-        false,
-        None,
-    )
-    .expect("search");
+        &[(
+            "memory/tribal/used".to_string(),
+            "probe used memory".to_string(),
+        )],
+        "s1",
+    );
 
     let (expired, archived) = decay(&bundle, 7, 90, Some(&conn)).expect("decay");
     assert_eq!(
@@ -2153,8 +1954,9 @@ fn semantic_memory_search_skips_non_memory_concepts() {
     )
     .expect("embedding row");
 
-    let hits =
-        search_memory(&conn, &bundle, "semantic probe", None, None, false, None).expect("search");
+    let probe = "semantic probe";
+    let hits = recall_for_code(&conn, &bundle, probe, Some(probe), MemoryFilter::default())
+        .expect("recall");
     let ids: Vec<String> = hits
         .iter()
         .map(|c| rel_cid(&bundle, &c.concept_id))
@@ -2301,49 +2103,6 @@ fn vector_knowledge_docs_ranks_past_the_legacy_pool_under_the_given_env() {
 }
 
 #[test]
-fn flow_coverage_key_uses_the_resolved_symbol() {
-    let conn = compass_conn();
-    conn.execute_batch(
-        "INSERT INTO repos VALUES ('ra', '/x/ra');
-             INSERT INTO files VALUES (1, 'ra', 'src/graph.rs');
-             INSERT INTO symbols VALUES ('s1', 1, 'find_definition', 'function',
-                 'rust.crates.cairn-query.src.graph.find_definition', 1);
-             ALTER TABLE symbols ADD COLUMN line_end INTEGER;",
-    )
-    .expect("seed");
-    let facts = FlowFacts::default();
-    let key = |entry: &str, entry_id: Option<&str>| {
-        flow_coverage_key(&conn, entry, entry_id, &facts).expect("coverage key")
-    };
-    assert_eq!(
-        key("rust.crates.cairn-query.src.graph.find_definition", None),
-        "find_definition",
-        "a qualified entry keys by the resolved bare name"
-    );
-    assert_eq!(key("find_def", None), "find_definition");
-    assert_eq!(key("whatever", Some("s1")), "find_definition");
-}
-
-#[test]
-fn generate_compass_rejects_a_module_without_symbols() {
-    let conn = compass_conn();
-    conn.execute_batch(
-        "INSERT INTO repos VALUES ('ra', '/x/ra');
-             INSERT INTO files VALUES (1, 'ra', 'app/mod/a.py');
-             INSERT INTO symbols VALUES ('s1', 1, 'sym1', 'function', 'sym1', 1);",
-    )
-    .expect("seed");
-    let (_bundle_dir, bundle) = scratch_bundle("emptymod");
-    let err = generate_compass(&conn, &bundle, "no/such/module", None).expect_err("no symbols");
-    assert_eq!(err.0, "no symbols found for module 'no/such/module'");
-    let err = gather_module_facts(&conn, "no/such/module", None)
-        .err()
-        .expect("no symbols is an error");
-    assert_eq!(err.0, "no symbols found for module 'no/such/module'");
-    assert!(bundle.list_concepts(Some("compass/")).is_empty());
-}
-
-#[test]
 fn source_basenames_are_file_refs() {
     let body = "`graph.rs` (`src/graph.rs`), `main.go`, `a.hpp`, `build.kts`, \
                     `Widget.swift`, `Cargo.toml`, `AGENTS.md`, `config.yaml`, `helper()`";
@@ -2399,7 +2158,7 @@ fn source_basenames_are_file_refs() {
 
 #[test]
 fn resolve_module_strips_a_dot_slash_prefix() {
-    let conn = compass_conn();
+    let conn = graph_conn();
     conn.execute_batch(
         "INSERT INTO repos VALUES ('ra', '.');
              INSERT INTO files VALUES (1, 'ra', 'app/mod/a.py');
@@ -2408,14 +2167,8 @@ fn resolve_module_strips_a_dot_slash_prefix() {
     .expect("seed");
     let (repo, module) = resolve_module(&conn, "./app/mod", None).expect("resolve");
     assert_eq!((repo.as_deref(), module.as_str()), (Some("ra"), "app/mod"));
-    let symbols = symbols_in_module(&conn, &module, repo.as_deref()).expect("symbols");
-    assert_eq!(symbols.len(), 1, "`./` must not defeat the module match");
     let (repo, module) = resolve_module(&conn, "./app/mod", Some("ra")).expect("explicit repo");
     assert_eq!((repo.as_deref(), module.as_str()), (Some("ra"), "app/mod"));
-
-    let (_bundle_dir, bundle) = scratch_bundle("dotslash");
-    let concept = generate_compass(&conn, &bundle, "./app/mod", None).expect("generate");
-    assert_eq!(concept.concept_id, "compass/app-mod");
 }
 
 #[test]
@@ -2427,8 +2180,7 @@ fn critic_names_the_missing_sections_on_a_quality_failure() {
         body: "# Title\n\nBody text.\n".into(),
         ..Default::default()
     };
-    let result =
-        critic_concept_opts(&concept, &conn, Some(&["## Sources"]), false).expect("critic");
+    let result = critic_concept(&concept, &conn).expect("critic");
     assert!(!result.passed);
     assert_eq!(
         result.errors,
@@ -2557,7 +2309,7 @@ fn promoted_memory_ids_are_recognized_in_both_forms() {
 }
 
 #[test]
-fn promote_memory_rekeys_relinks_and_is_deletable() {
+fn promote_memory_moves_into_a_knowledge_document() {
     let (_bundle_dir, bundle) = scratch_bundle("promote-rekey");
     let conn = memory_conn();
     write_memory(
@@ -2598,20 +2350,17 @@ fn promote_memory_rekeys_relinks_and_is_deletable() {
     let promoted = promote_memory(&bundle, "memory/tribal/newer", Some(&conn))
         .expect("promote")
         .expect("promoted id");
-    assert!(promoted.starts_with("compass/promoted-"));
+    assert_eq!(promoted, "knowledge/decision/newer");
+    assert!(!bundle.root.join("memory/tribal/newer.md").exists());
 
-    let ref_path: String = scalar(
-        &conn,
-        "SELECT memory_path FROM memory_refs",
-        rusqlite::params![],
-    );
-    assert_eq!(ref_path, promoted);
-    let val_id: String = scalar(
-        &conn,
-        "SELECT concept_id FROM memory_validity",
-        rusqlite::params![],
-    );
-    assert_eq!(val_id, promoted);
+    for table in ["memory_refs", "memory_validity"] {
+        let rows: i64 = scalar(
+            &conn,
+            &format!("SELECT COUNT(*) FROM {table}"),
+            rusqlite::params![],
+        );
+        assert_eq!(rows, 0, "{table}");
+    }
     let older = get_memory(&bundle, "memory/tribal/older")
         .expect("read older")
         .expect("older exists");
@@ -2621,10 +2370,10 @@ fn promote_memory_rekeys_relinks_and_is_deletable() {
     );
 
     assert!(
-        delete_memory(&bundle, &promoted, Some(&conn)).expect("delete promoted"),
-        "promoted memory ids are deletable"
+        !delete_memory(&bundle, &promoted, Some(&conn)).expect("delete document"),
+        "a knowledge document is no memory"
     );
-    assert!(!bundle.root.join(format!("{promoted}.md")).exists());
+    assert!(bundle.root.join(format!("{promoted}.md")).exists());
 }
 
 #[test]
@@ -2803,7 +2552,7 @@ fn adding_a_document_again_keeps_its_accepted_links() {
 }
 
 #[test]
-fn delete_document_removes_rows_before_unlink_and_drops_doc_link_tasks() {
+fn delete_document_removes_rows_before_unlink() {
     let (_bundle_dir, bundle) = scratch_bundle("del-doc-order");
     let cid_a = add_test_doc(&bundle, "Doc Alpha", "Alpha body.", "spec");
     let cid_b = add_test_doc(&bundle, "Doc Beta", "Beta body.", "spec");
@@ -2842,23 +2591,6 @@ fn delete_document_removes_rows_before_unlink_and_drops_doc_link_tasks() {
     )
     .expect("ref");
 
-    let mut facts = Hash::new();
-    facts.insert(ys("members"), Yaml::Array(vec![ys(&cid_a), ys(&cid_b)]));
-    let mut task = Concept {
-        type_: "Task".into(),
-        title: Some("doc-link".into()),
-        status: Some("in-progress".into()),
-        concept_id: "_tasks/dl-1".into(),
-        extensions: vec![
-            ("task_kind".into(), ys("doc-link")),
-            ("facts".into(), Yaml::Hash(facts)),
-        ],
-        ..Default::default()
-    };
-    bundle.write_concept(&mut task).expect("task");
-    let marker = bundle.root.join("_tasks/dl-1.claim");
-    std::fs::write(&marker, "agent-1").expect("claim marker");
-
     assert!(delete_document(&bundle, &cid_a, Some(&conn), true).expect("delete"));
     assert!(!bundle.root.join(format!("{cid_a}.md")).exists());
     let emb_left: i64 = scalar(
@@ -2877,46 +2609,6 @@ fn delete_document_removes_rows_before_unlink_and_drops_doc_link_tasks() {
         rusqlite::params![],
     );
     assert_eq!((emb_left, edge_left, ref_left), (0, 1, 1));
-    let task_after = bundle.read_concept("_tasks/dl-1").expect("task after");
-    assert_eq!(task_after.status.as_deref(), Some("dropped"));
-    assert!(!marker.exists(), "claim marker should be removed on drop");
-}
-
-#[test]
-fn dropping_doc_link_tasks_waits_for_the_bundle_lock() {
-    let (_bundle_dir, bundle) = scratch_bundle("doclink-drop-lock");
-    let mut facts = Hash::new();
-    facts.insert(ys("members"), Yaml::Array(vec![ys("knowledge/spec/a")]));
-    let mut task = Concept {
-        type_: "Task".into(),
-        title: Some("doc-link".into()),
-        concept_id: "_tasks/dl-lock".into(),
-        extensions: vec![
-            ("task_kind".into(), ys("doc-link")),
-            ("facts".into(), Yaml::Hash(facts)),
-        ],
-        ..Default::default()
-    };
-    bundle.write_concept(&mut task).expect("task");
-    let status = || bundle.read_concept("_tasks/dl-lock").expect("task").status;
-
-    let guard = bundle.lock().expect("hold the lock");
-    let bundle_dir = bundle.root.clone();
-    let worker = std::thread::spawn(move || {
-        let b = Bundle::new(bundle_dir);
-        drop_doc_link_tasks_for_member(&b, "knowledge/spec/a")
-    });
-    // the worker must wait at the lock boundary while the lock is held
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    assert_eq!(
-        status().as_deref(),
-        None,
-        "task dropped while another writer held the bundle lock"
-    );
-    drop(guard);
-    worker.join().expect("worker").expect("drop under lock");
-    assert_eq!(status().as_deref(), Some("dropped"));
-    std::fs::remove_dir_all(&bundle.root).ok();
 }
 
 #[test]
@@ -3099,66 +2791,6 @@ fn supersede_chain_lists_knowledge_documents_only() {
 }
 
 #[test]
-fn flow_template_body_bounds_call_sequence_and_uses_structural_wording() {
-    let chain_lines: Vec<String> = (0..45)
-        .map(|i| format!("- `step_{i}` (function, app.rs:ra)"))
-        .collect();
-    let facts = FlowFacts {
-        entry: "entry_fn".into(),
-        total_steps: 45,
-        truncated: true,
-        chain_lines,
-        leaves: vec!["leaf_fn".into()],
-        modules: vec!["ra/app".into()],
-        ..Default::default()
-    };
-    let body = flow_template_body(&facts);
-    assert!(body.contains("(+25 more steps omitted)"), "{body}");
-    assert!(
-        !body.contains("`step_25`"),
-        "excess steps must be capped:\n{body}"
-    );
-    assert!(
-        body.contains("node or per-node callee limit"),
-        "truncation note should cover per-node callee limit:\n{body}"
-    );
-    assert!(
-        !body.contains("(side effects)"),
-        "terminal wording should reflect structural edges, not side effects:\n{body}"
-    );
-}
-
-/// The workflow's resource is the collision-safe coverage key when the
-/// trace resolved one, not the bare entry name.
-#[test]
-fn generate_flow_workflow_keys_by_the_coverage_key() {
-    let conn = Connection::open_in_memory().expect("mem db");
-    conn.execute_batch(
-        "CREATE TABLE repos (id TEXT, path TEXT);
-             CREATE TABLE files (id INTEGER PRIMARY KEY, repo_id TEXT, path TEXT);
-             CREATE TABLE symbols (id TEXT PRIMARY KEY, file_id INTEGER, name TEXT, \
-              kind TEXT, qualified_name TEXT, line_start INTEGER, line_end INTEGER);
-             CREATE TABLE edges (id INTEGER PRIMARY KEY, source_id TEXT, target_id TEXT, \
-              target_name TEXT, kind TEXT, line INTEGER, resolution TEXT);
-             INSERT INTO repos VALUES ('ra', '.');
-             INSERT INTO files VALUES (1, 'ra', 'src/a.rs'), (2, 'ra', 'src/b.rs');
-             INSERT INTO symbols VALUES
-                 ('entry-a', 1, 'entry', 'function', 'a.entry', 1, 10),
-                 ('entry-b', 2, 'entry', 'function', 'b.entry', 1, 10),
-                 ('x', 1, 'x', 'function', 'a.x', 12, 15);
-             INSERT INTO edges VALUES
-                 (1, 'entry-a', 'x', 'x', 'calls', 2, 'exact');",
-    )
-    .expect("seed");
-    let facts = gather_flow_facts(&conn, "entry", Some("entry-a")).expect("facts");
-    assert_eq!(facts.coverage_key, "entry#a.rs");
-    let (_bundle_dir, bundle) = scratch_bundle("flow-workflow-key");
-    let cid = generate_flow_workflow(&bundle, "entry", &facts, 5).expect("workflow");
-    let concept = bundle.read_concept(&cid).expect("concept");
-    assert_eq!(concept.resource.as_deref(), Some("entry#a.rs"));
-}
-
-#[test]
 fn flow_to_workflow_keys_annotations_by_node_id() {
     let conn = Connection::open_in_memory().expect("mem db");
     conn.execute_batch(
@@ -3213,7 +2845,7 @@ fn flow_to_workflow_keys_annotations_by_node_id() {
 
 #[test]
 fn workflow_staleness_checks_file_only_steps_and_symbol_file_pairs() {
-    let conn = compass_conn();
+    let conn = graph_conn();
     conn.execute_batch(
         "INSERT INTO repos VALUES ('ra', '.');
              INSERT INTO files VALUES (1, 'ra', 'src/a.rs'), (2, 'ra', 'src/b.rs');

@@ -13,10 +13,10 @@ fan-out, stale data, and misinterpretation of what tools can and cannot do.
 and rely on the resolver's 5-tier strategy (same-file → import-aware →
 same-repo → global → ambiguous). If the name is ambiguous or doesn't match a
 symbol exactly, `impact_analysis` gives you `[]` — a **silent empty result**
-with no explanation. `get_callers`/`get_callees` auto-retry fuzzy when the
+with no explanation. `get_callers`/`get_callees` list name matches when the
 precise pass is empty (`get_callers` only when it has no `Inferred` rows
-either) and label the rows as name-match candidates — still candidates to
-verify, not a resolved name, so resolve first anyway.
+either) and label them as such — candidates to verify, not a resolved name, so
+resolve first anyway.
 
 **Do this first:**
 ```
@@ -106,9 +106,8 @@ dozens to thousands of symbols across repos and produce noisy, bloated
 results — large enough to trigger a client-side "large MCP response" warning.
 
 - Use a **specific qualified name** (`PaymentProcessor.create`, not `create`)
-- For public symbols, prefer the CLI path — `cairn impact <symbol> --guard`
-  (see below) or `cairn dataflow lookup <symbol>` for the precomputed
-  dataflow index
+- Pass `strict=true` (CLI: `cairn impact <symbol> --strict`) to skip edges
+  pinned on name uniqueness alone
 - For leaf/utility functions, skip `impact_analysis` entirely and use
   `get_callers` directly for the single hop you need
 - If the symbol is reached through a common/lifecycle method name
@@ -116,41 +115,40 @@ results — large enough to trigger a client-side "large MCP response" warning.
   symbols, treat it as a name-collision artifact, not real blast radius —
   cap `depth<=2`, note the collision, and don't paste the raw count into a
   report.
-- **Use `cairn impact <symbol> --guard`** instead of calling the raw tool
-  when you're unsure whether a name is "common enough" to explode. It runs
-  the same query, inspects the `cycles` field the resolver already returns,
-  and prints a clear collision warning (with a `cairn dataflow lookup` fallback)
-  instead of a misleading total. See `evals/rule06-impact-common-name.md` for
-  the exact failure this guards against.
+- A `Cycles:` line naming lifecycle methods is the sign of a collision. See
+  `evals/rule06-impact-common-name.md` for the exact failure this guards
+  against.
 
 ## Rule 7 — explore before search for structural questions
 
-`explore` is deterministic — no dependency on compass/wiki coverage. It always
+`explore` is deterministic — no dependency on written knowledge. It always
 returns concrete results: source spans, call paths, blast radius, ambiguous
 dispatch hops. Documents, decisions and memories linked to that code are under
 **Knowledge**.
 
 `search` ranks text — symbol names, documents, memories — and does not walk
 the call graph. Its docs and memory layers are only as good as the workspace's
-wiki, compass, document and memory coverage; when coverage is thin they return
-little.
+document and memory coverage; when coverage is thin they return little.
 
 **For "how does X work" / "what calls Y":** `explore` first.
 **For business context, past decisions, tribal knowledge:**
 `search(query, scope="memory")` or `search(query, scope="docs")` first.
 
-## Rule 8 — Precise first, fuzzy retry; never the reverse
+## Rule 8 — Name matches are candidates, never confirmed callers
 
-`get_callers`, `get_callees`, and `impact_analysis` default to **precise**
-mode (only resolved edges). Empty precise result ≠ "no callers" — it means
-"no *resolvable* callers."
+`get_callers`, `get_callees`, and `impact_analysis` answer with precise rows
+(only resolved edges). Empty precise result ≠ "no callers" — it means "no
+*resolvable* callers."
 
-1. Always start with precise (default)
-2. If empty or suspiciously small for a widely-used symbol → retry `fuzzy=true`
-3. Never start with fuzzy — it inflates results with name collisions
+1. `get_callers`/`get_callees` then list name matches by themselves: check each
+   hit's file path and package before citing it
+2. `impact_analysis` never adds name matches: run `get_callers` before calling
+   a symbol unused
+3. A short precise list for a widely-used name may miss callers the resolver
+   could not pin: confirm with a text search
 
-Precise is ground truth for refactoring. Fuzzy is a hypothesis generator for
-auditing and dead-code hunting.
+Precise rows are ground truth for refactoring. Name matches are a hypothesis
+for auditing and dead-code checks. See `evals/rule08b-empty-precise-gave-up.md`.
 
 ## Rule 9 — cross_repo_deps only when the workspace spans several repos
 
@@ -173,19 +171,15 @@ explicitly that no repo depends on it.
 Graph mutations and dangerous bulk operations are **CLI-only by design**:
 - `cairn update` / `cairn build` — refresh graph
 - `cairn stats` — index status
-- `cairn dataflow build` — rebuild precomputed dataflow
-- `cairn task claim/complete` — LLM task processing
 - `cairn memory purge --dry-run` — bulk delete
 - `cairn knowledge remove <doc_id>` — delete a knowledge document
-- `cairn wiki generate --llm` — plan the wiki and queue page tasks
-
 MCP tools are read-only for L1 (graph) and narrowly scoped for L4/L5 writes
 (individual memory/knowledge CRUD). Never try to bulk-delete or rebuild the
 graph through MCP tools.
 
-Exception: `generate_flow` is an MCP write that creates a `compass/flow-*`
-doc (critic-gated) — the one generation tool available without the CLI. Use
-it when you need to document a flow mid-session without switching to the CLI.
+Exception: `generate_flow` is an MCP write that creates a workflow document
+from a call trace. Use it when you need to document a flow mid-session without
+switching to the CLI.
 
 ## Rule 11 — A story goes through trace_flow(story); record only what the user confirms
 

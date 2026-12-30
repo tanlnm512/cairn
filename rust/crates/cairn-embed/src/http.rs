@@ -126,13 +126,17 @@ fn read_bounded(
     let mut raw = Vec::new();
     let mut buf = [0u8; 8192];
     let mut checked_headers = false;
+    let mut complete_len = None;
     loop {
         let Some(remaining) = remaining_time(deadline) else {
             return Err("read: deadline exceeded".to_string());
         };
-        stream
-            .set_read_timeout(Some(remaining))
-            .map_err(|e| e.to_string())?;
+        // macOS refuses the option once the peer has reset the connection; a read then cannot block.
+        if let Err(e) = stream.set_read_timeout(Some(remaining))
+            && e.kind() != ErrorKind::InvalidInput
+        {
+            return Err(e.to_string());
+        }
         match stream.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => {
@@ -142,16 +146,24 @@ fn read_bounded(
                 raw.extend_from_slice(&buf[..n]);
                 if !checked_headers && let Some(header_end) = find_subsequence(&raw, b"\r\n\r\n") {
                     checked_headers = true;
-                    if let Some(len) = declared_content_length(&raw[..header_end])
-                        && header_end.saturating_add(4).saturating_add(len) > max_bytes
-                    {
-                        return Err(format!(
-                            "read: response Content-Length {len} exceeds {max_bytes} byte limit"
-                        ));
+                    if let Some(len) = declared_content_length(&raw[..header_end]) {
+                        let total = header_end.saturating_add(4).saturating_add(len);
+                        if total > max_bytes {
+                            return Err(format!(
+                                "read: response Content-Length {len} exceeds {max_bytes} byte limit"
+                            ));
+                        }
+                        complete_len = Some(total);
                     }
                 }
             }
             Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e)
+                if e.kind() == ErrorKind::ConnectionReset
+                    && complete_len.is_some_and(|total| raw.len() >= total) =>
+            {
+                break;
+            }
             Err(e) => return Err(format!("read: {e}")),
         }
     }
@@ -363,6 +375,44 @@ mod tests {
             elapsed < Duration::from_millis(500),
             "exceeded overall deadline: {elapsed:?}"
         );
+    }
+
+    /// Windows may discard received bytes on a reset, so only Unix can promise the answer.
+    #[cfg(unix)]
+    #[test]
+    fn a_complete_answer_survives_a_connection_reset() {
+        use std::net::TcpListener;
+        use std::thread;
+
+        for (declared_len, complete) in [(2, true), (3, false)] {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+            let port = listener.local_addr().expect("addr").port();
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept");
+                // Closing with unread request bytes makes the kernel send a reset.
+                stream.read_exact(&mut [0u8; 1]).expect("read one byte");
+                let reply = format!(
+                    "HTTP/1.1 401 Unauthorized\r\nContent-Length: {declared_len}\r\n\r\nno"
+                );
+                stream.write_all(reply.as_bytes()).expect("reply");
+            });
+            let reply = request(
+                "127.0.0.1",
+                port,
+                "GET",
+                "/",
+                None,
+                &[],
+                Duration::from_secs(2),
+            );
+            server.join().expect("server");
+            if complete {
+                let reply = reply.expect("the answer was sent before the reset");
+                assert_eq!((reply.status, reply.body.as_slice()), (401, &b"no"[..]));
+            } else {
+                assert!(reply.is_err(), "a cut-off answer must stay an error");
+            }
+        }
     }
 
     #[test]

@@ -50,16 +50,6 @@ pub(crate) fn mark_closure_stale(conn: &Connection) {
     let _ = set_closure_flag(conn, "stale", "1");
 }
 
-/// Mark the dataflow index stale after symbols changed.
-pub(crate) fn mark_derived_stale(conn: &Connection) {
-    let holds_rows: bool = conn
-        .query_row("SELECT EXISTS(SELECT 1 FROM dataflow)", [], |r| r.get(0))
-        .unwrap_or(false);
-    if holds_rows {
-        let _ = set_closure_flag(conn, "dataflow_stale", "1");
-    }
-}
-
 /// The ids the store files `repo` under, its scanned id first; a repository
 /// the store does not hold yet is filed under its scanned id alone.
 pub(crate) fn stored_repo_ids(conn: &Connection, workspace: &str, repo: &str) -> Vec<String> {

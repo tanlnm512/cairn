@@ -795,20 +795,6 @@ fn knowledge_embed_reports_an_unavailable_backend_on_stderr() {
     assert!(!Path::new(&fx.db).exists(), "no store is fabricated");
 }
 
-// --- task list --------------------------------------------------------------
-
-#[test]
-fn task_list_rejects_an_unknown_status() {
-    let fx = Fixture::new("task-status");
-    let env = [pin("CAIRN_KNOWLEDGE", text(&fx.ws.join(".bundle")))];
-    let bad = run(&fx, &["task", "list", "--status", "bogus"], &env);
-    assert_eq!(bad.code, Some(2), "{}", bad.report());
-    for status in ["pending", "in-progress", "done", "failed", "dropped"] {
-        let out = run(&fx, &["task", "list", "--status", status], &env);
-        assert!(out.ok(), "{status}: {}", out.report());
-    }
-}
-
 // --- memory -----------------------------------------------------------------
 
 #[test]
@@ -1385,7 +1371,7 @@ fn memory_capture_distinguishes_a_missing_backend_from_a_failed_one() {
     assert!(
         unconfigured
             .stdout
-            .contains("No agent available; queued memory-extract task "),
+            .contains("Skipped memory extraction: no agent is available."),
         "{}",
         unconfigured.stdout
     );
@@ -1408,19 +1394,15 @@ fn memory_capture_distinguishes_a_missing_backend_from_a_failed_one() {
     );
     assert_eq!(failed.code, Some(1), "{}", failed.report());
     assert!(
-        failed
-            .stderr
-            .contains("LLM backend 'droid' failed: exited with status 3: login required"),
+        failed.stderr.contains(
+            "LLM backend 'droid' failed: exited with status 3: login required; \
+             memory extraction skipped."
+        ),
         "{}",
         failed.stderr
     );
     assert!(
-        failed.stderr.contains("queued memory-extract task "),
-        "a failed backend still queues the work: {}",
-        failed.stderr
-    );
-    assert!(
-        !failed.stdout.contains("No agent available"),
+        !failed.stdout.contains("no agent is available"),
         "{}",
         failed.stdout
     );

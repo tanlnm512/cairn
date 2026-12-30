@@ -1,13 +1,11 @@
 //! Docs layer: imported document passages and knowledge documents, each with
-//! a keyword and a vector ranking; generated pages live in `pages`.
+//! a keyword and a vector ranking.
 
 use std::collections::HashMap;
 
 use rusqlite::Connection;
 
-use super::{
-    DocSource, DocsHit, Gathered, Item, LayerCtx, ListName, pages, table_error, unreadable_dir,
-};
+use super::{DocSource, DocsHit, Gathered, Item, LayerCtx, ListName, table_error, unreadable_dir};
 use crate::tools_documents::excerpt;
 use crate::tools_documents::search::{passage_rankings, passage_vectors_exist};
 use crate::tools_km::{
@@ -40,14 +38,11 @@ pub(super) fn vectors_exist(conn: &Connection, env: &SemanticEnv) -> bool {
     passage_vectors_exist(conn, env) || knowledge_vectors_exist(conn, env)
 }
 
-/// Add the passage, knowledge and generated-page lists the mode asks for; a
+/// Add the passage and knowledge lists the mode asks for; a
 /// store that cannot be read becomes a note while the others still answer.
 pub(super) fn gather(ctx: &LayerCtx<'_>, out: &mut Gathered) {
     gather_passages(ctx, out);
     gather_knowledge(ctx, out);
-    if ctx.request.mode.uses_keyword() {
-        pages::gather(ctx, out);
-    }
 }
 
 fn gather_passages(ctx: &LayerCtx<'_>, out: &mut Gathered) {

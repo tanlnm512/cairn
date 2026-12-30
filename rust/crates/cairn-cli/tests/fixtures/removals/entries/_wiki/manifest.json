@@ -1,0 +1,113 @@
+{
+  "pages": {
+    "repo/overview": {
+      "description": "Architecture overview of repo across 3 modules.",
+      "input_hash": "174fef08c05c0799c0c0d8a5bbc3c2f636e166751c79393c0084971baa56a85d",
+      "module": "",
+      "page_id": "overview",
+      "queue_attempts": 1,
+      "seeds": {
+        "docs": [],
+        "files": [
+          "shop/orders.py",
+          "shop/mailer.py",
+          "shop/stock.py",
+          "web/order-client.ts",
+          "shop/payments.py",
+          "shop/admin/config.py",
+          "shop/config.py"
+        ],
+        "symbols": [
+          "format_amount",
+          "refund_card",
+          "release_stock",
+          "restock",
+          "send_receipt",
+          "OrderBook",
+          "OrderClient",
+          "OrderView",
+          "__init__",
+          "admin_settings"
+        ]
+      },
+      "source": "code",
+      "task_id": "ec934c66f35d",
+      "title": "repo architecture overview"
+    },
+    "repo/shop": {
+      "description": "Module shop: 5 indexed files.",
+      "input_hash": "cf26a434b237ebeef2939f055c51a0fe84218061463c94e1d4322996ad13d897",
+      "module": "shop",
+      "page_id": "shop",
+      "queue_attempts": 1,
+      "seeds": {
+        "docs": [],
+        "files": [
+          "shop/config.py",
+          "shop/mailer.py",
+          "shop/orders.py",
+          "shop/payments.py",
+          "shop/stock.py"
+        ],
+        "symbols": [
+          "format_amount",
+          "refund_card",
+          "release_stock",
+          "restock",
+          "send_receipt",
+          "OrderBook",
+          "__init__",
+          "admin_settings",
+          "cancel_order",
+          "config"
+        ]
+      },
+      "source": "code",
+      "task_id": "19cc9fa99998",
+      "title": "shop"
+    },
+    "repo/shop-admin": {
+      "description": "Module shop/admin: 1 indexed files.",
+      "input_hash": "89a43be3c71dce1c27dbfcc308e1361a3db3ec99ceeb6a0939679fe94bfea331",
+      "module": "shop/admin",
+      "page_id": "shop-admin",
+      "queue_attempts": 1,
+      "seeds": {
+        "docs": [],
+        "files": [
+          "shop/admin/config.py"
+        ],
+        "symbols": [
+          "admin_settings",
+          "config"
+        ]
+      },
+      "source": "code",
+      "task_id": "06e403995eec",
+      "title": "shop/admin"
+    },
+    "repo/web": {
+      "description": "Module web: 1 indexed files.",
+      "input_hash": "22add979866f61380d3318b9ab85c2259052e2ffda5bc415d46d16dbf5918527",
+      "module": "web",
+      "page_id": "web",
+      "queue_attempts": 1,
+      "seeds": {
+        "docs": [],
+        "files": [
+          "web/order-client.ts"
+        ],
+        "symbols": [
+          "OrderClient",
+          "OrderView",
+          "cancelOrder",
+          "order-client"
+        ]
+      },
+      "source": "code",
+      "task_id": "159e04c886f7",
+      "title": "web"
+    }
+  },
+  "schema": "cairn-wiki-manifest-3"
+}

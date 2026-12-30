@@ -6,20 +6,16 @@ pub mod entry_links;
 pub mod graph;
 pub mod grep;
 pub mod ingest;
-pub mod review;
 pub mod search;
 pub mod skillgen;
-pub mod tasks;
 pub mod textfmt;
 pub mod tools_documents;
-pub mod tools_federation;
 pub mod tools_flow;
 pub mod tools_km;
 pub mod tools_nav;
 pub mod tools_repo;
 pub mod tools_search;
-pub mod tools_wiki;
-pub mod word_search;
+mod word_search;
 
 #[cfg(feature = "local-embed")]
 pub use cairn_embed::embed_native;

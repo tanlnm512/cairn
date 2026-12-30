@@ -42,7 +42,7 @@
   <rect x="376" y="54" width="42" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
   <text x="397" y="63" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INPUT</text>
   <text x="480" y="78" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">word_symbols</text>
-  <text x="480" y="95" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">query · kind · limit</text>
+  <text x="480" y="95" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">queries · kind · limit</text>
   <!-- node: one name with *? -->
   <rect x="368" y="128" width="224" height="72" rx="6" fill="#f5f5f5"/>
   <rect x="368" y="128" width="224" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.50"/>
@@ -101,7 +101,7 @@
   <rect x="676" y="506" width="48" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
   <text x="700" y="515" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RESULT</text>
   <text x="790" y="528" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">code ranking</text>
-  <text x="790" y="545" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">search · explore · pack</text>
+  <text x="790" y="545" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">search · explore</text>
   <text x="790" y="559" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one name below the limit:</text>
   <text x="790" y="573" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">+ keyword_symbols rows</text>
 

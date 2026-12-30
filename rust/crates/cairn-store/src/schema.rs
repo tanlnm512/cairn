@@ -250,16 +250,6 @@ CREATE TABLE IF NOT EXISTS memory_validity (
 CREATE INDEX IF NOT EXISTS idx_memory_validity_from ON memory_validity(valid_from);
 CREATE INDEX IF NOT EXISTS idx_memory_validity_until ON memory_validity(valid_until);
 
-CREATE TABLE IF NOT EXISTS dataflow (
-    symbol TEXT NOT NULL,
-    repo TEXT NOT NULL,
-    within_repo TEXT,
-    cross_repo TEXT,
-    analysis_errors TEXT,
-    updated TIMESTAMP,
-    PRIMARY KEY (symbol, repo)
-);
-
 CREATE TABLE IF NOT EXISTS tool_metrics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     tool_name TEXT NOT NULL,
@@ -964,7 +954,6 @@ mod tests {
             "rationale",
             "schema_meta",
             "build_runs",
-            "dataflow",
         ] {
             assert!(
                 content.iter().any(|n| n.as_str() == expected),

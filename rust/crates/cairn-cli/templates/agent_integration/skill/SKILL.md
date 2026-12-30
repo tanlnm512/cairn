@@ -20,7 +20,6 @@ Deeper material, loaded on demand:
 - `references/decision-tree.md` -- question → tool map, including rare cases
 - `references/tool-behaviors.md` -- verified gotchas per tool
 - `references/cli-fallback.md` -- `cairn` CLI commands when MCP is unavailable
-- `references/task-queue.md` -- compass/wiki synthesis through the task queue
 - `evals/` -- scenarios for the rules most likely to be broken
 
 ## Pick one call by the question
@@ -32,9 +31,9 @@ Deeper material, loaded on demand:
 | Where is the business rule for X | `explore("<code words from the rule>")`, e.g. `explore("approve refund")` | no hit holds the check: `search("<other words the code may use>", scope="code")`; then read the cited line |
 | A story, requirement, ticket text or acceptance criteria | `trace_flow(story="<text>")` | the entry is wrong: re-run with `entry_id` (see Story checks) |
 | What runs, in order, from an entry point | `trace_flow(entry="X")` | |
-| Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: retry `fuzzy=true`; `Inferred` rows: open the call before relying on them |
+| Who calls X / what X calls, one hop | `get_callers` / `get_callees` | nothing precise found: name matches show by themselves, verify each; `Inferred` rows: open the call before relying on them |
 | Where is X defined | `find_definition("X")` | nothing: `search("*X*", scope="code", mode="keyword")` |
-| Why was it built this way | `search("<symbol or title words>", scope="memory")` | the memories are thin: `scope="docs"` for wiki, compass and imported documents |
+| Why was it built this way | `search("<symbol or title words>", scope="memory")` | the memories are thin: `scope="docs"` for knowledge and imported documents |
 | Which documents and decisions belong to X | `explore("X")`: the `Knowledge` part lists the linked entries | every neighbour of one entry: `cairn knowledge related ENTRY` |
 | What do the workspace's imported documents say about X | `search("X", scope="docs")`, then `wiki_read(page)` on a passage hit's page | a passage hit names the page id and heading path; `section="<heading path>"` reads just that section |
 
@@ -89,8 +88,8 @@ The `flow-analyst` agent runs this loop read-only and hands back the
 ## Linked documents and decisions
 
 Imported documents, knowledge documents and memories (`pending` and `drafts`
-ones left out) are entries, linked to code and to each other. Generated wiki
-pages, compass pages, terms and tasks are not. `explore` and `impact_analysis`
+ones left out) are entries, linked to code and to each other; business terms
+are not. `explore` and `impact_analysis`
 list the entries linked to a symbol or its file under `Knowledge`; the part is
 missing when none is linked. Check them before changing that code.
 
@@ -112,20 +111,21 @@ When the user asks for links between entries:
    accepted or dropped: run `cairn knowledge review --accept IDS` or
    `--drop IDS` with the ids they chose, never on your own judgment.
 
-## Precise vs fuzzy
+## Precise rows and name matches
 
 The precise rows of `get_callers`, `get_callees` and `impact_analysis`
 follow only edges the resolver pinned to one definition. An empty precise
-result means "no resolvable callers", not "no callers": retry with
-`fuzzy=true` before calling something unused, then verify each fuzzy hit
-against the code, since fuzzy matches every symbol sharing the name. Precise
-is ground truth for impact and refactors; fuzzy is a candidate list for audits and dead-code hunts.
+result means "no resolvable callers", not "no callers". `get_callers` and
+`get_callees` then list name matches by themselves: verify each against the
+code, since a name match is any symbol sharing the name. `impact_analysis`
+never adds them, so run `get_callers` before calling something unused. Precise
+rows are ground truth for impact and refactors; name matches are candidates.
 
 An `Inferred (N)` section after the precise rows lists TypeScript and JavaScript
 calls through an interface or abstract class: that method may run, which is
 possible impact and not proof. `get_callers`, `impact_analysis` and `explore`
 show it, stories mark such steps `inferred`. The precise counts leave these rows
-out, and `get_callers` does not try fuzzy while it has some.
+out, and `get_callers` shows no name matches while it has some.
 
 ## Golden rules
 
@@ -136,17 +136,17 @@ Full rationale: `references/golden-rules.md`.
 3. **Discovery goes through `search`.** One ranked list over code, documents and memories; `scope` narrows the layers. Code is matched by words only; `*` wildcards work on names. The default `hybrid` also finds documents and memories by meaning; `semantic` is for documents and memories only. `explore` seeds from the same word search.
 4. **MCP answers do not check freshness.** The daemon serves the graph as last indexed: no drift probe and no staleness banner. CLI reads (`cairn def`, `cairn impact`, ...) probe for drifted files and reindex them first (`--no-refresh` skips it). Hooks re-index edited files; after a pull, branch switch or codegen, run `cairn update`.
 5. **Inheritance edges are reliable for Kotlin/Java only.** Don't retry for TypeScript, Python or Swift.
-6. **Common names blow up impact.** `get`, `create`, `onCreate` fan out through name collisions; use qualified names, cap `depth<=2`, or run `cairn impact <X> --guard`. Never quote a 100+ count for a narrow feature as real.
+6. **Common names blow up impact.** `get`, `create`, `onCreate` fan out through name collisions; use qualified names, cap `depth<=2`, or pass `strict=true` (CLI `--strict`). Never quote a 100+ count for a narrow feature as real.
 7. **`explore` before `search`** for structural questions; `search` with `scope="memory"` or `scope="docs"` for decisions and written context, which depend on memory and document coverage.
-8. **Precise first, fuzzy retry.** Never start fuzzy; never conclude "unused" from precise alone.
+8. **Name matches are candidates.** Verify each in the code; never conclude "unused" from precise rows or an impact total alone.
 9. **`cross_repo_deps` only across repos.** `impact_analysis` stays within one repo and its `Cross-repo:` line names dependent repos; call `cross_repo_deps(repo)` when the workspace indexes several repos and you need that repo-level map.
-10. **Mutations via CLI, reads via MCP.** `cairn update`, `cairn build`, `cairn task claim/complete`, `cairn memory purge`, `cairn knowledge remove`, `cairn wiki generate` have no MCP tool.
+10. **Mutations via CLI, reads via MCP.** `cairn update`, `cairn build`, `cairn memory purge`, `cairn knowledge remove` have no MCP tool.
 11. **Stories go through `trace_flow(story=...)`,** and a flow is recorded only after the user confirms it.
 
 ## Tools by layer
 
 - **Search:** search (code, documents and memories in one list)
 - **Graph:** explore, find_definition, get_callers, get_callees, impact_analysis, repo_map, file_api, cross_repo_deps, path, visualize_graph
-- **Flows and compass:** trace_flow, generate_flow, get_compass, wiki_read
+- **Flows and documents:** trace_flow, generate_flow, wiki_read
 - **Memory:** record_memory
 - **Knowledge documents:** knowledge_add, knowledge_status, trace_workflow

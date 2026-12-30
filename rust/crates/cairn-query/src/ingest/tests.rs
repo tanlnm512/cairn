@@ -970,7 +970,7 @@ fn adr_supersede_resolves_against_existing_store() {
     assert_eq!(r2.written.len(), 1);
     let adr2_id = r2.written[0].clone();
     let stored_adr2 = bundle.read_concept(&adr2_id).expect("read adr2");
-    let rels = crate::tasks::normalize_relationships(stored_adr2.ext("relates_to"));
+    let rels = crate::tools_km::normalize_relationships(stored_adr2.ext("relates_to"));
     let has_supersedes = rels.iter().any(|entry| {
         matches!(
             entry,
@@ -1048,7 +1048,6 @@ fn execute_manifest_links_what_the_documents_name_and_queues_no_task() {
 
     assert_eq!((report.index_edges, report.index_doc_refs), (0, 1));
     assert_eq!(report.doc_link_tasks, 0);
-    assert!(tools_km::doc_link_tasks(&bundle).is_empty());
     let dangling: Vec<&str> = report
         .dangling_pointers
         .iter()

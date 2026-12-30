@@ -1,0 +1,1265 @@
+[
+  {
+    "args": [
+      "def",
+      "refund_card"
+    ],
+    "exit": 0,
+    "stdout": "shop/payments.py:4  function refund_card\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "refund_card"
+    ],
+    "exit": 0,
+    "stdout": "shop/orders.py:12  method cancel_order  (repo)  [calls exact]\nshop/payments.py:4  module payments  (repo)  [contains exact]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "refund_card",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "edge_line": 12,
+        "edge_column": 0,
+        "edge_kind": "calls",
+        "caller_name": "cancel_order",
+        "caller_kind": "method",
+        "caller_id": "00000000000000000000000000000169",
+        "file_path": "shop/orders.py",
+        "repo": "repo",
+        "resolution": "exact"
+      },
+      {
+        "edge_line": 4,
+        "edge_column": 0,
+        "edge_kind": "contains",
+        "caller_name": "payments",
+        "caller_kind": "module",
+        "caller_id": "00000000000000000000000000000178",
+        "file_path": "shop/payments.py",
+        "repo": "repo",
+        "resolution": "exact"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callees",
+      "refund_card"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No callees found for 'refund_card'.\n"
+  },
+  {
+    "args": [
+      "callees",
+      "refund_card",
+      "--json"
+    ],
+    "exit": 1,
+    "json": [],
+    "stderr": "No callees found for 'refund_card'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "refund_card"
+    ],
+    "exit": 0,
+    "stdout": "Total impacted: 2\n\nDepth 0 (1):\n  cancel_order                   shop/orders.py  (repo)\n\nDepth 1 (1):\n  handle_cancel                  shop/api.py  (repo)\n\nKnowledge (9):\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  names refund_card (code name)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  names refund_card (code name)\n  Retry the refund  [memory, workaround]\n      compass/promoted-retry-the-refund-13c091  names refund_card (code name)\n  Path: how is the card paid back  [memory, path]\n      memory/tribal/path-how-is-the-card-paid-back-1371ca  names refund_card (step)\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names refund_card (step)\n  ... and 4 more (9 in total); --json lists all\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "refund_card",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "cancel_order",
+          "file": "shop/orders.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "handle_cancel",
+          "file": "shop/api.py",
+          "repo": "repo",
+          "depth": 1
+        }
+      ],
+      "cycles": [],
+      "total": 2,
+      "truncated": false,
+      "knowledge": {
+        "total": 9,
+        "rows": [
+          {
+            "id": "compass/promoted-promotion-recorded-here-<ID>",
+            "title": "Promotion recorded here",
+            "type": "memory, decision",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "code name"
+          },
+          {
+            "id": "wiki/documents/cancel-rules",
+            "title": "Cancel rules",
+            "type": "document",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "code name"
+          },
+          {
+            "id": "compass/promoted-retry-the-refund-13c091",
+            "title": "Retry the refund",
+            "type": "memory, workaround",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "code name"
+          },
+          {
+            "id": "memory/tribal/path-how-is-the-card-paid-back-1371ca",
+            "title": "Path: how is the card paid back",
+            "type": "memory, path",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "step"
+          },
+          {
+            "id": "memory/tribal/path-an-order-is-cancelled-619013",
+            "title": "Path: an order is cancelled",
+            "type": "memory, path",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "step"
+          },
+          {
+            "id": "memory/tribal/refunds-go-to-the-first-card-a01b77",
+            "title": "Refunds go to the first card",
+            "type": "memory, decision",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "code name"
+          },
+          {
+            "id": "knowledge/workflow/cancel-an-order",
+            "title": "Cancel an order",
+            "type": "workflow",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "step"
+          },
+          {
+            "id": "knowledge/spec/refund-policy",
+            "title": "Refund policy",
+            "type": "spec",
+            "target": "refund_card",
+            "target_kind": "symbol",
+            "origin": "code name"
+          },
+          {
+            "id": "wiki/documents/returns",
+            "title": "Returns",
+            "type": "document",
+            "target": "repo/shop/payments.py",
+            "target_kind": "file",
+            "origin": "path"
+          }
+        ]
+      }
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "def",
+      "release_stock"
+    ],
+    "exit": 0,
+    "stdout": "shop/stock.py:1  function release_stock\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "release_stock"
+    ],
+    "exit": 0,
+    "stdout": "shop/orders.py:11  method cancel_order  (repo)  [calls exact]\nshop/stock.py:1  module stock  (repo)  [contains exact]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "release_stock",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "edge_line": 11,
+        "edge_column": 0,
+        "edge_kind": "calls",
+        "caller_name": "cancel_order",
+        "caller_kind": "method",
+        "caller_id": "00000000000000000000000000000169",
+        "file_path": "shop/orders.py",
+        "repo": "repo",
+        "resolution": "exact"
+      },
+      {
+        "edge_line": 1,
+        "edge_column": 0,
+        "edge_kind": "contains",
+        "caller_name": "stock",
+        "caller_kind": "module",
+        "caller_id": "00000000000000000000000000000182",
+        "file_path": "shop/stock.py",
+        "repo": "repo",
+        "resolution": "exact"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callees",
+      "release_stock"
+    ],
+    "exit": 0,
+    "stdout": "function   restock                             shop/stock.py:3  (repo)  [calls exact]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callees",
+      "release_stock",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "edge_line": 3,
+        "edge_column": 0,
+        "edge_kind": "calls",
+        "callee_name": "restock",
+        "callee_kind": "function",
+        "resolved": "00000000000000000000000000000180",
+        "resolution": "exact",
+        "file_path": "shop/stock.py",
+        "repo": "repo"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "release_stock"
+    ],
+    "exit": 0,
+    "stdout": "Total impacted: 2\n\nDepth 0 (1):\n  cancel_order                   shop/orders.py  (repo)\n\nDepth 1 (1):\n  handle_cancel                  shop/api.py  (repo)\n\nKnowledge (6):\n  Path: stock comes back  [memory, path]\n      wiki/features/promoted-path-stock-comes-back-602f73  names release_stock (step)\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names release_stock (step)\n  Stock goes back before the refund  [memory, decision]\n      memory/tribal/stock-goes-back-3f0c1a  names release_stock (code name)\n  Cancel an order  [workflow]\n      knowledge/workflow/cancel-an-order  names release_stock (step)\n  Stock goes back first  [business-rule]\n      knowledge/business-rule/stock-first  names release_stock (code name)\n  ... and 1 more (6 in total); --json lists all\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "release_stock",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "cancel_order",
+          "file": "shop/orders.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "handle_cancel",
+          "file": "shop/api.py",
+          "repo": "repo",
+          "depth": 1
+        }
+      ],
+      "cycles": [],
+      "total": 2,
+      "truncated": false,
+      "knowledge": {
+        "total": 6,
+        "rows": [
+          {
+            "id": "wiki/features/promoted-path-stock-comes-back-602f73",
+            "title": "Path: stock comes back",
+            "type": "memory, path",
+            "target": "release_stock",
+            "target_kind": "symbol",
+            "origin": "step"
+          },
+          {
+            "id": "memory/tribal/path-an-order-is-cancelled-619013",
+            "title": "Path: an order is cancelled",
+            "type": "memory, path",
+            "target": "release_stock",
+            "target_kind": "symbol",
+            "origin": "step"
+          },
+          {
+            "id": "memory/tribal/stock-goes-back-3f0c1a",
+            "title": "Stock goes back before the refund",
+            "type": "memory, decision",
+            "target": "release_stock",
+            "target_kind": "symbol",
+            "origin": "code name"
+          },
+          {
+            "id": "knowledge/workflow/cancel-an-order",
+            "title": "Cancel an order",
+            "type": "workflow",
+            "target": "release_stock",
+            "target_kind": "symbol",
+            "origin": "step"
+          },
+          {
+            "id": "knowledge/business-rule/stock-first",
+            "title": "Stock goes back first",
+            "type": "business-rule",
+            "target": "release_stock",
+            "target_kind": "symbol",
+            "origin": "code name"
+          },
+          {
+            "id": "memory/tribal/restock-counts-twice-5a1c0e",
+            "title": "Restock counts twice",
+            "type": "memory, mistake",
+            "target": "repo/shop/stock.py",
+            "target_kind": "file",
+            "origin": "resource"
+          }
+        ]
+      }
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "def",
+      "save"
+    ],
+    "exit": 0,
+    "stdout": "shop/orders.py:16  function save\nshop/payments.py:8  function save\nshop/stock.py:10  function save\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "save"
+    ],
+    "exit": 0,
+    "stdout": "shop/orders.py:16  module orders  (repo)  [contains exact]\nshop/payments.py:8  module payments  (repo)  [contains exact]\nshop/stock.py:10  module stock  (repo)  [contains exact]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "save",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "edge_line": 16,
+        "edge_column": 0,
+        "edge_kind": "contains",
+        "caller_name": "orders",
+        "caller_kind": "module",
+        "caller_id": "0000000000000000000000000000016b",
+        "file_path": "shop/orders.py",
+        "repo": "repo",
+        "resolution": "exact"
+      },
+      {
+        "edge_line": 8,
+        "edge_column": 0,
+        "edge_kind": "contains",
+        "caller_name": "payments",
+        "caller_kind": "module",
+        "caller_id": "00000000000000000000000000000178",
+        "file_path": "shop/payments.py",
+        "repo": "repo",
+        "resolution": "exact"
+      },
+      {
+        "edge_line": 10,
+        "edge_column": 0,
+        "edge_kind": "contains",
+        "caller_name": "stock",
+        "caller_kind": "module",
+        "caller_id": "00000000000000000000000000000182",
+        "file_path": "shop/stock.py",
+        "repo": "repo",
+        "resolution": "exact"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callees",
+      "save"
+    ],
+    "exit": 0,
+    "stdout": "unknown    append                              shop/payments.py:9  (unresolved)  (repo)  [calls unresolved]\nunknown    setdefault                          shop/payments.py:9  (unresolved)  (repo)  [calls unresolved]\n",
+    "stderr": "0 precise callees; showing fuzzy name-match candidates (verify each against the code).\n"
+  },
+  {
+    "args": [
+      "callees",
+      "save",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "edge_line": 9,
+        "edge_column": 0,
+        "edge_kind": "calls",
+        "callee_name": "append",
+        "callee_kind": "unknown",
+        "resolved": null,
+        "resolution": "unresolved",
+        "file_path": "shop/payments.py",
+        "repo": "repo"
+      },
+      {
+        "edge_line": 9,
+        "edge_column": 0,
+        "edge_kind": "calls",
+        "callee_name": "setdefault",
+        "callee_kind": "unknown",
+        "resolved": null,
+        "resolution": "unresolved",
+        "file_path": "shop/payments.py",
+        "repo": "repo"
+      }
+    ],
+    "stderr": "0 precise callees; showing fuzzy name-match candidates (verify each against the code).\n"
+  },
+  {
+    "args": [
+      "impact",
+      "save"
+    ],
+    "exit": 1,
+    "stdout": "Knowledge (11):\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  about repo/shop/payments.py (resource)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  about repo/shop/orders.py (markdown link)\n  Returns  [document]\n      wiki/documents/returns  about repo/shop/payments.py (path)\n  Restock counts twice  [memory, mistake]\n      memory/tribal/restock-counts-twice-5a1c0e  about repo/shop/stock.py (resource)\n  Path: stock comes back  [memory, path]\n      wiki/features/promoted-path-stock-comes-back-602f73  about repo/shop/stock.py (path)\n  ... and 6 more (11 in total); --json lists all\n",
+    "stderr": "No impacted symbols for 'save'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "save",
+      "--json"
+    ],
+    "exit": 1,
+    "json": {
+      "impacted": [],
+      "cycles": [],
+      "total": 0,
+      "truncated": false,
+      "knowledge": {
+        "total": 11,
+        "rows": [
+          {
+            "id": "compass/promoted-promotion-recorded-here-<ID>",
+            "title": "Promotion recorded here",
+            "type": "memory, decision",
+            "target": "repo/shop/payments.py",
+            "target_kind": "file",
+            "origin": "resource"
+          },
+          {
+            "id": "wiki/documents/cancel-rules",
+            "title": "Cancel rules",
+            "type": "document",
+            "target": "repo/shop/orders.py",
+            "target_kind": "file",
+            "origin": "markdown link"
+          },
+          {
+            "id": "wiki/documents/returns",
+            "title": "Returns",
+            "type": "document",
+            "target": "repo/shop/payments.py",
+            "target_kind": "file",
+            "origin": "path"
+          },
+          {
+            "id": "memory/tribal/restock-counts-twice-5a1c0e",
+            "title": "Restock counts twice",
+            "type": "memory, mistake",
+            "target": "repo/shop/stock.py",
+            "target_kind": "file",
+            "origin": "resource"
+          },
+          {
+            "id": "wiki/features/promoted-path-stock-comes-back-602f73",
+            "title": "Path: stock comes back",
+            "type": "memory, path",
+            "target": "repo/shop/stock.py",
+            "target_kind": "file",
+            "origin": "path"
+          },
+          {
+            "id": "compass/promoted-retry-the-refund-13c091",
+            "title": "Retry the refund",
+            "type": "memory, workaround",
+            "target": "repo/shop/payments.py",
+            "target_kind": "file",
+            "origin": "resource"
+          },
+          {
+            "id": "memory/tribal/path-how-is-the-card-paid-back-1371ca",
+            "title": "Path: how is the card paid back",
+            "type": "memory, path",
+            "target": "repo/shop/orders.py",
+            "target_kind": "file",
+            "origin": "path"
+          },
+          {
+            "id": "memory/tribal/path-an-order-is-cancelled-619013",
+            "title": "Path: an order is cancelled",
+            "type": "memory, path",
+            "target": "repo/shop/orders.py",
+            "target_kind": "file",
+            "origin": "path"
+          },
+          {
+            "id": "memory/tribal/stock-goes-back-3f0c1a",
+            "title": "Stock goes back before the refund",
+            "type": "memory, decision",
+            "target": "repo/shop/stock.py",
+            "target_kind": "file",
+            "origin": "resource"
+          },
+          {
+            "id": "knowledge/workflow/cancel-an-order",
+            "title": "Cancel an order",
+            "type": "workflow",
+            "target": "repo/shop/payments.py",
+            "target_kind": "file",
+            "origin": "path"
+          },
+          {
+            "id": "knowledge/business-rule/stock-first",
+            "title": "Stock goes back first",
+            "type": "business-rule",
+            "target": "repo/shop/stock.py",
+            "target_kind": "file",
+            "origin": "path"
+          }
+        ]
+      }
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "def",
+      "persist"
+    ],
+    "exit": 0,
+    "stdout": "shop/api.py:1  function persist\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "persist"
+    ],
+    "exit": 0,
+    "stdout": "shop/api.py:1  module api  (repo)  [contains exact]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callers",
+      "persist",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "edge_line": 1,
+        "edge_column": 0,
+        "edge_kind": "contains",
+        "caller_name": "api",
+        "caller_kind": "module",
+        "caller_id": "00000000000000000000000000000153",
+        "file_path": "shop/api.py",
+        "repo": "repo",
+        "resolution": "exact"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "callees",
+      "persist"
+    ],
+    "exit": 0,
+    "stdout": "unknown    save                                shop/api.py:2  (unresolved)  (repo)  [calls ambiguous]\n",
+    "stderr": "0 precise callees; showing fuzzy name-match candidates (verify each against the code).\n"
+  },
+  {
+    "args": [
+      "callees",
+      "persist",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "edge_line": 2,
+        "edge_column": 0,
+        "edge_kind": "calls",
+        "callee_name": "save",
+        "callee_kind": "unknown",
+        "resolved": null,
+        "resolution": "ambiguous",
+        "file_path": "shop/api.py",
+        "repo": "repo"
+      }
+    ],
+    "stderr": "0 precise callees; showing fuzzy name-match candidates (verify each against the code).\n"
+  },
+  {
+    "args": [
+      "impact",
+      "persist"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No impacted symbols for 'persist'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "persist",
+      "--json"
+    ],
+    "exit": 1,
+    "json": {
+      "impacted": [],
+      "cycles": [],
+      "total": 0,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "def",
+      "no_such_symbol"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No definition found for 'no_such_symbol'.\n"
+  },
+  {
+    "args": [
+      "callers",
+      "no_such_symbol"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No callers found for 'no_such_symbol'.\n"
+  },
+  {
+    "args": [
+      "callers",
+      "no_such_symbol",
+      "--json"
+    ],
+    "exit": 1,
+    "json": [],
+    "stderr": "No callers found for 'no_such_symbol'.\n"
+  },
+  {
+    "args": [
+      "callees",
+      "no_such_symbol"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No callees found for 'no_such_symbol'.\n"
+  },
+  {
+    "args": [
+      "callees",
+      "no_such_symbol",
+      "--json"
+    ],
+    "exit": 1,
+    "json": [],
+    "stderr": "No callees found for 'no_such_symbol'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "no_such_symbol"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "No impacted symbols for 'no_such_symbol'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "no_such_symbol",
+      "--json"
+    ],
+    "exit": 1,
+    "json": {
+      "impacted": [],
+      "cycles": [],
+      "total": 0,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "def",
+      "refund_card",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [
+      {
+        "id": "00000000000000000000000000000176",
+        "file_id": "00000000000000000000000000000175",
+        "name": "refund_card",
+        "qualified_name": "refund_card",
+        "kind": "function",
+        "line_start": 4,
+        "line_end": 5,
+        "column_start": 0,
+        "column_end": 82,
+        "docstring": null,
+        "modifiers": "[]",
+        "file_path": "shop/payments.py",
+        "repo": "repo"
+      }
+    ],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "path",
+      "--from",
+      "cancel_order",
+      "--to",
+      "restock"
+    ],
+    "exit": 0,
+    "stdout": "path 1 (cancel_order -> restock, 2 hops):\n  shop/orders.py:9 cancel_order [exact]\n  shop/stock.py:1 release_stock [exact]\n  shop/stock.py:6 restock [exact]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "grep",
+      "refund_card",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "searched_files": 9,
+      "unreadable_files": 0,
+      "groups": [
+        {
+          "repo": "repo",
+          "path": "shop/orders.py",
+          "qualified_name": "OrderBook.cancel_order",
+          "kind": "method",
+          "incoming": 2,
+          "hits": [
+            {
+              "line": 12,
+              "column": 9,
+              "text": "        refund_card(order)"
+            }
+          ]
+        },
+        {
+          "repo": "repo",
+          "path": "shop/payments.py",
+          "qualified_name": "refund_card",
+          "kind": "function",
+          "incoming": 2,
+          "hits": [
+            {
+              "line": 4,
+              "column": 5,
+              "text": "def refund_card(order):"
+            }
+          ]
+        },
+        {
+          "repo": "repo",
+          "path": "shop/orders.py",
+          "qualified_name": null,
+          "kind": "file",
+          "incoming": 0,
+          "hits": [
+            {
+              "line": 1,
+              "column": 27,
+              "text": "from shop.payments import refund_card"
+            }
+          ]
+        }
+      ],
+      "dropped_hits": 0,
+      "dropped_groups": 0,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "deps",
+      "repo"
+    ],
+    "exit": 1,
+    "stdout": "=== repo depends on ===\n  (none)\n\n=== Dependents of repo ===\n  (none)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "deps",
+      "repo",
+      "--json"
+    ],
+    "exit": 1,
+    "json": {
+      "dependencies": [],
+      "dependents": []
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tree",
+      "repo"
+    ],
+    "exit": 0,
+    "stdout": "     112  loop\n      21  shop\n       4  web\n       2  shop/admin\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "map",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "repos": [
+        {
+          "repo": "repo",
+          "clusters": [
+            {
+              "path": "loop",
+              "files": 1,
+              "symbols": 112,
+              "edges": 222,
+              "hubs": [
+                {
+                  "qualified_name": "resolve",
+                  "path": "loop/ring.py",
+                  "incoming": 111
+                },
+                {
+                  "qualified_name": "step_000",
+                  "path": "loop/ring.py",
+                  "incoming": 2
+                },
+                {
+                  "qualified_name": "step_001",
+                  "path": "loop/ring.py",
+                  "incoming": 1
+                }
+              ],
+              "dropped_hubs": 108
+            },
+            {
+              "path": "shop",
+              "files": 6,
+              "symbols": 21,
+              "edges": 28,
+              "hubs": [
+                {
+                  "qualified_name": "format_amount",
+                  "path": "shop/mailer.py",
+                  "incoming": 2
+                },
+                {
+                  "qualified_name": "send_receipt",
+                  "path": "shop/mailer.py",
+                  "incoming": 2
+                },
+                {
+                  "qualified_name": "OrderBook.cancel_order",
+                  "path": "shop/orders.py",
+                  "incoming": 2
+                }
+              ],
+              "dropped_hubs": 15
+            },
+            {
+              "path": "web",
+              "files": 1,
+              "symbols": 4,
+              "edges": 4,
+              "hubs": [
+                {
+                  "qualified_name": "order-client.OrderClient",
+                  "path": "web/order-client.ts",
+                  "incoming": 1
+                },
+                {
+                  "qualified_name": "order-client.OrderClient.cancelOrder",
+                  "path": "web/order-client.ts",
+                  "incoming": 1
+                },
+                {
+                  "qualified_name": "order-client.OrderView",
+                  "path": "web/order-client.ts",
+                  "incoming": 1
+                }
+              ],
+              "dropped_hubs": 0
+            },
+            {
+              "path": "shop/admin",
+              "files": 1,
+              "symbols": 2,
+              "edges": 1,
+              "hubs": [
+                {
+                  "qualified_name": "admin_settings",
+                  "path": "shop/admin/config.py",
+                  "incoming": 1
+                }
+              ],
+              "dropped_hubs": 0
+            }
+          ],
+          "dropped_clusters": 0
+        }
+      ],
+      "hotspots": [
+        {
+          "repo": "repo",
+          "qualified_name": "resolve",
+          "path": "loop/ring.py",
+          "incoming": 111
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "step_000",
+          "path": "loop/ring.py",
+          "incoming": 2
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "format_amount",
+          "path": "shop/mailer.py",
+          "incoming": 2
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "send_receipt",
+          "path": "shop/mailer.py",
+          "incoming": 2
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "OrderBook.cancel_order",
+          "path": "shop/orders.py",
+          "incoming": 2
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "refund_card",
+          "path": "shop/payments.py",
+          "incoming": 2
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "release_stock",
+          "path": "shop/stock.py",
+          "incoming": 2
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "restock",
+          "path": "shop/stock.py",
+          "incoming": 2
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "step_001",
+          "path": "loop/ring.py",
+          "incoming": 1
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "step_002",
+          "path": "loop/ring.py",
+          "incoming": 1
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "step_003",
+          "path": "loop/ring.py",
+          "incoming": 1
+        },
+        {
+          "repo": "repo",
+          "qualified_name": "step_004",
+          "path": "loop/ring.py",
+          "incoming": 1
+        }
+      ],
+      "dropped_hotspots": 121
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "rationale",
+      "--json"
+    ],
+    "exit": 0,
+    "json": [],
+    "stderr": ""
+  },
+  {
+    "args": [
+      "viz",
+      "--symbol",
+      "cancel_order"
+    ],
+    "exit": 0,
+    "stdout": "graph LR\n    cancel_order(cancel_order)\n    handle_cancel(handle_cancel)\n    OrderBook[OrderBook]\n    pop[pop]\n    release_stock(release_stock)\n    refund_card(refund_card)\n\n    handle_cancel -->cancel_order\n    OrderBook -->cancel_order\n    cancel_order -->pop\n    cancel_order -->release_stock\n    cancel_order -->refund_card\n\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "blast"
+    ],
+    "exit": 0,
+    "stdout": "Blast radius\nBasis: worktree (HEAD)\n\nArea: repo\nChanged symbols:\n  audit_refund (shop/payments.py:12-13)\n  release_stock (shop/stock.py:1-3)\nDependents:\n  cancel_order (depth 0) shop/orders.py [exact]\n  handle_cancel (depth 1) shop/api.py [exact]\n\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "blast",
+      "--format",
+      "json"
+    ],
+    "exit": 0,
+    "json": {
+      "areas": [
+        {
+          "name": "repo",
+          "radius": [
+            {
+              "depends_on": [
+                "release_stock"
+              ],
+              "depends_on_ids": [
+                "000000000000000000000000000001a4"
+              ],
+              "depth": 0,
+              "file": "shop/orders.py",
+              "repo": "repo",
+              "resolution": "exact",
+              "symbol": "cancel_order",
+              "symbol_id": "00000000000000000000000000000169"
+            },
+            {
+              "depends_on": [
+                "cancel_order"
+              ],
+              "depends_on_ids": [
+                "00000000000000000000000000000169"
+              ],
+              "depth": 1,
+              "file": "shop/api.py",
+              "repo": "repo",
+              "resolution": "exact",
+              "symbol": "handle_cancel",
+              "symbol_id": "00000000000000000000000000000152"
+            }
+          ],
+          "seeds": [
+            {
+              "file_path": "shop/payments.py",
+              "hunks": [
+                {
+                  "end": 13,
+                  "start": 10
+                }
+              ],
+              "id": "0000000000000000000000000000019a",
+              "kind": "function",
+              "line_end": 13,
+              "line_start": 12,
+              "name": "audit_refund",
+              "qualified_name": "audit_refund",
+              "repo": "repo"
+            },
+            {
+              "file_path": "shop/stock.py",
+              "hunks": [
+                {
+                  "end": 3,
+                  "start": 3
+                }
+              ],
+              "id": "000000000000000000000000000001a4",
+              "kind": "function",
+              "line_end": 3,
+              "line_start": 1,
+              "name": "release_stock",
+              "qualified_name": "release_stock",
+              "repo": "repo"
+            }
+          ]
+        }
+      ],
+      "basis": {
+        "base": "HEAD",
+        "kind": "worktree"
+      },
+      "changed_files": [
+        {
+          "deleted": false,
+          "hunks": [
+            {
+              "count": 4,
+              "end": 13,
+              "header": "@@ -9,0 +10,4 @@ def save(payment, store):",
+              "start": 10
+            }
+          ],
+          "old_path": "shop/payments.py",
+          "path": "shop/payments.py",
+          "renamed": false,
+          "repo": "repo"
+        },
+        {
+          "deleted": false,
+          "hunks": [
+            {
+              "count": 1,
+              "end": 3,
+              "header": "@@ -3 +3 @@ def release_stock(order):",
+              "start": 3
+            }
+          ],
+          "old_path": "shop/stock.py",
+          "path": "shop/stock.py",
+          "renamed": false,
+          "repo": "repo"
+        }
+      ],
+      "cycles": {},
+      "deleted_files": [],
+      "radius": [
+        {
+          "depends_on": [
+            "release_stock"
+          ],
+          "depends_on_ids": [
+            "000000000000000000000000000001a4"
+          ],
+          "depth": 0,
+          "file": "shop/orders.py",
+          "repo": "repo",
+          "resolution": "exact",
+          "symbol": "cancel_order",
+          "symbol_id": "00000000000000000000000000000169"
+        },
+        {
+          "depends_on": [
+            "cancel_order"
+          ],
+          "depends_on_ids": [
+            "00000000000000000000000000000169"
+          ],
+          "depth": 1,
+          "file": "shop/api.py",
+          "repo": "repo",
+          "resolution": "exact",
+          "symbol": "handle_cancel",
+          "symbol_id": "00000000000000000000000000000152"
+        }
+      ],
+      "seeds": [
+        {
+          "file_path": "shop/payments.py",
+          "hunks": [
+            {
+              "end": 13,
+              "start": 10
+            }
+          ],
+          "id": "0000000000000000000000000000019a",
+          "kind": "function",
+          "line_end": 13,
+          "line_start": 12,
+          "name": "audit_refund",
+          "qualified_name": "audit_refund",
+          "repo": "repo"
+        },
+        {
+          "file_path": "shop/stock.py",
+          "hunks": [
+            {
+              "end": 3,
+              "start": 3
+            }
+          ],
+          "id": "000000000000000000000000000001a4",
+          "kind": "function",
+          "line_end": 3,
+          "line_start": 1,
+          "name": "release_stock",
+          "qualified_name": "release_stock",
+          "repo": "repo"
+        }
+      ],
+      "stale_graph": "",
+      "truncated": false,
+      "unindexed_files": []
+    },
+    "stderr": ""
+  }
+]

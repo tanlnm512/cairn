@@ -1,5 +1,5 @@
 /**
- * Compass/memory panel for the active file: one file-endpoint
+ * Memory panel for the active file: one file-endpoint
  * request per active-file change rendered into a dockable webview. The
  * shell's aggregate degradation verdict swaps data for a status note and
  * empty content renders the empty state — never an error surface.
@@ -15,7 +15,7 @@ import {
   type FilePanelPayload,
 } from "./compassModel";
 
-export interface CompassPanelHandle {
+export interface MemoryPanelHandle {
   /** Re-renders (and re-requests while served) on a shell state change. */
   onStates(states: ServerState[]): void;
 }
@@ -27,10 +27,10 @@ function resolveRelativePath(uri: vscode.Uri): string | null {
   return vscode.workspace.asRelativePath(uri, false).replace(/\\/g, "/");
 }
 
-export function registerCompassPanel(
+export function registerMemoryPanel(
   context: vscode.ExtensionContext,
   manager: ServerManager,
-): CompassPanelHandle {
+): MemoryPanelHandle {
   let panel: vscode.WebviewPanel | null = null;
   let activePath: string | null = null;
   let payload: FilePanelPayload | null = null;
@@ -38,8 +38,8 @@ export function registerCompassPanel(
   const ensurePanel = (): vscode.WebviewPanel => {
     if (panel) return panel;
     const created = vscode.window.createWebviewPanel(
-      "cairnCompass",
-      "cairn compass",
+      "cairnMemory",
+      "cairn memory",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: false },
     );

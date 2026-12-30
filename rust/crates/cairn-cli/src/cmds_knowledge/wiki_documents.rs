@@ -1,16 +1,12 @@
-//! `cairn wiki` document-page commands: import, show, remove, and the
-//! document part of status.
+//! `cairn wiki` document-page commands: import, show and remove.
 
 use std::collections::HashMap;
 use std::process::ExitCode;
 
-use super::helpers::{
-    cli_err, knowledge_bundle, knowledge_path_arg, open_db_read_only, open_db_writable,
-};
+use super::helpers::{cli_err, knowledge_bundle, knowledge_path_arg, open_db_writable};
 use crate::cli_paths::db_path;
 use cairn_query::tools_documents::import::{self, FileOutcome, ImportRequest, OutcomeKind};
 use cairn_query::tools_documents::read::{ReadError, contents_block, read_document};
-use cairn_query::tools_km::Bundle;
 use std::path::PathBuf;
 
 /// The typed import stores knowledge documents; every other import outcome is a page.
@@ -268,17 +264,4 @@ pub(super) fn wiki_remove(page_id: &str, db: Option<&str>, knowledge: Option<&st
         }
         Err(e) => cli_err(&e.0),
     }
-}
-
-/// The document line of `cairn wiki status`, printed after the existing report
-/// whenever a document page and a readable store exist (FR-020).
-pub(super) fn document_status_line(bundle: &Bundle) -> Option<String> {
-    let conn = open_db_read_only(&db_path(None)).ok()?;
-    let status = import::document_status(&conn, bundle).ok()?;
-    (status.pages > 0).then(|| {
-        format!(
-            "Document pages: {}  passages={}  awaiting-embedding={}  imported-as-written={}",
-            status.pages, status.passages, status.awaiting, status.as_written
-        )
-    })
 }

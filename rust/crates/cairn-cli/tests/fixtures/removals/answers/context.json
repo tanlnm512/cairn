@@ -1,0 +1,56 @@
+[
+  {
+    "args": [
+      "context",
+      "shop/payments.py"
+    ],
+    "exit": 0,
+    "stdout": "Context for shop/payments.py:\n  inferred module: shop/payments.py\n\n# Compass: Promotion recorded here\nCard refunds are paid by `refund_card`.\n\n# Memory: Path: an order is cancelled\n  Path: an order is cancelled\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "context",
+      "shop/stock.py"
+    ],
+    "exit": 0,
+    "stdout": "Context for shop/stock.py:\n  inferred module: shop/stock.py\n\n# Wiki: Path: stock comes back\nAccepted explore path for: stock comes back\nEntry: release_stock\n\n1. `release_stock` in `shop/stock.py`\n...\n\n# Memory: Restock counts twice\n  Restock counts twice\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "context",
+      "shop/orders.py"
+    ],
+    "exit": 1,
+    "stdout": "Context for shop/orders.py:\n  inferred module: shop/orders.py\n(no compass, wiki, or memory context found)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "context",
+      "shop/mailer.py"
+    ],
+    "exit": 1,
+    "stdout": "Context for shop/mailer.py:\n  inferred module: shop/mailer.py\n(no compass, wiki, or memory context found)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "context",
+      "shop/admin/config.py"
+    ],
+    "exit": 1,
+    "stdout": "Context for shop/admin/config.py:\n  inferred module: shop/admin/config.py\n(no compass, wiki, or memory context found)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "context",
+      "no/such.py"
+    ],
+    "exit": 1,
+    "stdout": "Context for no/such.py:\n  inferred module: no/such.py\n(no compass, wiki, or memory context found)\n",
+    "stderr": ""
+  }
+]

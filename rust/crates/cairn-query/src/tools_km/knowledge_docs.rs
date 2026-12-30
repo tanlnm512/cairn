@@ -5,7 +5,7 @@ use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
 use super::bundle::{Bundle, resolve_lenient};
-use super::concept::{Concept, str_list_yaml, str_of};
+use super::concept::{Concept, str_list_yaml};
 use super::entries::keep_accepted_links;
 use super::memory::set_ext;
 use super::util::{
@@ -196,9 +196,9 @@ pub fn add_document_with_slug(
     {
         extensions.push((
             "relates_to".into(),
-            Yaml::Array(crate::tasks::normalize_relationships(Some(&Yaml::Array(
-                relationships.to_vec(),
-            )))),
+            Yaml::Array(crate::tools_km::normalize_relationships(Some(
+                &Yaml::Array(relationships.to_vec()),
+            ))),
         ));
     }
     if let Some(verified) = verified_refs.filter(|refs| !refs.is_empty()) {
@@ -312,7 +312,7 @@ pub fn delete_doc_vectors(conn: &Connection, doc_id: &str) -> Result<(), ToolErr
     Ok(())
 }
 
-/// Delete a document's vectors, file, and orphaned doc-link tasks without committing.
+/// Delete a document's vectors and file without committing.
 pub fn delete_document(
     bundle: &Bundle,
     doc_id: &str,
@@ -339,59 +339,6 @@ pub fn delete_document(
     }
     if unlink {
         std::fs::remove_file(&file_path).map_err(|e| ToolError(e.to_string()))?;
-        drop_doc_link_tasks_for_member(bundle, &rel_id)?;
     }
     Ok(true)
-}
-
-/// Mark pending doc-link tasks naming `member_id` dropped and remove their claim markers, under the bundle lock.
-pub(super) fn drop_doc_link_tasks_for_member(
-    bundle: &Bundle,
-    member_id: &str,
-) -> Result<(), ToolError> {
-    let _guard = bundle.lock()?;
-    for cid in bundle.list_concepts(Some("_tasks/")) {
-        if cid.ends_with(".result") {
-            continue;
-        }
-        let Ok(mut concept) = bundle.read_concept(&cid) else {
-            continue;
-        };
-        if concept.type_ != "Task"
-            || !concept
-                .ext_str("task_kind")
-                .unwrap_or("")
-                .starts_with("doc-link")
-        {
-            continue;
-        }
-        let status = concept
-            .status
-            .clone()
-            .unwrap_or_else(|| concept.ext_str("status").unwrap_or("pending").to_string());
-        if status != "pending" && status != "in-progress" {
-            continue;
-        }
-        let has_member = match concept.ext("facts") {
-            Some(Yaml::Hash(facts)) => match facts.get(&ys("members")) {
-                Some(Yaml::Array(items)) => items.iter().any(|item| {
-                    str_of(Some(item)).is_some_and(|m| normalize_doc_id(bundle, &m) == member_id)
-                }),
-                _ => false,
-            },
-            _ => false,
-        };
-        if !has_member {
-            continue;
-        }
-        concept.status = Some("dropped".to_string());
-        concept.extensions.retain(|(k, _)| k != "status");
-        concept.concept_id = cid.clone();
-        let _ = bundle.write_concept(&mut concept);
-        if let Some(task_id) = cid.rsplit('/').next() {
-            let marker = bundle.root.join(format!("_tasks/{task_id}.claim"));
-            let _ = std::fs::remove_file(marker);
-        }
-    }
-    Ok(())
 }

@@ -109,7 +109,7 @@
         <rect x="264" y="254" width="32" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="280" y="263" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">STEP</text>
         <text x="344" y="284" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Docs</text>
-        <text x="344" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">passages · knowledge · pages</text>
+        <text x="344" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">passages · knowledge</text>
 
         <!-- node: Memory layer (step) -->
         <rect x="464" y="248" width="176" height="64" rx="6" fill="#f5f5f5"/>

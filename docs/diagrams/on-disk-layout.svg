@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="on-disk-layout-title on-disk-layout-desc" id="on-disk-layout-root">
         <title id="on-disk-layout-title">Where cairn keeps its state</title>
-        <desc id="on-disk-layout-desc">Nested diagram of cairn's on-disk state: ~/.cairn holds a per-workspace store directory containing the .kg SQLite store, the build lock, and the .knowledge bundle with its compass, wiki, memory, and task directories.</desc>
+        <desc id="on-disk-layout-desc">Nested diagram of cairn's on-disk state: ~/.cairn holds a per-workspace store directory containing the .kg SQLite store, the build lock, and the .knowledge bundle with its knowledge, imported-document and memory directories.</desc>
   <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #on-disk-layout-root { --color-paper:   #f5f5f5;
@@ -53,20 +53,17 @@
 
         <!-- Bundle children -->
         <rect x="120" y="256" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
-        <text x="136" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">compass/</text>
-        <text x="452" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">module guides</text>
+        <text x="136" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">knowledge/</text>
+        <text x="452" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">business documents</text>
 
         <rect x="492" y="256" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
-        <text x="508" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">wiki/pages/</text>
-        <text x="824" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">promoted pages</text>
+        <text x="508" y="287" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">wiki/documents/</text>
+        <text x="824" y="287" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">imported documents</text>
 
-        <rect x="120" y="344" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
+        <rect x="120" y="344" width="720" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
         <text x="136" y="375" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">memory/</text>
-        <text x="452" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">raw · drafts · tribal · archived</text>
+        <text x="824" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">raw · drafts · tribal · archived</text>
 
-        <rect x="492" y="344" width="348" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="0.8"/>
-        <text x="508" y="375" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace">_tasks/</text>
-        <text x="824" y="375" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">task queue</text>
 
         <!-- Annotation: near ROOT, above the outer ring -->
         <text x="920" y="52" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', serif" text-anchor="end">CAIRN_HOME moves the whole tree.</text>

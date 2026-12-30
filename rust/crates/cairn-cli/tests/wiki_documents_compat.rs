@@ -10,11 +10,11 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use cairn_daemon::tools::{ToolCtx, dispatch};
-use common::{DocFixture, Run, run_cairn};
+use common::DocFixture;
 use serde_json::json;
 use tower::ServiceExt;
 
-/// The repository source the build indexes, so the wiki plan has code pages.
+/// The repository source the build indexes.
 const REPO_SOURCE: &str = "def entry():\n    helper()\n\n\ndef helper():\n    return 1\n";
 
 /// Build the fixture workspace's `repo` directory into its store.
@@ -64,24 +64,9 @@ fn docs_hits(fx: &DocFixture, env: &[(&str, &str)], query: &str) -> Vec<[String;
         .collect()
 }
 
-/// Run a wiki command that takes `--knowledge` but no `--db` (retry, export,
-/// enrich); the store still resolves through `CAIRN_DB`.
-fn wiki_knowledge_only(fx: &DocFixture, args: &[&str]) -> Run {
-    let mut all = args.to_vec();
-    all.extend_from_slice(&["--knowledge", fx.knowledge.as_str()]);
-    run_cairn(
-        &fx.home,
-        Some(&fx.ws),
-        &[("CAIRN_DB", fx.db.as_str())],
-        &all,
-        None,
-    )
-}
-
 #[test]
-fn wiki_commands_neither_list_nor_change_document_pages() {
-    let fx = DocFixture::new("compat-wiki-cmds");
-    build_repo(&fx);
+fn import_again_beside_a_leftover_wiki_page_leaves_document_pages_unchanged() {
+    let fx = DocFixture::new("compat-leftover-page");
     fx.write("alpha.md", b"# Alpha\n\nalpha document body\n");
     fx.write("beta.md", b"# Beta\n\nbeta document body\n");
     let docs = fx.docs.to_str().expect("docs");
@@ -93,67 +78,7 @@ fn wiki_commands_neither_list_nor_change_document_pages() {
     let beta_before = std::fs::read(&beta).expect("beta page");
     seed_generated_page(&fx.knowledge_path(), "yarl", "overview");
 
-    let run = fx.status();
-    assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("Wiki pages: 1"), "{}", run.stdout);
-    assert!(run.stdout.contains("promoted=1"), "{}", run.stdout);
-    assert!(run.stdout.contains("Document pages: 2"), "{}", run.stdout);
-    assert!(!run.stdout.contains("  wiki/documents/"), "{}", run.stdout);
-
-    let export_dir = fx.ws.join("export-out");
-    let run = wiki_knowledge_only(
-        &fx,
-        &[
-            "wiki",
-            "export",
-            "--dir",
-            export_dir.to_str().expect("utf8 export dir"),
-            "--force",
-        ],
-    );
-    assert!(run.ok(), "{}", run.report());
-    assert_eq!(
-        run.stdout.trim(),
-        format!("Exported 1 page(s) to {}", export_dir.display())
-    );
-    let exported = std::fs::read_dir(export_dir.join("yarl")).expect("exported dir");
-    assert_eq!(exported.count(), 1, "the generated page alone is exported");
-    assert!(!export_dir.join("wiki").exists(), "{}", run.stdout);
-
-    let run = wiki_knowledge_only(&fx, &["wiki", "retry"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("Nothing to retry: no failed wiki pages."),
-        "{}",
-        run.stdout
-    );
-    assert!(!run.stdout.contains("wiki/documents"), "{}", run.stdout);
-
-    let run = wiki_knowledge_only(&fx, &["wiki", "enrich", "--all"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("yarl/overview"), "{}", run.stdout);
-    assert!(!run.stdout.contains("wiki/documents"), "{}", run.stdout);
-    let tasks = std::fs::read_dir(fx.knowledge_path().join("_tasks")).expect("tasks dir");
-    for task in tasks.flatten() {
-        let text = std::fs::read_to_string(task.path()).expect("task file");
-        assert!(!text.contains("wiki/documents"), "{}", text);
-    }
-
-    let run = fx.wiki(&[], &["wiki", "generate", "--dry-run"]);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout.contains("(dry-run; not written)"),
-        "{}",
-        run.stdout
-    );
-    assert!(
-        run.stdout
-            .contains("Dry-run: examined 1 wiki concept(s); wrote nothing."),
-        "{}",
-        run.stdout
-    );
-    assert!(!run.stdout.contains("wiki/documents"), "{}", run.stdout);
+    assert_eq!(fx.document_pages().pages, 2);
 
     assert_eq!(std::fs::read(&alpha).expect("alpha page"), alpha_before);
     assert_eq!(std::fs::read(&beta).expect("beta page"), beta_before);
@@ -219,14 +144,12 @@ fn knowledge_commands_neither_list_nor_change_document_pages() {
         "{}",
         run.stdout
     );
-    let run = fx.status();
-    assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("Document pages: 1"), "{}", run.stdout);
-    assert!(run.stdout.contains("passages=1"), "{}", run.stdout);
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages), (1, 1));
 }
 
 #[test]
-fn document_pages_pass_validate_are_never_stale_and_count_as_wiki() {
+fn document_pages_pass_validate_are_never_stale_and_are_counted_by_status() {
     let fx = DocFixture::new("compat-validate");
     build_repo(&fx);
     fx.write(
@@ -274,12 +197,9 @@ fn document_pages_pass_validate_are_never_stale_and_count_as_wiki() {
         assert!(!text.contains("stale: true"), "{page}: {text}");
     }
 
-    let run = fx.run(
-        &[],
-        &["status", "--db", &fx.db, "--knowledge", &fx.knowledge],
-    );
+    let run = fx.status();
     assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("2 articles"), "{}", run.stdout);
+    assert!(run.has_documents_row(2), "{}", run.stdout);
 }
 
 #[test]
@@ -295,7 +215,7 @@ fn references_document_the_commands_tools_and_change_log() {
     for tool in ["`search`", "`wiki_read`"] {
         assert!(mcp_tools.contains(tool), "{tool} missing");
     }
-    assert!(mcp_tools.contains("19 tools"), "the tool count is stale");
+    assert!(mcp_tools.contains("18 tools"), "the tool count is stale");
     let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).expect("changelog");
     assert!(
         changelog.contains("`cairn wiki import PATH` brings documents into the wiki"),
@@ -417,17 +337,7 @@ fn commands_in_a_workspace_without_documents_read_as_before() {
     let env = [("CAIRN_KNOWLEDGE", fx.knowledge.as_str())];
 
     let answer = fx.search_docs(&[], "permeate", &[]);
-    let ids: Vec<&str> = answer
-        .hits()
-        .iter()
-        .filter_map(|hit| hit["id"].as_str())
-        .collect();
-    assert_eq!(
-        ids,
-        ["wiki:wiki/pages/yarl/overview"],
-        "{}",
-        answer.run.stdout
-    );
+    assert!(answer.passages("id").is_empty(), "{}", answer.run.stdout);
     assert!(
         answer
             .notes()
@@ -441,8 +351,7 @@ fn commands_in_a_workspace_without_documents_read_as_before() {
 
     let run = fx.status();
     assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("Wiki pages: 1"), "{}", run.stdout);
-    assert!(!run.stdout.contains("Document pages"), "{}", run.stdout);
+    assert!(run.has_documents_row(0), "{}", run.stdout);
 
     let hits = docs_hits(&fx, &env, "ledgerline");
     assert!(

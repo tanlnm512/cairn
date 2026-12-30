@@ -171,17 +171,14 @@ fn only_inferred_callers_exit_zero_with_section() {
         format!("sql.ts:3  class SqlRepo  (repo)  [contains exact]\n\n{callers_section}")
     );
 
-    for mode in ["--strict", "--fuzzy"] {
-        let impact = ask(&project, &["impact", "sql.SqlRepo.save", mode]);
-        assert!(impact.ok(), "{mode}: {}", impact.report());
-        assert_eq!(split_section(&impact).1, impact_section, "{mode}");
-        let callers = ask(&project, &["callers", "sql.SqlRepo.save", mode]);
-        assert!(callers.ok(), "{mode}: {}", callers.report());
-        assert_eq!(split_section(&callers).1, callers_section, "{mode}");
-
-        let unused = ask(&project, &["impact", "sql.SqlRepo.purge", mode]);
-        assert_eq!(unused.code, Some(1), "{mode}: {}", unused.report());
-    }
+    let impact = ask(&project, &["impact", "sql.SqlRepo.save", "--strict"]);
+    assert!(impact.ok(), "{}", impact.report());
+    assert_eq!(split_section(&impact).1, impact_section);
+    let callers = ask(&project, &["callers", "sql.SqlRepo.save", "--strict"]);
+    assert!(callers.ok(), "{}", callers.report());
+    assert_eq!(split_section(&callers).1, callers_section);
+    let unused = ask(&project, &["impact", "sql.SqlRepo.purge", "--strict"]);
+    assert_eq!(unused.code, Some(1), "{}", unused.report());
 
     let unused = ask(&project, &["impact", "sql.SqlRepo.purge"]);
     assert_eq!(unused.code, Some(1), "{}", unused.report());
@@ -451,33 +448,4 @@ fn impact_over_symbol_cap_says_at_least() {
     );
     let rows = section.lines().filter(|l| l.starts_with("  depth "));
     assert_eq!(rows.count(), 20);
-}
-
-#[test]
-fn guarded_impact_keeps_the_inferred_section() {
-    let project = built(
-        "output-guard",
-        &[
-            ("contracts.ts", CONTRACTS),
-            (
-                "sql.ts",
-                "import { OrderRepo } from './contracts';\n\
-                 export class SqlRepo implements OrderRepo {\n\
-                 \x20 save(): void { this.retry(); }\n\
-                 \x20 retry(): void { this.save(); }\n\
-                 }\n",
-            ),
-            ("service.ts", &callers_through("OrderRepo", "save", 1)),
-        ],
-    );
-    let guarded = ["impact", "sql.SqlRepo.save", "--guard", "--threshold", "0"];
-    let run = ask(&project, &guarded);
-    assert!(run.ok(), "{}", run.report());
-    let (precise, section) = split_section(&run);
-    assert!(precise.starts_with("Warning: "), "{precise}");
-    assert!(section.contains("depth 0  call001"), "{section}");
-
-    let answer = ask_json(&project, &guarded);
-    assert_eq!(answer["guard"]["collision"], true);
-    assert_eq!(answer["inferred"]["total"], 1);
 }

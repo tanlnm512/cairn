@@ -658,53 +658,24 @@ fn an_empty_full_build_never_replaces_a_populated_store() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A changed graph flags the dataflow index stale when it holds rows; a
-/// filtered rebuild does the same through its clear.
 #[test]
-fn reindex_and_filtered_rebuild_flag_dataflow_stale() {
+fn reindex_flags_the_closure_stale() {
     let (dir, db) = built_workspace("stale-markers");
     let mut conn = open_initialized(&db).expect("open store");
-    conn.execute(
-        "INSERT INTO dataflow (symbol, repo, updated) VALUES ('alpha', 'r', 't')",
-        [],
-    )
-    .expect("seed dataflow");
-    let repo: String = conn
-        .query_row("SELECT repo_id FROM files LIMIT 1", [], |r| r.get(0))
-        .expect("repo");
     write(&dir.join("a.py"), A_PY_EDITED);
     let result = reindex_paths(&mut conn, &ws(&dir), &[path_of(&dir.join("a.py"))]);
     assert!(
         result.errors.is_empty() && result.fatal.is_empty(),
         "{result:?}"
     );
-    let marker = |key: &str| -> Option<String> {
-        conn.query_row(
-            "SELECT value FROM closure_state WHERE key = ?1",
-            [key],
+    let stale: String = conn
+        .query_row(
+            "SELECT value FROM closure_state WHERE key = 'stale'",
+            [],
             |r| r.get(0),
         )
-        .ok()
-    };
-    assert_eq!(marker("stale").as_deref(), Some("1"));
-    assert_eq!(
-        marker("dataflow_stale").as_deref(),
-        Some("1"),
-        "dataflow holds rows"
-    );
-
-    conn.execute("DELETE FROM closure_state", [])
-        .expect("reset markers");
-    conn.close().expect("close");
-    build_graph(&ws(&dir), db.to_str().expect("db"), Some(&repo), Some(1)).expect("filtered build");
-    assert_eq!(
-        scalar(
-            &db,
-            "SELECT COUNT(*) FROM closure_state WHERE key = 'dataflow_stale' AND value = '1'"
-        ),
-        1,
-        "clear_repo flags the dataflow index too"
-    );
+        .expect("stale marker");
+    assert_eq!(stale, "1");
     let _ = fs::remove_dir_all(&dir);
 }
 

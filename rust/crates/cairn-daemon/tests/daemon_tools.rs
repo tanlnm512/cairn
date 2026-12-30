@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 mod common;
 
 /// The registered surface, in catalog order.
-const EXPECTED_TOOLS: [&str; 19] = [
+const EXPECTED_TOOLS: [&str; 18] = [
     "explore",
     "find_definition",
     "get_callers",
@@ -26,7 +26,6 @@ const EXPECTED_TOOLS: [&str; 19] = [
     "knowledge_add",
     "knowledge_status",
     "trace_workflow",
-    "get_compass",
     "generate_flow",
     "wiki_read",
     "search",
@@ -121,7 +120,6 @@ async fn keyless_daemon_serves_tools_and_healthz() {
             "trace_flow",
             json!({"story": "# Search symbols\nI want to search symbols by pattern.\nAC1: wildcard patterns match"}),
         ),
-        ("get_compass", json!({"module": "cairn-daemon"})),
     ] {
         let message = client.call_tool(tool, args);
         let result = &message["result"];

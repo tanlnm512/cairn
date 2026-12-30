@@ -14,10 +14,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cairn_query::search::{RawRequest, SearchResponse, Tuning, run_with};
-use cairn_query::tools_federation::registered_stores;
 use cairn_query::tools_km::Bundle;
 use cairn_query::tools_search::{EffectiveBackend, HASH_MODEL, SemanticEnv, semantic_env};
-use cairn_store::paths::resolve_path;
+use cairn_store::paths::{cairn_home, resolve_path, try_load_registry};
 use clap::Parser;
 use rusqlite::Connection;
 
@@ -416,24 +415,31 @@ fn fixture_run(args: &Args, scratch: &Path) -> Result<u8, Halt> {
     Ok(1)
 }
 
+fn registered_store_home(workspace: &Path) -> Result<PathBuf, String> {
+    let key = try_load_registry()?
+        .into_iter()
+        .find(|(registered, _)| resolve_path(Path::new(registered)) == workspace)
+        .map(|(_, key)| key);
+    cairn_home()
+        .zip(key)
+        .map(|(home, key)| home.join(key))
+        .ok_or_else(|| {
+            format!(
+                "{} is not a registered workspace; run `cairn build` there first",
+                workspace.display()
+            )
+        })
+}
+
 fn repo_run(args: &Args, repo: &Path) -> Result<u8, Halt> {
     let queries = args
         .queries
         .clone()
         .unwrap_or_else(|| corpus_root().join("cairn-queries.json"));
     let set = corpus::load(&queries)?;
-    let workspace = resolve_path(repo);
-    let store = registered_stores()
-        .into_iter()
-        .find(|store| resolve_path(Path::new(&store.workspace)) == workspace)
-        .ok_or_else(|| {
-            format!(
-                "{} is not a registered workspace; run `cairn build` there first",
-                workspace.display()
-            )
-        })?;
-    let conn = open(&store.db)?;
-    let bundle = Bundle::new(store.home.join(".knowledge"));
+    let home = registered_store_home(&resolve_path(repo))?;
+    let conn = open(&home.join(".kg"))?;
+    let bundle = Bundle::new(home.join(".knowledge"));
     let env = semantic_env();
     let report = measure(&conn, &bundle, &env, &set, Strictness::Lenient)?;
     print_report(&set, &report);

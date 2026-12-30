@@ -48,8 +48,7 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         PathBuf::from,
     );
     let bundle = cairn_query::tools_km::Bundle::new(&knowledge_path);
-    let compass_n = bundle.list_concepts(Some("compass/")).len();
-    let wiki_n = bundle.list_concepts(Some("wiki/")).len();
+    let document_n = bundle.list_concepts(Some("wiki/documents/")).len();
 
     display::kv(
         "graph",
@@ -60,8 +59,7 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
             crate::cmds_core::fmt_int(stats.edges),
         ),
     );
-    display::kv("compass", &format!("{compass_n} files"));
-    display::kv("wiki", &format!("{wiki_n} articles"));
+    display::kv("documents", &format!("{document_n} pages"));
     for tier in cairn_query::tools_km::TIERS {
         let mems = cairn_query::tools_km::list_memories(&bundle, Some(tier), None);
         let avg = if mems.is_empty() {

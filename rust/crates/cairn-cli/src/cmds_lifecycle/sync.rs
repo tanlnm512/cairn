@@ -69,8 +69,7 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
     }
     let mut errors = result.errors.clone();
     if result.reindexed > 0 || result.deleted > 0 {
-        // An absent closure stays absent (prestate rule); the dataflow and
-        // scip-overlay legs keep their prestate.
+        // An absent closure stays absent (prestate rule), and the scip overlay keeps its own.
         if closure_built
             && let Err(e) = cairn_build::closure::build_transitive_closure(&mut conn, 4)
         {

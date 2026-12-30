@@ -483,10 +483,6 @@ fn session(project: &Project, source: &Source) -> Vec<(&'static str, Option<i32>
         "--mode",
     ];
     command("semantic search", &[&semantic[..], &["semantic"]].concat());
-    command(
-        "pack",
-        &["pack", "--task", "delete article", "--budget", "2000"],
-    );
     let service = Service::start(project, &env);
     let explored = call(
         &mut service.agent(),

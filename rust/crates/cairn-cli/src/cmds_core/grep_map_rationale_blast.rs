@@ -337,7 +337,7 @@ pub(super) fn blast(args: BlastArgs) -> ExitCode {
         &mut conn,
         &workspace_str,
         args.base.as_deref(),
-        args.fuzzy,
+        false,
         500,
         &mut refresh_fn,
     ) {

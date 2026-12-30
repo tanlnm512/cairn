@@ -1,6 +1,5 @@
 //! Core subcommand and argument definitions.
 
-use crate::pack;
 use cairn_query::tools_repo::{
     CLI_DEFAULT_CLUSTER_CAP, CLI_DEFAULT_HOTSPOT_CAP, CLI_DEFAULT_HUB_CAP,
 };
@@ -32,7 +31,7 @@ pub enum CoreCommand {
     /// Find where a SYMBOL is defined.
     #[command(name = "def")]
     Def(DefArgs),
-    /// Find callers of SYMBOL; precise by default, --fuzzy adds noisier name-matched sites.
+    /// Find callers of SYMBOL; precise by default.
     Callers(CallersArgs),
     /// Search code, documents and memories as one ranked list.
     Search(SearchArgs),
@@ -50,36 +49,19 @@ pub enum CoreCommand {
     Map(MapArgs),
     /// Directory/package structure of REPO with symbol counts.
     Tree(TreeArgs),
-    /// Build a deterministic, token-budgeted context pack for a task.
-    Pack(pack::PackArgs),
     /// Print shortest structural paths between two symbols.
     #[command(name = "path")]
     Path(PathArgs),
-    /// Load relevant context (compass + memory + wiki) for a file.
+    /// Load linked knowledge and memory for a file.
     Context(ContextArgs),
     /// Map a user story to its flow: entry candidates, numbered steps, diagram, criteria gaps.
     Story(StoryArgs),
     /// Show reverse dependents for symbols touched by a git diff.
     Blast(BlastArgs),
-    /// Precomputed dataflow index for public symbols.
-    Dataflow {
-        #[command(subcommand)]
-        command: DataflowCommand,
-    },
     /// Print rationale comments (NOTE/WHY/HACK), ordered by file and line.
     Rationale(RationaleArgs),
-    /// Review-context pack and review-loop hooks for a change.
-    Review(ReviewArgs),
     /// Generate visual diagrams from the graph.
     Viz(VizArgs),
-}
-
-#[derive(Subcommand)]
-pub enum DataflowCommand {
-    /// Build the dataflow index.
-    Build(DataflowBuildArgs),
-    /// Look up a symbol's dataflow facts.
-    Lookup(DataflowLookupArgs),
 }
 
 #[derive(clap::Args)]
@@ -236,11 +218,8 @@ pub struct CallersArgs {
     /// Emit JSON.
     #[arg(long = "json")]
     pub as_json: bool,
-    /// Also match unresolved edges by name.
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
     /// Leave out edges pinned on name uniqueness alone.
-    #[arg(long = "strict", conflicts_with = "fuzzy")]
+    #[arg(long = "strict")]
     pub strict: bool,
     /// Reindex drifted files before answering.
     #[arg(long = "refresh", conflicts_with = "no_refresh")]
@@ -259,13 +238,10 @@ pub struct SearchArgs {
     #[arg(long = "mode", default_value = "hybrid",
           value_parser = ["hybrid", "semantic", "keyword"])]
     pub mode: String,
-    /// Layers searched: code, docs (passages, knowledge documents, generated pages), memory or all.
+    /// Layers searched: code, docs (imported document passages and knowledge documents), memory or all.
     #[arg(long = "scope", default_value = "all",
           value_parser = ["code", "docs", "memory", "all"])]
     pub scope: String,
-    /// Search the code of every registered workspace store (with --scope code).
-    #[arg(long = "all-stores")]
-    pub all_stores: bool,
     /// Max hits in the whole list (1-1000).
     #[arg(long = "limit", default_value_t = 20, allow_negative_numbers = true,
           value_parser = clap::value_parser!(i64).range(1..=1000))]
@@ -321,9 +297,6 @@ pub struct CalleesArgs {
     /// Emit JSON.
     #[arg(long = "json")]
     pub as_json: bool,
-    /// Also include unresolved outgoing calls (named-only).
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
     /// Reindex drifted files before answering.
     #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
@@ -351,21 +324,12 @@ pub struct ImpactArgs {
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
     pub no_refresh: bool,
-    /// Also traverse unresolved name-only edges.
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
     /// Leave out edges pinned on name uniqueness alone.
-    #[arg(long = "strict", conflicts_with = "fuzzy")]
+    #[arg(long = "strict")]
     pub strict: bool,
     /// List test symbols among the impacted (hidden by default).
     #[arg(long = "include-tests")]
     pub include_tests: bool,
-    /// Flag cycle-carrying results above --threshold as name collisions and fall back to the dataflow index.
-    #[arg(long = "guard")]
-    pub guard: bool,
-    /// Impacted-symbol count above which --guard treats a cycle-carrying result as a collision.
-    #[arg(long = "threshold", default_value_t = 100, requires = "guard")]
-    pub threshold: usize,
 }
 
 #[derive(clap::Args)]
@@ -412,9 +376,6 @@ pub struct PathArgs {
     /// Destination pattern: substring of a symbol or qualified name.
     #[arg(long = "to")]
     pub to_pattern: String,
-    /// Also traverse ambiguous and unresolved edges.
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
     /// Edge budget between endpoints (default: closure depth).
     #[arg(long = "max-depth")]
     pub max_depth: Option<i64>,
@@ -534,9 +495,6 @@ pub struct BlastArgs {
     /// Output format.
     #[arg(long = "format", default_value = "text")]
     pub output_format: BlastFormat,
-    /// Also traverse unresolved name-only edges.
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
     /// Reindex drifted files before diffing.
     #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
@@ -611,78 +569,6 @@ pub struct ContextArgs {
     /// Answer from the current graph without reindexing.
     #[arg(long = "no-refresh")]
     pub no_refresh: bool,
-}
-
-/// The review `--format` choices (click.Choice parity).
-#[derive(Clone, Copy, Debug, clap::ValueEnum)]
-pub enum ReviewFormat {
-    Text,
-    Markdown,
-}
-
-impl ReviewFormat {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Text => "text",
-            Self::Markdown => "markdown",
-        }
-    }
-}
-
-#[derive(clap::Args)]
-pub struct ReviewArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Build the review pack for the diff against this ref's merge base.
-    #[arg(long = "base")]
-    pub base: Option<String>,
-    /// Check the diff against recorded mistake and pattern memories.
-    #[arg(long = "pre-submit")]
-    pub pre_submit: bool,
-    /// Record a resolved review-comment event JSON as a memory (uses none of the diff flags).
-    #[arg(
-        long = "capture-event",
-        conflicts_with_all = ["output_format", "fuzzy", "refresh", "no_refresh"]
-    )]
-    pub capture_event: Option<String>,
-    /// With --pre-submit, exit non-zero when a mistake or pattern matches the diff.
-    #[arg(long = "gate")]
-    pub gate: bool,
-    /// Pack rendering format.
-    #[arg(long = "format", default_value = "text")]
-    pub output_format: ReviewFormat,
-    /// Also traverse unresolved name-only edges.
-    #[arg(long = "fuzzy", default_value_t = false)]
-    pub fuzzy: bool,
-    /// Reindex drifted files before diffing.
-    #[arg(long = "refresh", conflicts_with = "no_refresh")]
-    pub refresh: bool,
-    /// Diff against the current graph without reindexing.
-    #[arg(long = "no-refresh")]
-    pub no_refresh: bool,
-}
-
-#[derive(clap::Args)]
-pub struct DataflowBuildArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Cap on public symbols indexed per run (default: CAIRN_DATAFLOW_MAX_SYMBOLS, else 2000).
-    #[arg(long = "max-symbols", allow_negative_numbers = true)]
-    pub max_symbols: Option<i64>,
-}
-
-#[derive(clap::Args)]
-pub struct DataflowLookupArgs {
-    /// Symbol to look up.
-    pub symbol: String,
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Emit JSON.
-    #[arg(long = "json")]
-    pub as_json: bool,
 }
 
 #[derive(clap::Args)]

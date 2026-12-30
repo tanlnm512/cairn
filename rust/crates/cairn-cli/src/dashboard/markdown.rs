@@ -55,25 +55,13 @@ fn next_inline_token(text: &str) -> Option<(InlineToken<'_>, usize, usize)> {
 
 /// Inline pass over escaped text: code spans, allowlisted links, handler-built
 /// `doc_links` hrefs; everything else stays escaped literal text.
-fn inline(
-    escaped_text: &str,
-    link_map: &HashMap<String, String>,
-    doc_links: &HashMap<String, String>,
-) -> String {
+fn inline(escaped_text: &str, doc_links: &HashMap<String, String>) -> String {
     let mut out = String::new();
     let mut rest = escaped_text;
     while let Some((token, start, end)) = next_inline_token(rest) {
         out.push_str(&rest[..start]);
         match token {
-            InlineToken::Code(code) => match link_map.get(code) {
-                Some(href) => {
-                    out.push_str(&format!(
-                        "<a class=\"code-ref\" href=\"{}\"><code>{code}</code></a>",
-                        html_escape(href, true)
-                    ));
-                }
-                None => out.push_str(&format!("<code>{code}</code>")),
-            },
+            InlineToken::Code(code) => out.push_str(&format!("<code>{code}</code>")),
             InlineToken::Link { label, target } => {
                 if let Some(href) = doc_links.get(target) {
                     out.push_str(&format!(
@@ -252,14 +240,13 @@ fn emit_table_row(
     row: &str,
     tag: &str,
     align: &[Option<&str>],
-    link_map: &HashMap<String, String>,
     doc_links: &HashMap<String, String>,
 ) -> String {
     let cells: Vec<String> = split_row(row)
         .iter()
         .enumerate()
         .map(|(i, cell)| {
-            let text = inline(cell, link_map, doc_links);
+            let text = inline(cell, doc_links);
             match align.get(i).copied().flatten() {
                 Some(style) => format!("<{tag} style=\"{style}\">{text}</{tag}>"),
                 None => format!("<{tag}>{text}</{tag}>"),
@@ -314,11 +301,8 @@ pub struct PassageMark {
 
 /// `(html, toc)`: rendered body plus the h2/h3 outline as
 /// `[{level, text, anchor}]` with anchors matching the emitted heading ids.
-pub fn render_markdown_with_toc(
-    text: &str,
-    link_map: &HashMap<String, String>,
-) -> (String, Vec<serde_json::Value>) {
-    let (html, toc, _) = render_core(text, link_map, &HashMap::new(), false, None);
+pub fn render_markdown_with_toc(text: &str) -> (String, Vec<serde_json::Value>) {
+    let (html, toc, _) = render_core(text, &HashMap::new(), false, None);
     (html, toc)
 }
 
@@ -327,11 +311,10 @@ pub fn render_markdown_with_toc(
 /// outline covers every level, and the blocks meeting `mark` are wrapped once.
 pub fn render_document(
     text: &str,
-    link_map: &HashMap<String, String>,
     doc_links: &HashMap<String, String>,
     mark: Option<&PassageMark>,
 ) -> (String, Vec<serde_json::Value>) {
-    let (html, _, outline) = render_core(text, link_map, doc_links, true, mark);
+    let (html, _, outline) = render_core(text, doc_links, true, mark);
     (html, outline)
 }
 
@@ -413,7 +396,6 @@ pub fn inline_link_targets(text: &str) -> Vec<String> {
 #[allow(unused_assignments)]
 fn render_core(
     text: &str,
-    link_map: &HashMap<String, String>,
     doc_links: &HashMap<String, String>,
     document: bool,
     mark: Option<&PassageMark>,
@@ -424,7 +406,7 @@ fn render_core(
     let mut slug_counts: HashMap<String, usize> = HashMap::new();
     let mut paragraph: Vec<(String, usize)> = Vec::new();
     let mut items: Vec<(String, usize)> = Vec::new();
-    let mut fence_lang: Option<String> = None;
+    let mut in_fence = false;
     let mut fence_start = 0usize;
     let mut fence_lines: Vec<String> = Vec::new();
     let mut table_cols: Option<usize> = None;
@@ -445,7 +427,7 @@ fn render_core(
                     paragraph.last().map(|(_, l)| *l + 1).unwrap_or(0),
                 );
                 blocks.push(Block {
-                    html: format!("<p>{}</p>", inline(&joined, link_map, doc_links)),
+                    html: format!("<p>{}</p>", inline(&joined, doc_links)),
                     span,
                 });
                 paragraph.clear();
@@ -457,7 +439,7 @@ fn render_core(
             if !items.is_empty() {
                 let lis: Vec<String> = items
                     .iter()
-                    .map(|(item, _)| format!("<li>{}</li>", inline(item, link_map, doc_links)))
+                    .map(|(item, _)| format!("<li>{}</li>", inline(item, doc_links)))
                     .collect();
                 let span = (
                     items.first().map(|(_, l)| *l).unwrap_or(0),
@@ -482,22 +464,10 @@ fn render_core(
                         table_rows.last().map(|(_, l)| *l + 1).unwrap_or(0),
                     );
                     let mut html = String::from("<table>\n");
-                    html.push_str(&emit_table_row(
-                        header,
-                        "th",
-                        &table_align,
-                        link_map,
-                        doc_links,
-                    ));
+                    html.push_str(&emit_table_row(header, "th", &table_align, doc_links));
                     for (row, _) in body {
                         html.push('\n');
-                        html.push_str(&emit_table_row(
-                            row,
-                            "td",
-                            &table_align,
-                            link_map,
-                            doc_links,
-                        ));
+                        html.push_str(&emit_table_row(row, "td", &table_align, doc_links));
                     }
                     html.push('\n');
                     html.push_str("</table>");
@@ -512,15 +482,10 @@ fn render_core(
         };
     }
     macro_rules! push_fence {
-        ($lang:expr, $end:expr) => {
+        ($end:expr) => {
             let body = fence_lines.join("\n");
-            let html = if $lang == "mermaid" && !document {
-                format!("<pre class=\"mermaid\">{body}</pre>")
-            } else {
-                format!("<pre><code>{body}</code></pre>")
-            };
             blocks.push(Block {
-                html,
+                html: format!("<pre><code>{body}</code></pre>"),
                 span: (fence_start, $end),
             });
         };
@@ -528,26 +493,25 @@ fn render_core(
 
     for (index, raw) in text.split('\n').enumerate() {
         let line = html_escape(raw, false);
-        let fence = line
+        let is_fence = line
             .strip_prefix("```")
             .map(|rest| rest.trim_end())
-            .filter(|lang| !lang.contains(char::is_whitespace))
-            .map(|lang| lang.to_string());
-        if let Some(lang) = &fence_lang {
-            if fence.is_some() {
-                push_fence!(lang, index + 1);
-                fence_lang = None;
+            .is_some_and(|lang| !lang.contains(char::is_whitespace));
+        if in_fence {
+            if is_fence {
+                push_fence!(index + 1);
+                in_fence = false;
                 fence_lines.clear();
             } else {
                 fence_lines.push(line.clone());
             }
             continue;
         }
-        if fence.is_some() {
+        if is_fence {
             flush_table!();
             flush_paragraph!();
             flush_list!();
-            fence_lang = fence.clone();
+            in_fence = true;
             fence_start = index;
             continue;
         }
@@ -579,7 +543,7 @@ fn render_core(
                 blocks.push(Block {
                     html: format!(
                         "<h{shown} id=\"{anchor}\">{}</h{shown}>",
-                        inline(escaped_title, link_map, doc_links)
+                        inline(escaped_title, doc_links)
                     ),
                     span: (index, index + 1),
                 });
@@ -594,7 +558,7 @@ fn render_core(
             blocks.push(Block {
                 html: format!(
                     "<h{level} id=\"{anchor}\">{}</h{level}>",
-                    inline(escaped_title, link_map, doc_links)
+                    inline(escaped_title, doc_links)
                 ),
                 span: (index, index + 1),
             });
@@ -636,9 +600,9 @@ fn render_core(
         paragraph.push((line.trim().to_string(), index));
     }
 
-    if let Some(lang) = &fence_lang {
+    if in_fence {
         let total = text.split('\n').count();
-        push_fence!(lang, total);
+        push_fence!(total);
     }
     flush_table!();
     flush_paragraph!();
@@ -688,7 +652,6 @@ mod tests {
     fn headings_slugs_and_toc_stay_aligned() {
         let (html, toc) = render_markdown_with_toc(
             "# Title\n\n## One **bright** day\n\n### `code` head\n\n### one\n\ntext\n",
-            &HashMap::new(),
         );
         assert!(html.contains("<h1 id=\"title\">Title</h1>"), "{html}");
         assert!(html.contains("<h2 id=\"one-bright-day\">"), "{html}");
@@ -705,29 +668,21 @@ mod tests {
 
     #[test]
     fn repeated_headings_get_suffixes() {
-        let (html, _) = render_markdown_with_toc("## a\n\n## a\n\n## a\n", &HashMap::new());
+        let (html, _) = render_markdown_with_toc("## a\n\n## a\n\n## a\n");
         assert!(html.contains("id=\"a\""));
         assert!(html.contains("id=\"a-1\""));
         assert!(html.contains("id=\"a-2\""));
     }
 
     #[test]
-    fn code_spans_links_and_ref_map() {
-        let mut map = HashMap::new();
-        map.insert("explore".to_string(), "/graph?scope=symbol".to_string());
+    fn code_spans_and_links() {
         let (html, _) = render_markdown_with_toc(
             "See `explore` and [docs](https://x.io) and [bad](javascript:x) and [proto](//evil.io/x) \
              and [bs](/\\evil.io) and [tab](/\t/evil.io) and `[y](/z)`.\n\n\
              - `[w](/v)`\n\
              - [a](https://q/[b](https://r/onmouseover=alert//)c)\n",
-            &map,
         );
-        assert!(
-            html.contains(
-                "<a class=\"code-ref\" href=\"/graph?scope=symbol\"><code>explore</code></a>"
-            ),
-            "{html}"
-        );
+        assert!(html.contains("See <code>explore</code> and"), "{html}");
         assert!(html.contains("<a href=\"https://x.io\">docs</a>"), "{html}");
         assert!(html.contains("[bad](javascript:x)"), "{html}");
         assert!(html.contains("[proto](//evil.io/x)"), "{html}");
@@ -742,32 +697,22 @@ mod tests {
     #[test]
     fn tables_and_fences_render() {
         let body = "| a | b |\n| --- | ---: |\n| 1 | 2 |\n\n```python\nx < 1\n```\n";
-        let (html, _) = render_markdown_with_toc(body, &HashMap::new());
+        let (html, _) = render_markdown_with_toc(body);
         assert!(html.contains("<table>\n<tr><th>a</th><th style=\"text-align:right\">b</th></tr>\n<tr><td>1</td><td style=\"text-align:right\">2</td></tr>\n</table>"), "{html}");
         assert!(html.contains("<td>1</td>"));
         assert!(html.contains("<pre><code>x &lt; 1</code></pre>"), "{html}");
     }
 
     #[test]
-    fn mermaid_fence_gets_the_client_class() {
-        let (html, _) = render_markdown_with_toc("```mermaid\ngraph TD\n```\n", &HashMap::new());
-        assert!(
-            html.contains("<pre class=\"mermaid\">graph TD</pre>"),
-            "{html}"
-        );
-    }
-
-    #[test]
-    fn document_mode_shifts_headings_and_never_runs_mermaid() {
+    fn document_mode_shifts_headings() {
         let text = "# Guide\nintro\n## Alpha\nalpha\n```mermaid\ngraph TD\n```\n###### Deep\nsix\n";
-        let (html, outline) = render_document(text, &HashMap::new(), &HashMap::new(), None);
+        let (html, outline) = render_document(text, &HashMap::new(), None);
         assert!(
             !html.contains("<h1"),
             "the title heading emits nothing: {html}"
         );
         assert!(html.contains("<h3 id=\"alpha\">Alpha</h3>"), "{html}");
         assert!(html.contains("<h6 id=\"deep\">Deep</h6>"), "{html}");
-        assert!(!html.contains("class=\"mermaid\""), "{html}");
         assert!(html.contains("<pre><code>graph TD</code></pre>"), "{html}");
         assert_eq!(outline.len(), 2);
         assert_eq!(outline[0]["level"], 3);
@@ -781,7 +726,7 @@ mod tests {
             start: 2,
             end: 4,
         };
-        let (html, _) = render_document(text, &HashMap::new(), &HashMap::new(), Some(&mark));
+        let (html, _) = render_document(text, &HashMap::new(), Some(&mark));
         assert!(
             html.contains(
                 "<div class=\"doc-passage is-matched\" id=\"passage-1\" tabindex=\"-1\">\

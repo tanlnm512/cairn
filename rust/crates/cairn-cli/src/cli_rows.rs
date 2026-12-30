@@ -1,17 +1,12 @@
-//! CLI-shaped graph row queries rendering rows as dictionaries.
+//! CLI-shaped graph queries and SQLite value rendering.
 
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OptionalExtension, Row};
-use serde_json::{Map, Value};
-
-/// One row as an insertion-ordered {column: value} map (`dict(sqlite3.Row)`).
-pub type PyRow = Map<String, Value>;
+use rusqlite::{Connection, OptionalExtension};
+use serde_json::Value;
 
 /// How a BLOB column serializes to JSON.
 #[derive(Clone, Copy)]
 pub enum BlobEncoding {
-    /// Lossy UTF-8 string.
-    Utf8Lossy,
     /// Array of byte numbers.
     Bytes,
     /// Lowercase hex string.
@@ -28,7 +23,6 @@ pub fn json_value(value: ValueRef, blob: BlobEncoding) -> Value {
             .unwrap_or(Value::Null),
         ValueRef::Text(s) => Value::from(String::from_utf8_lossy(s).into_owned()),
         ValueRef::Blob(b) => match blob {
-            BlobEncoding::Utf8Lossy => Value::from(String::from_utf8_lossy(b).into_owned()),
             BlobEncoding::Bytes => Value::Array(b.iter().copied().map(Value::from).collect()),
             BlobEncoding::Hex => Value::from(
                 b.iter()
@@ -37,38 +31,6 @@ pub fn json_value(value: ValueRef, blob: BlobEncoding) -> Value {
             ),
         },
     }
-}
-
-fn row_to_pyrow(row: &Row<'_>, names: &[String]) -> rusqlite::Result<PyRow> {
-    let mut map = Map::new();
-    for (i, name) in names.iter().enumerate() {
-        map.insert(
-            name.clone(),
-            json_value(row.get_ref(i)?, BlobEncoding::Utf8Lossy),
-        );
-    }
-    Ok(map)
-}
-
-fn query_rows(
-    conn: &Connection,
-    sql: &str,
-    params: &[&dyn rusqlite::ToSql],
-) -> rusqlite::Result<Vec<PyRow>> {
-    let mut stmt = conn.prepare(sql)?;
-    let names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
-    let mapped = stmt.query_map(params, |row| row_to_pyrow(row, &names))?;
-    mapped.collect()
-}
-
-/// `SELECT s.*, f.path AS file_path, f.repo_id AS repo` — the shared symbol join.
-const SYMBOL_STAR: &str = "SELECT s.*, f.path AS file_path, f.repo_id AS repo \
-     FROM symbols s JOIN files f ON s.file_id = f.id";
-
-/// One row by symbol id (`find_definition_by_id`); at most one row.
-pub fn find_definition_by_id_row(conn: &Connection, sym_id: &str) -> Option<PyRow> {
-    let sql = format!("{SYMBOL_STAR} WHERE s.id = ? LIMIT 1");
-    query_rows(conn, &sql, &[&sym_id]).ok()?.into_iter().next()
 }
 
 /// Directory/package symbol counts for a repo, count-descending (`get_tree`).

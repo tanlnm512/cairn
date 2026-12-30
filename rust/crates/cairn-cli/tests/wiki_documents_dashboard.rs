@@ -107,7 +107,7 @@ fn import_texts(docs: &Path, db: &Path, knowledge: &Path, files: &[(&str, &str)]
     import_from(docs, db, knowledge, redact);
 }
 
-fn write_wiki_page(knowledge: &Path) {
+fn write_leftover_page(knowledge: &Path) {
     let path = knowledge.join("wiki/pages/yarl/overview.md");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
@@ -169,7 +169,7 @@ struct Serving {
 }
 
 impl Serving {
-    fn new(tag: &str, wiki_page: bool, seed: impl FnOnce(&Path, &Path, &Path)) -> Serving {
+    fn new(tag: &str, leftovers: bool, seed: impl FnOnce(&Path, &Path, &Path)) -> Serving {
         let env = env_lock();
         // SAFETY: single-threaded test process section under env_lock.
         unsafe { std::env::set_var("CAIRN_EMBED_BACKEND", "hash") };
@@ -179,8 +179,8 @@ impl Serving {
         std::fs::create_dir_all(&knowledge).unwrap();
         let conn = schema::open_initialized(&db).expect("open initialized store");
         drop(conn);
-        if wiki_page {
-            write_wiki_page(&knowledge);
+        if leftovers {
+            write_leftover_page(&knowledge);
         }
         let docs = dir.0.join("docs");
         std::fs::create_dir_all(&docs).unwrap();
@@ -198,8 +198,8 @@ impl Serving {
         }
     }
 
-    fn with_texts(tag: &str, files: &[(&str, &str)], wiki_page: bool) -> Serving {
-        Serving::new(tag, wiki_page, |docs, db, knowledge| {
+    fn with_texts(tag: &str, files: &[(&str, &str)], leftovers: bool) -> Serving {
+        Serving::new(tag, leftovers, |docs, db, knowledge| {
             import_texts(docs, db, knowledge, files, true);
         })
     }
@@ -292,7 +292,7 @@ fn twelve_passage_doc() -> String {
 }
 
 #[tokio::test]
-async fn catalog_lists_documents_beside_the_generated_pages() {
+async fn catalog_lists_only_the_imported_documents() {
     let serving = Serving::new("tc064", true, |docs, db, knowledge| {
         std::fs::write(
             docs.join("zebra.pdf"),
@@ -313,14 +313,8 @@ async fn catalog_lists_documents_beside_the_generated_pages() {
     });
     let (status, body) = serving.get("/wiki").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(
-        body.contains(">Overview</a>"),
-        "generated pages still listed: {body}"
-    );
-    assert!(
-        body.contains("Documents <span class=\"muted\">(4)</span>"),
-        "{body}"
-    );
+    assert!(!body.contains("Overview"), "no generated page: {body}");
+    assert_eq!(count(&body, "badge doc-format"), 4, "{body}");
     assert!(
         body.contains("Document</th>") && body.contains("Source</th>"),
         "{body}"
@@ -348,7 +342,7 @@ async fn catalog_lists_documents_beside_the_generated_pages() {
     let bare = Serving::with_texts("tc064bare", &[], true);
     let (status, body) = bare.get("/wiki").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains(">Overview</a>"), "{body}");
+    assert!(!body.contains("Overview"), "{body}");
     assert!(
         body.contains(
             "No documents imported yet — import some with <code>cairn wiki import PATH</code>."
@@ -409,7 +403,7 @@ async fn catalog_search_works_as_a_form_submit_and_as_an_in_place_refresh() {
     let (status, page) = serving.get("/wiki?q=permeate").await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert!(
-        page.contains("<h1>Wiki</h1>"),
+        page.contains("<h1>Documents</h1>"),
         "a submit returns the whole page: {page}"
     );
     assert!(page.contains("doc-passage-hit"), "{page}");
@@ -418,7 +412,7 @@ async fn catalog_search_works_as_a_form_submit_and_as_an_in_place_refresh() {
     assert_eq!(status, StatusCode::OK);
     assert!(fragment.contains("doc-passage-hit"), "{fragment}");
     assert!(
-        !fragment.contains("<h1>Wiki</h1>"),
+        !fragment.contains("<h1>Documents</h1>"),
         "the refresh returns the region alone: {fragment}"
     );
     assert!(fragment.contains("id=\"wiki-results\""), "{fragment}");
@@ -448,12 +442,12 @@ async fn catalog_follows_each_typed_query_and_a_submit_gives_the_same_results() 
     );
     for query in ["permeate", "wander"] {
         let (_, fragment) = serving.get_hx(&format!("/wiki?q={query}")).await;
-        assert!(!fragment.contains("<h1>Wiki</h1>"), "{fragment}");
+        assert!(!fragment.contains("<h1>Documents</h1>"), "{fragment}");
         let fragment_links = hrefs(&fragment, "/documents/");
         assert!(!fragment_links.is_empty(), "{fragment}");
 
         let (_, page) = serving.get(&format!("/wiki?q={query}")).await;
-        assert!(page.contains("<h1>Wiki</h1>"), "{page}");
+        assert!(page.contains("<h1>Documents</h1>"), "{page}");
         let page_links = hrefs(&page, "/documents/");
         assert_eq!(
             fragment_links, page_links,
@@ -461,15 +455,12 @@ async fn catalog_follows_each_typed_query_and_a_submit_gives_the_same_results() 
         );
     }
     let (_, fragment) = serving.get_hx("/wiki").await;
-    assert!(!fragment.contains("<h1>Wiki</h1>"), "{fragment}");
+    assert!(!fragment.contains("<h1>Documents</h1>"), "{fragment}");
     assert!(
         fragment.contains("/documents/twelve"),
         "documents list with the field emptied: {fragment}"
     );
-    assert!(
-        fragment.contains(">Overview</a>"),
-        "generated pages with the field emptied: {fragment}"
-    );
+    assert!(!fragment.contains("Overview"), "{fragment}");
 }
 
 #[tokio::test]
@@ -482,12 +473,6 @@ async fn catalog_search_says_why_matches_are_keyword_only_or_the_store_is_unavai
         )],
         true,
     );
-    let (_, page) = serving.get_hx("/wiki?q=over").await;
-    assert!(
-        page.contains(">Overview</a>"),
-        "generated pages still show: {page}"
-    );
-
     {
         let conn = rusqlite::Connection::open(&serving.db).unwrap();
         conn.execute(
@@ -525,7 +510,6 @@ async fn catalog_search_says_why_matches_are_keyword_only_or_the_store_is_unavai
         body.contains("Document search is unavailable: the store database could not be read"),
         "{body}"
     );
-    assert!(body.contains(">Overview</a>"), "{body}");
 
     std::fs::remove_file(&serving.db).unwrap();
     let (_, body) = serving.get_hx("/wiki?q=over").await;
@@ -901,10 +885,7 @@ async fn reading_view_keeps_landmarks_one_level_one_heading_and_text_marks() {
         catalog.contains("<main class=\"site-main\""),
         "the catalog sits in the main landmark"
     );
-    assert!(
-        catalog.contains("Documents <span class=\"muted\">(1)</span>"),
-        "{catalog}"
-    );
+    assert!(catalog.contains("<h1>Documents</h1>"), "{catalog}");
 
     let (_, results) = serving.get_hx("/wiki?q=written").await;
     let link = hrefs(&results, "/documents/")
@@ -1015,59 +996,4 @@ async fn reading_view_docks_the_contents_to_the_page_scroller() {
         ),
         "the wide docked-contents rule stays: {css}"
     );
-}
-
-#[tokio::test]
-async fn catalog_without_documents_differs_only_by_documents_and_search_wording() {
-    let serving = Serving::with_texts("tc102", &[], true);
-    let (_, body) = serving.get("/wiki").await;
-    assert!(body.contains(">yarl</a>"), "grouped by repo: {body}");
-    assert!(
-        body.contains("Page</th>") && body.contains("State</th>"),
-        "{body}"
-    );
-    assert!(
-        body.contains("badge-"),
-        "the state links in their row: {body}"
-    );
-    assert!(
-        body.contains("placeholder=\"Search pages and documents by title or meaning\""),
-        "{body}"
-    );
-    assert!(
-        body.contains("<button type=\"submit\">Search</button>"),
-        "{body}"
-    );
-    assert!(
-        body.contains("Documents <span class=\"muted\">(0)</span>"),
-        "{body}"
-    );
-    assert!(
-        body.contains(
-            "No documents imported yet — import some with <code>cairn wiki import PATH</code>."
-        ),
-        "{body}"
-    );
-
-    let (_, body) = serving.get("/wiki?q=nomatch").await;
-    assert!(
-        body.contains("No wiki pages match the current filters"),
-        "{body}"
-    );
-
-    for uri in ["/wiki?repo=yarl", "/wiki?state=planned"] {
-        let (_, body) = serving.get(uri).await;
-        assert!(
-            !body.contains("Documents <span"),
-            "the Documents section hides while {uri} narrows the pages: {body}"
-        );
-    }
-
-    let (status, body) = serving.get("/knowledge").await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "another view reads as before: {body}"
-    );
-    assert!(body.contains("<h1>Knowledge</h1>"), "{body}");
 }

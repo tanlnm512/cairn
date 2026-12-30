@@ -1,0 +1,305 @@
+{
+  "tables": {
+    "build_runs": [
+      "id INTEGER",
+      "kind TEXT",
+      "started_at TIMESTAMP",
+      "duration_s REAL",
+      "phase_timings TEXT",
+      "repos INTEGER",
+      "files INTEGER",
+      "symbols INTEGER",
+      "edges INTEGER",
+      "resolution_exact INTEGER",
+      "resolution_ambiguous INTEGER",
+      "resolution_unresolved INTEGER",
+      "parse_errors INTEGER",
+      "skipped INTEGER",
+      "workers INTEGER",
+      "session_id TEXT"
+    ],
+    "closure_state": [
+      "key TEXT",
+      "value TEXT"
+    ],
+    "dataflow": [
+      "symbol TEXT",
+      "repo TEXT",
+      "within_repo TEXT",
+      "cross_repo TEXT",
+      "analysis_errors TEXT",
+      "updated TIMESTAMP"
+    ],
+    "document_embeddings": [
+      "doc_id TEXT",
+      "passage_index INTEGER",
+      "model TEXT",
+      "dim INTEGER",
+      "vec BLOB",
+      "split_ver INTEGER",
+      "embedded_at TIMESTAMP"
+    ],
+    "edges": [
+      "id TEXT",
+      "source_id TEXT",
+      "target_id TEXT",
+      "target_name TEXT",
+      "kind TEXT",
+      "line INTEGER",
+      "column INTEGER",
+      "resolution TEXT",
+      "source TEXT",
+      "ref_name TEXT",
+      "receiver_type TEXT",
+      "call_arity INTEGER",
+      "resolution_basis TEXT"
+    ],
+    "embeddings": [
+      "symbol_id TEXT",
+      "model TEXT",
+      "dim INTEGER",
+      "vec BLOB",
+      "chunk TEXT",
+      "embedded_at TIMESTAMP",
+      "content_hash TEXT"
+    ],
+    "embeddings_mv": [
+      "symbol_id TEXT",
+      "model TEXT",
+      "vector_kind TEXT",
+      "dim INTEGER",
+      "vec BLOB",
+      "chunk TEXT",
+      "content_hash TEXT",
+      "embedded_at TIMESTAMP"
+    ],
+    "events": [
+      "id INTEGER",
+      "ts TIMESTAMP",
+      "name TEXT",
+      "session_id TEXT",
+      "attrs TEXT"
+    ],
+    "files": [
+      "id TEXT",
+      "repo_id TEXT",
+      "path TEXT",
+      "language TEXT",
+      "hash TEXT",
+      "line_count INTEGER",
+      "indexed_at TIMESTAMP",
+      "size INTEGER",
+      "mtime REAL"
+    ],
+    "imports": [
+      "id TEXT",
+      "file_id TEXT",
+      "imported_path TEXT",
+      "resolved_symbol_id TEXT",
+      "line INTEGER",
+      "local_alias TEXT"
+    ],
+    "inferred_links": [
+      "source_id TEXT",
+      "line INTEGER",
+      "column INTEGER",
+      "member TEXT",
+      "target_id TEXT",
+      "type_id TEXT",
+      "impl_id TEXT"
+    ],
+    "knowledge_code_links": [
+      "doc_id TEXT",
+      "target_kind TEXT",
+      "path TEXT",
+      "name TEXT",
+      "line INTEGER",
+      "origin TEXT"
+    ],
+    "knowledge_doc_refs": [
+      "doc_id TEXT",
+      "ref TEXT",
+      "ref_kind TEXT",
+      "verified INTEGER"
+    ],
+    "knowledge_edges": [
+      "doc_id TEXT",
+      "related_id TEXT",
+      "relation TEXT",
+      "kind TEXT",
+      "provenance TEXT",
+      "created_at REAL"
+    ],
+    "knowledge_embeddings": [
+      "doc_id TEXT",
+      "chunk_index INTEGER",
+      "model TEXT",
+      "dim INTEGER",
+      "vec BLOB",
+      "chunk TEXT",
+      "embedded_at TIMESTAMP"
+    ],
+    "memory_embeddings": [
+      "doc_id TEXT",
+      "chunk_index INTEGER",
+      "model TEXT",
+      "dim INTEGER",
+      "vec BLOB",
+      "chunk TEXT",
+      "embedded_at TIMESTAMP"
+    ],
+    "memory_failure_signatures": [
+      "sig TEXT",
+      "tool_name TEXT",
+      "occurrences INTEGER",
+      "first_seen TIMESTAMP",
+      "last_seen TIMESTAMP"
+    ],
+    "memory_refs": [
+      "id TEXT",
+      "memory_path TEXT",
+      "session_id TEXT",
+      "referenced_at TIMESTAMP",
+      "context TEXT"
+    ],
+    "memory_validity": [
+      "concept_id TEXT",
+      "valid_from TEXT",
+      "valid_until TEXT",
+      "successor_symbol TEXT"
+    ],
+    "parse_errors": [
+      "id TEXT",
+      "file_path TEXT",
+      "repo_id TEXT",
+      "error_message TEXT",
+      "stack_trace TEXT",
+      "timestamp TIMESTAMP"
+    ],
+    "rationale": [
+      "id TEXT",
+      "file_id TEXT",
+      "symbol_id TEXT",
+      "line INTEGER",
+      "kind TEXT",
+      "text TEXT"
+    ],
+    "repo_build_state": [
+      "repo_id TEXT",
+      "state TEXT",
+      "started_at TIMESTAMP"
+    ],
+    "repos": [
+      "id TEXT",
+      "name TEXT",
+      "path TEXT",
+      "language TEXT",
+      "git_remote TEXT",
+      "indexed_at TIMESTAMP"
+    ],
+    "routes": [
+      "handler_id TEXT",
+      "method TEXT",
+      "path TEXT",
+      "line INTEGER"
+    ],
+    "schema_meta": [
+      "key TEXT",
+      "value TEXT"
+    ],
+    "skipped_files": [
+      "id TEXT",
+      "repo_id TEXT",
+      "path TEXT",
+      "reason TEXT",
+      "size_bytes INTEGER",
+      "recorded_at TIMESTAMP"
+    ],
+    "sqlite_sequence": [
+      "name ",
+      "seq "
+    ],
+    "symbols": [
+      "id TEXT",
+      "file_id TEXT",
+      "name TEXT",
+      "qualified_name TEXT",
+      "kind TEXT",
+      "line_start INTEGER",
+      "line_end INTEGER",
+      "column_start INTEGER",
+      "column_end INTEGER",
+      "docstring TEXT",
+      "modifiers TEXT",
+      "metadata TEXT",
+      "parameters TEXT",
+      "return_type TEXT",
+      "parent_scope TEXT",
+      "imports_summary TEXT",
+      "body TEXT",
+      "source TEXT",
+      "arity INTEGER"
+    ],
+    "symbols_fts": [
+      "name ",
+      "qualified_name ",
+      "docstring "
+    ],
+    "symbols_fts_config": [
+      "k ",
+      "v "
+    ],
+    "symbols_fts_data": [
+      "id INTEGER",
+      "block BLOB"
+    ],
+    "symbols_fts_docsize": [
+      "id INTEGER",
+      "sz BLOB"
+    ],
+    "symbols_fts_idx": [
+      "segid ",
+      "term ",
+      "pgno "
+    ],
+    "term_df": [
+      "token TEXT",
+      "symbol_df INTEGER",
+      "n_symbols INTEGER"
+    ],
+    "tool_metrics": [
+      "id INTEGER",
+      "tool_name TEXT",
+      "session_id TEXT",
+      "invoked_at TIMESTAMP",
+      "duration_ms REAL",
+      "status TEXT",
+      "error_message TEXT",
+      "req_chars INTEGER",
+      "resp_chars INTEGER",
+      "args_summary TEXT",
+      "source TEXT",
+      "truncated_from_chars INTEGER",
+      "truncated_to_chars INTEGER"
+    ],
+    "transitive_edges": [
+      "source_id TEXT",
+      "target_name TEXT",
+      "target_id TEXT",
+      "distance INTEGER"
+    ],
+    "type_facts": [
+      "kind TEXT",
+      "source_id TEXT",
+      "edge_id TEXT",
+      "line INTEGER",
+      "column INTEGER",
+      "member TEXT",
+      "type_name TEXT",
+      "module TEXT",
+      "default_import INTEGER",
+      "type_args INTEGER"
+    ]
+  },
+  "dataflow_rows": 127
+}

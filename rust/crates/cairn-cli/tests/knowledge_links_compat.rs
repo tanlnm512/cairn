@@ -232,7 +232,8 @@ fn version_0_28_0_can_still_use_the_store() {
             None => 1,
         };
     }
-    for (table, had) in &before {
+    // The one table this version no longer makes.
+    for (table, had) in before.iter().filter(|(table, _)| *table != "dataflow") {
         let kept = now.get(table).is_some_and(|columns| had.is_subset(columns));
         assert!(kept, "{table} lost: {had:?}");
     }
@@ -448,6 +449,40 @@ fn shape(parameter: &Value) -> Value {
     shape
 }
 
+/// A recorded command line that the removals took away, answered now by its removal line.
+fn removed_command(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    match words.next() {
+        Some("compass" | "task" | "dataflow" | "pack" | "review") => true,
+        Some("wiki") => matches!(
+            words.next(),
+            Some("generate" | "status" | "retry" | "export" | "enrich")
+        ),
+        _ => false,
+    }
+}
+
+fn removed_option(command: &str, long: &str) -> bool {
+    matches!(
+        (command, long),
+        ("callers" | "callees" | "impact" | "path" | "blast", "fuzzy")
+            | ("search", "all-stores")
+            | ("impact", "guard" | "threshold")
+            | ("skill generate", "polish")
+            | ("metrics", "tasks")
+    )
+}
+
+fn removed_parameter(tool: &str, parameter: &str) -> bool {
+    matches!(
+        (tool, parameter),
+        (
+            "get_callers" | "get_callees" | "impact_analysis" | "path",
+            "fuzzy"
+        ) | ("search", "all_stores")
+    )
+}
+
 #[test]
 fn options_json_keys_and_exit_codes_match_recorded_baseline() {
     let replay = Replay::new();
@@ -455,6 +490,9 @@ fn options_json_keys_and_exit_codes_match_recorded_baseline() {
 
     for command in recorded("options.json") {
         let name = command["command"].as_str().expect("command");
+        if removed_command(name) {
+            continue;
+        }
         let args: Vec<&str> = name.split_whitespace().chain(["-h"]).collect();
         let run = replay.run(&args);
         assert!(run.ok(), "{args:?}: {}", run.report());
@@ -462,6 +500,9 @@ fn options_json_keys_and_exit_codes_match_recorded_baseline() {
         for option in command["options"].as_array().expect("options") {
             let text = |key: &str| option[key].as_str().map(str::to_string);
             let long = text("long").or_else(|| text("short")).expect("option name");
+            if removed_option(name, &long) {
+                continue;
+            }
             let had = ["short", "value", "default", "possible_values"].map(text);
             if options.get(&long) != Some(&had) {
                 broken.push(format!(
@@ -498,6 +539,9 @@ fn options_json_keys_and_exit_codes_match_recorded_baseline() {
                 arg
             })
             .collect();
+        if removed_command(&args.join(" ")) {
+            continue;
+        }
         let run = replay.run(&args.iter().map(String::as_str).collect::<Vec<_>>());
         if run.code.map(i64::from) != case["exit"].as_i64() {
             broken.push(format!(
@@ -525,6 +569,9 @@ fn options_json_keys_and_exit_codes_match_recorded_baseline() {
     let tools = server.client.list_tools_raw();
     for had in recorded("mcp.json") {
         let name = &had["name"];
+        if name == "get_compass" {
+            continue;
+        }
         let Some(tool) = tools.iter().find(|tool| tool["name"] == *name) else {
             broken.push(format!("tool {name} is gone"));
             continue;
@@ -534,8 +581,16 @@ fn options_json_keys_and_exit_codes_match_recorded_baseline() {
             broken.push(format!("tool {name}: required {}", now["required"]));
         }
         for (parameter, was) in had["properties"].as_object().expect("properties") {
+            if removed_parameter(name.as_str().expect("tool name"), parameter) {
+                continue;
+            }
             let is = now["properties"].get(parameter).map(shape);
-            if is != Some(shape(was)) {
+            let mut was = was.clone();
+            // `generate_flow` writes nothing but a workflow now, so it does by default.
+            if name == "generate_flow" && parameter == "as_workflow" {
+                was["default"] = Value::Bool(true);
+            }
+            if is != Some(shape(&was)) {
                 broken.push(format!("tool {name} {parameter}: {was} is now {is:?}"));
             }
         }

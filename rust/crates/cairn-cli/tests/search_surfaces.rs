@@ -244,7 +244,7 @@ fn mcp_args(query: &str, flags: &[&str]) -> Value {
         let name = flag.trim_start_matches("--").replace('-', "_");
         let value = match name.as_str() {
             "no_cache" => ("cache".to_string(), json!(false)),
-            "all_stores" | "include_callers" | "include_superseded" => (name, json!(true)),
+            "include_callers" | "include_superseded" => (name, json!(true)),
             "limit" => (
                 name,
                 json!(rest.next().expect("value").parse::<i64>().expect("int")),
@@ -265,7 +265,6 @@ fn mcp_spelling(text: &str) -> String {
     let mut text = text.trim_end_matches('\n').to_string();
     for (flag, param) in [
         ("--no-cache", "cache=false"),
-        ("--all-stores", "all_stores"),
         ("--include-callers", "include_callers"),
         ("--include-superseded", "include_superseded"),
         ("--as-of", "as_of"),
@@ -342,6 +341,7 @@ fn mcp_and_cli_list_the_same_hits_ids_order_and_notes() {
         match cli.code {
             Some(0) => {
                 assert_eq!(mcp_spelling(&cli.stdout), over_mcp, "{query} {flags:?}");
+                assert!(!over_mcp.contains("id wiki:"), "{flags:?}: {over_mcp}");
                 answered += 1;
                 cached += usize::from(over_mcp.contains("\nCached: "));
             }
@@ -596,18 +596,6 @@ fn hash_embedder_search_makes_no_network_call_even_when_content_names_an_address
     let env: Vec<(&'static str, String)> = agent.env();
 
     search_everywhere(&ws, &env, &format!("ledger {link}"));
-    let all_stores = ws.search(&env, &["ledger", "--all-stores", "--scope", "code"]);
-    assert!(
-        matches!(all_stores.code, Some(0) | Some(1)),
-        "{}",
-        all_stores.report()
-    );
-    let _ = mcp(
-        &ws,
-        &env,
-        false,
-        json!({"query": "ledger", "all_stores": true, "scope": "code"}),
-    );
     assert_eq!(other.requests(), 0, "no address named in content is called");
     assert!(!agent.called(), "the language-model agent is never run");
 }

@@ -1,5 +1,5 @@
 /**
- * Recorded compass/memory panel behaviors (C-02): tolerant payload parsing,
+ * Recorded memory panel behaviors: tolerant payload parsing,
  * the degraded/empty/content view mapping, HTML escaping with memory order,
  * and the one in-flight latest-wins request runner. Runs under plain Node
  * against fixture responses — no editor, no network.
@@ -22,14 +22,11 @@ import type { ServerState } from "../src/server";
 const FIXTURE: FilePanelPayload = {
   path: "src/demo/core.py",
   module: "src/demo",
-  compass: { found: true, title: "demo core", body: "demo core: entry points and helpers." },
   memories: [
     { id: "memory/tribal/m1", type: "pattern", title: "src/demo retry rule", body: "Body without a path mention." },
     { id: "memory/tribal/m2", type: "decision", title: "Freeze before consumers", body: "Ships only after src/demo review." },
   ],
 };
-
-const ZERO_COMPASS = { found: false, title: "", body: "" };
 
 function state(partial: Partial<ServerState>): ServerState {
   return { root: "/ws", phase: "connecting", index: "unknown", ...partial };
@@ -46,12 +43,11 @@ test("parses the frozen file-endpoint response into the panel payload", () => {
 });
 
 test("parses malformed bodies into the zero shape without throwing", () => {
-  const bodies: unknown[] = [null, 42, "nope", {}, { compass: 7 }, { memories: "many" }, { memories: [null, 3, { title: 5 }] }];
+  const bodies: unknown[] = [null, 42, "nope", {}, { memories: "many" }, { memories: [null, 3, { title: 5 }] }];
   for (const body of bodies) {
     const payload = parseFilePayload(body);
     assert.equal(typeof payload.path, "string");
     assert.equal(typeof payload.module, "string");
-    assert.deepEqual(payload.compass, ZERO_COMPASS);
     assert.ok(Array.isArray(payload.memories));
     for (const memory of payload.memories) {
       assert.deepEqual(Object.keys(memory).sort(), ["body", "id", "title", "type"]);
@@ -60,16 +56,13 @@ test("parses malformed bodies into the zero shape without throwing", () => {
   assert.deepEqual(parseFilePayload(null), {
     path: "",
     module: "",
-    compass: ZERO_COMPASS,
     memories: [],
   });
 });
 
-test("content is the compass excerpt or the memories, never the file identity alone", () => {
+test("content is the memories, never the file identity alone", () => {
   assert.equal(hasContent(FIXTURE), true);
-  assert.equal(hasContent({ ...FIXTURE, compass: ZERO_COMPASS }), true);
-  assert.equal(hasContent({ ...FIXTURE, memories: [] }), true);
-  assert.equal(hasContent({ ...FIXTURE, compass: ZERO_COMPASS, memories: [] }), false);
+  assert.equal(hasContent({ ...FIXTURE, memories: [] }), false);
 });
 
 test("the aggregate degradation verdict becomes the panel's status note", () => {
@@ -83,7 +76,7 @@ test("the aggregate degradation verdict becomes the panel's status note", () => 
 test("view mapping: degraded wins, then empty, then content", () => {
   assert.equal(panelView(FIXTURE, "cairn: offline").kind, "degraded");
   assert.deepEqual(panelView(null, null), { kind: "empty", path: "" });
-  assert.deepEqual(panelView({ ...FIXTURE, compass: ZERO_COMPASS, memories: [] }, null), {
+  assert.deepEqual(panelView({ ...FIXTURE, memories: [] }, null), {
     kind: "empty",
     path: "src/demo/core.py",
   });
@@ -101,8 +94,10 @@ test("content render escapes knowledge-base markup", () => {
   const hostile: FilePanelPayload = {
     path: "src/x.py",
     module: "src",
-    compass: { found: true, title: "<script>alert(1)</script>", body: "body & <b>bold</b>" },
-    memories: [{ id: "m", type: "pattern", title: "safe title", body: "<img src=x onerror=alert(2)>" }],
+    memories: [
+      { id: "m1", type: "pattern", title: "<script>alert(1)</script>", body: "body & <b>bold</b>" },
+      { id: "m2", type: "pattern", title: "safe title", body: "<img src=x onerror=alert(2)>" },
+    ],
   };
   const html = renderPanelHtml(panelView(hostile, null));
   assert.ok(!html.includes("<script>alert"), "raw markup must be escaped");
@@ -114,14 +109,14 @@ test("content render escapes knowledge-base markup", () => {
 test("degraded render shows the status note and no data", () => {
   const html = renderPanelHtml(panelView(FIXTURE, "cairn: local server unreachable"));
   assert.match(html, /cairn: local server unreachable/);
-  assert.ok(!html.includes("demo core"), "degraded panel must not render payload data");
+  assert.ok(!html.includes("retry rule"), "degraded panel must not render payload data");
 });
 
 test("empty render is a clean no-content state, never an error", () => {
   const named: PanelView = { kind: "empty", path: "docs/readme.md" };
-  assert.match(renderPanelHtml(named), /No compass or memory content/);
+  assert.match(renderPanelHtml(named), /No memory content for/);
   assert.match(renderPanelHtml(named), /docs\/readme\.md/);
-  assert.match(renderPanelHtml({ kind: "empty", path: "" }), /No compass or memory content\./);
+  assert.match(renderPanelHtml({ kind: "empty", path: "" }), /No memory content\./);
 });
 
 test("file requests address the frozen endpoint with the path encoded", () => {

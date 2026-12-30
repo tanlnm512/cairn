@@ -10,6 +10,7 @@ use crate::cmds_knowledge::{self, KnowledgeCommand};
 use crate::cmds_system::{self, SystemCommand};
 use crate::display;
 use crate::help;
+use crate::removed;
 
 #[derive(Parser)]
 #[command(
@@ -46,6 +47,10 @@ pub enum Command {
 /// Parse and dispatch one invocation; clap owns usage errors and exit codes.
 /// `args` excludes argv[0]; the bin name is re-supplied for clap's usage strings.
 pub fn run(args: &[String]) -> ExitCode {
+    if let Some(line) = removed::removed_line(args) {
+        eprintln!("Error: {line}");
+        return ExitCode::from(2);
+    }
     let mode = scan_color(args).unwrap_or(display::ColorMode::Auto);
     let color = display::resolve_color_mode(mode, std::io::stdout().is_terminal());
     display::init_color_mode(color);

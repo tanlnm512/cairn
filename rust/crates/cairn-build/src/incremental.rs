@@ -686,7 +686,6 @@ impl<'a> Pass<'a> {
             return result;
         }
         crate::state::mark_closure_stale(conn);
-        crate::state::mark_derived_stale(conn);
         if result.fatal.is_empty()
             && let Err(e) = crate::state::clear_closure_flags(conn, replaced.keys())
         {

@@ -1,0 +1,262 @@
+[
+  {
+    "setup": "clean",
+    "pages": [
+      {
+        "path": "/wiki",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel\">\n  <h1>Wiki</h1>\n  <p class=\"muted\">Generated wiki pages with their promotion state, and your imported documents.</p>\n  <form class=\"filter-bar\" method=\"get\" action=\"/wiki\" id=\"wiki-filters\" hx-get=\"/wiki\" hx-target=\"#wiki-results\" hx-swap=\"morph\" hx-sync=\"this:replace\" hx-trigger=\"input changed delay:300ms\" hx-indicator=\"#wiki-results\">\n  \n  <label>Search\n    <input type=\"text\" name=\"q\" value=\"\" placeholder=\"Search pages and documents by title or meaning\">\n  </label>\n  <button type=\"submit\">Search</button>\n</form>\n  <p class=\"window-control wiki-state-filter\">\n    State:\n    \n    <strong>all</strong>\n     · <a href=\"/wiki?state=planned\">planned</a>\n     · <a href=\"/wiki?state=queued\">queued</a>\n     · <a href=\"/wiki?state=in-progress\">in-progress</a>\n     · <a href=\"/wiki?state=promoted\">promoted</a>\n     · <a href=\"/wiki?state=failed\">failed</a>\n     · <a href=\"/wiki?state=dropped\">dropped</a>\n  </p>\n  \n  \n\n<div id=\"wiki-results\" aria-live=\"polite\"><p class=\"wiki-searching\" role=\"status\">Searching…</p>\n  \n  <p class=\"empty-state\">No wiki pages yet — generate some with <code>cairn wiki generate</code>.</p>\n  \n  \n\n\n<h2 class=\"wiki-repo-heading\">Documents <span class=\"muted\">(2)</span></h2>\n\n<table class=\"data-table\">\n  <thead>\n    <tr>\n      <th scope=\"col\">Document</th>\n      <th scope=\"col\">Source</th>\n    </tr>\n  </thead>\n  <tbody>\n\n    \n    <tr>\n      <td>\n        <a href=\"/documents/cancel-rules\">Cancel rules</a> <span class=\"muted\">— An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …</span>\n      </td>\n      <td><code>cancel-rules.md</code> <span class=\"badge doc-format\">Markdown</span></td>\n    </tr>\n    \n    <tr>\n      <td>\n        <a href=\"/documents/returns\">Returns</a> <span class=\"muted\">— Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.</span>\n      </td>\n      <td><code>returns.md</code> <span class=\"badge doc-format\">Markdown</span></td>\n    </tr>\n    \n\n  </tbody>\n</table>\n\n\n</div>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/documents/returns",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel panel-doc-view\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"/wiki\">Wiki</a> /\n    <a href=\"/wiki\">Documents</a> /\n    <span>Returns</span>\n  </nav>\n  <h1>Returns</h1>\n  <p class=\"doc-provenance\">\n    Imported from <code><DIR>/docs/linked/returns.md</code> · Markdown ·\n    1 passage\n  </p><div class=\"doc-layout\">\n    \n    <div class=\"wiki-article doc-article\">\n      <div class=\"wiki-body doc-body\">\n        <p>Returns follow the <a href=\"/documents/cancel-rules\">cancel rules</a>. The card is paid in <code>shop/payments.py:4</code>.</p>\n      </div>\n    </div>\n  </div>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/documents/cancel-rules",
+        "status": 200,
+        "main": "    <main class=\"site-main\">\n      \n<section class=\"panel panel-doc-view\">\n  <nav class=\"wiki-breadcrumb\" aria-label=\"Breadcrumb\">\n    <a href=\"/wiki\">Wiki</a> /\n    <a href=\"/wiki\">Documents</a> /\n    <span>Cancel rules</span>\n  </nav>\n  <h1>Cancel rules</h1>\n  <p class=\"doc-provenance\">\n    Imported from <code><DIR>/docs/linked/cancel-rules.md</code> · Markdown ·\n    1 passage\n  </p><div class=\"doc-layout\">\n    \n    <div class=\"wiki-article doc-article\">\n      <div class=\"wiki-body doc-body\">\n        <p>An order can be cancelled until it is packed. See <a href=\"/documents/returns\">returns</a> and [the order code](../../repo/shop/orders.py). <code>cancel_order</code> does the work and <code>refund_card()</code> pays the card back.</p>\n<p>The policy is knowledge/spec/refund-policy. The [old rules](old-rules.md) are gone.</p>\n      </div>\n    </div>\n  </div>\n</section>\n\n    </main>\n"
+      },
+      {
+        "path": "/editor/symbol?name=refund_card",
+        "status": 200,
+        "json": {
+          "found": true,
+          "symbol": "refund_card",
+          "kind": "function",
+          "qualified_name": "refund_card",
+          "file": "shop/payments.py",
+          "callers": {
+            "count": 1
+          },
+          "callees": {
+            "count": 0
+          },
+          "blast_radius": {
+            "depth": 2,
+            "total": 2,
+            "truncated": false,
+            "symbols": [
+              {
+                "symbol": "cancel_order",
+                "file": "shop/orders.py",
+                "repo": "repo",
+                "depth": 0
+              },
+              {
+                "symbol": "handle_cancel",
+                "file": "shop/api.py",
+                "repo": "repo",
+                "depth": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "path": "/editor/status",
+        "status": 200,
+        "json": {
+          "indexed": true,
+          "files": 9,
+          "symbols": 139,
+          "indexed_at": "<TIME>"
+        }
+      },
+      {
+        "path": "/graph/candidates?name=save",
+        "status": 200,
+        "json": {
+          "matches": [
+            {
+              "name": "save",
+              "kind": "function",
+              "file": "shop/orders.py",
+              "repo_id": "repo"
+            },
+            {
+              "name": "save",
+              "kind": "function",
+              "file": "shop/payments.py",
+              "repo_id": "repo"
+            },
+            {
+              "name": "save",
+              "kind": "function",
+              "file": "shop/stock.py",
+              "repo_id": "repo"
+            }
+          ],
+          "truncated": false
+        }
+      },
+      {
+        "path": "/graph/neighbors?name=refund_card",
+        "status": 200,
+        "json": {
+          "nodes": [
+            {
+              "id": "refund_card",
+              "kind": "function",
+              "file": "shop/payments.py",
+              "repo": "repo"
+            },
+            {
+              "id": "cancel_order",
+              "kind": "method",
+              "file": "shop/orders.py",
+              "repo": "repo"
+            },
+            {
+              "id": "payments",
+              "kind": "module",
+              "file": "shop/payments.py",
+              "repo": "repo"
+            }
+          ],
+          "edges": [
+            {
+              "source": "cancel_order",
+              "target": "refund_card",
+              "kind": "calls"
+            },
+            {
+              "source": "payments",
+              "target": "refund_card",
+              "kind": "contains"
+            }
+          ],
+          "metadata": {
+            "scope": "neighbors",
+            "requested": [
+              "refund_card"
+            ],
+            "node_count": 3,
+            "edge_count": 2,
+            "truncated": false
+          }
+        }
+      },
+      {
+        "path": "/history.json",
+        "status": 200,
+        "json": [
+          {
+            "id": 2,
+            "tool_name": "search",
+            "session_id": "mcp-<PID>-<TODAY>-s1",
+            "source": "mcp",
+            "invoked_at": "<TIME>",
+            "duration_ms": "<N>",
+            "status": "ok",
+            "error_message": null,
+            "req_chars": 18,
+            "resp_chars": 3332,
+            "est_req_tokens": 4,
+            "est_resp_tokens": 833,
+            "args_summary": "{\"query\":\"refund\"}"
+          },
+          {
+            "id": 1,
+            "tool_name": "find_definition",
+            "session_id": "mcp-<PID>-<TODAY>-s1",
+            "source": "mcp",
+            "invoked_at": "<TIME>",
+            "duration_ms": "<N>",
+            "status": "ok",
+            "error_message": null,
+            "req_chars": 22,
+            "resp_chars": 48,
+            "est_req_tokens": 5,
+            "est_resp_tokens": 12,
+            "args_summary": "{\"name\":\"refund_card\"}"
+          }
+        ]
+      },
+      {
+        "path": "/tokens.json",
+        "status": 200,
+        "json": [
+          {
+            "tool_name": "search",
+            "calls": 1,
+            "est_req_tokens": 4,
+            "est_resp_tokens": 833,
+            "total_tokens": 837,
+            "mean_tokens": 837.0,
+            "truncated_calls": null,
+            "truncated_chars": null
+          },
+          {
+            "tool_name": "find_definition",
+            "calls": 1,
+            "est_req_tokens": 5,
+            "est_resp_tokens": 12,
+            "total_tokens": 17,
+            "mean_tokens": 17.0,
+            "truncated_calls": null,
+            "truncated_chars": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "setup": "full",
+    "pages": [
+      {
+        "path": "/editor/file?path=shop/payments.py",
+        "status": 200,
+        "json": {
+          "path": "shop/payments.py",
+          "module": "shop",
+          "compass": {
+            "found": true,
+            "title": "shop",
+            "body": "# What Does This Module Do?\n- 20 symbols: function(11), module(6), method(2), class(1)\n\n# Common Modification Patterns\n- `stock.py` - repo (refs: 6; e.g. release_stock, restock, save)\n- `mailer.py` - repo (refs: 5; e.g. send_receipt, format_amount, notify_customer)\n- `orders.py` - repo (refs: 4; e.g. OrderBook, __init__, cancel_order)\n- `payments.py` - repo (refs: 4; e.g. refund_card, save, payments)\n- `config.py` - repo (refs: 2; e.g. load_config, config)\n\n# Build-Failure Patterns\n- (run the critic pass with an LLM to surface deeper tribal knowledge)\n\n# Cross-Module Dependencies\n- (no cross-module references found)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n"
+          },
+          "memories": [
+            {
+              "id": "memory/tribal/restock-counts-twice-5a1c0e",
+              "type": "mistake",
+              "title": "Restock counts twice",
+              "body": "A second call to `restock` adds the line again. `restock_everything` in `shop/stock.py` does not exist.\n"
+            },
+            {
+              "id": "memory/tribal/path-how-is-the-card-paid-back-1371ca",
+              "type": "path",
+              "title": "Path: how is the card paid back",
+              "body": "Accepted explore path for: how is the card paid back\nEntry: refund_card\n\n1. `refund_card` in `shop/payments.py`\n2. `cancel_order` in `shop/orders.py`\n"
+            },
+            {
+              "id": "memory/tribal/path-an-order-is-cancelled-619013",
+              "type": "path",
+              "title": "Path: an order is cancelled",
+              "body": "Accepted story path for: an order is cancelled\nEntry: cancel_order\n\n1. `cancel_order` in `shop/orders.py`\n2. `release_stock` in `shop/stock.py`\n3. `refund_card` in `shop/payments.py`\n"
+            },
+            {
+              "id": "memory/tribal/stock-goes-back-3f0c1a",
+              "type": "decision",
+              "title": "Stock goes back before the refund",
+              "body": "`release_stock` runs before the refund of a cancelled order.\n\nHow to apply: release the stock first, then call the payment service.\n"
+            }
+          ]
+        }
+      },
+      {
+        "path": "/editor/file?path=web/order-client.ts",
+        "status": 200,
+        "json": {
+          "path": "web/order-client.ts",
+          "module": "web",
+          "compass": {
+            "found": false,
+            "title": "",
+            "body": ""
+          },
+          "memories": []
+        }
+      }
+    ]
+  }
+]

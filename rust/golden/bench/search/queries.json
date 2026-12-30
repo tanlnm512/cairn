@@ -109,18 +109,6 @@
       "relevant": ["know:knowledge/policy/content-moderation"]
     },
     {
-      "id": "U05",
-      "class": "untouched",
-      "query": "layered architecture routes controllers",
-      "relevant": ["wiki:wiki/pages/conduit/architecture"]
-    },
-    {
-      "id": "U06",
-      "class": "untouched",
-      "query": "domain terms glossary",
-      "relevant": ["wiki:wiki/pages/conduit/glossary"]
-    },
-    {
       "id": "U07",
       "class": "untouched",
       "query": "slugify",
@@ -161,18 +149,6 @@
       "class": "untouched",
       "query": "salted sha256 timing safe compare",
       "relevant": ["doc:wiki/documents/security-notes#2"]
-    },
-    {
-      "id": "U14",
-      "class": "untouched",
-      "query": "business layer navigation guide",
-      "relevant": ["wiki:compass/src-services"]
-    },
-    {
-      "id": "U15",
-      "class": "untouched",
-      "query": "data layer navigation guide",
-      "relevant": ["wiki:compass/src-repositories"]
     }
   ]
 }

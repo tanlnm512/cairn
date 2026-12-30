@@ -22,7 +22,6 @@ fn request_of(args: &SearchArgs) -> RawRequest {
         query: args.query.clone(),
         mode: Some(args.mode.clone()),
         scope: Some(args.scope.clone()),
-        all_stores: args.all_stores,
         limit: Some(args.limit),
         threshold: Some(args.threshold),
         no_cache: args.no_cache,
@@ -66,12 +65,7 @@ pub(super) fn search(args: SearchArgs) -> ExitCode {
         Ok(request) => request,
         Err(error) => return exit_on(error),
     };
-    let answered = if request.all_stores {
-        core::run_all_stores(&request).map_err(exit_on)
-    } else {
-        search_store(&args, &request)
-    };
-    let response = match answered {
+    let response = match search_store(&args, &request) {
         Ok(response) => response,
         Err(code) => return code,
     };

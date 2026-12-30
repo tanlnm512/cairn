@@ -538,7 +538,7 @@ fn a_memory_vote_never_adds_a_hit_and_lifts_by_at_most_the_bound() {
 }
 
 #[test]
-fn memory_votes_apply_only_to_code_on_one_store() {
+fn memory_votes_apply_only_to_code() {
     let ws = Ws::new("mem-onestore");
     ws.write("repo/open.py", &functions(&["ledger_open"]));
     ws.write("repo/shut.py", &functions(&["ledger_shut"]));
@@ -571,13 +571,6 @@ fn memory_votes_apply_only_to_code_on_one_store() {
             "{scope}: {}",
             run.stdout
         );
-    }
-    let all_stores = search(&["--scope", "code", "--all-stores", "--json"]);
-    assert_eq!(all_stores.code, Some(0), "{}", all_stores.report());
-    let doc: Value = serde_json::from_str(&all_stores.stdout).expect("json");
-    assert_eq!(names(&doc), ["ledger_open", "ledger_shut"], "{doc}");
-    for found in hits(&doc) {
-        assert_eq!(found["boosted_by"], json!([]), "{found}");
     }
 }
 

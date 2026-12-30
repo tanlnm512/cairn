@@ -1,0 +1,132 @@
+[
+  {
+    "args": [
+      "nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unrecognized subcommand 'nosuch'\n\nUsage: cairn [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "nosuch",
+      "--help"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unrecognized subcommand 'nosuch'\n\nUsage: cairn [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "help",
+      "nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unrecognized subcommand 'nosuch'\n\nUsage: cairn [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\nUsage: cairn [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "status",
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\nUsage: cairn status [OPTIONS]\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "search",
+      "--nosuch",
+      "refund"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\n  tip: a similar argument exists: '--no-cache'\n\nUsage: cairn search --no-cache <QUERY>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "callers",
+      "save",
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\n  tip: to pass '--nosuch' as a value, use '-- --nosuch'\n\nUsage: cairn callers <SYMBOL>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "impact",
+      "refund_card",
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\n  tip: to pass '--nosuch' as a value, use '-- --nosuch'\n\nUsage: cairn impact <SYMBOL>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "wiki",
+      "nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unrecognized subcommand 'nosuch'\n\nUsage: cairn wiki [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "knowledge",
+      "nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unrecognized subcommand 'nosuch'\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "memory",
+      "list",
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\nUsage: cairn memory list [OPTIONS]\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "blast",
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\nUsage: cairn blast [OPTIONS]\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "skill",
+      "generate",
+      "shop",
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\n  tip: to pass '--nosuch' as a value, use '-- --nosuch'\n\nUsage: cairn skill generate <SELECTORS>...\n\nFor more information, try '--help'.\n"
+  },
+  {
+    "args": [
+      "metrics",
+      "--nosuch"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "error: unexpected argument '--nosuch' found\n\nUsage: cairn metrics [OPTIONS]\n\nFor more information, try '--help'.\n"
+  }
+]

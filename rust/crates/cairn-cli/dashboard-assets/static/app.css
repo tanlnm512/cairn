@@ -1187,7 +1187,6 @@ code {
 }
 
 .badge-ok,
-.badge-done,
 .badge-active {
   color: var(--ok);
   border-color: color-mix(in srgb, var(--ok) 32%, transparent);
@@ -1202,17 +1201,10 @@ code {
   background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
 
-.badge-error,
-.badge-failed {
+.badge-error {
   color: var(--err);
   border-color: color-mix(in srgb, var(--err) 32%, transparent);
   background: color-mix(in srgb, var(--err) 12%, transparent);
-}
-
-.badge-in-progress {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
-  background: var(--accent-soft);
 }
 
 /* Memory/knowledge concept types (memories: decision, pattern, mistake,
@@ -1363,8 +1355,7 @@ code {
   background: var(--bg-2);
 }
 
-/* Memory view's type filter rides the window-control pills; same margin
-   as the wiki state filter so both sit identically above their tables. */
+/* Memory view's type filter rides the window-control pills. */
 .memory-type-filter {
   margin: 0.45rem 0 0.2rem;
 }
@@ -1516,25 +1507,7 @@ code {
   }
 }
 
-/* ---- Wiki: catalog, article prose, and page navigation ---- */
-
-.wiki-state-filter {
-  margin: 0.45rem 0 0.2rem;
-}
-
-.wiki-repo-heading {
-  margin: 1.7rem 0 0.55rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid var(--line-1);
-  font-size: 1.02rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.wiki-repo-heading .muted {
-  font-weight: 400;
-  font-size: 0.82rem;
-}
+/* ---- Article prose, breadcrumb and contents ---- */
 
 .wiki-breadcrumb {
   margin-bottom: 0.5rem;
@@ -1550,27 +1523,6 @@ code {
 .wiki-breadcrumb a:hover,
 .wiki-breadcrumb a:focus {
   color: var(--accent);
-}
-
-/* Article + TOC rail; the rail docks beside the article on wide screens
-   and stacks below it (hidden from the flow, simply full-width) below
-   1100px. */
-.wiki-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.6rem;
-  align-items: start;
-}
-
-@media (min-width: 1100px) {
-  .wiki-layout {
-    grid-template-columns: minmax(0, 1fr) 210px;
-  }
-
-  .wiki-toc {
-    position: sticky;
-    top: calc(var(--topbar-h) + 1.25rem);
-  }
 }
 
 .wiki-body {
@@ -1594,15 +1546,6 @@ code {
   overflow-x: auto;
 }
 
-.wiki-body pre.mermaid {
-  display: flex;
-  justify-content: center;
-  padding: 0.9rem;
-  background: var(--bg-2);
-  border: 1px solid var(--line-1);
-  border-radius: var(--radius);
-}
-
 .wiki-body table {
   width: 100%;
   border-collapse: collapse;
@@ -1624,33 +1567,12 @@ code {
   color: var(--text-3);
 }
 
-/* Backtick refs that link into the graph: the code chip is the anchor —
-   intent (hover/focus) tints it, no underline to fight the chip border. */
-a.code-ref {
-  text-decoration: none;
-}
-
-a.code-ref:hover code,
-a.code-ref:focus code {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .wiki-toc {
   padding: 0.85rem 0.95rem;
   border: 1px solid var(--line-1);
   border-radius: var(--radius);
   background: var(--bg-2);
   font-size: 0.82rem;
-}
-
-.wiki-toc-label {
-  margin-bottom: 0.45rem;
-  font-size: 0.68rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-3);
 }
 
 .wiki-toc ul {
@@ -1663,10 +1585,6 @@ a.code-ref:focus code {
   margin: 0.2rem 0;
 }
 
-.wiki-toc-l3 {
-  padding-left: 0.75rem;
-}
-
 .wiki-toc a {
   color: var(--text-3);
   text-decoration: none;
@@ -1677,14 +1595,7 @@ a.code-ref:focus code {
   color: var(--accent);
 }
 
-.wiki-pager {
-  margin-top: 1.9rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--line-1);
-  font-size: 0.9rem;
-}
-
-/* ---- Wiki catalog: documents section, search status ---- */
+/* ---- Documents: passage hits, search status ---- */
 
 .wiki-searching {
   display: none;

@@ -423,7 +423,6 @@ fn no_command_creates_code_vectors() {
                 step(&["search", query, "--scope", scope, "--mode", mode], code);
             }
         }
-        step(&["pack", "--task", "delete article", "--budget", "2000"], 0);
         // `init` wrote a key that the agent's call does not carry.
         std::fs::remove_file(project.fx.home.join("mcp-api-key")).expect("api key");
         explore(&project, &env, "delete article");
@@ -580,7 +579,6 @@ fn readings(project: &Project) -> Vec<(String, String)> {
             }
         }
         cli(&["search", query]);
-        cli(&["pack", "--task", query, "--budget", "4000", "--json"]);
     }
     for args in [
         &["stats"][..],
@@ -621,7 +619,6 @@ fn readings(project: &Project) -> Vec<(String, String)> {
         "/tokens",
         "/chains",
         "/memory",
-        "/tasks",
         "/knowledge",
         "/wiki",
         "/embeddings",
@@ -826,10 +823,6 @@ fn code_never_reaches_the_embedding_server() {
         project.run(&env, &["wiki", "import", &project.docs]);
         project.run(&env, &["embed"]);
         project.run(&env, &["search", "delete article"]);
-        project.ok(
-            &env,
-            &["pack", "--task", "delete article", "--budget", "2000"],
-        );
         explore(&project, &env, "delete article");
         project.run(&env, &["doctor"]);
 

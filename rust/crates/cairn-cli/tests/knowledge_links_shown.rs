@@ -557,7 +557,12 @@ fn answers_without_linked_entries_match_recorded_baseline() {
     for case in answers["calls"].as_array().expect("calls") {
         let tool = case["tool"].as_str().expect("tool");
         let (text, failed) = server.call(tool, case["arguments"].clone());
-        assert_eq!(text.replace(dir, "<DIR>"), case["result"], "{case}");
+        // The one answer that named the removed `fuzzy` parameter.
+        let recorded = case["result"].as_str().expect("result").replace(
+            "retry fuzzy=True before concluding unused.",
+            "run callers to see name matches before concluding unused.",
+        );
+        assert_eq!(text.replace(dir, "<DIR>"), recorded, "{case}");
         assert_eq!(failed, case["isError"], "{case}");
     }
     assert!(code_links(&fx) > 0);

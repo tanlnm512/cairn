@@ -15,7 +15,7 @@
 #   scripts/ci-local.sh clean                     # delete the .cache/ci-local cache
 #
 # Not mirrored (GitHub-only): PR title, dependency review, windows-latest,
-# macos runners, container/Dockerfile build, review.yml pre-submit.
+# macos runners, container/Dockerfile build.
 #
 # Environment:
 #   CI_LOCAL_ARCH     linux/arm64 (default, native) or linux/amd64
