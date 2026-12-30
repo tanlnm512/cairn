@@ -5,7 +5,7 @@ mod common;
 
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
-use std::process::{Child, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use common::*;
@@ -42,6 +42,10 @@ impl ChildGuard {
             .expect("piped stdout")
     }
 
+    fn exit_status(&mut self) -> Option<std::process::ExitStatus> {
+        self.0.as_mut()?.try_wait().expect("child status")
+    }
+
     /// Wait for the child to exit within `timeout`, `None` while it is still running.
     #[cfg(unix)]
     fn wait_exit(&mut self, timeout: Duration) -> Option<std::process::ExitStatus> {
@@ -67,11 +71,29 @@ impl Drop for ChildGuard {
     }
 }
 
-fn wait_for_healthz_json(port: u16, timeout: Duration) -> serde_json::Value {
+/// Start `serve run` and wait for its /healthz. Under load the port from `free_port` can still be
+/// held for a moment when the daemon binds it, so only that exit starts the daemon again.
+fn start_daemon(fx: &Fixture, mut cmd: Command, port: u16) -> (ChildGuard, serde_json::Value) {
+    let timeout = Duration::from_secs(30);
     let deadline = Instant::now() + timeout;
+    let log = fx.home.join("serve-run.log");
+    let mut spawn = || {
+        cmd.stdout(Stdio::null())
+            .stderr(std::fs::File::create(&log).expect("daemon log"));
+        ChildGuard::new(cmd.spawn().expect("spawn serve run"))
+    };
+    let mut daemon = spawn();
     while Instant::now() < deadline {
         if let Some(payload) = cairn_daemon::lifecycle::healthz_json(port, "127.0.0.1") {
-            return payload;
+            return (daemon, payload);
+        }
+        if let Some(status) = daemon.exit_status() {
+            let stderr = std::fs::read_to_string(&log).expect("daemon log");
+            let port_in_use = ["(os error 48)", "(os error 98)", "(os error 10048)"]
+                .iter()
+                .any(|code| stderr.contains(code));
+            assert!(port_in_use, "serve run exited with {status}: {stderr}");
+            daemon = spawn();
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -177,7 +199,7 @@ fn unhealthy_daemon_fails_status_and_connect_and_drains_promptly_on_sigterm() {
     let missing_db = fx.ws.join("missing.kg");
     let missing_db_str = missing_db.to_string_lossy().into_owned();
 
-    let mut cmd = cairn_command(
+    let cmd = cairn_command(
         &fx.home,
         Some(&fx.ws),
         &[] as &[(&str, &str)],
@@ -192,13 +214,11 @@ fn unhealthy_daemon_fails_status_and_connect_and_drains_promptly_on_sigterm() {
             &port_str,
         ],
     );
-    cmd.stdout(Stdio::null()).stderr(Stdio::null());
     // The guard outlives the test on every platform; only the SIGTERM block reads it.
     #[cfg(unix)]
-    let mut daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
+    let (mut daemon, payload) = start_daemon(&fx, cmd, port);
     #[cfg(not(unix))]
-    let _daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
-    let payload = wait_for_healthz_json(port, Duration::from_secs(30));
+    let (_daemon, payload) = start_daemon(&fx, cmd, port);
     assert_eq!(payload["status"], "unhealthy", "{payload}");
 
     // `serve status` must classify an unhealthy live daemon as UNHEALTHY and exit 1.
@@ -246,7 +266,6 @@ fn unhealthy_daemon_fails_status_and_connect_and_drains_promptly_on_sigterm() {
     // SIGTERM must drain and exit cleanly well under the 5s shutdown budget.
     #[cfg(unix)]
     {
-        use std::process::Command;
         let start = Instant::now();
         let signalled = Command::new("kill")
             .args(["-s", "TERM", &daemon.id().to_string()])
@@ -275,7 +294,7 @@ fn serve_run_honors_cairn_read_only_env_and_persisted_api_key() {
 
     let port = free_port();
     let port_str = port.to_string();
-    let mut cmd = cairn_command(
+    let cmd = cairn_command(
         &fx.home,
         Some(&fx.ws),
         &[("CAIRN_READ_ONLY", "1")],
@@ -290,10 +309,7 @@ fn serve_run_honors_cairn_read_only_env_and_persisted_api_key() {
             &port_str,
         ],
     );
-    cmd.stdout(Stdio::null()).stderr(Stdio::null());
-    let _daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
-
-    let payload = wait_for_healthz_json(port, Duration::from_secs(30));
+    let (_daemon, payload) = start_daemon(&fx, cmd, port);
     assert_eq!(payload["status"], "ok", "{payload}");
     assert_eq!(
         payload["read_only"], true,
@@ -386,7 +402,7 @@ fn serve_stop_cleans_stale_pidfile_and_detects_surviving_daemon() {
     // so the platform-neutral post-stop probe must fail with exit 1.
     let other_db = fx.home.join("other-store.kg");
     let other_db_str = other_db.to_string_lossy().into_owned();
-    let mut cmd = cairn_command(
+    let cmd = cairn_command(
         &fx.home,
         Some(&fx.ws),
         &[] as &[(&str, &str)],
@@ -401,9 +417,7 @@ fn serve_stop_cleans_stale_pidfile_and_detects_surviving_daemon() {
             &port_str,
         ],
     );
-    cmd.stdout(Stdio::null()).stderr(Stdio::null());
-    let _survivor = ChildGuard::new(cmd.spawn().expect("spawn survivor"));
-    let _ = wait_for_healthz_json(port, Duration::from_secs(30));
+    let (_survivor, _) = start_daemon(&fx, cmd, port);
 
     let stop_fail = run_cairn(
         &fx.home,
@@ -545,7 +559,7 @@ fn connect_reuses_same_store_and_reports_store_id_on_mismatch() {
     let port = free_port();
     let port_str = port.to_string();
 
-    let mut cmd = cairn_command(
+    let cmd = cairn_command(
         &fx.home,
         Some(&fx.ws),
         &[("CAIRN_DB", fx.db.as_str())],
@@ -560,9 +574,7 @@ fn connect_reuses_same_store_and_reports_store_id_on_mismatch() {
             &port_str,
         ],
     );
-    cmd.stdout(Stdio::null()).stderr(Stdio::null());
-    let _daemon = ChildGuard::new(cmd.spawn().expect("spawn serve run"));
-    let payload = wait_for_healthz_json(port, Duration::from_secs(30));
+    let (_daemon, payload) = start_daemon(&fx, cmd, port);
     assert_eq!(payload["status"], "ok", "{payload}");
 
     // Same store reuses cleanly with exit 0.
