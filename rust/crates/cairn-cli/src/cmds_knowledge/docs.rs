@@ -13,8 +13,7 @@ use crate::json_compat;
 use crate::store_paths::db_dir;
 use crate::store_paths::{conn_store_workspace, resolve_store};
 use crate::targz::io_at;
-use cairn_query::ingest;
-use cairn_query::tasks::DanglingPointer;
+use cairn_query::ingest::{self, DanglingPointer};
 use cairn_query::textfmt::{os_error_text, title_bool};
 use cairn_query::tools_km::{self, Bundle, Concept};
 use cairn_query::tools_search::{self, EffectiveBackend};
@@ -197,29 +196,14 @@ pub(super) fn knowledge_islands(as_json: bool, db: Option<&str>) -> ExitCode {
         Err(code) => return code,
     };
     let islands = tools_km::doc_islands(&conn, &bundle);
-    let mut queued: std::collections::HashMap<Vec<String>, (String, String)> =
-        std::collections::HashMap::new();
-    for (id, status, members) in tools_km::doc_link_tasks(&bundle) {
-        let mut key = members;
-        key.sort();
-        key.dedup();
-        queued.insert(key, (id, status));
-    }
-    let lookup = |members: &[String]| -> Option<&(String, String)> {
-        let mut key = members.to_vec();
-        key.sort();
-        key.dedup();
-        queued.get(&key)
-    };
     if as_json {
         let rows: Vec<Value> = islands
             .iter()
             .map(|members| {
-                let task = lookup(members);
                 json!({
                     "members": members,
-                    "task_id": task.map(|(id, _)| id.clone()),
-                    "task_status": task.map(|(_, status)| status.clone()),
+                    "task_id": null,
+                    "task_status": null,
                 })
             })
             .collect();
@@ -232,11 +216,10 @@ pub(super) fn knowledge_islands(as_json: bool, db: Option<&str>) -> ExitCode {
     }
     println!("{} island(s) worth linking:", islands.len());
     for members in &islands {
-        let state = match lookup(members) {
-            Some((id, status)) => format!("doc-link task {id} ({status})"),
-            None => "not linked; see `cairn knowledge suggest`".to_string(),
-        };
-        println!("  {}  [{state}]", members.join(" + "));
+        println!(
+            "  {}  [not linked; see `cairn knowledge suggest`]",
+            members.join(" + ")
+        );
     }
     ExitCode::SUCCESS
 }

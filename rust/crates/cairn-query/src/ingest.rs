@@ -7,6 +7,7 @@ mod config;
 mod executor;
 mod identity;
 mod parse;
+mod pointers;
 mod staging;
 #[cfg(test)]
 mod tests;
@@ -21,6 +22,7 @@ pub use executor::{
 };
 pub use identity::{DocIdentity, build_identity};
 pub use parse::{ParsedDoc, parse_source_doc};
+pub use pointers::{DanglingPointer, StagedPointerRow, dangling_manifest_pointers};
 pub use staging::{
     IngestManifest, MANIFEST_NAME, ManifestRow, SkippedRow, StagedEntry, StagedRow, run_ingest,
     run_ingest_with_bundle,

@@ -27,7 +27,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 #[test]
-fn staged_swap_keeps_user_authored_state_and_marks_dataflow_stale() {
+fn staged_swap_keeps_user_authored_state_and_leaves_an_older_dataflow_table_behind() {
     let dir = temp_dir("state");
     let db = dir.join("store.kg");
     let staged = staging_path(&db);
@@ -38,8 +38,8 @@ fn staged_swap_keeps_user_authored_state_and_marks_dataflow_stale() {
              INSERT INTO memory_refs (id, memory_path, session_id, referenced_at)
                  VALUES ('ref-1', 'memory/tribal/a', 'session-1', '2020-01-01');
              INSERT INTO knowledge_edges VALUES ('doc-1', 'doc-2', 'related', 'wiki', NULL, 1.0);
-             INSERT INTO dataflow (symbol, repo, within_repo, cross_repo)
-                 VALUES ('foo', 'repo', '{}', '{}');
+             CREATE TABLE dataflow (symbol TEXT, repo TEXT);
+             INSERT INTO dataflow VALUES ('foo', 'repo');
              INSERT INTO build_runs (kind, started_at) VALUES ('build', 1.0);",
         )
         .expect("state rows");
@@ -54,7 +54,6 @@ fn staged_swap_keeps_user_authored_state_and_marks_dataflow_stale() {
         "memory_validity",
         "memory_refs",
         "knowledge_edges",
-        "dataflow",
         "build_runs",
     ] {
         let kept: i64 = live
@@ -62,14 +61,15 @@ fn staged_swap_keeps_user_authored_state_and_marks_dataflow_stale() {
             .expect("row count");
         assert_eq!(kept, 1, "{table} must survive the full build");
     }
-    let stale: String = live
+    let dataflow: i64 = live
         .query_row(
-            "SELECT value FROM closure_state WHERE key = 'dataflow_stale'",
+            "SELECT (SELECT COUNT(*) FROM sqlite_master WHERE name = 'dataflow')
+                  + (SELECT COUNT(*) FROM closure_state WHERE key = 'dataflow_stale')",
             [],
             |r| r.get(0),
         )
-        .expect("dataflow_stale marker");
-    assert_eq!(stale, "1");
+        .expect("dataflow leftovers");
+    assert_eq!(dataflow, 0, "neither the table nor its stale marker");
     drop(live);
     let _ = std::fs::remove_dir_all(&dir);
 }

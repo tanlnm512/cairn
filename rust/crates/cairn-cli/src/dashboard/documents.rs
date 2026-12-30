@@ -1,5 +1,5 @@
-//! Imported document pages in the dashboard (FR-015, FR-017 to FR-019):
-//! the wiki catalog's Documents context and the `/documents/{*page}` reading view.
+//! Imported document pages in the dashboard: the Documents page context and the
+//! `/documents/{*page}` reading view.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,28 +16,11 @@ use cairn_query::tools_documents::split::split_passages;
 use cairn_query::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX};
 
 use super::data::{self, StoreOpenError};
-use super::kb;
 use super::markdown::{
     PassageMark, fragment_anchor, html_escape, html_unescape, inline_link_targets, render_document,
     site_path,
 };
 use super::{AppState, Params, not_found_page, resolve_selection, selection_missing_response};
-
-/// The generated-wiki unreadable state; the catalog renders it alone.
-pub(super) fn wiki_unreadable(
-    state: &AppState,
-    uri: &Uri,
-    error: &str,
-    store_key: &str,
-) -> Response {
-    state.render(
-        uri.path(),
-        "wiki_unreadable.html",
-        json!({"manifest_error": error, "store_key": store_key}),
-        store_key,
-        StatusCode::OK,
-    )
-}
 
 const AWAITING_NOTE_PREFIX: &str = "Keyword matches only — ";
 const UNAVAILABLE_BACKEND_NOTE: &str =
@@ -57,24 +40,12 @@ fn format_label(format: &str) -> &str {
     }
 }
 
-/// The Documents context of `/wiki` (FR-015): the imported-document table, up
-/// to ten passages from a query of two characters or more; hidden while a
-/// repo or state filter narrows the pages, reading page files only (D-009).
-pub(super) fn catalog_context(
-    knowledge: &str,
-    db: Option<&str>,
-    query: &str,
-    repo: &str,
-    state_filter: &str,
-) -> Value {
+/// The Documents page context: the document table, or the passage results of a long enough query.
+pub(super) fn catalog_context(knowledge: &str, db: Option<&str>, query: &str) -> Value {
     let bundle = Bundle::new(knowledge);
-    let documents = document_rows(&bundle);
-    let narrowed = !repo.is_empty() || kb::DERIVED_STATES.contains(&state_filter);
     let searched = query.chars().count() >= MIN_QUERY_CHARS;
     let mut context = json!({
-        "count": documents.len(),
-        "documents": documents,
-        "visible": searched || !narrowed,
+        "documents": document_rows(&bundle),
         "searched": searched,
     });
     if searched {
@@ -117,9 +88,7 @@ fn document_rows(bundle: &Bundle) -> Vec<Value> {
     rows
 }
 
-/// The passage results of one catalog query, or the sentence that says why
-/// there are none: a missing or unreadable store makes document search
-/// unavailable and the generated-page results still show (D-009).
+/// The passage results of one query, or the sentence that says why there are none.
 fn passage_results(bundle: &Bundle, db: Option<&str>, query: &str) -> (Value, String, String) {
     let conn = match data::open_store(db) {
         Ok(conn) => conn,
@@ -217,7 +186,7 @@ pub(super) async fn document_page(
                 "No imported document exists at this id. Import the file again with \
                  <code>cairn wiki import PATH</code>.",
                 "/wiki",
-                "Back to the wiki",
+                "Back to the documents",
             );
         }
     };
@@ -236,7 +205,7 @@ pub(super) async fn document_page(
                 })
         });
     let doc_links = document_link_map(&bundle, &doc, &selection.store_key);
-    let (html, outline) = render_document(&doc.text, &HashMap::new(), &doc_links, mark.as_ref());
+    let (html, outline) = render_document(&doc.text, &doc_links, mark.as_ref());
     state.render(
         uri.path(),
         "document_page.html",
@@ -268,7 +237,7 @@ fn unreadable_page(reason: &str) -> Response {
             html_escape(reason, false)
         ),
         "/wiki",
-        "Back to the wiki",
+        "Back to the documents",
     )
 }
 

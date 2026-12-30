@@ -2,13 +2,13 @@
  * Extension shell activation: start or attach the local cairn server per
  * workspace root, reflect the aggregate state in one status-bar
  * item, register the inline hover and code-lens providers, and host the
- * active-file compass/memory panel. Zero manual configuration — activation
+ * active-file memory panel. Zero manual configuration — activation
  * alone brings the server up.
  */
 import * as vscode from "vscode";
 import { ServerManager, type ServerState } from "./server";
 import { createStatusBarItem, renderStatus } from "./status";
-import { registerCompassPanel } from "./panel/compass";
+import { registerMemoryPanel } from "./panel/compass";
 import { SymbolHoverProvider } from "./providers/hover";
 import { registerCodeLenses } from "./providers/codeLens";
 
@@ -16,7 +16,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const item = createStatusBarItem();
   const manager = new ServerManager();
   const states = (): ServerState[] => manager.states();
-  const compassPanel = registerCompassPanel(context, manager);
+  const memoryPanel = registerMemoryPanel(context, manager);
 
   // Hover: one /editor/symbol round-trip per hover; degraded shells render nothing.
   context.subscriptions.push(
@@ -34,7 +34,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   manager.onStateChange((next) => {
     renderStatus(item, next);
-    compassPanel.onStates(next);
+    memoryPanel.onStates(next);
   });
   renderStatus(item, manager.states());
 

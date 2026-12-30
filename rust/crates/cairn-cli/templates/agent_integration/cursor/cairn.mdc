@@ -17,8 +17,8 @@ cite. Open a file only to confirm a cited line.
 | Where is the business rule for X | `explore("<code words>")`, e.g. `explore("approve refund")` | thin: `search("<the rule in words>", scope="code")` |
 | A story, requirement or acceptance criteria | `trace_flow(story="<text>")` | wrong entry: re-run with `entry_id` from the candidates |
 | What runs, in order, from an entry point | `trace_flow(entry="X")` | |
-| Who calls X / what X calls, one hop | `get_callers` / `get_callees` | empty precise result: `fuzzy=true` |
-| Why was it built this way | `search("<symbol>", scope="memory")` | thin: `scope="docs"` for wiki, compass and imported documents |
+| Who calls X / what X calls, one hop | `get_callers` / `get_callees` | nothing precise found: name matches show by themselves, verify each |
+| Why was it built this way | `search("<symbol>", scope="memory")` | thin: `scope="docs"` for knowledge and imported documents |
 | Which documents and decisions belong to X | `explore("X")`: the `Knowledge` part | every neighbour of one entry: `cairn knowledge related ENTRY` |
 
 Known business terms are read as code words (`Terms used`); add a new one with
@@ -51,18 +51,20 @@ The `flow-analyst` subagent runs this loop read-only.
 
 ## Rules
 
-- **Precise first.** Empty precise callers means "no resolvable callers", not
-  "unused": retry `fuzzy=true`, then verify each fuzzy hit in the code.
+- **Precise rows first.** Empty precise callers means "no resolvable callers",
+  not "unused". `get_callers` and `get_callees` then list name matches: verify
+  each in the code. `impact_analysis` never does, so run `get_callers` before
+  calling a symbol unused.
 - **`Inferred` rows** (TypeScript and JavaScript) are calls through an interface
   or abstract class: each names a method that may run. Treat them as possible
-  impact, not proof, and open the call. While there are any, `get_callers` does
-  not retry fuzzy by itself.
+  impact, not proof, and open the call. While there are any, `get_callers`
+  shows no name matches.
 - **Common names inflate impact** (`get`, `create`, `onCreate`): use a
-  qualified name, cap `depth<=2`, or run `cairn impact <X> --guard`.
+  qualified name, cap `depth<=2`, or pass `strict=true`.
 - **Freshness:** MCP answers come from the graph as last indexed, with no drift
   check. Hooks re-index edited files; after a pull or branch switch, run
   `cairn update`. CLI reads reindex drifted files themselves.
 - **Mutations are CLI-only:** `cairn update`, `cairn build`,
-  `cairn memory purge`, `cairn knowledge remove`, `cairn wiki generate`.
+  `cairn memory purge`, `cairn knowledge remove`.
 - **No MCP?** `cairn search "<question>"`, `cairn impact <X>`,
   `cairn story --file <story.md>`.

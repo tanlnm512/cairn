@@ -1,0 +1,1061 @@
+{
+  "tools": [
+    {
+      "name": "cross_repo_deps",
+      "description": "Cross-repo dependency map: what the repo depends on and what depends on it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "Repo name in the graph."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max rows per section (1-1000).",
+            "default": 50
+          }
+        },
+        "required": [
+          "repo"
+        ]
+      }
+    },
+    {
+      "name": "explore",
+      "description": "Answer 'how does X work' in one call: matching source, call paths, blast radius, linked documents and decisions, memory, and rationale.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Symbol name or natural-language question."
+          },
+          "budget": {
+            "type": "integer",
+            "description": "Optional approximate output token budget."
+          },
+          "include_source": {
+            "type": "boolean",
+            "description": "Include source excerpts for matched symbols.",
+            "default": true
+          },
+          "max_lines": {
+            "type": "integer",
+            "description": "Maximum source lines across matched files.",
+            "default": 400
+          },
+          "cache": {
+            "type": "boolean",
+            "description": "Seed from an accepted path (record_memory type=path or flow) when one matches the query; false searches afresh.",
+            "default": true
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "file_api",
+      "description": "Return every stored symbol in one indexed file (no bodies); repo disambiguates duplicate relative paths.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path as stored in the graph (workspace-relative)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Repo id when the path exists in several repos.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "find_definition",
+      "description": "Where a symbol is defined (file:line, kind, qualified name; exact -> qualified -> substring fallback). Use to resolve an ambiguous name before get_callers/impact_analysis; use search with mode=keyword for wildcard discovery.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names) to locate."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows (1-1000).",
+            "default": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "generate_flow",
+      "description": "Generate a flow compass (and optionally a workflow) from a call-graph trace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "Entry-point symbol name."
+          },
+          "as_workflow": {
+            "type": "boolean",
+            "description": "Also write a Knowledge-workflow doc.",
+            "default": false
+          },
+          "max_steps": {
+            "type": "integer",
+            "description": "Workflow step cap.",
+            "default": 20
+          }
+        },
+        "required": [
+          "entry"
+        ]
+      }
+    },
+    {
+      "name": "get_callees",
+      "description": "Direct callees of a symbol (one hop). Use for 'what does X call'; use trace_flow for the ordered execution of an entry point. Precise by default, fuzzy adds unresolved edges.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names)."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Include unresolved name-match candidates.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows (1-1000).",
+            "default": 200
+          },
+          "compact": {
+            "type": "boolean",
+            "description": "Group callees under file headers to reduce tokens.",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "get_callers",
+      "description": "Direct callers of a symbol (one hop). Use for 'who calls X'; use impact_analysis for the transitive blast radius. Precise by default, then an Inferred section with calls that may reach it through an interface or abstract class; fuzzy is retried only when both are empty, never with strict.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names)."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Include unresolved name-match candidates.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows (1-1000).",
+            "default": 200
+          },
+          "compact": {
+            "type": "boolean",
+            "description": "Group callers under file headers to reduce tokens.",
+            "default": false
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "Leave out callers pinned on name uniqueness alone; not with fuzzy.",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "get_compass",
+      "description": "Get the compass navigation guide for a module. Returns the OKF compass body.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "Module name."
+          }
+        },
+        "required": [
+          "module"
+        ]
+      }
+    },
+    {
+      "name": "impact_analysis",
+      "description": "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges. An Inferred section names what reaches it only through an interface or abstract class. A Knowledge section lists the documents and decisions linked to the symbol or its file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (or comma-separated names) to analyze blast radius for."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch lookup: symbol names, merged with `name` and de-duplicated."
+          },
+          "depth": {
+            "type": "integer",
+            "description": "Traversal depth (1-10; the default 3 rides the transitive-closure fast path).",
+            "default": 3
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Traverse unresolved name-match edges too.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum impacted rows (1-1000).",
+            "default": 500
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "Skip edges pinned on name uniqueness alone; not with fuzzy.",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "knowledge_add",
+      "description": "Ingest a business document as knowledge. doc_type: business-rule | spec | decision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Document title."
+          },
+          "body": {
+            "type": "string",
+            "description": "Document body."
+          },
+          "doc_type": {
+            "type": "string",
+            "description": "business-rule | spec | decision."
+          },
+          "tags": {
+            "type": "string",
+            "description": "Comma-separated tags.",
+            "default": ""
+          },
+          "affects_modules": {
+            "type": "string",
+            "description": "Comma-separated modules.",
+            "default": ""
+          },
+          "affects_repos": {
+            "type": "string",
+            "description": "Comma-separated repos.",
+            "default": ""
+          },
+          "resource": {
+            "type": "string",
+            "description": "Optional resource path.",
+            "default": ""
+          },
+          "epic_link": {
+            "type": "string",
+            "description": "Optional epic link.",
+            "default": ""
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "doc_type"
+        ]
+      }
+    },
+    {
+      "name": "knowledge_status",
+      "description": "Update doc_status on a knowledge document (active → superseded → archived).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "doc_id": {
+            "type": "string",
+            "description": "Concept id of the document."
+          },
+          "new_status": {
+            "type": "string",
+            "description": "active | superseded | archived."
+          }
+        },
+        "required": [
+          "doc_id",
+          "new_status"
+        ]
+      }
+    },
+    {
+      "name": "path",
+      "description": "Trace the shortest structural path between two symbol patterns; fuzzy follows ambiguous hops.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from_pattern": {
+            "type": "string",
+            "description": "Origin symbol pattern (substring, case-insensitive)."
+          },
+          "to_pattern": {
+            "type": "string",
+            "description": "Destination symbol pattern (substring, case-insensitive)."
+          },
+          "fuzzy": {
+            "type": "boolean",
+            "description": "Follow ambiguous/unresolved hops within a repo.",
+            "default": false
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Maximum hops (1-10).",
+            "default": 4
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum paths shown (1-1000).",
+            "default": 50
+          }
+        },
+        "required": [
+          "from_pattern",
+          "to_pattern"
+        ]
+      }
+    },
+    {
+      "name": "record_memory",
+      "description": "Capture a learning (type: decision|pattern|mistake|workaround); Why:/How to apply: body lines make it durable; stance optional. type=flow confirms a story flow (body: the story text; entry_id optional); type=path records an accepted explore or search answer (title: the query; body: the answering symbols; tool). Accepted paths answer similar later queries from the path cache and expire when their symbols are renamed or removed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "decision|pattern|mistake|workaround, or flow|path for an accepted answer."
+          },
+          "title": {
+            "type": "string",
+            "description": "Short title."
+          },
+          "body": {
+            "type": "string",
+            "description": "The learning; Why:/How to apply: lines for decisions/mistakes/workarounds."
+          },
+          "resource": {
+            "type": "string",
+            "description": "Optional resource path or URL.",
+            "default": ""
+          },
+          "confidence": {
+            "type": "number",
+            "description": "0.0-1.0.",
+            "default": 0.7
+          },
+          "stance": {
+            "type": "string",
+            "description": "Optional stance: preferred | tentative | contested.",
+            "nullable": true
+          },
+          "supersedes": {
+            "type": "string",
+            "description": "Concept id of the latest memory this one replaces; a same-title match alone never supersedes.",
+            "default": ""
+          },
+          "entry_id": {
+            "type": "string",
+            "description": "type=flow: the story report's candidate id to confirm instead of the top entry."
+          },
+          "tool": {
+            "type": "string",
+            "description": "type=path: the tool whose answer is accepted (explore | search).",
+            "default": "explore"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "repo_map",
+      "description": "Return a deterministic repository orientation map (clusters, hubs, hotspots, dropped counts).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "search",
+      "description": "Search code, documents and memories in one ranked list, code by words and documents and memories also by meaning, where scope narrows the layers searched, mode picks keyword, semantic or hybrid ranking, and wiki_read opens a docs hit by its page id and heading path.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Symbol name, keywords or a natural-language question; must not be empty."
+          },
+          "mode": {
+            "type": "string",
+            "description": "Ranking: hybrid (code by words, documents and memories by words and meaning), semantic (documents and memories by meaning; code is not searched, and semantic is refused with scope=code) or keyword (words only); * wildcards match code names.",
+            "enum": [
+              "hybrid",
+              "semantic",
+              "keyword"
+            ],
+            "default": "hybrid"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Layers searched: code, docs (document passages, knowledge documents, wiki and compass pages), memory, or all.",
+            "enum": [
+              "code",
+              "docs",
+              "memory",
+              "all"
+            ],
+            "default": "all"
+          },
+          "all_stores": {
+            "type": "boolean",
+            "description": "Search the code of every registered workspace store; true or false, true only with scope=code.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Most hits in the whole list, an integer from 1 to 1000.",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "threshold": {
+            "type": "number",
+            "description": "Similarity a docs vector hit must reach, a number from 0.0 to 1.0; no effect for code or in keyword mode.",
+            "default": 0.3,
+            "minimum": 0.0,
+            "maximum": 1.0
+          },
+          "cache": {
+            "type": "boolean",
+            "description": "Answer from an accepted path (record_memory type=path or flow) when one matches the query in hybrid mode over scope=code or all; true or false, false searches afresh.",
+            "default": true
+          },
+          "include_callers": {
+            "type": "boolean",
+            "description": "Attach each code hit's own callers and callees (precise, at most 5 each); true or false, true only with scope=code.",
+            "default": false
+          },
+          "kind": {
+            "type": "string",
+            "description": "Keep only code hits of this symbol kind (function, class, method, ...); only with scope=code."
+          },
+          "tier": {
+            "type": "string",
+            "description": "Memory tier to keep: raw, drafts, tribal, archived or pending; only with scope=memory.",
+            "enum": [
+              "raw",
+              "drafts",
+              "tribal",
+              "archived",
+              "pending"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "Memories as they stood at this ISO-8601 date or date-time; only with scope=memory."
+          },
+          "include_superseded": {
+            "type": "boolean",
+            "description": "Include superseded memory revisions; true or false, true only with scope=memory.",
+            "default": false
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "trace_flow",
+      "description": "Execution order for an entry point: ordered chain, branch points, terminal calls. With story, maps a user story or requirement to its flow: ranked entry candidates, numbered steps with file:line, a Mermaid diagram, and found / not_found / unclear per acceptance criterion; use it for 'does the code match this story'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "Entry-point symbol name (HTTP handler, CLI command, ...); with story, picks a candidate by handler name or route label."
+          },
+          "story": {
+            "type": "string",
+            "description": "User story or requirement text, optionally with acceptance criteria lines; switches to the story report."
+          },
+          "entry_id": {
+            "type": "string",
+            "description": "Candidate id or symbol id from a previous story report: the entry to trace."
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Deepest call hop to follow.",
+            "default": 8
+          },
+          "cache": {
+            "type": "boolean",
+            "description": "With story, answer from a confirmed flow (record_memory type=flow) when one matches; false searches afresh.",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "trace_workflow",
+      "description": "Trace a procedural workflow's ordered steps by title, slug, or concept_id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "Workflow title, slug, or concept id."
+          }
+        },
+        "required": [
+          "ref"
+        ]
+      }
+    },
+    {
+      "name": "visualize_graph",
+      "description": "Generate a Mermaid/DOT/JSON diagram of a graph scope (symbol|module|impact|repo|deps).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "Diagram scope: symbol|impact|module|repo|deps.",
+            "default": "symbol"
+          },
+          "symbol": {
+            "type": "string",
+            "description": "Focal symbol for symbol/impact scopes.",
+            "default": ""
+          },
+          "module": {
+            "type": "string",
+            "description": "Module for the module scope.",
+            "default": ""
+          },
+          "repo": {
+            "type": "string",
+            "description": "Repo for the repo scope.",
+            "default": ""
+          },
+          "depth": {
+            "type": "integer",
+            "description": "Depth for the impact scope (1-10).",
+            "default": 3
+          },
+          "format": {
+            "type": "string",
+            "description": "Output format: mermaid|dot|json.",
+            "default": "mermaid"
+          }
+        }
+      }
+    },
+    {
+      "name": "wiki_read",
+      "description": "Read an imported document page: its table of contents and text, or the text of one section named by its heading path, as a search docs hit names them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string",
+            "description": "Document page id."
+          },
+          "section": {
+            "type": "string",
+            "description": "Heading path of one section."
+          }
+        },
+        "required": [
+          "page"
+        ]
+      }
+    }
+  ],
+  "calls": [
+    {
+      "tool": "find_definition",
+      "arguments": {
+        "name": "refund_card"
+      },
+      "result": "shop/payments.py:4  function refund_card  (repo)",
+      "isError": false,
+      "structured": {
+        "result": "shop/payments.py:4  function refund_card  (repo)"
+      }
+    },
+    {
+      "tool": "get_callers",
+      "arguments": {
+        "name": "refund_card"
+      },
+      "result": "2 callers of 'refund_card':\n  method cancel_order  shop/orders.py:12  (repo)\n  module payments  shop/payments.py:4  (repo)",
+      "isError": false,
+      "structured": {
+        "result": "2 callers of 'refund_card':\n  method cancel_order  shop/orders.py:12  (repo)\n  module payments  shop/payments.py:4  (repo)"
+      }
+    },
+    {
+      "tool": "get_callees",
+      "arguments": {
+        "name": "refund_card"
+      },
+      "result": "No callees found for 'refund_card' (checked precise and fuzzy).",
+      "isError": false,
+      "structured": {
+        "result": "No callees found for 'refund_card' (checked precise and fuzzy)."
+      }
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "refund_card"
+      },
+      "result": "Impact of 'refund_card': 2 total impacted symbols.\n  Depth 0: 1 callers\n  Depth 1: 1 callers\n\nKnowledge (9):\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  names refund_card (code name)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  names refund_card (code name)\n  Retry the refund  [memory, workaround]\n      compass/promoted-retry-the-refund-13c091  names refund_card (code name)\n  Path: how is the card paid back  [memory, path]\n      memory/tribal/path-how-is-the-card-paid-back-1371ca  names refund_card (step)\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names refund_card (step)\n  ... and 4 more (9 in total)",
+      "isError": false,
+      "structured": {
+        "result": "Impact of 'refund_card': 2 total impacted symbols.\n  Depth 0: 1 callers\n  Depth 1: 1 callers\n\nKnowledge (9):\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  names refund_card (code name)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  names refund_card (code name)\n  Retry the refund  [memory, workaround]\n      compass/promoted-retry-the-refund-13c091  names refund_card (code name)\n  Path: how is the card paid back  [memory, path]\n      memory/tribal/path-how-is-the-card-paid-back-1371ca  names refund_card (step)\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names refund_card (step)\n  ... and 4 more (9 in total)"
+      }
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "refund_card"
+      },
+      "result": "=== explore: \"refund_card\" ===\n1 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  refund_card  <- called by  cancel_order  (orders.py:12)  [exact]\n  refund_card  <- called by  payments  (payments.py:4)  [exact]\n\n=== Blast radius (depth 2) ===\n  refund_card: 2 caller(s), 1 repo(s)\n    top: cancel_order, handle_cancel\n\n=== Ambiguous dispatch ===\n  (none — all call edges were precisely resolved)\n=== Knowledge (9) ===\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  names refund_card (code name)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  names refund_card (code name)\n  Retry the refund  [memory, workaround]\n      compass/promoted-retry-the-refund-13c091  names refund_card (code name)\n  Path: how is the card paid back  [memory, path]\n      memory/tribal/path-how-is-the-card-paid-back-1371ca  names refund_card (step)\n      How to apply: Path: how is the card paid back\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names refund_card (step)\n      How to apply: Path: an order is cancelled\n  ... and 4 more (9 in total)\n=== Tribal memory (3) ===\n  Refunds go to the first card\n    How to apply: keep the card on the order.\n  Cancel in two steps\n    How to apply: Cancel in two steps\n  Stock goes back before the refund\n    How to apply: release the stock first, then call the payment service.",
+      "isError": false,
+      "structured": {
+        "result": "=== explore: \"refund_card\" ===\n1 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  refund_card  <- called by  cancel_order  (orders.py:12)  [exact]\n  refund_card  <- called by  payments  (payments.py:4)  [exact]\n\n=== Blast radius (depth 2) ===\n  refund_card: 2 caller(s), 1 repo(s)\n    top: cancel_order, handle_cancel\n\n=== Ambiguous dispatch ===\n  (none — all call edges were precisely resolved)\n=== Knowledge (9) ===\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  names refund_card (code name)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  names refund_card (code name)\n  Retry the refund  [memory, workaround]\n      compass/promoted-retry-the-refund-13c091  names refund_card (code name)\n  Path: how is the card paid back  [memory, path]\n      memory/tribal/path-how-is-the-card-paid-back-1371ca  names refund_card (step)\n      How to apply: Path: how is the card paid back\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names refund_card (step)\n      How to apply: Path: an order is cancelled\n  ... and 4 more (9 in total)\n=== Tribal memory (3) ===\n  Refunds go to the first card\n    How to apply: keep the card on the order.\n  Cancel in two steps\n    How to apply: Cancel in two steps\n  Stock goes back before the refund\n    How to apply: release the stock first, then call the payment service."
+      }
+    },
+    {
+      "tool": "find_definition",
+      "arguments": {
+        "name": "save"
+      },
+      "result": "shop/orders.py:16  function save  (repo)\nshop/payments.py:8  function save  (repo)\nshop/stock.py:10  function save  (repo)",
+      "isError": false,
+      "structured": {
+        "result": "shop/orders.py:16  function save  (repo)\nshop/payments.py:8  function save  (repo)\nshop/stock.py:10  function save  (repo)"
+      }
+    },
+    {
+      "tool": "get_callers",
+      "arguments": {
+        "name": "save"
+      },
+      "result": "3 callers of 'save':\n  module orders  shop/orders.py:16  (repo)\n  module payments  shop/payments.py:8  (repo)\n  module stock  shop/stock.py:10  (repo)",
+      "isError": false,
+      "structured": {
+        "result": "3 callers of 'save':\n  module orders  shop/orders.py:16  (repo)\n  module payments  shop/payments.py:8  (repo)\n  module stock  shop/stock.py:10  (repo)"
+      }
+    },
+    {
+      "tool": "get_callees",
+      "arguments": {
+        "name": "save"
+      },
+      "result": "0 precise callees for 'save'; 2 fuzzy candidates (includes unresolved/external calls -- verify each before treating it as a real callee):\n  append (unresolved)  shop/payments.py:9\n  setdefault (unresolved)  shop/payments.py:9",
+      "isError": false,
+      "structured": {
+        "result": "0 precise callees for 'save'; 2 fuzzy candidates (includes unresolved/external calls -- verify each before treating it as a real callee):\n  append (unresolved)  shop/payments.py:9\n  setdefault (unresolved)  shop/payments.py:9"
+      }
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "save"
+      },
+      "result": "Impact of 'save': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)\n\nKnowledge (11):\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  about repo/shop/payments.py (resource)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  about repo/shop/orders.py (markdown link)\n  Returns  [document]\n      wiki/documents/returns  about repo/shop/payments.py (path)\n  Restock counts twice  [memory, mistake]\n      memory/tribal/restock-counts-twice-5a1c0e  about repo/shop/stock.py (resource)\n  Path: stock comes back  [memory, path]\n      wiki/features/promoted-path-stock-comes-back-602f73  about repo/shop/stock.py (path)\n  ... and 6 more (11 in total)",
+      "isError": false,
+      "structured": {
+        "result": "Impact of 'save': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)\n\nKnowledge (11):\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  about repo/shop/payments.py (resource)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  about repo/shop/orders.py (markdown link)\n  Returns  [document]\n      wiki/documents/returns  about repo/shop/payments.py (path)\n  Restock counts twice  [memory, mistake]\n      memory/tribal/restock-counts-twice-5a1c0e  about repo/shop/stock.py (resource)\n  Path: stock comes back  [memory, path]\n      wiki/features/promoted-path-stock-comes-back-602f73  about repo/shop/stock.py (path)\n  ... and 6 more (11 in total)"
+      }
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "save"
+      },
+      "result": "=== explore: \"save\" ===\n3 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  save  <- called by  orders  (orders.py:16)  [exact]\n  save  <- called by  payments  (payments.py:8)  [exact]\n  save  <- called by  stock  (stock.py:10)  [exact]\n\n=== Blast radius (depth 2) ===\n  save: 0 caller(s)\n\n=== Ambiguous dispatch ===\n  \"save\" could dispatch to: persist\n=== Knowledge (11) ===\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  about repo/shop/payments.py (resource)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  about repo/shop/orders.py (markdown link)\n  Returns  [document]\n      wiki/documents/returns  about repo/shop/payments.py (path)\n  Restock counts twice  [memory, mistake]\n      memory/tribal/restock-counts-twice-5a1c0e  about repo/shop/stock.py (resource)\n      How to apply: Restock counts twice\n  Path: stock comes back  [memory, path]\n      wiki/features/promoted-path-stock-comes-back-602f73  about repo/shop/stock.py (path)\n  ... and 6 more (11 in total)\n=== Tribal memory (0) ===\n  (none)",
+      "isError": false,
+      "structured": {
+        "result": "=== explore: \"save\" ===\n3 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  save  <- called by  orders  (orders.py:16)  [exact]\n  save  <- called by  payments  (payments.py:8)  [exact]\n  save  <- called by  stock  (stock.py:10)  [exact]\n\n=== Blast radius (depth 2) ===\n  save: 0 caller(s)\n\n=== Ambiguous dispatch ===\n  \"save\" could dispatch to: persist\n=== Knowledge (11) ===\n  Promotion recorded here  [memory, decision]\n      compass/promoted-promotion-recorded-here-<ID>  about repo/shop/payments.py (resource)\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  about repo/shop/orders.py (markdown link)\n  Returns  [document]\n      wiki/documents/returns  about repo/shop/payments.py (path)\n  Restock counts twice  [memory, mistake]\n      memory/tribal/restock-counts-twice-5a1c0e  about repo/shop/stock.py (resource)\n      How to apply: Restock counts twice\n  Path: stock comes back  [memory, path]\n      wiki/features/promoted-path-stock-comes-back-602f73  about repo/shop/stock.py (path)\n  ... and 6 more (11 in total)\n=== Tribal memory (0) ===\n  (none)"
+      }
+    },
+    {
+      "tool": "find_definition",
+      "arguments": {
+        "name": "persist"
+      },
+      "result": "shop/api.py:1  function persist  (repo)",
+      "isError": false,
+      "structured": {
+        "result": "shop/api.py:1  function persist  (repo)"
+      }
+    },
+    {
+      "tool": "get_callers",
+      "arguments": {
+        "name": "persist"
+      },
+      "result": "1 callers of 'persist':\n  module api  shop/api.py:1  (repo)",
+      "isError": false,
+      "structured": {
+        "result": "1 callers of 'persist':\n  module api  shop/api.py:1  (repo)"
+      }
+    },
+    {
+      "tool": "get_callees",
+      "arguments": {
+        "name": "persist"
+      },
+      "result": "0 precise callees for 'persist'; 1 fuzzy candidates (includes unresolved/external calls -- verify each before treating it as a real callee):\n  save (unresolved)  shop/api.py:2",
+      "isError": false,
+      "structured": {
+        "result": "0 precise callees for 'persist'; 1 fuzzy candidates (includes unresolved/external calls -- verify each before treating it as a real callee):\n  save (unresolved)  shop/api.py:2"
+      }
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "persist"
+      },
+      "result": "Impact of 'persist': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)",
+      "isError": false,
+      "structured": {
+        "result": "Impact of 'persist': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)"
+      }
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "persist"
+      },
+      "result": "=== explore: \"persist\" ===\n1 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  persist  <- called by  api  (api.py:1)  [exact]\n\n=== Blast radius (depth 2) ===\n  persist: 0 caller(s)\n\n=== Ambiguous dispatch ===\n  (none — all call edges were precisely resolved)\n=== Tribal memory (0) ===\n  (none)",
+      "isError": false,
+      "structured": {
+        "result": "=== explore: \"persist\" ===\n1 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  persist  <- called by  api  (api.py:1)  [exact]\n\n=== Blast radius (depth 2) ===\n  persist: 0 caller(s)\n\n=== Ambiguous dispatch ===\n  (none — all call edges were precisely resolved)\n=== Tribal memory (0) ===\n  (none)"
+      }
+    },
+    {
+      "tool": "find_definition",
+      "arguments": {
+        "name": "no_such_symbol"
+      },
+      "result": "No definition found for 'no_such_symbol'. The name may be misspelled, ambiguous, or the symbol lives outside the indexed workspace. Try search(\"no_such_symbol\", mode=keyword) to find near matches.",
+      "isError": false,
+      "structured": {
+        "result": "No definition found for 'no_such_symbol'. The name may be misspelled, ambiguous, or the symbol lives outside the indexed workspace. Try search(\"no_such_symbol\", mode=keyword) to find near matches."
+      }
+    },
+    {
+      "tool": "get_callers",
+      "arguments": {
+        "name": "no_such_symbol"
+      },
+      "result": "No callers found for 'no_such_symbol' (checked precise and fuzzy).",
+      "isError": false,
+      "structured": {
+        "result": "No callers found for 'no_such_symbol' (checked precise and fuzzy)."
+      }
+    },
+    {
+      "tool": "get_callees",
+      "arguments": {
+        "name": "no_such_symbol"
+      },
+      "result": "No callees found for 'no_such_symbol' (checked precise and fuzzy).",
+      "isError": false,
+      "structured": {
+        "result": "No callees found for 'no_such_symbol' (checked precise and fuzzy)."
+      }
+    },
+    {
+      "tool": "impact_analysis",
+      "arguments": {
+        "name": "no_such_symbol"
+      },
+      "result": "Impact of 'no_such_symbol': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)",
+      "isError": false,
+      "structured": {
+        "result": "Impact of 'no_such_symbol': 0 total impacted symbols.\n(0 precise within-repo callers — retry fuzzy=True before concluding unused.)"
+      }
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "no_such_symbol"
+      },
+      "result": "No symbols matching 'no_such_symbol'. Try other words the code may use, or a part of a name with `*` in search.",
+      "isError": false,
+      "structured": {
+        "result": "No symbols matching 'no_such_symbol'. Try other words the code may use, or a part of a name with `*` in search."
+      }
+    },
+    {
+      "tool": "get_callers",
+      "arguments": {
+        "name": "refund_card",
+        "compact": true
+      },
+      "result": "2 callers of 'refund_card':\n[repo] shop/orders.py:\n  method cancel_order :12\n[repo] shop/payments.py:\n  module payments :4",
+      "isError": false,
+      "structured": {
+        "result": "2 callers of 'refund_card':\n[repo] shop/orders.py:\n  method cancel_order :12\n[repo] shop/payments.py:\n  module payments :4"
+      }
+    },
+    {
+      "tool": "explore",
+      "arguments": {
+        "query": "cancel an order"
+      },
+      "result": "=== explore: \"cancel an order\" ===\n10 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  cancel_order  <- called by  handle_cancel  (api.py:6)  [exact]\n  cancel_order  <- called by  OrderBook  (orders.py:9)  [exact]\n  cancelOrder  <- called by  OrderClient  (order-client.ts:7)  [exact]\n  OrderBook  <- called by  orders  (orders.py:5)  [exact]\n  OrderView  <- called by  order-client  (order-client.ts:1)  [exact]\n  OrderClient  <- called by  order-client  (order-client.ts:6)  [exact]\n  handle_cancel  <- called by  api  (api.py:5)  [exact]\n  __init__  <- called by  OrderBook  (orders.py:6)  [exact]\n  save  <- called by  orders  (orders.py:16)  [exact]\n  save  <- called by  payments  (payments.py:8)  [exact]\n  save  <- called by  stock  (stock.py:10)  [exact]\n  cancel_order  -> calls  release_stock  (orders.py:11)  [exact]\n  cancel_order  -> calls  refund_card  (orders.py:12)  [exact]\n  OrderBook  -> calls  __init__  (orders.py:6)  [exact]\n  OrderBook  -> calls  cancel_order  (orders.py:9)  [exact]\n  OrderClient  -> calls  cancelOrder  (order-client.ts:7)  [exact]\n  handle_cancel  -> calls  cancel_order  (api.py:6)  [exact]\n  orders  -> calls  payments  (orders.py:1)  [exact]\n  orders  -> calls  stock  (orders.py:2)  [exact]\n  orders  -> calls  OrderBook  (orders.py:5)  [exact]\n  orders  -> calls  save  (orders.py:16)  [exact]\n  order-client  -> calls  OrderView  (order-client.ts:1)  [exact]\n  order-client  -> calls  OrderClient  (order-client.ts:6)  [exact]\n\n=== Blast radius (depth 2) ===\n  cancel_order: 1 caller(s), 1 repo(s)\n    top: handle_cancel\n  cancelOrder: 0 caller(s)\n  OrderBook: 0 caller(s)\n  OrderView: 0 caller(s)\n  OrderClient: 0 caller(s)\n\n=== Ambiguous dispatch ===\n  \"save\" could dispatch to: persist\n=== Knowledge (7) ===\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  names OrderBook.cancel_order (code name)\n  Path: how is the card paid back  [memory, path]\n      memory/tribal/path-how-is-the-card-paid-back-1371ca  names OrderBook.cancel_order (step)\n      How to apply: Path: how is the card paid back\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names OrderBook.cancel_order (step)\n      How to apply: Path: an order is cancelled\n  Cancel in two steps  [memory, decision]\n      memory/tribal/cancel-in-two-steps-c4d5e6  names OrderBook.cancel_order (code name)\n      How to apply: Cancel in two steps\n  Cancel an order  [workflow]\n      knowledge/workflow/cancel-an-order  names OrderBook.cancel_order (resource)\n  ... and 2 more (7 in total)\n=== Tribal memory (3) ===\n  Order numbers are never reused\n    How to apply: keep cancelled orders in the table.\n  Refunds go to the first card\n    How to apply: keep the card on the order.\n  Stock goes back before the refund\n    How to apply: release the stock first, then call the payment service.",
+      "isError": false,
+      "structured": {
+        "result": "=== explore: \"cancel an order\" ===\n10 symbol(s) matched.\n\n=== Source (0 file(s), 0 line(s)) ===\n  (source unavailable — files moved since index)\n\n=== Call paths ===\n  cancel_order  <- called by  handle_cancel  (api.py:6)  [exact]\n  cancel_order  <- called by  OrderBook  (orders.py:9)  [exact]\n  cancelOrder  <- called by  OrderClient  (order-client.ts:7)  [exact]\n  OrderBook  <- called by  orders  (orders.py:5)  [exact]\n  OrderView  <- called by  order-client  (order-client.ts:1)  [exact]\n  OrderClient  <- called by  order-client  (order-client.ts:6)  [exact]\n  handle_cancel  <- called by  api  (api.py:5)  [exact]\n  __init__  <- called by  OrderBook  (orders.py:6)  [exact]\n  save  <- called by  orders  (orders.py:16)  [exact]\n  save  <- called by  payments  (payments.py:8)  [exact]\n  save  <- called by  stock  (stock.py:10)  [exact]\n  cancel_order  -> calls  release_stock  (orders.py:11)  [exact]\n  cancel_order  -> calls  refund_card  (orders.py:12)  [exact]\n  OrderBook  -> calls  __init__  (orders.py:6)  [exact]\n  OrderBook  -> calls  cancel_order  (orders.py:9)  [exact]\n  OrderClient  -> calls  cancelOrder  (order-client.ts:7)  [exact]\n  handle_cancel  -> calls  cancel_order  (api.py:6)  [exact]\n  orders  -> calls  payments  (orders.py:1)  [exact]\n  orders  -> calls  stock  (orders.py:2)  [exact]\n  orders  -> calls  OrderBook  (orders.py:5)  [exact]\n  orders  -> calls  save  (orders.py:16)  [exact]\n  order-client  -> calls  OrderView  (order-client.ts:1)  [exact]\n  order-client  -> calls  OrderClient  (order-client.ts:6)  [exact]\n\n=== Blast radius (depth 2) ===\n  cancel_order: 1 caller(s), 1 repo(s)\n    top: handle_cancel\n  cancelOrder: 0 caller(s)\n  OrderBook: 0 caller(s)\n  OrderView: 0 caller(s)\n  OrderClient: 0 caller(s)\n\n=== Ambiguous dispatch ===\n  \"save\" could dispatch to: persist\n=== Knowledge (7) ===\n  Cancel rules  [document]\n      wiki/documents/cancel-rules  names OrderBook.cancel_order (code name)\n  Path: how is the card paid back  [memory, path]\n      memory/tribal/path-how-is-the-card-paid-back-1371ca  names OrderBook.cancel_order (step)\n      How to apply: Path: how is the card paid back\n  Path: an order is cancelled  [memory, path]\n      memory/tribal/path-an-order-is-cancelled-619013  names OrderBook.cancel_order (step)\n      How to apply: Path: an order is cancelled\n  Cancel in two steps  [memory, decision]\n      memory/tribal/cancel-in-two-steps-c4d5e6  names OrderBook.cancel_order (code name)\n      How to apply: Cancel in two steps\n  Cancel an order  [workflow]\n      knowledge/workflow/cancel-an-order  names OrderBook.cancel_order (resource)\n  ... and 2 more (7 in total)\n=== Tribal memory (3) ===\n  Order numbers are never reused\n    How to apply: keep cancelled orders in the table.\n  Refunds go to the first card\n    How to apply: keep the card on the order.\n  Stock goes back before the refund\n    How to apply: release the stock first, then call the payment service."
+      }
+    },
+    {
+      "tool": "path",
+      "arguments": {
+        "from_pattern": "cancel_order",
+        "to_pattern": "restock"
+      },
+      "result": "path 1 (cancel_order -> restock, 3 hops):\n  shop/orders.py:9 cancel_order [exact]\n  shop/stock.py:1 release_stock [exact]\n  shop/stock.py:6 restock [exact]",
+      "isError": false,
+      "structured": {
+        "result": "path 1 (cancel_order -> restock, 3 hops):\n  shop/orders.py:9 cancel_order [exact]\n  shop/stock.py:1 release_stock [exact]\n  shop/stock.py:6 restock [exact]"
+      }
+    },
+    {
+      "tool": "trace_flow",
+      "arguments": {
+        "entry": "cancel_order"
+      },
+      "result": "Traced 4 step(s) from 'cancel_order' (1 branches, 2 terminals):\n- `cancel_order` (method)\n  - `refund_card` (function)\n  - `release_stock` (function)\n    - `restock` (function)\n\nBranch points:\n  `cancel_order` -> `release_stock`, `refund_card`\n\nTerminal calls: `refund_card`, `restock`",
+      "isError": false,
+      "structured": {
+        "result": "Traced 4 step(s) from 'cancel_order' (1 branches, 2 terminals):\n- `cancel_order` (method)\n  - `refund_card` (function)\n  - `release_stock` (function)\n    - `restock` (function)\n\nBranch points:\n  `cancel_order` -> `release_stock`, `refund_card`\n\nTerminal calls: `refund_card`, `restock`"
+      }
+    },
+    {
+      "tool": "trace_flow",
+      "arguments": {
+        "story": "As a user I want to cancel an order"
+      },
+      "result": "Story: As a user I want to cancel an order\nEntry: cancelOrder  web/order-client.ts:7  [auto; id=0000000000000000000000000000018e]\nOther candidates (pick with --entry-id / entry_id):\n  36.35  handle_cancel  shop/api.py:5  id=00000000000000000000000000000152  [cancel, order]\n  19.47  cancel_order  shop/orders.py:9  id=00000000000000000000000000000169  [cancel, order]\nSteps:\n  1. cancelOrder  web/order-client.ts:7  entry\nLeaves the repo (unresolved calls): fetch (cancelOrder web/order-client.ts:8)\nDiagram:\nflowchart TD\n  s1[\"1. cancelOrder\"]",
+      "isError": false,
+      "structured": {
+        "result": "Story: As a user I want to cancel an order\nEntry: cancelOrder  web/order-client.ts:7  [auto; id=0000000000000000000000000000018e]\nOther candidates (pick with --entry-id / entry_id):\n  36.35  handle_cancel  shop/api.py:5  id=00000000000000000000000000000152  [cancel, order]\n  19.47  cancel_order  shop/orders.py:9  id=00000000000000000000000000000169  [cancel, order]\nSteps:\n  1. cancelOrder  web/order-client.ts:7  entry\nLeaves the repo (unresolved calls): fetch (cancelOrder web/order-client.ts:8)\nDiagram:\nflowchart TD\n  s1[\"1. cancelOrder\"]"
+      }
+    },
+    {
+      "tool": "cross_repo_deps",
+      "arguments": {
+        "repo": "repo"
+      },
+      "result": "=== repo depends on ===\n  (none)\n=== Dependents of repo ===\n  (none)",
+      "isError": false,
+      "structured": {
+        "result": "=== repo depends on ===\n  (none)\n=== Dependents of repo ===\n  (none)"
+      }
+    },
+    {
+      "tool": "repo_map",
+      "arguments": {},
+      "result": "Repository repo\n  loop: 1 files, 112 symbols, 222 edges\n    resolve (loop/ring.py, in-degree 111)\n    step_000 (loop/ring.py, in-degree 2)\n    step_001 (loop/ring.py, in-degree 1)\n    dropped hubs: 108\n  shop: 6 files, 21 symbols, 28 edges\n    format_amount (shop/mailer.py, in-degree 2)\n    send_receipt (shop/mailer.py, in-degree 2)\n    OrderBook.cancel_order (shop/orders.py, in-degree 2)\n    dropped hubs: 15\n  web: 1 files, 4 symbols, 4 edges\n    order-client.OrderClient (web/order-client.ts, in-degree 1)\n    order-client.OrderClient.cancelOrder (web/order-client.ts, in-degree 1)\n    order-client.OrderView (web/order-client.ts, in-degree 1)\n    dropped hubs: 0\n  shop/admin: 1 files, 2 symbols, 1 edges\n    admin_settings (shop/admin/config.py, in-degree 1)\n    dropped hubs: 0\n  dropped clusters: 0\nWorkspace hotspots\n  repo:loop/ring.py resolve (in-degree 111)\n  repo:loop/ring.py step_000 (in-degree 2)\n  repo:shop/mailer.py format_amount (in-degree 2)\n  repo:shop/mailer.py send_receipt (in-degree 2)\n  repo:shop/orders.py OrderBook.cancel_order (in-degree 2)\n  repo:shop/payments.py refund_card (in-degree 2)\n  repo:shop/stock.py release_stock (in-degree 2)\n  repo:shop/stock.py restock (in-degree 2)\n  repo:loop/ring.py step_001 (in-degree 1)\n  repo:loop/ring.py step_002 (in-degree 1)\n  repo:loop/ring.py step_003 (in-degree 1)\n  repo:loop/ring.py step_004 (in-degree 1)\n  dropped hotspots: 121",
+      "isError": false,
+      "structured": {
+        "result": "Repository repo\n  loop: 1 files, 112 symbols, 222 edges\n    resolve (loop/ring.py, in-degree 111)\n    step_000 (loop/ring.py, in-degree 2)\n    step_001 (loop/ring.py, in-degree 1)\n    dropped hubs: 108\n  shop: 6 files, 21 symbols, 28 edges\n    format_amount (shop/mailer.py, in-degree 2)\n    send_receipt (shop/mailer.py, in-degree 2)\n    OrderBook.cancel_order (shop/orders.py, in-degree 2)\n    dropped hubs: 15\n  web: 1 files, 4 symbols, 4 edges\n    order-client.OrderClient (web/order-client.ts, in-degree 1)\n    order-client.OrderClient.cancelOrder (web/order-client.ts, in-degree 1)\n    order-client.OrderView (web/order-client.ts, in-degree 1)\n    dropped hubs: 0\n  shop/admin: 1 files, 2 symbols, 1 edges\n    admin_settings (shop/admin/config.py, in-degree 1)\n    dropped hubs: 0\n  dropped clusters: 0\nWorkspace hotspots\n  repo:loop/ring.py resolve (in-degree 111)\n  repo:loop/ring.py step_000 (in-degree 2)\n  repo:shop/mailer.py format_amount (in-degree 2)\n  repo:shop/mailer.py send_receipt (in-degree 2)\n  repo:shop/orders.py OrderBook.cancel_order (in-degree 2)\n  repo:shop/payments.py refund_card (in-degree 2)\n  repo:shop/stock.py release_stock (in-degree 2)\n  repo:shop/stock.py restock (in-degree 2)\n  repo:loop/ring.py step_001 (in-degree 1)\n  repo:loop/ring.py step_002 (in-degree 1)\n  repo:loop/ring.py step_003 (in-degree 1)\n  repo:loop/ring.py step_004 (in-degree 1)\n  dropped hotspots: 121"
+      }
+    },
+    {
+      "tool": "file_api",
+      "arguments": {
+        "path": "shop/orders.py"
+      },
+      "result": "5 symbols in 'shop/orders.py':\n  module signature unavailable [1, 1]\n  class signature unavailable [5, 13]\n  method signature unavailable [6, 7]\n  method signature unavailable [9, 13]\n  function signature unavailable [16, 17]",
+      "isError": false,
+      "structured": {
+        "result": "5 symbols in 'shop/orders.py':\n  module signature unavailable [1, 1]\n  class signature unavailable [5, 13]\n  method signature unavailable [6, 7]\n  method signature unavailable [9, 13]\n  function signature unavailable [16, 17]"
+      }
+    },
+    {
+      "tool": "visualize_graph",
+      "arguments": {
+        "symbol": "cancel_order"
+      },
+      "result": "graph LR\n    cancel_order(cancel_order)\n    handle_cancel(handle_cancel)\n    OrderBook[OrderBook]\n    pop[pop]\n    release_stock(release_stock)\n    refund_card(refund_card)\n\n    handle_cancel -->cancel_order\n    OrderBook -->cancel_order\n    cancel_order -->pop\n    cancel_order -->release_stock\n    cancel_order -->refund_card\n",
+      "isError": false,
+      "structured": {
+        "result": "graph LR\n    cancel_order(cancel_order)\n    handle_cancel(handle_cancel)\n    OrderBook[OrderBook]\n    pop[pop]\n    release_stock(release_stock)\n    refund_card(refund_card)\n\n    handle_cancel -->cancel_order\n    OrderBook -->cancel_order\n    cancel_order -->pop\n    cancel_order -->release_stock\n    cancel_order -->refund_card\n"
+      }
+    },
+    {
+      "tool": "search",
+      "arguments": {
+        "query": "refund the card"
+      },
+      "result": "=== search: \"refund the card\" (scope all, mode hybrid, 16 hit(s)) ===\n1. [docs] Cancel rules  page wiki/documents/cancel-rules\n   id doc:wiki/documents/cancel-rules#0 · score 0.0328 · via keyword+vector\n   > An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …\n2. [memory] mistake \"Refund sent twice\"  (drafts, refs-verified=1.0)\n   id mem:memory/drafts/refund-sent-twice-a68e96 · score 0.0328 · via keyword+vector\n   > Refund sent twice\n3. [docs] Refund policy  knowledge/spec/refund-policy\n   id know:knowledge/spec/refund-policy · score 0.0325 · via keyword+vector\n   > Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n4. [docs] Cancel an order  knowledge/workflow/cancel-an-order\n   id know:knowledge/workflow/cancel-an-order · score 0.0325 · via keyword+vector\n   > Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …\n5. [docs] Returns  page wiki/documents/returns\n   id doc:wiki/documents/returns#0 · score 0.0323 · via keyword+vector\n   > Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n6. [memory] mistake \"Card service timeout\"  (raw, refs-verified=1.0)\n   id mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c · score 0.0323 · via keyword+vector\n   > Card service timeout\n7. [memory] decision \"Cancel in two steps\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/cancel-in-two-steps-c4d5e6 · score 0.0313 · via keyword+vector\n   > Cancel in two steps\n8. [memory] decision \"Refunds go to the first card\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/refunds-go-to-the-first-card-a01b77 · score 0.0310 · via keyword+vector\n   > Refunds go to the first card\n9. [memory] path \"Path: how is the card paid back\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-how-is-the-card-paid-back-1371ca · score 0.0310 · via keyword+vector\n   > Path: how is the card paid back\n10. [memory] path \"Path: an order is cancelled\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-an-order-is-cancelled-619013 · score 0.0308 · via keyword+vector\n   > Path: an order is cancelled\n11. [memory] decision \"Stock goes back before the refund\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/stock-goes-back-3f0c1a · score 0.0299 · via keyword+vector\n   > Stock goes back before the refund\n12. [code] function refund_card  shop/payments.py:4  [repo]\n   id sym:00000000000000000000000000000176 · score 0.0246 · via keyword+memory\n   boosted by mem:memory/tribal/refunds-go-to-the-first-card-a01b77 \"Refunds go to the first card\" (stance none)\n   boosted by mem:memory/tribal/path-how-is-the-card-paid-back-1371ca \"Path: how is the card paid back\" (stance none)\n   boosted by mem:memory/tribal/path-an-order-is-cancelled-619013 \"Path: an order is cancelled\" (stance none)\n13. [docs] Stock goes back first  knowledge/business-rule/stock-first\n   id know:knowledge/business-rule/stock-first · score 0.0159 · via keyword\n   > Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.\n14. [memory] decision \"Order numbers are never reused\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/order-numbers-are-never-reused-5d2e90 · score 0.0147 · via vector\n   > Order numbers are never reused\n15. [memory] decision \"Old cancel rules\"  (archived, refs-verified=1.0)\n   id mem:memory/archived/old-cancel-rules-77ab01 · score 0.0145 · via vector\n   > Old cancel rules\n16. [memory] mistake \"Restock counts twice\"  (tribal, refs-verified=0.667) [STALE]\n   id mem:memory/tribal/restock-counts-twice-5a1c0e · score 0.0143 · via vector\n   > Restock counts twice\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).",
+      "isError": false,
+      "structured": {
+        "result": "=== search: \"refund the card\" (scope all, mode hybrid, 16 hit(s)) ===\n1. [docs] Cancel rules  page wiki/documents/cancel-rules\n   id doc:wiki/documents/cancel-rules#0 · score 0.0328 · via keyword+vector\n   > An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …\n2. [memory] mistake \"Refund sent twice\"  (drafts, refs-verified=1.0)\n   id mem:memory/drafts/refund-sent-twice-a68e96 · score 0.0328 · via keyword+vector\n   > Refund sent twice\n3. [docs] Refund policy  knowledge/spec/refund-policy\n   id know:knowledge/spec/refund-policy · score 0.0325 · via keyword+vector\n   > Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n4. [docs] Cancel an order  knowledge/workflow/cancel-an-order\n   id know:knowledge/workflow/cancel-an-order · score 0.0325 · via keyword+vector\n   > Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …\n5. [docs] Returns  page wiki/documents/returns\n   id doc:wiki/documents/returns#0 · score 0.0323 · via keyword+vector\n   > Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n6. [memory] mistake \"Card service timeout\"  (raw, refs-verified=1.0)\n   id mem:memory/raw/2026-04-06-card-service-timeout-1a2b3c · score 0.0323 · via keyword+vector\n   > Card service timeout\n7. [memory] decision \"Cancel in two steps\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/cancel-in-two-steps-c4d5e6 · score 0.0313 · via keyword+vector\n   > Cancel in two steps\n8. [memory] decision \"Refunds go to the first card\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/refunds-go-to-the-first-card-a01b77 · score 0.0310 · via keyword+vector\n   > Refunds go to the first card\n9. [memory] path \"Path: how is the card paid back\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-how-is-the-card-paid-back-1371ca · score 0.0310 · via keyword+vector\n   > Path: how is the card paid back\n10. [memory] path \"Path: an order is cancelled\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/path-an-order-is-cancelled-619013 · score 0.0308 · via keyword+vector\n   > Path: an order is cancelled\n11. [memory] decision \"Stock goes back before the refund\"  (tribal, refs-verified=1.0)\n   id mem:memory/tribal/stock-goes-back-3f0c1a · score 0.0299 · via keyword+vector\n   > Stock goes back before the refund\n12. [code] function refund_card  shop/payments.py:4  [repo]\n   id sym:00000000000000000000000000000176 · score 0.0246 · via keyword+memory\n   boosted by mem:memory/tribal/refunds-go-to-the-first-card-a01b77 \"Refunds go to the first card\" (stance none)\n   boosted by mem:memory/tribal/path-how-is-the-card-paid-back-1371ca \"Path: how is the card paid back\" (stance none)\n   boosted by mem:memory/tribal/path-an-order-is-cancelled-619013 \"Path: an order is cancelled\" (stance none)\n13. [docs] Stock goes back first  knowledge/business-rule/stock-first\n   id know:knowledge/business-rule/stock-first · score 0.0159 · via keyword\n   > Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.\n14. [memory] decision \"Order numbers are never reused\"  (tribal, refs-verified=n/a (0 refs))\n   id mem:memory/tribal/order-numbers-are-never-reused-5d2e90 · score 0.0147 · via vector\n   > Order numbers are never reused\n15. [memory] decision \"Old cancel rules\"  (archived, refs-verified=1.0)\n   id mem:memory/archived/old-cancel-rules-77ab01 · score 0.0145 · via vector\n   > Old cancel rules\n16. [memory] mistake \"Restock counts twice\"  (tribal, refs-verified=0.667) [STALE]\n   id mem:memory/tribal/restock-counts-twice-5a1c0e · score 0.0143 · via vector\n   > Restock counts twice\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      }
+    },
+    {
+      "tool": "search",
+      "arguments": {
+        "query": "refund the card",
+        "scope": "docs"
+      },
+      "result": "=== search: \"refund the card\" (scope docs, mode hybrid, 5 hit(s)) ===\n1. [docs] Cancel rules  page wiki/documents/cancel-rules\n   id doc:wiki/documents/cancel-rules#0 · score 0.0328 · via keyword+vector\n   > An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …\n2. [docs] Refund policy  knowledge/spec/refund-policy\n   id know:knowledge/spec/refund-policy · score 0.0325 · via keyword+vector\n   > Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n3. [docs] Cancel an order  knowledge/workflow/cancel-an-order\n   id know:knowledge/workflow/cancel-an-order · score 0.0325 · via keyword+vector\n   > Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …\n4. [docs] Returns  page wiki/documents/returns\n   id doc:wiki/documents/returns#0 · score 0.0323 · via keyword+vector\n   > Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n5. [docs] Stock goes back first  knowledge/business-rule/stock-first\n   id know:knowledge/business-rule/stock-first · score 0.0159 · via keyword\n   > Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor).",
+      "isError": false,
+      "structured": {
+        "result": "=== search: \"refund the card\" (scope docs, mode hybrid, 5 hit(s)) ===\n1. [docs] Cancel rules  page wiki/documents/cancel-rules\n   id doc:wiki/documents/cancel-rules#0 · score 0.0328 · via keyword+vector\n   > An order can be cancelled until it is packed. See [returns](returns.md#later) and [the order code](../../repo/shop/orders.py). `cancel_order` does the work and `refund_card()` pays the card back. …\n2. [docs] Refund policy  knowledge/spec/refund-policy\n   id know:knowledge/spec/refund-policy · score 0.0325 · via keyword+vector\n   > Refund policy A refund is paid within five days after the cancel. `refund_card` pays the card back. See wiki/documents/cancel-rules and knowledge/spec/returns-policy.\n3. [docs] Cancel an order  knowledge/workflow/cancel-an-order\n   id know:knowledge/workflow/cancel-an-order · score 0.0325 · via keyword+vector\n   > Cancel an order # Cancel an order  1. **Release stock**    Put the lines back    - symbol: `release_stock`    - file: `shop/stock.py` 2. **Refund**    Pay the card back    - symbol: `refund_card`   …\n4. [docs] Returns  page wiki/documents/returns\n   id doc:wiki/documents/returns#0 · score 0.0323 · via keyword+vector\n   > Returns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n5. [docs] Stock goes back first  knowledge/business-rule/stock-first\n   id know:knowledge/business-rule/stock-first · score 0.0159 · via keyword\n   > Stock goes back first Release the stock before the refund: `release_stock()` in `shop/stock.py`, then `save()`. When it is `done`, the order is closed.\n\nNote: the hash embedder's vectors reflect token overlap only; configure an embedding backend for meaning search (see cairn doctor)."
+      }
+    },
+    {
+      "tool": "wiki_read",
+      "arguments": {
+        "page": "wiki/documents/returns"
+      },
+      "result": "# Returns\nSource: <DIR>/docs/linked/returns.md (Markdown, 1 passages)\n\n# Returns\n\nReturns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n",
+      "isError": false,
+      "structured": {
+        "result": "# Returns\nSource: <DIR>/docs/linked/returns.md (Markdown, 1 passages)\n\n# Returns\n\nReturns follow the [cancel rules](cancel-rules.md). The card is paid in `shop/payments.py:4`.\n"
+      }
+    },
+    {
+      "tool": "trace_workflow",
+      "arguments": {
+        "ref": "cancel-an-order"
+      },
+      "result": "Cancel an order (knowledge/workflow/cancel-an-order)\n  1. Release stock\n     Put the lines back\n     symbol: release_stock\n     file: shop/stock.py\n  2. Refund\n     Pay the card back\n     symbol: refund_card\n     file: shop/payments.py",
+      "isError": false,
+      "structured": {
+        "result": "Cancel an order (knowledge/workflow/cancel-an-order)\n  1. Release stock\n     Put the lines back\n     symbol: release_stock\n     file: shop/stock.py\n  2. Refund\n     Pay the card back\n     symbol: refund_card\n     file: shop/payments.py"
+      }
+    },
+    {
+      "tool": "knowledge_add",
+      "arguments": {
+        "title": "Lockers",
+        "body": "A locker keeps one parcel.",
+        "doc_type": "spec"
+      },
+      "result": "Stored knowledge document: knowledge/spec/lockers",
+      "isError": false,
+      "structured": {
+        "result": "Stored knowledge document: knowledge/spec/lockers"
+      }
+    },
+    {
+      "tool": "knowledge_status",
+      "arguments": {
+        "doc_id": "knowledge/spec/store-hours",
+        "new_status": "archived"
+      },
+      "result": "Updated 'knowledge/spec/store-hours' status -> archived.",
+      "isError": false,
+      "structured": {
+        "result": "Updated 'knowledge/spec/store-hours' status -> archived."
+      }
+    },
+    {
+      "tool": "record_memory",
+      "arguments": {
+        "type": "decision",
+        "title": "Agent note recorded here",
+        "body": "Stock first."
+      },
+      "result": "Recorded decision 'Agent note recorded here' -> memory/drafts/agent-note-recorded-here-<ID> (score=0.415, tier=drafts)",
+      "isError": false,
+      "structured": {
+        "result": "Recorded decision 'Agent note recorded here' -> memory/drafts/agent-note-recorded-here-<ID> (score=0.415, tier=drafts)"
+      }
+    },
+    {
+      "tool": "record_memory",
+      "arguments": {
+        "type": "flow",
+        "title": "Cancel",
+        "body": "As a user I want to cancel an order"
+      },
+      "result": "Confirmed story flow 'As a user I want to cancel an order' -> memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID> (1 steps, confirmed 1x)\nFlow skill cairn-flow-an-order-is-cancelled: rendered .agents/skills/cairn-flow-an-order-is-cancelled/SKILL.md\nFlow skill cairn-flow-as-a-user-i-want-to-cancel-an-order: rendered .agents/skills/cairn-flow-as-a-user-i-want-to-cancel-an-order/SKILL.md",
+      "isError": false,
+      "structured": {
+        "result": "Confirmed story flow 'As a user I want to cancel an order' -> memory/tribal/path-as-a-user-i-want-to-cancel-an-order-<ID> (1 steps, confirmed 1x)\nFlow skill cairn-flow-an-order-is-cancelled: rendered .agents/skills/cairn-flow-an-order-is-cancelled/SKILL.md\nFlow skill cairn-flow-as-a-user-i-want-to-cancel-an-order: rendered .agents/skills/cairn-flow-as-a-user-i-want-to-cancel-an-order/SKILL.md"
+      }
+    },
+    {
+      "tool": "record_memory",
+      "arguments": {
+        "type": "path",
+        "title": "Where is the refund paid",
+        "body": "refund_card",
+        "tool": "explore"
+      },
+      "result": "Confirmed explore path for 'Where is the refund paid' -> memory/tribal/path-where-is-the-refund-paid-<ID> (1 steps, confirmed 1x)",
+      "isError": false,
+      "structured": {
+        "result": "Confirmed explore path for 'Where is the refund paid' -> memory/tribal/path-where-is-the-refund-paid-<ID> (1 steps, confirmed 1x)"
+      }
+    }
+  ]
+}

@@ -87,10 +87,6 @@
       "to": "cli.lifecycle"
     },
     {
-      "from": "cli.core",
-      "to": "cli.pack"
-    },
-    {
       "from": "cli.daemon",
       "to": "cli.agents"
     },
@@ -171,14 +167,6 @@
       "to": "cli.doctor"
     },
     {
-      "from": "cli.pack",
-      "to": "cli.core"
-    },
-    {
-      "from": "cli.pack",
-      "to": "cli.knowledge"
-    },
-    {
       "from": "query.flow",
       "to": "query.km"
     },
@@ -191,10 +179,6 @@
       "to": "query.nav"
     },
     {
-      "from": "query.km",
-      "to": "query.tasks"
-    },
-    {
       "from": "query.repo",
       "to": "query.km"
     },
@@ -205,15 +189,11 @@
     {
       "from": "query.skillgen",
       "to": "query.repo"
-    },
-    {
-      "from": "query.wiki",
-      "to": "query.graph"
     }
   ],
   "oversize_files": [
     {
-      "lines": 1822,
+      "lines": 1660,
       "path": "rust/crates/cairn-cli/src/dashboard/mod.rs"
     },
     {

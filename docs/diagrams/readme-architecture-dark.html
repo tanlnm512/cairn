@@ -55,8 +55,8 @@
     <h1>Three surfaces, one store, one gate</h1>
 
     <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="readme-architecture-title readme-architecture-desc" id="readme-architecture-root">
-      <title id="readme-architecture-title">Cairn: three surfaces, one local store, a critic gate</title>
-      <desc id="readme-architecture-desc">Cairn architecture: AI coding agents reach the MCP server, CLI and dashboard inside one static binary; all three read a single local SQLite store under ~/.cairn holding the graph, compass, wiki, memory and optional vectors of documents and memories, while an off-path LLM task queue lands writes only after a deterministic critic verifies every symbol.</desc>
+      <title id="readme-architecture-title">Cairn: three surfaces, one local store, a review gate</title>
+      <desc id="readme-architecture-desc">Cairn architecture: AI coding agents reach the MCP server, CLI and dashboard inside one static binary; all three read a single local SQLite store under ~/.cairn holding the graph, documents, memory and optional vectors of documents and memories, while an optional off-path agent CLI extracts memory drafts that wait for the user to keep or drop them.</desc>
       <defs>
         <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
         #readme-architecture-root { --color-paper:   #2d3142;
@@ -111,9 +111,9 @@
       <rect x="750" y="278" width="64" height="12" rx="2" fill="#2d3142"/>
       <text x="782" y="287" fill="#8e98ac" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READ-ONLY</text>
       <rect x="324" y="472" width="60" height="12" rx="2" fill="#2d3142"/>
-      <text x="354" y="481" fill="#8e98ac" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CANDIDATES</text>
+      <text x="354" y="481" fill="#8e98ac" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">DRAFTS</text>
       <rect x="396" y="442" width="92" height="12" rx="2" fill="#2d3142"/>
-      <text x="442" y="451" fill="#e8734b" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GRAPH-VERIFIED</text>
+      <text x="442" y="451" fill="#e8734b" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">KEPT DRAFTS</text>
 
       <!-- nodes: agents -->
       <rect x="160" y="48" width="640" height="64" rx="6" fill="#2d3142"/>
@@ -129,7 +129,7 @@
       <rect x="108" y="198" width="44" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.40"/>
       <text x="130" y="207" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">SURFACE</text>
       <text x="216" y="227" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MCP server</text>
-      <text x="216" y="243" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">streamable HTTP :9876 · 19 tools</text>
+      <text x="216" y="243" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">streamable HTTP :9876 · 18 tools</text>
 
       <rect x="364" y="192" width="232" height="64" rx="6" fill="#2d3142"/>
       <rect x="364" y="192" width="232" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
@@ -153,8 +153,8 @@
 
       <rect x="292" y="360" width="180" height="56" rx="6" fill="#2d3142"/>
       <rect x="292" y="360" width="180" height="56" rx="6" fill="#393e53" stroke="#bfc0c0" stroke-width="0.8" stroke-opacity="0.60"/>
-      <text x="382" y="385" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Compass + wiki</text>
-      <text x="382" y="403" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">guides · architecture pages</text>
+      <text x="382" y="385" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Documents</text>
+      <text x="382" y="403" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">imported pages</text>
 
       <rect x="488" y="360" width="180" height="56" rx="6" fill="#2d3142"/>
       <rect x="488" y="360" width="180" height="56" rx="6" fill="#393e53" stroke="#bfc0c0" stroke-width="0.8" stroke-opacity="0.60"/>
@@ -171,21 +171,21 @@
       <rect x="104" y="464" width="208" height="56" rx="6" fill="#f5f5f5" stroke="#bfc0c0" stroke-width="1" fill-opacity="0.02" stroke-dasharray="4,3"/>
       <rect x="112" y="470" width="52" height="12" rx="2" fill="none" stroke="#bfc0c0" stroke-width="0.8" stroke-opacity="0.40"/>
       <text x="138" y="479" fill="#bfc0c0" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OFF-PATH</text>
-      <text x="208" y="494" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">LLM task queue</text>
-      <text x="208" y="510" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">compass · wiki · memory candidates</text>
+      <text x="208" y="494" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Agent CLI</text>
+      <text x="208" y="510" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">memory capture · optional</text>
 
       <rect x="396" y="464" width="208" height="56" rx="6" fill="#2d3142"/>
       <rect x="396" y="464" width="208" height="56" rx="6" fill="rgba(240,138,89,0.10)" stroke="#e8734b" stroke-width="1"/>
       <rect x="404" y="470" width="32" height="12" rx="2" fill="none" stroke="#e8734b" stroke-width="0.8" stroke-opacity="0.50"/>
       <text x="420" y="479" fill="#e8734b" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">GATE</text>
-      <text x="500" y="494" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Deterministic critic</text>
-      <text x="500" y="510" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">every symbol graph-verified</text>
+      <text x="500" y="494" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Memory review</text>
+      <text x="500" y="510" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">you keep or drop each draft</text>
 
       <!-- callout -->
       <path d="M 650,496 Q 628,498 612,493" fill="none" stroke="#f5f5f5" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
       <circle cx="606" cy="492" r="2" fill="#f5f5f5"/>
       <text x="656" y="488" fill="#f5f5f5" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">The LLM never sits in the query path —</text>
-      <text x="656" y="506" fill="#f5f5f5" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">every write is critic-verified.</text>
+      <text x="656" y="506" fill="#f5f5f5" font-size="14" font-style="italic" font-family="'Instrument Serif', serif">its drafts wait for your review.</text>
 
       <!-- legend -->
       <line x1="40" y1="544" x2="920" y2="544" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.10"/>
@@ -203,7 +203,7 @@
       <line x1="544" y1="561" x2="570" y2="561" stroke="#6a95d8" stroke-width="1.2" marker-end="url(#readme-architecture-arrow-link)"/>
       <text x="578" y="565" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace">MCP HTTP</text>
       <line x1="656" y1="561" x2="682" y2="561" stroke="#e8734b" stroke-width="1.2" marker-end="url(#readme-architecture-arrow-accent)"/>
-      <text x="690" y="565" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace">VERIFIED WRITE</text>
+      <text x="690" y="565" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace">REVIEWED WRITE</text>
     </svg>
   </div>
 </body>

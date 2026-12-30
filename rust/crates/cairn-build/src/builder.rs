@@ -443,8 +443,8 @@ fn populate(
         .map_err(rusqlite_err)?;
     }
 
-    // Continue past the rows about to be cleared: unkeyed symbol-id tables
-    // (closure, dataflow) must never resolve to a rebuilt row.
+    // Continue past the rows about to be cleared: the closure's unkeyed symbol ids
+    // must never resolve to a rebuilt row.
     let mut ids = IdGen::continuing(&tx)?;
     // Every id a filtered build empties: the filter's, and the legacy id of a
     // store filed by a relative build.
@@ -725,7 +725,6 @@ fn clear_repo(conn: &Connection, repo: &str) -> Result<(), String> {
     }
 
     crate::state::mark_closure_stale(conn);
-    crate::state::mark_derived_stale(conn);
     Ok(())
 }
 

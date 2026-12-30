@@ -1,0 +1,2790 @@
+[
+  {
+    "args": [
+      "impact",
+      "resolve"
+    ],
+    "exit": 0,
+    "stdout": "Cycles detected: ['resolve']\nTotal impacted: 111\nCommon name: first 5 per depth shown; --json has the full list.\n\nDepth 0 (110):\n  step_000                       loop/ring.py  (repo)\n  step_001                       loop/ring.py  (repo)\n  step_002                       loop/ring.py  (repo)\n  step_003                       loop/ring.py  (repo)\n  step_004                       loop/ring.py  (repo)\n  ... and 105 more\n\nDepth 1 (1):\n  resolve                        loop/ring.py  (repo)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "resolve",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "step_000",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "resolve",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 1
+        },
+        {
+          "symbol": "step_001",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_002",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_003",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_004",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_005",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_006",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_007",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_008",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_009",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_010",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_011",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_012",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_013",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_014",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_015",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_016",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_017",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_018",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_019",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_020",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_021",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_022",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_023",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_024",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_025",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_026",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_027",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_028",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_029",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_030",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_031",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_032",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_033",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_034",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_035",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_036",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_037",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_038",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_039",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_040",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_041",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_042",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_043",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_044",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_045",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_046",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_047",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_048",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_049",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_050",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_051",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_052",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_053",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_054",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_055",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_056",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_057",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_058",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_059",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_060",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_061",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_062",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_063",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_064",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_065",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_066",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_067",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_068",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_069",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_070",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_071",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_072",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_073",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_074",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_075",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_076",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_077",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_078",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_079",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_080",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_081",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_082",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_083",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_084",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_085",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_086",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_087",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_088",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_089",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_090",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_091",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_092",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_093",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_094",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_095",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_096",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_097",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_098",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_099",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_100",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_101",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_102",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_103",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_104",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_105",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_106",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_107",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_108",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_109",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        }
+      ],
+      "cycles": [
+        {
+          "symbol": "resolve",
+          "depth": 2
+        }
+      ],
+      "total": 111,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "resolve",
+      "--strict"
+    ],
+    "exit": 0,
+    "stdout": "Cycles detected: ['resolve']\nTotal impacted: 111\nCommon name: first 5 per depth shown; --json has the full list.\n\nDepth 0 (110):\n  step_000                       loop/ring.py  (repo)\n  step_001                       loop/ring.py  (repo)\n  step_002                       loop/ring.py  (repo)\n  step_003                       loop/ring.py  (repo)\n  step_004                       loop/ring.py  (repo)\n  ... and 105 more\n\nDepth 1 (1):\n  resolve                        loop/ring.py  (repo)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "resolve",
+      "--strict",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "step_000",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "resolve",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 1
+        },
+        {
+          "symbol": "step_001",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_002",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_003",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_004",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_005",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_006",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_007",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_008",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_009",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_010",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_011",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_012",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_013",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_014",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_015",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_016",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_017",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_018",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_019",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_020",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_021",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_022",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_023",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_024",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_025",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_026",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_027",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_028",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_029",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_030",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_031",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_032",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_033",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_034",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_035",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_036",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_037",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_038",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_039",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_040",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_041",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_042",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_043",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_044",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_045",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_046",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_047",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_048",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_049",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_050",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_051",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_052",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_053",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_054",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_055",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_056",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_057",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_058",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_059",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_060",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_061",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_062",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_063",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_064",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_065",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_066",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_067",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_068",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_069",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_070",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_071",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_072",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_073",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_074",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_075",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_076",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_077",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_078",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_079",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_080",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_081",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_082",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_083",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_084",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_085",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_086",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_087",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_088",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_089",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_090",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_091",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_092",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_093",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_094",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_095",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_096",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_097",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_098",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_099",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_100",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_101",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_102",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_103",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_104",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_105",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_106",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_107",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_108",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_109",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        }
+      ],
+      "cycles": [
+        {
+          "symbol": "resolve",
+          "depth": 2
+        }
+      ],
+      "total": 111,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "resolve"
+    ],
+    "exit": 0,
+    "stdout": "Cycles detected: ['resolve']\nTotal impacted: 111\nCommon name: first 5 per depth shown; --json has the full list.\n\nDepth 0 (110):\n  step_000                       loop/ring.py  (repo)\n  step_001                       loop/ring.py  (repo)\n  step_002                       loop/ring.py  (repo)\n  step_003                       loop/ring.py  (repo)\n  step_004                       loop/ring.py  (repo)\n  ... and 105 more\n\nDepth 1 (1):\n  resolve                        loop/ring.py  (repo)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "resolve",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "step_000",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "resolve",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 1
+        },
+        {
+          "symbol": "step_001",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_002",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_003",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_004",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_005",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_006",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_007",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_008",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_009",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_010",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_011",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_012",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_013",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_014",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_015",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_016",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_017",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_018",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_019",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_020",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_021",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_022",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_023",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_024",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_025",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_026",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_027",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_028",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_029",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_030",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_031",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_032",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_033",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_034",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_035",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_036",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_037",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_038",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_039",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_040",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_041",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_042",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_043",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_044",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_045",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_046",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_047",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_048",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_049",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_050",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_051",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_052",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_053",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_054",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_055",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_056",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_057",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_058",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_059",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_060",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_061",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_062",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_063",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_064",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_065",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_066",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_067",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_068",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_069",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_070",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_071",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_072",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_073",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_074",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_075",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_076",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_077",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_078",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_079",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_080",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_081",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_082",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_083",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_084",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_085",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_086",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_087",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_088",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_089",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_090",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_091",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_092",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_093",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_094",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_095",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_096",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_097",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_098",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_099",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_100",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_101",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_102",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_103",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_104",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_105",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_106",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_107",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_108",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_109",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        }
+      ],
+      "cycles": [
+        {
+          "symbol": "resolve",
+          "depth": 2
+        }
+      ],
+      "total": 111,
+      "truncated": false
+    },
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "resolve",
+      "--strict"
+    ],
+    "exit": 0,
+    "stdout": "Cycles detected: ['resolve']\nTotal impacted: 111\nCommon name: first 5 per depth shown; --json has the full list.\n\nDepth 0 (110):\n  step_000                       loop/ring.py  (repo)\n  step_001                       loop/ring.py  (repo)\n  step_002                       loop/ring.py  (repo)\n  step_003                       loop/ring.py  (repo)\n  step_004                       loop/ring.py  (repo)\n  ... and 105 more\n\nDepth 1 (1):\n  resolve                        loop/ring.py  (repo)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "impact",
+      "resolve",
+      "--strict",
+      "--json"
+    ],
+    "exit": 0,
+    "json": {
+      "impacted": [
+        {
+          "symbol": "step_000",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "resolve",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 1
+        },
+        {
+          "symbol": "step_001",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_002",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_003",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_004",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_005",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_006",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_007",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_008",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_009",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_010",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_011",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_012",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_013",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_014",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_015",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_016",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_017",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_018",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_019",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_020",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_021",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_022",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_023",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_024",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_025",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_026",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_027",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_028",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_029",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_030",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_031",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_032",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_033",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_034",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_035",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_036",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_037",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_038",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_039",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_040",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_041",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_042",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_043",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_044",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_045",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_046",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_047",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_048",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_049",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_050",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_051",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_052",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_053",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_054",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_055",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_056",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_057",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_058",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_059",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_060",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_061",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_062",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_063",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_064",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_065",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_066",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_067",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_068",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_069",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_070",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_071",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_072",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_073",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_074",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_075",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_076",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_077",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_078",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_079",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_080",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_081",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_082",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_083",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_084",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_085",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_086",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_087",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_088",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_089",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_090",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_091",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_092",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_093",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_094",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_095",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_096",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_097",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_098",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_099",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_100",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_101",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_102",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_103",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_104",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_105",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_106",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_107",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_108",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        },
+        {
+          "symbol": "step_109",
+          "file": "loop/ring.py",
+          "repo": "repo",
+          "depth": 0
+        }
+      ],
+      "cycles": [
+        {
+          "symbol": "resolve",
+          "depth": 2
+        }
+      ],
+      "total": 111,
+      "truncated": false
+    },
+    "stderr": ""
+  }
+]

@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "args": [
+        "skill",
+        "generate",
+        "shop",
+        "--output",
+        "<DIR>/skill"
+      ],
+      "exit": 0,
+      "stdout": "Wrote SKILL.md: <DIR>/skill/SKILL.md\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "skill",
+        "generate",
+        "shop",
+        "--top-n",
+        "20",
+        "--output",
+        "<DIR>/skill-all"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Error: Unverified references: restock_everything; no skill written.\n"
+    }
+  ],
+  "files": [
+    {
+      "path": "SKILL.md",
+      "content": "---\nname: cairn-shop\ndescription: Module context for shop. Load when asked about shop structure, call graphs, or blast radius before editing its files.\n---\n\n# cairn-shop\n\n## Key Symbols\n\n- OrderBook.cancel_order\n- save\n- shop.orders\n- shop.payments\n- shop.stock\n- OrderBook\n- release_stock\n- send_receipt\n- shop.mailer\n- format_amount\n- handle_cancel\n- notify_customer\n- persist\n- refund_card\n- restock\n- shop.api\n- shop.config\n- OrderBook.__init__\n- admin_settings\n- load_config\n\n## Module Memory\n\nPath: an order is cancelled\n\nAccepted story path for: an order is cancelled\nEntry: cancel_order\n\n1. `cancel_order` in `shop/orders.py`\n2. `release_stock` in `shop/stock.py`\n3. `refund_card` in `shop/payments.py`\nPath: how is the card paid back\n\nAccepted explore path for: how is the card paid back\nEntry: refund_card\n\n1. `refund_card` in `shop/payments.py`\n2. `cancel_order` in `shop/orders.py`\nCancel in two steps\n\n`cancel_order` releases the stock and then refunds the card.\nStock goes back before the refund\n\n`release_stock` runs before the refund of a cancelled order.\n\nHow to apply: release the stock first, then call the payment service.\nOld cancel rules\n\n`cancel_order` once kept the stock; see knowledge/spec/cancel-window-v1.\n"
+    }
+  ]
+}

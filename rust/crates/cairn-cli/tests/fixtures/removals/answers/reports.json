@@ -1,0 +1,386 @@
+[
+  {
+    "setup": "full",
+    "cases": [
+      {
+        "args": [
+          "status"
+        ],
+        "exit": 0,
+        "stdout": "graph          1 repos · 139 symbols · 255 edges\ncompass        3 files\nwiki           4 articles\n  raw             1 (avg 0.20)\n  drafts          1 (avg 0.41)\n  tribal          9 (avg 0.73)\n  archived        1 (avg 0.30)\n  pending         1 (avg 0.50)\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": "clean",
+    "cases": [
+      {
+        "args": [
+          "status"
+        ],
+        "exit": 0,
+        "stdout": "graph          1 repos · 139 symbols · 255 edges\ncompass        2 files\nwiki           3 articles\n  raw             1 (avg 0.20)\n  drafts          1 (avg 0.41)\n  tribal          9 (avg 0.73)\n  archived        1 (avg 0.30)\n  pending         1 (avg 0.50)\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": "empty",
+    "cases": [
+      {
+        "args": [
+          "status"
+        ],
+        "exit": 0,
+        "stdout": "graph          1 repos · 139 symbols · 255 edges\ncompass        0 files\nwiki           0 articles\n  raw             0 (avg 0.00)\n  drafts          0 (avg 0.00)\n  tribal          0 (avg 0.00)\n  archived        0 (avg 0.00)\n  pending         0 (avg 0.00)\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": "usage",
+    "cases": [
+      {
+        "args": [
+          "metrics"
+        ],
+        "exit": 0,
+        "stdout": "┏━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━┳━━━━━━━━┳━━━━━━━┓\n┃ tool            ┃ calls ┃ avg ms ┃ errors ┃ err % ┃\n┡━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━╇━━━━━━━━╇━━━━━━━┩\n│ find_definition │     1 │ <N> │ 0      │ 0.0%  │\n│ get_compass     │     1 │ <N> │ 0      │ 0.0%  │\n│ search          │     1 │ <N> │ 0      │ 0.0%  │\n└─────────────────┴───────┴────────┴────────┴───────┘\n\n                       Token usage (heuristic (chars/4))                       \n┏━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━┓\n┃ tool            ┃ calls ┃ req tok ┃ resp tok ┃ total tok ┃ mean tok ┃ trunc ┃\n┡━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━┩\n│ search          │     1 │       4 │      833 │       837 │        — │     — │\n│ get_compass     │     1 │       4 │       19 │        23 │        — │     — │\n│ find_definition │     1 │       5 │       12 │        17 │        — │     — │\n└─────────────────┴───────┴─────────┴──────────┴───────────┴──────────┴───────┘\n\nQuality signals\nempty results (search) 0 / 1 (0.0%)\nempty by kind  get_compass: 1\ntruncations    0\nbackend mix    1 calls — hash: 1\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "metrics",
+          "--unused"
+        ],
+        "exit": 0,
+        "stdout": "Never called (16)\n  cross_repo_deps\n  explore\n  file_api\n  generate_flow\n  get_callees\n  get_callers\n  impact_analysis\n  knowledge_add\n  knowledge_status\n  path\n  record_memory\n  repo_map\n  trace_flow\n  trace_workflow\n  visualize_graph\n  wiki_read\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "metrics",
+          "--json"
+        ],
+        "exit": 0,
+        "json": [
+          {
+            "tool_name": "find_definition",
+            "calls": 1,
+            "avg_ms": "<N>",
+            "errors": 0
+          },
+          {
+            "tool_name": "get_compass",
+            "calls": 1,
+            "avg_ms": "<N>",
+            "errors": 0
+          },
+          {
+            "tool_name": "search",
+            "calls": 1,
+            "avg_ms": "<N>",
+            "errors": 0
+          }
+        ],
+        "stderr": ""
+      },
+      {
+        "args": [
+          "knowledge",
+          "islands"
+        ],
+        "exit": 0,
+        "stdout": "3 island(s) worth linking:\n  knowledge/business-rule/stock-first + knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week  [not linked; see `cairn knowledge suggest`]\n  knowledge/spec/order-view + knowledge/spec/store-hours  [not linked; see `cairn knowledge suggest`]\n  knowledge/spec/workspace-packing-md-packing + knowledge/workflow/cancel-an-order  [not linked; see `cairn knowledge suggest`]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "knowledge",
+          "islands",
+          "--json"
+        ],
+        "exit": 0,
+        "json": [
+          {
+            "members": [
+              "knowledge/business-rule/stock-first",
+              "knowledge/decision/workspace-adr-0001-keep-parcels-md-keep-parcels-for-a-week"
+            ],
+            "task_id": null,
+            "task_status": null
+          },
+          {
+            "members": [
+              "knowledge/spec/order-view",
+              "knowledge/spec/store-hours"
+            ],
+            "task_id": null,
+            "task_status": null
+          },
+          {
+            "members": [
+              "knowledge/spec/workspace-packing-md-packing",
+              "knowledge/workflow/cancel-an-order"
+            ],
+            "task_id": null,
+            "task_status": null
+          }
+        ],
+        "stderr": ""
+      },
+      {
+        "args": [
+          "knowledge",
+          "islands",
+          "--help"
+        ],
+        "exit": 0,
+        "stdout": "List isolated doc components and their doc-link tasks\n\nUsage: cairn knowledge islands [OPTIONS]\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env detection) [default: auto] [possible values: auto, always, never]\n      --json          Emit JSON\n      --db <DB>       Graph DB path (default: the resolved store)\n  -h, --help          Print help\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "doctor"
+        ],
+        "exit": 0,
+        "stdout": "✓ PASS schema: integrity ok\n! WARN embeddings: hash backend active -- vectors of documents, knowledge and memories reflect token overlap only\n      hint: No embedding backend is serving real vectors. Set CAIRN_EMBED_BACKEND=omlx or ollama (or server + CAIRN_EMBED_BASE_URL) to use a local OpenAI-compatible embeddings server -- no model install needed. Or set CAIRN_EMBED_BACKEND=hash for a dep-free smoke test. For in-process embedding set \nCAIRN_EMBED_BACKEND=native with a local-embed feature build (cargo install --features local-embed).\n✓ PASS embed_server: disabled by config (CAIRN_EMBED_BACKEND=hash)\n✓ PASS freshness: last build <AGE> old\n✓ PASS parse_errors: 0 parse errors\n✓ PASS edge_signals: reference edges carry resolver signals\n✓ PASS concurrency: 0 lock-contention event(s) in 7d\n✓ PASS tool_health: 3 tool(s) within thresholds\n✓ PASS memory_staleness: no tribal memories older than 30d (9 total, 5 reference(s) in that window)\n✓ PASS config: workers=<unset> (default); read_only=<unset> (default); telemetry=on (default); embed_backend=hash (env); embed_base_url=<preset> (default); embed_server_model=bge-m3 (default); embed_timeout=30 (default); embed_server_batch=32 (default); embed_model_stamp=<derived> (default); api_key=<unset>\n✓ PASS daemon: no daemon serving at http://127.0.0.1:<PORT>/mcp\n✓ PASS environment: resolved store present\n✓ PASS agent_files: no cairn agent files installed\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "doctor",
+          "--json"
+        ],
+        "exit": 0,
+        "json": {
+          "checks": [
+            {
+              "name": "schema",
+              "status": "PASS",
+              "detail": "integrity ok",
+              "hint": null
+            },
+            {
+              "name": "embeddings",
+              "status": "WARN",
+              "detail": "hash backend active -- vectors of documents, knowledge and memories reflect token overlap only",
+              "hint": "No embedding backend is serving real vectors. Set CAIRN_EMBED_BACKEND=omlx or ollama (or server + CAIRN_EMBED_BASE_URL) to use a local OpenAI-compatible embeddings server -- no model install needed. Or set CAIRN_EMBED_BACKEND=hash for a dep-free smoke test. For in-process embedding set CAIRN_EMBED_BACKEND=native with a local-embed feature build (cargo install --features local-embed)."
+            },
+            {
+              "name": "embed_server",
+              "status": "PASS",
+              "detail": "disabled by config (CAIRN_EMBED_BACKEND=hash)",
+              "hint": null
+            },
+            {
+              "name": "freshness",
+              "status": "PASS",
+              "detail": "last build <AGE> old",
+              "hint": null
+            },
+            {
+              "name": "parse_errors",
+              "status": "PASS",
+              "detail": "0 parse errors",
+              "hint": null
+            },
+            {
+              "name": "edge_signals",
+              "status": "PASS",
+              "detail": "reference edges carry resolver signals",
+              "hint": null
+            },
+            {
+              "name": "concurrency",
+              "status": "PASS",
+              "detail": "0 lock-contention event(s) in 7d",
+              "hint": null
+            },
+            {
+              "name": "tool_health",
+              "status": "PASS",
+              "detail": "3 tool(s) within thresholds",
+              "hint": null
+            },
+            {
+              "name": "memory_staleness",
+              "status": "PASS",
+              "detail": "no tribal memories older than 30d (9 total, 5 reference(s) in that window)",
+              "hint": null
+            },
+            {
+              "name": "config",
+              "status": "PASS",
+              "detail": "workers=<unset> (default); read_only=<unset> (default); telemetry=on (default); embed_backend=hash (env); embed_base_url=<preset> (default); embed_server_model=bge-m3 (default); embed_timeout=30 (default); embed_server_batch=32 (default); embed_model_stamp=<derived> (default); api_key=<unset>",
+              "hint": null
+            },
+            {
+              "name": "daemon",
+              "status": "PASS",
+              "detail": "no daemon serving at http://127.0.0.1:<PORT>/mcp",
+              "hint": null
+            },
+            {
+              "name": "environment",
+              "status": "PASS",
+              "detail": "resolved store present",
+              "hint": null
+            },
+            {
+              "name": "agent_files",
+              "status": "PASS",
+              "detail": "no cairn agent files installed",
+              "hint": null
+            }
+          ],
+          "actions": [],
+          "summary": []
+        },
+        "stderr": ""
+      },
+      {
+        "args": [
+          "report"
+        ],
+        "exit": 0,
+        "stdout": "cairn report — redacted diagnostic bundle\n# Secrets scrubbed via memory.privacy.strip_private_data; absolute paths collapsed to [PATH]/<basename>. Safe to paste into a GitHub issue.\ngenerated: <TIME>\n\n## Versions\ncairn: <VERSION>\nplatform: macos-aarch64 (rust)\nsqlite: 3.54.1\ndb_schema_user_version: 30\n\n## Doctor\nPASS schema: integrity ok\nWARN embeddings: hash backend active -- vectors of documents, knowledge and memories reflect token overlap only\n      hint: No embedding backend is serving real vectors. Set CAIRN_EMBED_BACKEND=omlx or ollama (or server + CAIRN_EMBED_BASE_URL) to use a local OpenAI-compatible embeddings server -- no model install needed. Or set CAIRN_EMBED_BACKEND=hash for a dep-free smoke test. For in-process embedding set CAIRN_EMBED_BACKEND=native with a local-embed feature build (cargo install --features local-embed).\nPASS embed_server: disabled by config (CAIRN_EMBED_BACKEND=hash)\nPASS freshness: last build <AGE> old\nPASS parse_errors: 0 parse errors\nPASS edge_signals: reference edges carry resolver signals\nPASS concurrency: 0 lock-contention event(s) in 7d\nPASS tool_health: 3 tool(s) within thresholds\nPASS memory_staleness: no tribal memories older than 30d (9 total, 5 reference(s) in that window)\nPASS config: workers=<unset> (default); read_only=<unset> (default); telemetry=on (default); embed_backend=hash (env); embed_base_url=<preset> (default); embed_server_model=bge-m3 (default); embed_timeout=30 (default); embed_server_batch=32 (default); embed_model_stamp=<derived> (default); api_key=<unset>\nPASS daemon: no daemon serving at http://127.0.0.1:<PORT>/mcp\nPASS environment: resolved store present\nPASS agent_files: no cairn agent files installed\n\n## Recent error events (0)\n  none\n\n## Recent tool errors (0)\n  none\n\n## Resolution\npython: 117 exact (96.7%, 1 by name only), 1 ambiguous (0.8%), 3 unresolved (2.5%)\ntypescript: 0 exact (0.0%), 0 ambiguous (0.0%), 1 unresolved (100.0%)\n\n## Config\nworkers: <unset> (default)\nread_only: <unset> (default)\nembed_backend: hash (env)\ntelemetry: on (default)\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "report",
+          "--json"
+        ],
+        "exit": 0,
+        "json": {
+          "generated_at": "<TIME>",
+          "versions": {
+            "cairn": "<VERSION>",
+            "platform": "macos-aarch64 (rust)",
+            "sqlite": "3.54.1",
+            "db_schema_user_version": 30
+          },
+          "doctor": [
+            {
+              "name": "schema",
+              "status": "PASS",
+              "detail": "integrity ok",
+              "hint": null
+            },
+            {
+              "name": "embeddings",
+              "status": "WARN",
+              "detail": "hash backend active -- vectors of documents, knowledge and memories reflect token overlap only",
+              "hint": "No embedding backend is serving real vectors. Set CAIRN_EMBED_BACKEND=omlx or ollama (or server + CAIRN_EMBED_BASE_URL) to use a local OpenAI-compatible embeddings server -- no model install needed. Or set CAIRN_EMBED_BACKEND=hash for a dep-free smoke test. For in-process embedding set CAIRN_EMBED_BACKEND=native with a local-embed feature build (cargo install --features local-embed)."
+            },
+            {
+              "name": "embed_server",
+              "status": "PASS",
+              "detail": "disabled by config (CAIRN_EMBED_BACKEND=hash)",
+              "hint": null
+            },
+            {
+              "name": "freshness",
+              "status": "PASS",
+              "detail": "last build <AGE> old",
+              "hint": null
+            },
+            {
+              "name": "parse_errors",
+              "status": "PASS",
+              "detail": "0 parse errors",
+              "hint": null
+            },
+            {
+              "name": "edge_signals",
+              "status": "PASS",
+              "detail": "reference edges carry resolver signals",
+              "hint": null
+            },
+            {
+              "name": "concurrency",
+              "status": "PASS",
+              "detail": "0 lock-contention event(s) in 7d",
+              "hint": null
+            },
+            {
+              "name": "tool_health",
+              "status": "PASS",
+              "detail": "3 tool(s) within thresholds",
+              "hint": null
+            },
+            {
+              "name": "memory_staleness",
+              "status": "PASS",
+              "detail": "no tribal memories older than 30d (9 total, 5 reference(s) in that window)",
+              "hint": null
+            },
+            {
+              "name": "config",
+              "status": "PASS",
+              "detail": "workers=<unset> (default); read_only=<unset> (default); telemetry=on (default); embed_backend=hash (env); embed_base_url=<preset> (default); embed_server_model=bge-m3 (default); embed_timeout=30 (default); embed_server_batch=32 (default); embed_model_stamp=<derived> (default); api_key=<unset>",
+              "hint": null
+            },
+            {
+              "name": "daemon",
+              "status": "PASS",
+              "detail": "no daemon serving at http://127.0.0.1:<PORT>/mcp",
+              "hint": null
+            },
+            {
+              "name": "environment",
+              "status": "PASS",
+              "detail": "resolved store present",
+              "hint": null
+            },
+            {
+              "name": "agent_files",
+              "status": "PASS",
+              "detail": "no cairn agent files installed",
+              "hint": null
+            }
+          ],
+          "recent_errors": {
+            "events": [],
+            "tool_errors": []
+          },
+          "resolution": {
+            "python": {
+              "exact": 117,
+              "exact_name_only": 1,
+              "ambiguous": 1,
+              "unresolved": 3,
+              "external": 0,
+              "total": 121,
+              "exact_pct": 0.9669421487603306,
+              "ambiguous_pct": 0.008264462809917356,
+              "unresolved_pct": 0.024793388429752067,
+              "external_pct": 0.0
+            },
+            "typescript": {
+              "exact": 0,
+              "exact_name_only": 0,
+              "ambiguous": 0,
+              "unresolved": 1,
+              "external": 0,
+              "total": 1,
+              "exact_pct": 0.0,
+              "ambiguous_pct": 0.0,
+              "unresolved_pct": 1.0,
+              "external_pct": 0.0
+            }
+          },
+          "config": {
+            "workers": "<unset> (default)",
+            "read_only": "<unset> (default)",
+            "embed_backend": "hash (env)",
+            "telemetry": "on (default)"
+          }
+        },
+        "stderr": ""
+      }
+    ]
+  }
+]

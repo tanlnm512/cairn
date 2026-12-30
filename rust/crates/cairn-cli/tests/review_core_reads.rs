@@ -319,7 +319,6 @@ fn read_commands_never_create_the_store() {
         &["grep", "one"],
         &["map"],
         &["blast"],
-        &["review", "--pre-submit"],
         &["tree", "repo"],
         &["path", "--from", "one", "--to", "two"],
         &["search", "where is one", "--mode", "semantic"],
@@ -327,7 +326,6 @@ fn read_commands_never_create_the_store() {
         &["stats"],
         &["viz", "--symbol", "one"],
         &["rationale"],
-        &["dataflow", "lookup", "one"],
     ];
     for base in commands {
         let mut args: Vec<&str> = base.to_vec();

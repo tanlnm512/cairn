@@ -11,7 +11,7 @@ use super::story_text::{TermUse, Vocabulary, concepts, phrase_stems, query_words
 use crate::graph::find_definition;
 use crate::tools_km::{Bundle, Concept, ToolError, slugify, ys};
 use crate::tools_search::SymbolRow;
-use crate::word_search::word_symbols_of_each;
+use crate::word_search::word_symbols;
 
 const TERM_TYPE: &str = "Business Term";
 const TERMS_PREFIX: &str = "terms/";
@@ -205,7 +205,7 @@ pub fn code_symbols(
     patterns.push(query.to_string());
     let mut seen = HashSet::new();
     let mut rows = Vec::new();
-    for matched in word_symbols_of_each(conn, &patterns, kind, limit.max(PATTERN_POOL))? {
+    for matched in word_symbols(conn, &patterns, kind, limit.max(PATTERN_POOL))? {
         rows.extend(matched.into_iter().filter(|r| seen.insert(r.id.clone())));
     }
     if let Some(translation) = translation {

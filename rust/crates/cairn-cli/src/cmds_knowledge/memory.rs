@@ -8,13 +8,11 @@ use super::helpers::{
 use crate::cli_paths::db_path;
 use crate::concept_source::BundleConcepts;
 use crate::store_paths::db_dir;
-use cairn_query::tasks;
 use cairn_query::textfmt::os_error_text;
 use cairn_query::tools_km::{self, Bundle, Concept};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::process::ExitCode;
-use yaml_rust2::Yaml;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn memory_record(
@@ -616,12 +614,15 @@ pub(super) fn memory_evolve(
     ExitCode::SUCCESS
 }
 
-/// Transcript characters handed to the backend and to the queued task.
+/// Transcript characters handed to the backend.
 pub(super) const CAPTURE_TRANSCRIPT_CHARS: usize = 8000;
 /// Wall-clock budget for one backend pass; under the session_end hook's budget.
 const CAPTURE_TIMEOUT_S: u64 = 50;
+const CAPTURE_OUTPUT_SPEC: &str = "From the session transcript in facts.transcript, extract \
+    candidate memories. Output one JSON line per candidate: \
+    {type: decision|pattern|mistake|workaround, title, body, confidence}.";
 
-/// The transcript as handed out: redacted and capped at the task budget.
+/// The transcript as handed out: redacted and capped for the backend.
 pub(super) fn capture_transcript(transcript: &str) -> String {
     tools_km::strip_private_data(transcript)
         .chars()
@@ -638,7 +639,7 @@ pub(super) fn capture_prompt(transcript: &str) -> String {
          ## Output spec\n{}\n\nOutput ONLY the result content, nothing else.",
         serde_json::to_string_pretty(&serde_json::json!({ "transcript": transcript }))
             .unwrap_or_default(),
-        tasks::output_spec("memory-extract", &yaml_rust2::yaml::Hash::new()),
+        CAPTURE_OUTPUT_SPEC,
     )
 }
 
@@ -734,11 +735,6 @@ pub(super) fn memory_capture(
     let Ok(db_file) = require_db_dir(db) else {
         return ExitCode::FAILURE;
     };
-    let conn = match open_db_writable(&db_file) {
-        Ok(conn) => conn,
-        Err(e) => return open_failed(&db_file, e),
-    };
-    let bundle = memory_bundle(knowledge, db);
     let transcript = if session_transcript_stdin {
         use std::io::Read;
         let mut buf = String::new();
@@ -757,43 +753,49 @@ pub(super) fn memory_capture(
     let backend = std::env::var("CAIRN_LLM_BACKEND")
         .unwrap_or_default()
         .to_lowercase();
-    let run = if backend.is_empty() {
-        None
-    } else if crate::agent_install::which(&backend).is_none() {
-        eprintln!("LLM backend '{backend}' not found on PATH; queueing memory-extract task.");
-        None
-    } else if matches!(backend.as_str(), "droid" | "opencode" | "claude") {
-        Some(extract_candidates(&backend, &transcript))
-    } else {
-        None
-    };
+    if !matches!(backend.as_str(), "droid" | "opencode" | "claude") {
+        println!(
+            "Skipped memory extraction: no agent is available. \
+             Set CAIRN_LLM_BACKEND to droid, opencode or claude."
+        );
+        return ExitCode::SUCCESS;
+    }
+    if crate::agent_install::which(&backend).is_none() {
+        eprintln!("LLM backend '{backend}' not found on PATH; memory extraction skipped.");
+        return ExitCode::SUCCESS;
+    }
 
+    let conn = match open_db_writable(&db_file) {
+        Ok(conn) => conn,
+        Err(e) => return open_failed(&db_file, e),
+    };
+    let bundle = memory_bundle(knowledge, db);
+    let candidates = match extract_candidates(&backend, &transcript) {
+        Ok(candidates) => candidates,
+        Err(reason) => {
+            eprintln!("LLM backend '{backend}' failed: {reason}; memory extraction skipped.");
+            return ExitCode::FAILURE;
+        }
+    };
     let mut recorded = 0usize;
     let mut skipped = 0usize;
-    let mut backend_error: Option<String> = None;
-    match run {
-        Some(Ok(candidates)) => {
-            for cand in &candidates {
-                let Some(cand) = parse_candidate(cand) else {
-                    skipped += 1;
-                    continue;
-                };
-                match tools_km::capture_draft(
-                    &conn,
-                    &bundle,
-                    cand.mtype,
-                    cand.title,
-                    cand.body,
-                    cand.confidence,
-                    Some(session_id),
-                ) {
-                    Ok(_) => recorded += 1,
-                    Err(_) => skipped += 1,
-                }
-            }
+    for cand in &candidates {
+        let Some(cand) = parse_candidate(cand) else {
+            skipped += 1;
+            continue;
+        };
+        match tools_km::capture_draft(
+            &conn,
+            &bundle,
+            cand.mtype,
+            cand.title,
+            cand.body,
+            cand.confidence,
+            Some(session_id),
+        ) {
+            Ok(_) => recorded += 1,
+            Err(_) => skipped += 1,
         }
-        Some(Err(reason)) => backend_error = Some(reason),
-        None => {}
     }
     if recorded > 0 {
         println!(
@@ -804,41 +806,10 @@ pub(super) fn memory_capture(
     if skipped > 0 {
         eprintln!("Skipped {skipped} unrecordable candidate(s) from session {session_id}.");
     }
-    if recorded > 0 {
-        return ExitCode::SUCCESS;
+    if recorded == 0 {
+        println!("No memories captured from this session.");
     }
-    let mut facts = yaml_rust2::yaml::Hash::new();
-    facts.insert(Yaml::String("transcript".into()), Yaml::String(transcript));
-    facts.insert(
-        Yaml::String("session_id".into()),
-        Yaml::String(session_id.to_string()),
-    );
-    let task = match tasks::create_task(
-        &bundle,
-        "memory-extract",
-        &format!("session-{session_id}"),
-        facts,
-        0,
-    ) {
-        Ok(task) => task,
-        Err(e) => return cli_err(&e.0),
-    };
-    match &backend_error {
-        Some(reason) => {
-            eprintln!(
-                "LLM backend '{backend}' failed: {reason}; queued memory-extract task {}.",
-                task.id
-            );
-            ExitCode::FAILURE
-        }
-        None => {
-            println!(
-                "No agent available; queued memory-extract task {}.",
-                task.id
-            );
-            ExitCode::SUCCESS
-        }
-    }
+    ExitCode::SUCCESS
 }
 
 pub(super) fn memory_embed(

@@ -8,12 +8,13 @@ use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
 use super::bundle::Bundle;
-use super::compass_module::is_promoted_memory;
-use super::concept::{Concept, str_of};
-use super::entries::relink_moved_entries;
-use super::refs::escape_like;
+use super::concept::{Concept, str_list_yaml, str_of};
+use super::entries::{is_promoted_memory, relink_moved_entries};
+use super::knowledge_docs::doc_concept_id;
+use super::refs::{escape_like, file_exists};
 use super::util::{
-    ToolError, err, iso_utc_date_now, iso_utc_now, parse_iso_ts, slugify, unique_suffix, ys,
+    ToolError, err, iso_utc_date_now, iso_utc_now, parse_iso_ts, slugify, strip_private_data,
+    unique_suffix, ys,
 };
 
 pub const TIERS: &[&str] = &["raw", "drafts", "tribal", "archived", "pending"];
@@ -653,46 +654,148 @@ pub fn demote_memory(
     Ok(Some(new_id))
 }
 
-/// Promote a memory to compass or wiki and return its new concept id.
+/// Promote a memory to a knowledge document and return the document's id.
 pub fn promote_memory(
     bundle: &Bundle,
     memory_path: &str,
     conn: Option<&Connection>,
 ) -> Result<Option<String>, ToolError> {
     let _lock = bundle.lock()?;
-    let mut concept = match get_memory(bundle, memory_path)? {
-        Some(c) => c,
-        None => return Ok(None),
+    let Some(memory) = get_memory(bundle, memory_path)? else {
+        return Ok(None);
     };
-    let mtype = concept
-        .ext_str("memory_type")
-        .unwrap_or("decision")
-        .to_string();
-    let compass_bound = matches!(
-        mtype.as_str(),
-        "decision" | "pattern" | "mistake" | "workaround"
-    );
-    let unique = unique_suffix();
-    let title_slug = slugify(concept.title.as_deref().unwrap_or(""));
-    let new_id = if compass_bound {
-        format!("compass/promoted-{title_slug}-{unique}")
-    } else {
-        format!("wiki/features/promoted-{title_slug}-{unique}")
-    };
-    concept.type_ = if compass_bound {
-        "Compass".to_string()
-    } else {
-        "Wiki-Feature".to_string()
-    };
-    set_ext(&mut concept.extensions, "memory_status", ys("canonical"));
-    concept.extensions.retain(|(k, _)| k != "memory_tier");
-    let old_id = rel_cid(bundle, &concept.concept_id);
-    concept.concept_id = new_id.clone();
-    let score = concept.ext_f64("memory_score").unwrap_or(0.0);
-    append_promotion(&mut concept, "force_promote", score);
-    bundle.write_concept(&mut concept)?;
-    retire_old_ids(bundle, &[(old_id, new_id.clone())], true, conn)?;
+    let old_id = rel_cid(bundle, &memory.concept_id);
+    let mut document = decision_document(&memory, conn);
+    let title = document.title.as_deref().unwrap_or_default();
+    document.concept_id = unused_decision_id(bundle, title)?;
+    bundle.write_concept(&mut document)?;
+    let new_id = document.concept_id;
+    relink_moved_entries(bundle, &[(old_id.clone(), new_id.clone())])?;
+    if let Some(conn) = conn {
+        delete_memory_rows(bundle, &old_id, conn)?;
+    }
+    // Last, so that a run stopped before this point leaves the memory whole.
+    std::fs::remove_file(bundle.concept_file(&old_id)?).map_err(|e| ToolError(e.to_string()))?;
     Ok(Some(new_id))
+}
+
+/// What a memory loses when it becomes a document; every other field stays.
+const MEMORY_ONLY_FIELDS: [&str; 4] = [
+    "memory_tier",
+    "memory_status",
+    "memory_type",
+    "memory_score",
+];
+
+/// Step values that come from the graph; redaction takes some file names for keys.
+const STEP_CODE_FIELDS: [&str; 5] = ["symbol", "qualified", "file", "id", "hash"];
+
+/// Every text in `value` redacted, except under the keys `exact`.
+fn redacted_value(value: &Yaml, exact: &[&str]) -> Yaml {
+    match value {
+        Yaml::String(text) => ys(strip_private_data(text)),
+        Yaml::Array(items) => Yaml::Array(items.iter().map(|v| redacted_value(v, exact)).collect()),
+        Yaml::Hash(fields) => Yaml::Hash(
+            fields
+                .iter()
+                .map(|(key, value)| {
+                    let is_exact = key.as_str().is_some_and(|key| exact.contains(&key));
+                    let value = if is_exact {
+                        value.clone()
+                    } else {
+                        redacted_value(value, exact)
+                    };
+                    (key.clone(), value)
+                })
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// The resource redacted, except a path of the index: redaction takes some file names for keys.
+fn redacted_resource(memory: &Concept, conn: Option<&Connection>) -> Option<String> {
+    let resource = memory.resource.as_deref()?;
+    let file = resource.rsplit('#').next().unwrap_or(resource);
+    let path = match file.rsplit_once(':') {
+        Some((path, lines)) if lines.bytes().all(|b| b.is_ascii_digit() || b == b'-') => path,
+        _ => file,
+    };
+    let path = path.trim().trim_start_matches("./");
+    let is_indexed = conn.is_some_and(|conn| file_exists(conn, path).unwrap_or(false));
+    match resource.rfind(path) {
+        Some(at) if is_indexed => {
+            let (before, after) = (&resource[..at], &resource[at + path.len()..]);
+            let (before, after) = (strip_private_data(before), strip_private_data(after));
+            Some(format!("{before}{path}{after}"))
+        }
+        _ => Some(strip_private_data(resource)),
+    }
+}
+
+/// The redacted knowledge document a memory becomes, still without an id.
+fn decision_document(memory: &Concept, conn: Option<&Connection>) -> Concept {
+    let redacted = |text: &Option<String>| text.as_deref().map(strip_private_data);
+    let memory_type = strip_private_data(memory.ext_str("memory_type").unwrap_or("decision"));
+    let mut tags: Vec<String> = memory.tags.iter().map(|t| strip_private_data(t)).collect();
+    if !tags.contains(&memory_type) {
+        tags.push(memory_type);
+    }
+    let mut extensions: Vec<(String, Yaml)> = vec![
+        ("tier".into(), ys("asserted")),
+        ("doc_status".into(), ys("active")),
+        ("doc_owner".into(), ys("")),
+        ("doc_source".into(), ys("")),
+        ("epic_link".into(), ys("")),
+        ("affects_modules".into(), str_list_yaml(&[])),
+        ("affects_repos".into(), str_list_yaml(&[])),
+    ];
+    // The terms are words of the accepted text, so a secret in it would show in them.
+    let secret_in_terms = ["path_story", "path_intent"]
+        .iter()
+        .filter_map(|key| memory.ext_str(key))
+        .any(|text| strip_private_data(text) != text);
+    for (key, value) in &memory.extensions {
+        let replaced = extensions.iter().any(|(set, _)| set == key);
+        if replaced
+            || MEMORY_ONLY_FIELDS.contains(&key.as_str())
+            || (key == "path_terms" && secret_in_terms)
+        {
+            continue;
+        }
+        let value = match key.as_str() {
+            "relates_to" | "memory_supersedes" | "memory_superseded_by" | "promotion_history" => {
+                value.clone()
+            }
+            "path_steps" => redacted_value(value, &STEP_CODE_FIELDS),
+            _ => redacted_value(value, &[]),
+        };
+        extensions.push((key.clone(), value));
+    }
+    let mut document = Concept {
+        type_: "Knowledge-decision".to_string(),
+        title: redacted(&memory.title),
+        description: redacted(&memory.description),
+        resource: redacted_resource(memory, conn),
+        tags,
+        body: strip_private_data(&memory.body),
+        extensions,
+        concept_id: String::new(),
+        ..memory.clone()
+    };
+    let score = memory.ext_f64("memory_score").unwrap_or(0.0);
+    append_promotion(&mut document, "force_promote", score);
+    document
+}
+
+/// `add_document` replaces a document of the same title, so a taken id gets a suffix.
+fn unused_decision_id(bundle: &Bundle, title: &str) -> Result<String, ToolError> {
+    let base = doc_concept_id(title, "decision", None);
+    let mut id = base.clone();
+    while bundle.concept_file(&id)?.exists() {
+        id = format!("{}-{}", base.trim_end_matches('-'), unique_suffix());
+    }
+    Ok(id)
 }
 
 /// The deterministic critic's fixed score when no LLM critic is wired.

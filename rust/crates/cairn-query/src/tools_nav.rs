@@ -1366,7 +1366,8 @@ pub fn render_impact(data: &ImpactData, limit: i64) -> String {
         out.push("(0 precise within-repo callers.)".to_string());
     } else if data.total == 0 && !data.fuzzy {
         out.push(
-            "(0 precise within-repo callers — retry fuzzy=True before concluding unused.)"
+            "(0 precise within-repo callers — run callers to see name matches before \
+             concluding unused.)"
                 .to_string(),
         );
     }

@@ -1,33 +1,16 @@
-//! Bundle-driven data: memories, tasks, knowledge docs, wiki pages.
+//! Bundle-driven data: memories and knowledge docs.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::io::Read as _;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::process::Stdio;
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use yaml_rust2::Yaml;
 
 use cairn_query::entry_links::read::{self, Linked, shown};
 use cairn_query::graph;
-use cairn_query::tasks as query_tasks;
 use cairn_query::tools_km::{self, Bundle, Concept};
-use cairn_query::tools_wiki;
 
 use super::markdown::render_markdown_with_toc;
-
-const GIT_HEAD_TIMEOUT_S: u64 = 2;
-
-/// Wiki lifecycle vocabulary, derived at read time, never stored.
-pub const DERIVED_STATES: [&str; 6] = [
-    "planned",
-    "queued",
-    "in-progress",
-    "promoted",
-    "failed",
-    "dropped",
-];
 
 /// Split a concept id into family and slug, keeping malformed ids renderable.
 pub fn split_doc_id(doc_id: &str) -> (String, String) {
@@ -51,23 +34,6 @@ fn ext_list(concept: &Concept, key: &str) -> Vec<String> {
                 Yaml::Real(s) => s.clone(),
                 Yaml::Boolean(b) => b.to_string(),
                 _ => String::new(),
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn ext_hashes(concept: &Concept, key: &str) -> Vec<BTreeMap<String, Yaml>> {
-    match concept.ext(key) {
-        Some(Yaml::Array(items)) => items
-            .iter()
-            .filter_map(|item| match item {
-                Yaml::Hash(hash) => Some(
-                    hash.iter()
-                        .filter_map(|(k, v)| k.as_str().map(|k| (k.to_string(), v.clone())))
-                        .collect(),
-                ),
-                _ => None,
             })
             .collect(),
         _ => Vec::new(),
@@ -148,7 +114,7 @@ pub fn get_memory_detail(knowledge_dir: &str, memory_id: &str) -> Option<Value> 
         return None;
     }
     let concept = bundle.read_concept(&normalized).ok()?;
-    let (html, toc) = render_markdown_with_toc(&concept.body, &Default::default());
+    let (html, toc) = render_markdown_with_toc(&concept.body);
     let (tier, slug) = split_doc_id(&normalized);
     let supersedes: Vec<Value> = ext_list(&concept, "memory_supersedes")
         .iter()
@@ -204,70 +170,6 @@ fn yaml_to_value(yaml: Option<&Yaml>) -> Value {
     }
 }
 
-// --- task queue ---
-
-/// LLM task-queue entries as plain dicts, optionally filtered by status.
-pub fn get_task_queue(knowledge_dir: &str, status: Option<&str>) -> Vec<Value> {
-    query_tasks::list_tasks(&Bundle::new(knowledge_dir), status, None, None)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|task| {
-            json!({
-                "id": task.id,
-                "kind": task.task_kind,
-                "status": task.status,
-                "resource": task.resource,
-                "assigned_to": task.assigned_to,
-                "created_at": task.created_at,
-                "claimed_at": task.claimed_at,
-                "completed_at": task.completed_at,
-            })
-        })
-        .collect()
-}
-
-// --- wiki ---
-
-/// The named repo's HEAD commit hash under the workspace, bounded by timeout.
-fn get_repo_head(repo_name: &str, workspace: Option<&str>) -> Option<String> {
-    let repo_path = workspace.map(|ws| Path::new(ws).join(repo_name))?;
-    let mut child = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&repo_path)
-        .args(["rev-parse", "HEAD"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let deadline = Instant::now() + Duration::from_secs(GIT_HEAD_TIMEOUT_S);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return None;
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    };
-    if !status.success() {
-        return None;
-    }
-    let mut buf = Vec::new();
-    child.stdout.take()?.read_to_end(&mut buf).ok()?;
-    let sha = String::from_utf8_lossy(&buf).trim().to_string();
-    if sha.is_empty() { None } else { Some(sha) }
-}
-
 /// The workspace registered to the store owning `knowledge_dir`; None when unregistered.
 pub(crate) fn store_workspace(knowledge_dir: &str) -> Option<String> {
     let home = crate::store_paths::current_cairn_home();
@@ -282,70 +184,7 @@ pub(crate) fn store_workspace(knowledge_dir: &str) -> Option<String> {
     })
 }
 
-fn load_manifest_pages(bundle: &Bundle) -> Result<serde_json::Map<String, Value>, String> {
-    let doc = tools_wiki::load_manifest(bundle).map_err(|e| match e {
-        tools_wiki::PipelineError::Manifest(msg) | tools_wiki::PipelineError::Planner(msg) => msg,
-        tools_wiki::PipelineError::Write => "wiki manifest write failed".to_string(),
-    })?;
-    let pages = doc
-        .get("pages")
-        .and_then(Value::as_object)
-        .cloned()
-        .ok_or_else(|| {
-            "wiki manifest pages must be a mapping keyed by {repo}/{page_id}".to_string()
-        })?;
-    if let Some((key, _)) = pages.iter().find(|(_, row)| !row.is_object()) {
-        return Err(format!(
-            "wiki manifest page row {key:?} must be a JSON object"
-        ));
-    }
-    Ok(pages)
-}
-
-fn page_title(row: &Value, concept: Option<&Concept>, key_page: &str) -> String {
-    row.get("title")
-        .and_then(Value::as_str)
-        .filter(|t| !t.is_empty())
-        .map(String::from)
-        .or_else(|| concept.and_then(|c| c.title.clone()))
-        .unwrap_or_else(|| key_page.to_string())
-}
-
-/// Manifest pages with derived lifecycle, promotion, and staleness state.
-pub fn get_wiki_pages(knowledge_dir: &str, repo: Option<&str>) -> Result<Vec<Value>, String> {
-    let bundle = Bundle::new(knowledge_dir);
-    let pages_map = load_manifest_pages(&bundle)?;
-    let chains = tools_wiki::page_chains(&bundle);
-    let workspace = store_workspace(knowledge_dir);
-    let mut head_cache: HashMap<String, Option<String>> = HashMap::new();
-    let mut pages = Vec::new();
-    for (key, row) in &pages_map {
-        let Some((key_repo, key_page)) = key.split_once('/') else {
-            continue;
-        };
-        if let Some(want) = repo
-            && key_repo != want
-        {
-            continue;
-        }
-        let concept = tools_wiki::read_page_concept(&bundle, key_repo, key_page);
-        let head = head_cache
-            .entry(key_repo.to_string())
-            .or_insert_with(|| get_repo_head(key_repo, workspace.as_deref()))
-            .as_deref();
-        let chain = chains.get(key).map(Vec::as_slice).unwrap_or(&[]);
-        pages.push(json!({
-            "repo": key_repo,
-            "page_id": key_page,
-            "title": page_title(row, None, key_page),
-            "description": row.get("description").and_then(Value::as_str).unwrap_or(""),
-            "state": tools_wiki::derived_state(&bundle, key_repo, key_page, chain),
-            "promoted": concept.is_some(),
-            "staleness": tools_wiki::staleness(concept.as_ref().and_then(|c| c.ext_str("commit_sha")), head),
-        }));
-    }
-    Ok(pages)
-}
+// --- knowledge docs ---
 
 /// Deep link to the symbol's graph view (the /graph seam).
 fn symbol_graph_href(symbol: &str, store_suffix: &str) -> String {
@@ -355,114 +194,6 @@ fn symbol_graph_href(symbol: &str, store_suffix: &str) -> String {
         store_suffix
     )
 }
-
-/// Map verified symbol refs to graph links using raw symbol keys in first-seen order.
-fn wiki_ref_map(concept: &Concept, row: &Value, store_suffix: &str) -> Vec<(String, String)> {
-    let mut refs: Vec<(String, String)> = Vec::new();
-    let has = |key: &str, refs: &[(String, String)]| refs.iter().any(|(k, _)| k == key);
-    for entry in ext_hashes(concept, "sources") {
-        if let Some(Yaml::String(symbol)) = entry.get("symbol")
-            && !has(symbol, &refs)
-        {
-            refs.push((symbol.clone(), symbol_graph_href(symbol, store_suffix)));
-        }
-    }
-    if let Some(seeds) = row.get("seeds").and_then(Value::as_object)
-        && let Some(symbols) = seeds.get("symbols").and_then(Value::as_array)
-    {
-        for symbol in symbols {
-            if let Some(symbol) = symbol.as_str()
-                && !has(symbol, &refs)
-            {
-                refs.push((symbol.to_string(), symbol_graph_href(symbol, store_suffix)));
-            }
-        }
-    }
-    refs
-}
-
-/// Ref pairs as the ordered map the template reads.
-fn refs_to_value(refs: &[(String, String)]) -> Value {
-    let mut map = serde_json::Map::new();
-    for (key, href) in refs {
-        map.insert(key.clone(), Value::from(href.clone()));
-    }
-    Value::Object(map)
-}
-
-/// A wiki page payload with its previous and next promoted siblings.
-type PageWithNeighbors = (Value, Option<Value>, Option<Value>);
-
-/// One promoted wiki page plus its previous and next promoted siblings in the same repo.
-pub fn get_wiki_page_with_neighbors(
-    knowledge_dir: &str,
-    page_id: &str,
-    repo: &str,
-    store_key: &str,
-) -> Result<Option<PageWithNeighbors>, String> {
-    let bundle = Bundle::new(knowledge_dir);
-    let pages_map = load_manifest_pages(&bundle)?;
-    let chains = tools_wiki::page_chains(&bundle);
-    let workspace = store_workspace(knowledge_dir);
-    let mut promoted_in_repo: Vec<(String, String)> = Vec::new();
-    let mut target: Option<(String, &Value, Concept)> = None;
-    for (key, row) in &pages_map {
-        let Some((key_repo, key_page)) = key.split_once('/') else {
-            continue;
-        };
-        if key_repo != repo {
-            continue;
-        }
-        let Some(concept) = tools_wiki::read_page_concept(&bundle, key_repo, key_page) else {
-            continue;
-        };
-        promoted_in_repo.push((key_page.to_string(), page_title(row, None, key_page)));
-        if key_page == page_id && target.is_none() {
-            target = Some((key.clone(), row, concept));
-        }
-    }
-    let Some((key, row, concept)) = target else {
-        return Ok(None);
-    };
-    let store_suffix = if store_key.is_empty() {
-        String::new()
-    } else {
-        format!("&store={}", super::shell::urlencode(store_key))
-    };
-    let head = get_repo_head(repo, workspace.as_deref());
-    let chain = chains.get(&key).map(Vec::as_slice).unwrap_or(&[]);
-    let ref_hrefs = wiki_ref_map(&concept, row, &store_suffix);
-    let link_map: HashMap<String, String> = ref_hrefs
-        .iter()
-        .map(|(symbol, href)| (super::markdown::html_escape(symbol, false), href.clone()))
-        .collect();
-    let (html, toc) = render_markdown_with_toc(&concept.body, &link_map);
-    let sources = yaml_to_value(concept.ext("sources"));
-    let page = json!({
-        "repo": repo,
-        "page_id": page_id,
-        "title": page_title(row, Some(&concept), page_id),
-        "state": tools_wiki::derived_state(&bundle, repo, page_id, chain),
-        "html": html,
-        "toc": toc,
-        "ref_hrefs": refs_to_value(&ref_hrefs),
-        "sources": if sources.is_null() { Value::Array(Vec::new()) } else { sources },
-        "staleness": tools_wiki::staleness(concept.ext_str("commit_sha"), head.as_deref()),
-    });
-    let index = promoted_in_repo.iter().position(|(id, _)| id == page_id);
-    let to_neighbor =
-        |(id, title): &(String, String)| json!({"repo": repo, "page_id": id, "title": title});
-    let prev = index
-        .filter(|&i| i > 0)
-        .and_then(|i| promoted_in_repo.get(i - 1))
-        .map(to_neighbor);
-    let next = index
-        .and_then(|i| promoted_in_repo.get(i + 1))
-        .map(to_neighbor);
-    Ok(Some((page, prev, next)))
-}
-
-// --- knowledge docs ---
 
 /// Normalize a doc id to its bare bundle-relative concept id.
 fn normalize_doc_id(bundle: &Bundle, concept_id: &str) -> String {
@@ -603,7 +334,7 @@ pub fn list_knowledge_docs(
 pub fn get_knowledge_doc(knowledge_dir: &str, doc_id: &str) -> Option<Value> {
     let bundle = Bundle::new(knowledge_dir);
     let concept = resolve_knowledge_doc(&bundle, doc_id)?;
-    let (html, toc) = render_markdown_with_toc(&concept.body, &Default::default());
+    let (html, toc) = render_markdown_with_toc(&concept.body);
     let bare_id = normalize_doc_id(&bundle, &concept.concept_id);
     let (family, slug) = split_doc_id(&bare_id);
     Some(json!({
@@ -979,30 +710,6 @@ pub fn get_knowledge_graph_inspect(
 
 // --- editor file payload ---
 
-/// The first sorted compass concept whose resource overlaps the module.
-fn compass(bundle: &Bundle, module: &str) -> Value {
-    if module.is_empty() {
-        return json!({"found": false, "title": "", "body": ""});
-    }
-    for cid in bundle.list_concepts(Some("compass/")) {
-        if tools_km::is_promoted_memory(&cid) {
-            continue;
-        }
-        let Ok(concept) = bundle.read_concept(&cid) else {
-            continue;
-        };
-        let resource = concept.resource.clone().unwrap_or_default();
-        if !resource.is_empty() && (resource.contains(module) || module.contains(&resource)) {
-            return json!({
-                "found": true,
-                "title": concept.title.clone().unwrap_or_default(),
-                "body": concept.body,
-            });
-        }
-    }
-    json!({"found": false, "title": "", "body": ""})
-}
-
 /// Memories mentioning the path or module, newest first.
 fn relevant_memories(bundle: &Bundle, path: &str, module: &str) -> Vec<Value> {
     let needles: Vec<String> = {
@@ -1055,7 +762,7 @@ fn relevant_memories(bundle: &Bundle, path: &str, module: &str) -> Vec<Value> {
         .collect()
 }
 
-/// The file's module, compass excerpt, and relevant memories.
+/// The file's module and relevant memories.
 pub fn editor_file_payload(knowledge_dir: &str, path: &str) -> Value {
     let bundle = Bundle::new(knowledge_dir);
     let module = std::path::Path::new(path)
@@ -1065,7 +772,6 @@ pub fn editor_file_payload(knowledge_dir: &str, path: &str) -> Value {
     json!({
         "path": path,
         "module": module,
-        "compass": compass(&bundle, &module),
         "memories": relevant_memories(&bundle, path, &module),
     })
 }
@@ -1143,30 +849,6 @@ mod tests {
     }
 
     #[test]
-    fn task_queue_lists_and_filters() {
-        let root = bundle_dir("tasks");
-        write_concept(
-            &root,
-            "_tasks/abc123",
-            "type: Task\ntask_kind: wiki-page\nresource: repo/Page\nassigned_to: agent\ngenerated:\n  at: 2026-01-01T00:00:00Z\nclaimed_at: 2026-01-01T01:00:00Z\nattempt: 1\nstatus: in-progress\n",
-            "",
-        );
-        write_concept(
-            &root,
-            "_tasks/def456.result",
-            "type: TaskResult\ncritic_status: passed\n",
-            "",
-        );
-        let all = get_task_queue(&root, None);
-        assert_eq!(all.len(), 1);
-        assert_eq!(all[0]["kind"], "wiki-page");
-        assert_eq!(all[0]["status"], "in-progress");
-        assert_eq!(all[0]["assigned_to"], "agent");
-        assert!(get_task_queue(&root, Some("done")).is_empty());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
     fn knowledge_docs_catalog_counts_filters() {
         let root = bundle_dir("kbdocs");
         write_concept(
@@ -1201,64 +883,6 @@ mod tests {
     }
 
     #[test]
-    fn wiki_pages_derive_state_and_staleness() {
-        let root = bundle_dir("wiki");
-        std::fs::create_dir_all(std::path::Path::new(&root).join("_wiki")).unwrap();
-        std::fs::write(
-            std::path::Path::new(&root).join("_wiki/manifest.json"),
-            r#"{"schema": "cairn-wiki-manifest-3", "pages": {"repo-a/overview": {"title": "Overview", "description": "d", "input_hash": "h"}}, "schema_v": 3}"#,
-        )
-        .unwrap();
-        write_concept(
-            &root,
-            "wiki/pages/repo-a/overview",
-            "type: Wiki-Article\ntitle: Overview\ngenerated:\n  at: 2026-01-01T00:00:00Z\ncommit_sha: abc123\n",
-            "# Overview\n\nWiki body with `ref`.\n",
-        );
-        let pages = get_wiki_pages(&root, None).unwrap();
-        assert_eq!(pages.len(), 1);
-        assert_eq!(pages[0]["state"], "promoted");
-        assert_eq!(pages[0]["promoted"], true);
-        assert_eq!(
-            pages[0]["staleness"], "unknown",
-            "no workspace registered: HEAD unknown"
-        );
-        let filtered = get_wiki_pages(&root, Some("repo-a")).unwrap();
-        assert_eq!(filtered.len(), 1);
-        assert!(get_wiki_pages(&root, Some("repo-b")).unwrap().is_empty());
-        let (page, prev, next) = get_wiki_page_with_neighbors(&root, "overview", "repo-a", "")
-            .unwrap()
-            .unwrap();
-        assert_eq!(page["title"], "Overview");
-        assert!(prev.is_none());
-        assert!(next.is_none());
-        assert!(
-            page["html"].as_str().unwrap().contains("id=\"overview\""),
-            "{}",
-            page["html"]
-        );
-        assert!(
-            get_wiki_page_with_neighbors(&root, "missing", "repo-a", "")
-                .unwrap()
-                .is_none()
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn wiki_manifest_errors_are_value_errors() {
-        let root = bundle_dir("wikibad");
-        std::fs::create_dir_all(std::path::Path::new(&root).join("_wiki")).unwrap();
-        std::fs::write(
-            std::path::Path::new(&root).join("_wiki/manifest.json"),
-            "{not json",
-        )
-        .unwrap();
-        assert!(get_wiki_pages(&root, None).is_err());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
     fn knowledge_graph_draws_supersede_pairs_two_way() {
         let root = bundle_dir("kg");
         write_concept(
@@ -1289,14 +913,8 @@ mod tests {
     }
 
     #[test]
-    fn editor_file_finds_compass_and_memories() {
+    fn editor_file_finds_memories() {
         let root = bundle_dir("editor");
-        write_concept(
-            &root,
-            "compass/src-cairn",
-            "type: Compass\ntitle: Dashboard\nresource: src/cairn/dashboard\n",
-            "nav guide",
-        );
         write_concept(
             &root,
             "memory/raw/m",
@@ -1305,8 +923,6 @@ mod tests {
         );
         let payload = editor_file_payload(&root, "src/cairn/dashboard/app.py");
         assert_eq!(payload["module"], "src/cairn/dashboard");
-        assert_eq!(payload["compass"]["found"], true);
-        assert_eq!(payload["compass"]["title"], "Dashboard");
         assert_eq!(payload["memories"].as_array().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1350,131 +966,14 @@ mod tests {
     }
 
     #[test]
-    fn wiki_derived_state_matches_cli_precedence() {
-        let root = bundle_dir("wiki-state");
-        std::fs::create_dir_all(std::path::Path::new(&root).join("_wiki")).unwrap();
-        std::fs::write(
-            std::path::Path::new(&root).join("_wiki/manifest.json"),
-            r#"{"schema": "cairn-wiki-manifest-3", "pages": {
-                "r/failed-and-dropped": {"title": "FD", "description": ""},
-                "r/stale-regen": {"title": "SR", "description": ""}
-            }}"#,
-        )
-        .unwrap();
-        write_concept(
-            &root,
-            "_tasks/t1",
-            "type: Task\ntask_kind: wiki-page\nresource: r/failed-and-dropped\nstatus: dropped\ngenerated:\n  at: 2026-01-01T00:00:00Z\n",
-            "",
-        );
-        write_concept(
-            &root,
-            "_tasks/t2",
-            "type: Task\ntask_kind: wiki-page\nresource: r/failed-and-dropped\nstatus: done\ngenerated:\n  at: 2026-01-02T00:00:00Z\n",
-            "",
-        );
-        write_concept(
-            &root,
-            "_tasks/t2.result",
-            "type: TaskResult\ncritic_status: failed\n",
-            "",
-        );
-        write_concept(
-            &root,
-            "wiki/pages/r/stale-regen",
-            "type: Wiki-Article\ntitle: SR\n",
-            "promoted body",
-        );
-        write_concept(
-            &root,
-            "_tasks/t3",
-            "type: Task\ntask_kind: wiki-page\nresource: r/stale-regen\nstatus: done\ngenerated:\n  at: 2026-01-03T00:00:00Z\n",
-            "",
-        );
-        write_concept(
-            &root,
-            "_tasks/t3.result",
-            "type: TaskResult\ncritic_status: failed\n",
-            "",
-        );
-        let pages = get_wiki_pages(&root, Some("r")).unwrap();
-        let state_of = |id: &str| {
-            pages.iter().find(|p| p["page_id"] == id).unwrap()["state"]
-                .as_str()
-                .unwrap()
-                .to_string()
-        };
-        assert_eq!(state_of("failed-and-dropped"), "failed");
-        assert_eq!(
-            state_of("stale-regen"),
-            "promoted (stale: last regeneration failed)"
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn wiki_ref_hrefs_keep_raw_symbol_keys_while_markdown_links_escaped_spans() {
-        let root = bundle_dir("wiki-ref-escape");
-        std::fs::create_dir_all(std::path::Path::new(&root).join("_wiki")).unwrap();
-        std::fs::write(
-            std::path::Path::new(&root).join("_wiki/manifest.json"),
-            r#"{"schema": "cairn-wiki-manifest-3", "pages": {
-                "r/p1": {"title": "P1", "description": ""},
-                "r/p2": {"title": "P2", "description": ""}
-            }}"#,
-        )
-        .unwrap();
-        write_concept(
-            &root,
-            "wiki/pages/r/p1",
-            "type: Wiki-Article\ntitle: P1\nsources:\n  - symbol: \"operator<<\"\n",
-            "See `operator<<` for streaming.\n",
-        );
-        write_concept(
-            &root,
-            "wiki/pages/r/p2",
-            "type: Wiki-Article\ntitle: P2\n",
-            "Second page.\n",
-        );
-        let (page, prev, next) = get_wiki_page_with_neighbors(&root, "p1", "r", "")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            page["ref_hrefs"]["operator<<"],
-            "/graph?scope=symbol&focus=operator%3C%3C"
-        );
-        assert!(
-            page["html"]
-                .as_str()
-                .unwrap()
-                .contains("<a class=\"code-ref\" href=\"/graph?scope=symbol&amp;focus=operator%3C%3C\"><code>operator&lt;&lt;</code></a>"),
-            "{}",
-            page["html"]
-        );
-        assert!(prev.is_none());
-        assert_eq!(next.unwrap()["page_id"], "p2");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn compass_skips_promoted_memories_and_memory_detail_blocks_traversal() {
-        let root = bundle_dir("promoted-compass");
-        write_concept(
-            &root,
-            "compass/promoted-note",
-            "type: decision\ntitle: Promoted Note\nresource: src/app\n",
-            "promoted memory body",
-        );
+    fn memory_detail_blocks_traversal() {
+        let root = bundle_dir("traversal");
         write_concept(
             &root,
             "compass/src-app",
             "type: Compass\ntitle: App Guide\nresource: src/app\n",
             "real compass guide",
         );
-        let payload = editor_file_payload(&root, "src/app/main.rs");
-        assert_eq!(payload["compass"]["found"], true);
-        assert_eq!(payload["compass"]["title"], "App Guide");
-
         assert!(
             get_memory_detail(&root, "memory/compass/src-app").is_none(),
             "parent traversal must not read outside memory/"

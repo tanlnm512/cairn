@@ -252,14 +252,20 @@ impl Project {
     fn adds(&self, args: &[&str], folder: &str) -> String {
         let before = self.ids();
         self.ok(args);
+        self.added(&before, folder, &args.join(" "))
+    }
+
+    /// The one entry written under `folder` since `before`, with the links of a rebuild.
+    #[track_caller]
+    fn added(&self, before: &BTreeSet<String>, folder: &str, by: &str) -> String {
         let new: Vec<String> = self
             .ids()
-            .difference(&before)
+            .difference(before)
             .filter(|id| id.starts_with(folder))
             .cloned()
             .collect();
-        assert_eq!(new.len(), 1, "{args:?} wrote {new:?} under {folder}");
-        self.assert_rebuilt(&args.join(" "));
+        assert_eq!(new.len(), 1, "{by} wrote {new:?} under {folder}");
+        self.assert_rebuilt(by);
         new.into_iter().next().expect("one new entry")
     }
 
@@ -589,10 +595,9 @@ fn every_adding_command_equals_a_rebuild() {
     project.assert_linked(&id, "reserve_stock");
     project.assert_rebuilt("knowledge workflow sync");
 
-    let id = project.adds(
-        &["compass", "flow", "cancel_order", "--as-workflow"],
-        "knowledge/",
-    );
+    let before = project.ids();
+    Server::start(&project, &[]).call("generate_flow", json!({"entry": "cancel_order"}));
+    let id = project.added(&before, "knowledge/", "generate_flow");
     assert_eq!(id, coming[7]);
     knows_older(&id, "reserve_stock");
 
@@ -627,15 +632,6 @@ fn every_adding_command_equals_a_rebuild() {
     let merged = project.adds(&["memory", "consolidate"], "memory/tribal/");
     project.assert_linked(&merged, "cancel_order");
     project.assert_linked(&merged, "check_address");
-
-    let event = project.input(
-        "event.json",
-        r#"{"resolved":true,"file":"orders.py","line":6,"thread_url":"review-thread",
-           "body":"T001: always reserve the stock before the refund is sent, never after."}"#,
-    );
-    // A task number makes the review's memory a raw one, so an entry and not a draft.
-    let reviewed = project.adds(&["review", "--capture-event", &event], "memory/");
-    project.assert_linked(&reviewed, "repo/orders.py");
 
     let confirmed = project.adds(
         &[
@@ -736,8 +732,8 @@ fn moves_removals_and_status_changes_equal_a_rebuild() {
     project.assert_linked(&archived, "cancel_order");
     project.assert_unnamed(demoted);
 
-    let compass = project.adds(&["memory", "promote", promoted], "compass/");
-    project.assert_linked(&compass, "cancel_order");
+    let decision = project.adds(&["memory", "promote", promoted], "knowledge/decision/");
+    project.assert_linked(&decision, "cancel_order");
     project.assert_unnamed(promoted);
 
     let decayed = project.adds(&["memory", "decay"], "memory/archived/");

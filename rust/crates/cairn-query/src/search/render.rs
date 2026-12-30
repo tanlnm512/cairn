@@ -25,7 +25,7 @@ pub fn render_text(response: &SearchResponse, surface: Surface) -> String {
         lines.push(cached.line(rerun_flag(surface)));
     }
     for (index, hit) in response.hits.iter().enumerate() {
-        push_hit_block(&mut lines, index + 1, hit, workspace_of(response, index));
+        push_hit_block(&mut lines, index + 1, hit);
     }
     let mut notes = all_notes(response).peekable();
     if notes.peek().is_some() {
@@ -63,13 +63,13 @@ fn all_notes(response: &SearchResponse) -> impl Iterator<Item = &String> {
     response.notes.iter().chain(&response.term_hint)
 }
 
-/// The `--json` document; `errors` is present only with `--all-stores`.
+/// The `--json` document.
 pub fn render_json(response: &SearchResponse) -> Value {
     let hits: Vec<Value> = response
         .hits
         .iter()
         .enumerate()
-        .map(|(index, hit)| hit_json(index + 1, hit, workspace_of(response, index)))
+        .map(|(index, hit)| hit_json(index + 1, hit))
         .collect();
     let mut doc = Map::new();
     doc.insert("query".into(), json!(response.query));
@@ -85,9 +85,6 @@ pub fn render_json(response: &SearchResponse) -> Value {
         "notes".into(),
         json!(all_notes(response).collect::<Vec<_>>()),
     );
-    if let Some(stores) = &response.stores {
-        doc.insert("errors".into(), json!(stores.errors));
-    }
     Value::Object(doc)
 }
 
@@ -98,15 +95,7 @@ fn rerun_flag(surface: Surface) -> &'static str {
     }
 }
 
-fn workspace_of(response: &SearchResponse, index: usize) -> Option<&str> {
-    response
-        .stores
-        .as_ref()
-        .and_then(|stores| stores.workspaces.get(index))
-        .map(String::as_str)
-}
-
-fn push_hit_block(lines: &mut Vec<String>, rank: usize, hit: &SearchHit, workspace: Option<&str>) {
+fn push_hit_block(lines: &mut Vec<String>, rank: usize, hit: &SearchHit) {
     lines.push(format!(
         "{rank}. [{}] {}  {}",
         hit.layer.as_str(),
@@ -129,9 +118,6 @@ fn push_hit_block(lines: &mut Vec<String>, rank: usize, hit: &SearchHit, workspa
     }
     if let Some(excerpt) = &hit.excerpt {
         lines.push(format!("   > {excerpt}"));
-    }
-    if let Some(workspace) = workspace {
-        lines.push(format!("   workspace {workspace}"));
     }
     if let HitDetail::Code(code) = &hit.detail
         && let Some(neighbors) = &code.neighbors
@@ -178,7 +164,7 @@ fn neighbors_json(list: &[Neighbor]) -> Value {
         .collect()
 }
 
-fn hit_json(rank: usize, hit: &SearchHit, workspace: Option<&str>) -> Value {
+fn hit_json(rank: usize, hit: &SearchHit) -> Value {
     let boosted_by: Vec<Value> = hit
         .boosted_by
         .iter()
@@ -226,20 +212,14 @@ fn hit_json(rank: usize, hit: &SearchHit, workspace: Option<&str>) -> Value {
             entry.insert("superseded".into(), json!(memory.superseded));
         }
     }
-    if let Some(workspace) = workspace {
-        entry.insert("workspace".into(), json!(workspace));
-    }
     Value::Object(entry)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
     use crate::search::{
         Booster, CodeHit, DocSource, DocsHit, Layer, ListName, MemoryHit, Mode, Neighbors, Scope,
-        StoresReport,
     };
 
     fn code_hit(neighbors: Option<Neighbors>) -> SearchHit {
@@ -294,10 +274,10 @@ mod tests {
             }),
             hits,
             notes: vec![
-                "generated pages have no vectors and were not searched in semantic mode.".into(),
+                "vector ranking unavailable (backend hash: offline); results are keyword only."
+                    .into(),
             ],
             term_hint: None,
-            stores: None,
         }
     }
 
@@ -366,7 +346,7 @@ mod tests {
              id mem:memory/tribal/ledger-rule · score 0.0159 · via vector\n   \
              > Post through post_ledger.\n\
              \n\
-             Note: generated pages have no vectors and were not searched in semantic mode."
+             Note: vector ranking unavailable (backend hash: offline); results are keyword only."
         );
         assert_eq!(
             render_text(&answer, Surface::Mcp),
@@ -391,21 +371,14 @@ mod tests {
             ],
             callees: Vec::new(),
         };
-        let mut stores = response(vec![code_hit(Some(neighbors))]);
-        stores.cached = None;
-        stores.notes.clear();
-        stores.stores = Some(StoresReport {
-            workspaces: vec!["/work/alpha".into()],
-            errors: BTreeMap::from([("/work/gamma".into(), "no store".into())]),
-        });
-        let text = render_text(&stores, Surface::Cli);
+        let mut with_callers = response(vec![code_hit(Some(neighbors))]);
+        with_callers.cached = None;
+        with_callers.notes.clear();
+        let text = render_text(&with_callers, Surface::Cli);
         let tail: Vec<&str> = text.lines().skip(5).collect();
         assert_eq!(
             tail,
-            [
-                "   workspace /work/alpha",
-                "   callers: function close_books (src/books.rs), method Ledger.sync (src/sync.rs)",
-            ]
+            ["   callers: function close_books (src/books.rs), method Ledger.sync (src/sync.rs)"]
         );
     }
 
@@ -465,17 +438,11 @@ mod tests {
         assert_eq!(code["boosted_by"][1]["stance"], Value::Null);
         assert_eq!(doc["hits"][2]["refs_verified"], json!(0.667));
 
-        let mut stores = response(vec![code_hit(Some(Neighbors::default()))]);
-        stores.stores = Some(StoresReport {
-            workspaces: vec!["/work/alpha".into()],
-            errors: BTreeMap::from([("/work/gamma".into(), "no store".into())]),
-        });
-        let doc = render_json(&stores);
-        assert_eq!(keys(&doc).last(), Some(&"errors"));
-        assert_eq!(doc["errors"], json!({"/work/gamma": "no store"}));
+        let with_callers = response(vec![code_hit(Some(Neighbors::default()))]);
+        let doc = render_json(&with_callers);
         assert_eq!(
             keys(&doc["hits"][0])[common.len() + 6..],
-            ["callers", "callees", "workspace"]
+            ["callers", "callees"]
         );
     }
 

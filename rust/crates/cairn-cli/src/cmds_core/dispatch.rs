@@ -1,10 +1,9 @@
 //! Core command dispatch and CLI telemetry.
 
-use super::args::{CoreCommand, DataflowCommand};
-use super::ask_context_review::{context, review};
+use super::args::CoreCommand;
+use super::ask_context_review::context;
 use super::build_update::{build, checkpoint, import_scip, stats, update};
 use super::census::census;
-use super::dataflow_viz::{dataflow_build, dataflow_lookup, viz};
 use super::graph_read::{callees, callers, deps, find_def, impact, path, tree};
 use super::grep_map_rationale_blast::{blast, grep, map, rationale};
 use super::index::index;
@@ -13,9 +12,9 @@ use super::search::search;
 use super::semantic_embed::embed;
 use super::shared::{CLI_NEGATIVE_ANSWER, CLI_RESP_CHARS, default_db, take_error};
 use super::story::story;
+use super::viz::viz;
 use crate::cli_paths::db_arg;
 use crate::display;
-use crate::pack;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -69,21 +68,15 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
         CoreCommand::Impact(args) => impact(args),
         CoreCommand::Deps(args) => deps(args),
         CoreCommand::Tree(args) => tree(args),
-        CoreCommand::Pack(args) => pack::run(args),
         CoreCommand::Path(args) => path(args),
         CoreCommand::Embed(args) => embed(args),
         CoreCommand::Grep(args) => grep(args),
         CoreCommand::Map(args) => map(args),
         CoreCommand::Blast(args) => blast(args),
-        CoreCommand::Dataflow { command } => match command {
-            DataflowCommand::Build(args) => dataflow_build(args),
-            DataflowCommand::Lookup(args) => dataflow_lookup(args),
-        },
         CoreCommand::Rationale(args) => rationale(args),
         CoreCommand::Viz(args) => viz(args),
         CoreCommand::Context(args) => context(args),
         CoreCommand::Story(args) => story(args),
-        CoreCommand::Review(args) => review(args),
     }
 }
 
@@ -99,7 +92,6 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
         CoreCommand::Grep(a) => (db_arg(&a.db), "grep", a.pattern.clone()),
         CoreCommand::Map(a) => (db_arg(&a.db), "map", String::new()),
         CoreCommand::Tree(a) => (db_arg(&a.db), "tree", a.repo.clone()),
-        CoreCommand::Pack(a) => (db_arg(&a.db), "pack", a.task.clone().unwrap_or_default()),
         CoreCommand::Path(a) => (
             db_arg(&a.db),
             "path",
@@ -115,7 +107,6 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
                 .or_else(|| a.file.clone())
                 .unwrap_or_default(),
         ),
-        CoreCommand::Review(a) => (db_arg(&a.db), "review", a.base.clone().unwrap_or_default()),
         _ => return None,
     };
     let summary: String = raw_args.chars().take(200).collect();

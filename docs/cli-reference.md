@@ -7,10 +7,10 @@ command runs through the `cairn` entry point. Pass `--db` / `--workspace`
 explicitly in scripts — `CAIRN_HOME` and friends are read at process start,
 not per call. No read command creates a store: on a missing store every read
 — `def`/`callers`/`search`/`impact`/`tree`/`grep`/`stats`, the
-`knowledge` and `memory` reads, `dataflow build`,
+`knowledge` and `memory` reads,
 `import-scip` — exits 1 with `no graph DB at … — run \`cairn build\` first`;
 `status` and `metrics` say `store not found at … — run cairn build first`,
-`closure` and `pack` report that they cannot open the store, and `doctor`
+`closure` reports that it cannot open the store, and `doctor`
 reports it as a failing check. A file that is SQLite but not a cairn store
 is refused with `cannot open …`. The writers open under the build lock
 instead.
@@ -153,20 +153,18 @@ conflict and passing both is a usage error (exit 2).
 |---|---|
 | `cairn def <symbol>` | find a definition (row count capped, with a note naming the cap when truncating) |
 | `cairn import-scip <file> [--with-closure]` | import an external SCIP index as an edges-only overlay (`--with-closure` also rebuilds the transitive closure, skipped by default); a call that gets an exact link this way loses its [inferred links](#inferred-links) |
-| `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); when there are neither precise rows nor inferred links it retries fuzzy automatically, exits 0 when anything is found and FAILURE only when nothing matches (a stderr note marks the fuzzy fallback and the result cap); text rows carry `[edge_kind resolution]`; `--strict` leaves out callers pinned on name uniqueness alone (`resolution_basis` `same_repo` / `global`), never retries fuzzy, and needs a full `cairn build` since that column exists (an incremental `cairn update` fills only the edges it re-resolves); calls through an interface or abstract class follow in an [Inferred section](#inferred-links) |
-| `cairn callees <symbol>` | what this calls (same ladder resolution and row labels as `callers`) |
-| `cairn search <query>` | code, documents and memories as one ranked list; code is found by words, documents and memories by words and meaning (`--mode hybrid\|semantic\|keyword`, `--scope code\|docs\|memory\|all`, `--limit` 1-1000 default 20, `--threshold` 0.0-1.0 default 0.3, `--no-cache`, `--json`, `--db`, `--knowledge`; `--all-stores`, `--include-callers` and `--kind` with `--scope code`; `--tier`, `--as-of`, `--include-superseded` with `--scope memory`); no hit exits 1, a bad flag exits 2 — see [below](#cairn-search) |
-| `cairn impact <symbol>` | what breaks if changed (`--strict` skips edges pinned on name uniqueness alone, as in `callers`) — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); `--guard` flags a cycle-carrying result above `--threshold` (default 100) as a name collision and prints the dataflow-index fallback instead, see [below](#cairn-impact---guard)); symbols reached only through an interface or abstract class follow in an [Inferred section](#inferred-links); the documents and decisions linked to the symbol or its file end the answer under [Knowledge](#knowledge-in-impact-and-explore) |
+| `cairn callers <symbol>` | who calls this — bare and qualified names resolve through the shared definition ladder (exact > qualified > substring); when there are neither precise rows nor inferred links it shows the name matches instead, exits 0 when anything is found and FAILURE only when nothing matches (a stderr note marks the name matches and the result cap); text rows carry `[edge_kind resolution]`; `--strict` leaves out callers pinned on name uniqueness alone (`resolution_basis` `same_repo` / `global`), never shows name matches, and needs a full `cairn build` since that column exists (an incremental `cairn update` fills only the edges it re-resolves); calls through an interface or abstract class follow in an [Inferred section](#inferred-links) |
+| `cairn callees <symbol>` | what this calls (same ladder resolution and row labels as `callers`, and the same name matches when nothing precise is found) |
+| `cairn search <query>` | code, documents and memories as one ranked list; code is found by words, documents and memories by words and meaning (`--mode hybrid\|semantic\|keyword`, `--scope code\|docs\|memory\|all`, `--limit` 1-1000 default 20, `--threshold` 0.0-1.0 default 0.3, `--no-cache`, `--json`, `--db`, `--knowledge`; `--include-callers` and `--kind` with `--scope code`; `--tier`, `--as-of`, `--include-superseded` with `--scope memory`); no hit exits 1, a bad flag exits 2 — see [below](#cairn-search) |
+| `cairn impact <symbol>` | what breaks if changed (`--strict` skips edges pinned on name uniqueness alone, as in `callers`) — same traversal and cross-repo dependents section as the MCP tool (`cross_repo` in `--json`, honoring `CAIRN_REPO_NAMESPACES`); a symbol with no exact/qualified definition is seeded from its substring matches (the `seeds` list in `--json`, a stderr note in text) and truncation prints the cap it hit; test symbols are hidden (a `Tests excluded: N` line, `tests_excluded` in `--json`) unless `--include-tests`, and a result above 100 non-test symbols lists 5 rows per depth instead of 20 (`--json` keeps the full list); symbols reached only through an interface or abstract class follow in an [Inferred section](#inferred-links); the documents and decisions linked to the symbol or its file end the answer under [Knowledge](#knowledge-in-impact-and-explore) |
 | `cairn blast` | reverse-dependency radius of a git diff |
 | `cairn map` | deterministic repository orientation map |
 | `cairn grep <pattern>` | span-grouped search over indexed files |
 | `cairn rationale` | `NOTE:`/`WHY:`/`HACK:` marker-comment records for a symbol or file (see [below](#cairn-rationale)) |
 | `cairn deps <repo>` | cross-repo dependency map (`--json` names unindexed repos in `unknown_repos`, and text warns `unknown repo '<name>'` on stderr) |
 | `cairn tree <path>` | file/module symbol tree |
-| `cairn pack --task "<text>" --budget <N>` | one-shot token-budgeted context block, starting from the first 10 word-search hits for the task (`--json`; drops lowest-centrality content first and reports counts) |
-| `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--fuzzy` adds ambiguous/unresolved hops; `--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
-| `cairn review` | review loop: `--base <ref>` context pack, `--pre-submit [--gate]` memory guard, `--capture-event <file>` comment capture |
-| `cairn context <file>` | compass + memory + wiki context for a file |
+| `cairn path --from <pattern> --to <pattern>` | shortest structural path between symbols (`--max-depth` caps the walk in edges; `--limit` caps printed paths and must be ≥ 1; patterns are case-insensitive substrings of a symbol or qualified name) |
+| `cairn context <file>` | what is written about a file: the documents and decisions linked to it or to its symbols (the [Knowledge](#knowledge-in-impact-and-explore) list of `impact`), then one memory; exits 1 when there is neither |
 | `cairn story [TEXT] [--file <path>] [--confirm] [--no-cache] [--no-terms]` / `cairn story --recheck [FLOW] [--all]` | map a user story to its flow: entry candidates, numbered steps with `file:line`, a Mermaid diagram, and a gap report per acceptance criterion; `--confirm` stores the flow so matching stories answer from it and renders it as a skill; `--no-terms` ignores the workspace's business terms; `--recheck` re-runs confirmed flows against the current code (see [below](#cairn-story)) |
 
 ### Inferred links
@@ -212,10 +210,10 @@ Inferred (2), calls through an interface or abstract class:
   ```
 
 - **Only inferred links.** `impact` prints `Total impacted: 0` and the
-  section instead of fuzzy guesses, and exits 0.
-- **`--fuzzy` and `--strict`.** `--fuzzy` changes only the precise part.
-  `--strict` removes rows from the precise part; in `impact`, a removed symbol
-  that an inferred link also reaches moves to the Inferred section.
+  section, and exits 0.
+- **`--strict`.** It removes rows from the precise part; in `impact`, a
+  removed symbol that an inferred link also reaches moves to the Inferred
+  section.
 - **`callers --json`** stays one list. Inferred rows come last with
   `"resolution": "inferred"`, a `target` and a `reason`, and `"test": true`
   for a test implementation. A script that wants precise callers must skip
@@ -251,8 +249,7 @@ MCP equivalent is `search` with the same options spelled as parameters
 | Option | Default | Meaning |
 |---|---|---|
 | `--mode hybrid\|semantic\|keyword` | `hybrid` | `hybrid`: code by [word search](#word-search); documents and memories by words and meaning, their keyword (BM25 / FTS5) and vector rankings fused by reciprocal rank fusion (k = 60). `semantic`: documents and memories by meaning; code has no semantic search. `keyword`: words only, with `*` wildcards on code names |
-| `--scope code\|docs\|memory\|all` | `all` | the layers searched: `code` the store's symbols; `docs` imported document passages, knowledge documents, and wiki and compass pages; `memory` memories; `all` every layer |
-| `--all-stores` | off | word search over the code of every registered workspace store as one list, each hit naming its workspace; only with `--scope code` |
+| `--scope code\|docs\|memory\|all` | `all` | the layers searched: `code` the store's symbols; `docs` imported document passages and knowledge documents; `memory` memories; `all` every layer |
 | `--limit N` | 20 | most hits in the whole list, an integer from 1 to 1000 |
 | `--threshold F` | 0.3 | similarity a docs vector hit must reach, a finite number from 0.0 to 1.0; accepted and without effect on code and in `keyword` mode, and memories keep their own cutoff |
 | `--no-cache` | off | search afresh even when an accepted path matches the query |
@@ -276,7 +273,7 @@ MCP equivalent is `search` with the same options spelled as parameters
   votes, and without an accepted path `hybrid` and `keyword` give the same hits
   in the same order. A hit of word search shows `via keyword`.
 - **Semantic mode and code.** `--mode semantic` with `--scope code` is a usage
-  error (exit 2). `--all-stores`, `--include-callers` and `--kind` need
+  error (exit 2). `--include-callers` and `--kind` need
   `--scope code`, so semantic mode cannot go with them. With `--scope all` code is not searched and a note says so, also
   when nothing is found.
 - **Embedding server.** Only documents, knowledge and memories use it. With
@@ -288,14 +285,13 @@ MCP equivalent is `search` with the same options spelled as parameters
   via LISTS`, LISTS naming the ranked lists that found the hit (`keyword`,
   `vector`, `memory`, `cache`). Optional lines follow: `boosted by` for each
   memory that lifted the hit, an excerpt (`> …`, at most 200 characters)
-  for docs and memory hits, `workspace` with `--all-stores`, and `callers:`
+  for docs and memory hits, and `callers:`
   / `callees:` with `--include-callers`. Notes come last, each line
   starting `Note: `.
 - **Ids.** Every hit carries an id with a layer prefix, identical across
   runs for an unchanged item: `sym:` plus the symbol id, `doc:` plus the
-  document page id, `#` and the passage index, `wiki:` for a wiki or
-  compass page, `know:` for a knowledge document, `mem:` for a memory. A
-  passage hit names its page id, which `cairn wiki show` opens, and its
+  document page id, `#` and the passage index, `know:` for a knowledge
+  document, `mem:` for a memory. A passage hit names its page id, which `cairn wiki show` opens, and its
   heading path, which MCP `wiki_read` takes with the page id.
 - **JSON.** Keys in order: `query`, `scope`, `mode`, `backend` (`null` when no
   vectors can be used: in `keyword` mode, with `--scope code`, and in the
@@ -303,15 +299,14 @@ MCP equivalent is `search` with the same options spelled as parameters
   `cached` (`null` or the accepted path's `tool`, `intent`,
   `match`, `confirmed`, `reused`, `since`), `hits` (each with `rank`,
   `layer`, `id`, `title`, `location`, `score`, `via`, `boosted_by`,
-  `excerpt`, plus the layer's own fields), `notes`, and with
-  `--all-stores` an `errors` object keyed by workspace.
+  `excerpt`, plus the layer's own fields) and `notes`.
 - **Route cache.** In `hybrid` mode over `--scope code` or `all`, an accepted path (`cairn story --confirm`, MCP `record_memory`
   `type=flow` or `type=path`) whose concepts match the query answers
   first, behind a `Cached:` line: with `--scope code` its symbols are the
   answer; with `--scope all` they are pinned at the top and the other
   layers are still searched. `semantic` and `keyword` mode,
-  `--scope docs`/`memory` and `--all-stores` never consult it.
-- **Memory re-ranking.** With code in scope and no `--all-stores`, the
+  and `--scope docs`/`memory` never consult it.
+- **Memory re-ranking.** With code in scope, the
   latest revision of each `tribal` memory that matches the query and whose
   every file and symbol reference still resolves votes for the code hits it
   references, as one more fused list at half weight; a `tentative` memory's
@@ -323,18 +318,15 @@ MCP equivalent is `search` with the same options spelled as parameters
   documents and memories from the keyword rankings with a note naming the
   backend and the reason, and makes `semantic` fail (exit 1), as does a
   `semantic` search with no vectors. Under the hash embedder a note says its
-  vectors reflect token overlap only. Wiki and compass pages have no
-  vectors, so `semantic` mode skips them and says so. A layer or store
+  vectors reflect token overlap only. A layer
   that cannot be searched is named in a note while the rest still answer.
 - **Exit codes.** 0 with at least one hit. 1 with none — stderr `No results
   for 'QUERY'.` and, with `--json`, the document with an empty `hits` list
-  — and 1 on a missing store, a failed `semantic` embedding, or, with
-  `--all-stores`, `No stores are registered.` / `No store could be
-  searched.` / `REGISTRY_PATH is not a parseable workspace registry
-  (DETAIL)`. 2 on a usage error: an empty query, an unknown mode or scope,
-  `--mode semantic` with `--scope code`, a limit or threshold out of range, a
-  memory-only or code-only option with another scope, an unknown tier or an
-  unparsable date (no JSON is printed).
+  — and 1 on a missing store or a failed `semantic` embedding. 2 on a usage
+  error: an empty query, an unknown mode or scope, `--mode semantic` with
+  `--scope code`, a limit or threshold out of range, a memory-only or
+  code-only option with another scope, an unknown tier or an unparsable date
+  (no JSON is printed).
 
 ### `cairn story`
 
@@ -450,7 +442,7 @@ query as typed they try the reworded query, its words run together
 (`delete bulletin` finds `deleteArticle`) and each code word, names covering
 more of the query first, and add `Terms used` to the answer. Documents and
 memories are still searched for the words as typed. A wildcard pattern or a
-query that already names a symbol is left alone, and so is `--all-stores`. A query of up to three plain words that nothing matches, in
+query that already names a symbol is left alone. A query of up to three plain words that nothing matches, in
 `search` by keyword or in `explore`, gets the `cairn term add` command to
 run once the user confirms the code's word. The `pre_search` hook names the
 code word when an agent greps for a known term.
@@ -492,25 +484,13 @@ file) re-render a skill when its fingerprint changes. A flow that can no
 longer be re-derived keeps its skill, marked stale in its description and
 body, and `cairn doctor` warns through a `flow_skills` check.
 
-### `cairn impact --guard`
-
-- A result is a collision when it has a non-empty `cycles` list and more than
-  `--threshold` impacted symbols (default 100; `--threshold` requires `--guard`).
-- Text mode prints a collision warning naming up to 8 cycle symbols and the
-  `cairn dataflow lookup` view of the symbol instead of the per-depth dump;
-  below the threshold the output is unchanged.
-- `--json` adds `guard: {collision, threshold}`; on a collision `impacted` is
-  omitted and `guard.dataflow` carries the `cairn dataflow lookup --json`
-  object, or `null` when the symbol has no dataflow entry.
-
 ### `cairn blast`
 
 - Default comparison: working tree versus `HEAD`.
 - `--base <ref>` compares `HEAD` with the merge base of `<ref>` and `HEAD`.
 - `--format text|markdown|mermaid|json` selects the renderer; text is the
   default. `--output <file>` writes the rendered result instead of stdout.
-- Traversal is precise by default; `--fuzzy` also follows unresolved edges and
-  labels their resolution.
+- Traversal is precise.
 - An empty radius exits 0 and states that there are no dependents.
 - An unknown `--base` ref exits non-zero, names the ref, and recommends
   fetching full history with CI fetch-depth guidance.
@@ -558,7 +538,7 @@ body, and `cairn doctor` warns through a `flow_skills` check.
 ## Embeddings
 
 Vectors exist for imported document passages, knowledge documents and memories
-only. Code is never embedded: `search`, `explore` and `pack` find it by
+only. Code is never embedded: `search` and `explore` find it by
 [word search](#word-search).
 
 | Command | Purpose |
@@ -608,9 +588,9 @@ folder. So `--db` alone also moves the folder, for commands without a
 | `related <entry>` | what an entry is linked to: entries and code (see [below](#cairn-knowledge-related)) |
 | `suggest` / `review` | likely unlinked pairs for an agent, and the user's decision on its suggestions (see [below](#cairn-knowledge-suggest-and-review)) |
 | `rebuild [--db D] [--knowledge PATH]` | repair command: compute the [links](#the-knowledge-graph) of all entries again. It prints `Rebuilt knowledge index: N doc(s), M edge(s) (0 derived), K ref(s).`, a warning for each name in `relates_to` that made no link, and one `ENTRY: NAME: REASON` line for each other such name |
-| `islands` | list doc-graph islands (detached pair-units of knowledge documents) and the state of a `doc-link` task that is already queued for one; a unit without a task reads ``not linked; see `cairn knowledge suggest` ``. No command queues `doc-link` tasks |
+| `islands` | list doc-graph islands (detached pair-units of knowledge documents), each reading ``not linked; see `cairn knowledge suggest` ``; `--json` keeps the keys `task_id` and `task_status`, always `null` |
 | `chain <doc_id>` | the supersede chain containing a knowledge document, printed oldest → newest (any chain member may be the argument; every member appears exactly once); `--json` emits ordered members. Unknown ids exit non-zero with a named error |
-| `remove <doc_id>` | delete a document with its vectors, its links, its waiting and dropped suggestions, and the link tasks that named it (irreversible; CLI-only, the MCP surface has no delete tool) |
+| `remove <doc_id>` | delete a document with its vectors, its links, and its waiting and dropped suggestions (irreversible; CLI-only, the MCP surface has no delete tool) |
 | `list` / `embed` / `export` | list and maintain the bundle (search its documents with `cairn search --scope docs`; `export --out` refuses a destination inside or containing the bundle and recreates symlinks it copies) |
 | `impact <query>` | knowledge-to-graph bridge: matching docs with affected repos and their cross-repo dependencies |
 | `status <doc_id> <new_status>` | lifecycle transitions |
@@ -625,8 +605,8 @@ text and fields name.
 Entries are imported documents (`wiki/documents/`), knowledge documents and
 workflows (`knowledge/`), memories in the tiers `raw`, `tribal` and
 `archived` (confirmed flows and accepted answers included), and promoted
-memories. Memories in `pending` or `drafts` are not in the graph until they
-leave the tier. Generated wiki pages, compass pages, terms and tasks are no
+memories that an earlier version stored. Memories in `pending` or `drafts` are not in the graph until they
+leave the tier. Terms and files that an earlier version generated are no
 entries.
 
 **What makes a link.** When one entry names a target in several ways, the link
@@ -721,7 +701,7 @@ options of two forms together are a usage error (exit 2).
 
 - All three take `--db` and `--knowledge`. `--type spec` stores a folder as
   knowledge documents of the default type.
-- [`cairn wiki import`](#compass--wiki--tasks--dataflow) is the alias of the
+- [`cairn wiki import`](#imported-documents-and-skills) is the alias of the
   first form and `cairn knowledge ingest` of the third; each keeps its own
   options and output.
 - **Page form.** The report is one outcome line per file, the counts, the
@@ -819,13 +799,46 @@ Group: `cairn memory …`
 | `reflect` | recompute stances across the store from supersession and citation evidence (see [Memory stance](#memory-stance)) |
 | `list` / `digest` / `stats` | inspect (recall with `cairn search --scope memory`, `--as-of <date>` for point-in-time recall; `list` prefixes a memory's title with `(superseded)` once a newer revision replaced it) |
 | `timeline <symbol>` | a symbol's memory history with validity intervals and successor links |
-| `evolve` / `promote` / `demote` / `forget` | lifecycle |
+| `evolve` / `demote` / `forget` | lifecycle |
+| `promote <path>` | turn a memory into a knowledge document (see [below](#cairn-memory-promote)) |
 | `review [--keep <ids>] [--drop <ids>]` | list the auto-captured drafts awaiting review, or keep (promote to tribal) and drop them by id (comma-separated); drafts older than 14 days expire when listed; drafts are never recalled, digested or used as cached paths until kept (`cairn search --scope memory --tier pending`, MCP `search` with `scope=memory` and `tier=pending`, lists them) |
-| `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` caps the transcript it sends, spawns its backend with `CAIRN_HOOK_CHILD=1` and saves what it extracts as drafts for `review`; the `session_start` hook lists pending drafts and asks the agent to review them with the user) |
+| `decay` / `purge` / `consolidate` / `batch-critic` / `embed` / `capture` | maintenance (`embed --no-reap` keeps embedding rows whose memory file is gone — the default reaps them; `capture` needs an agent CLI (see [below](#cairn-memory-capture)), caps the transcript it sends, spawns its backend with `CAIRN_HOOK_CHILD=1` and saves what it extracts as drafts for `review`; the `session_start` hook lists pending drafts and asks the agent to review them with the user) |
 
-Memories in the tiers `raw`, `tribal` and `archived`, and promoted memories, are
-entries of the [knowledge graph](#the-knowledge-graph); these commands keep
-their links current.
+Memories in the tiers `raw`, `tribal` and `archived`, and promoted memories
+that an earlier version stored, are entries of the
+[knowledge graph](#the-knowledge-graph); these commands keep their links
+current. Such a promoted memory is not found by `search`; `memory forget`
+deletes it.
+
+### `cairn memory promote`
+
+`cairn memory promote <path>` stores a memory as a knowledge document of kind
+`decision` and prints `Promoted to knowledge/decision/SLUG`.
+
+- The document keeps the title, body, resource, tags, history and links of the
+  memory, and its memory type becomes a tag. Its text is redacted as
+  `knowledge add` redacts it, except that a `resource` naming an indexed file or
+  folder stays exact.
+- Links and waiting or dropped suggestions that named the memory name the
+  document.
+- The memory file is removed only after the document is written. An existing
+  document is never overwritten: a taken title gives a new id.
+- `cairn search` finds the document in the scopes `all` and `docs`. Remove it
+  with `cairn knowledge remove`, not `memory forget`.
+
+### `cairn memory capture`
+
+`cairn memory capture` extracts drafts from a session transcript with the agent
+CLI that `CAIRN_LLM_BACKEND` names. Without one it queues nothing, writes no
+file and does not keep the transcript.
+
+| Case | Output | Exit |
+|---|---|---|
+| `CAIRN_LLM_BACKEND` is not `droid`, `opencode` or `claude` | `Skipped memory extraction: no agent is available. Set CAIRN_LLM_BACKEND to droid, opencode or claude.` | 0 |
+| the backend is not on `PATH` | stderr: `LLM backend 'NAME' not found on PATH; memory extraction skipped.` | 0 |
+| the agent fails | stderr: `LLM backend 'NAME' failed: REASON; memory extraction skipped.` | 1 |
+| the agent runs and no draft is recorded | `No memories captured from this session.` | 0 |
+| drafts are recorded | `Captured N draft memories from session ID; review them with \`cairn memory review\`.` | 0 |
 
 ### Memory stance
 
@@ -858,32 +871,24 @@ contested).
 | `cairn dashboard [--db] [--host 127.0.0.1] [--port 8765]` | loopback dashboard `:8765` (read-only views + Settings); `--host` must be a loopback name or address — anything else exits with a usage error before binding; `--port 0` binds an ephemeral port and the startup banner prints the port actually bound; the banner claims read-only only when `CAIRN_READ_ONLY` is set, and a store that is not a cairn SQLite database renders an "unreadable" page |
 | `cairn install-agents` / `uninstall-agents` | wire cairn into AI clients (claude, droid, zcode, cursor, opencode, kilo, omp, agy). Every registration is a URL+key entry dialing the shared daemon, embedding the `CAIRN_MCP_API_KEY` generated at `cairn init`; each written registration is verified against the daemon's `/healthz` — the report shows per-client `verify: PASS/FAIL`. Shared skills, slash commands, and subagents are written once into `<base>/.agents/` (`./.agents/` for `workspace`, `~/.agents/` for `global`) and symlinked into client directories (`.claude/`, `.factory/`, `.zcode/`, `~/.gemini/config/skills/`), falling back to copies if symlinking fails. Slash commands carry a `description` in their frontmatter; Claude subagent files carry `description`, `model` and `effort` (`low` unless the template sets one). claude-desktop is detected and reported unsupported (no URL MCP surface; nothing written). Interactive prompts let you choose clients, scope, and install options (`--force`, `--git-hooks`); `--client` overrides detection, `--scope workspace|global` picks the config location, `--git-hooks` also installs the git hooks, `--yes` skips prompts, and `--dry-run` writes nothing. Generated hook commands call `cairn hooks run <entrypoint>` and embed a custom `CAIRN_HOME` assignment; installing also repairs broken global hook binary paths. Every generated markdown file carries the cairn version that wrote it (a `cairn-version` frontmatter field, or `<!-- cairn:generated cairn-version=X -->` without frontmatter), and `<base>/.agents/.cairn-manifest.json` records each written file with its kind (`file`, `link`, `copy`), version and SHA-256. A re-install updates the cairn files that are unchanged since they were written, keeps hand-edited ones (reported as `kept`; `--force` overwrites them), and removes files a newer release no longer ships when unchanged. `--refresh` re-runs the recorded installs of the workspace and the global scope without prompts (`--scope` limits it, `--all-workspaces` covers every indexed workspace); `--copy` copies hub files into client folders instead of symlinking them, and the manifest keeps a copied install copied. |
 
-## Compass / wiki / tasks / dataflow
+## Imported documents and skills
 
 | Command | Purpose |
 |---|---|
-| `cairn compass generate|list|validate|gaps|flow|flow-gaps` | module navigation guides (`generate --use-llm` drives the `CAIRN_LLM_BACKEND` agent CLI with the deterministic guide as fallback; `list`/`validate` cover only `compass/` guides, skipping promoted memories; `flow --entry-id <id>` for an unknown id errors `unknown --entry-id '<id>': no symbol in this store has that id.`; `flow` caps the printed `# Call Sequence` at 20 steps and `flow-gaps` takes `--min-edges` ≥ 1) |
-| `cairn skill generate <selectors>` | generate a packaged `SKILL.md` from modules, directory prefixes, or symbols (`--knowledge` names the knowledge folder whose memories are packaged, at most `--top-n`, and that holds the `--polish` task; `--repo` disambiguates a directory prefix present in several repos; the write lands through temp+rename and `references/*.md` files an earlier run emitted but this run does not are pruned; `--polish` queues a critic-gated task) |
-| `cairn wiki generate --llm [--pages N] [--refine-catalog] [--diagrams] [--force] [--repo R]` | agent-decoupled wiki generation: plans a deterministic page outline (overview + top modules by incoming reference degree, capped by `--pages`, default 10) and queues one pending `wiki-page` task per page (keyed by the qualified `{repo}/{page_id}` resource) for any agent to claim and complete — a passing completion is critic-gated and promoted as a wiki article with a verified `## Sources` footer; a failing one runs the bounded revise cycle. Incremental via the `_wiki/manifest.json` manifest: unchanged, already-promoted pages are skipped unless `--force` re-queues every page; an empty/unindexed graph exits 1. `--refine-catalog` queues one `wiki-catalog` refinement task first — re-run the command after it completes to queue the page tasks from the validated refined outline. `--diagrams` instructs writers to include Mermaid fences. Without `--llm`, the deterministic single-summary generation is unchanged (its output is an `Architecture-Report` diagnostic at `reports/architecture/{repo}` — outside the critic-gated wiki page surface) |
+| `cairn skill generate <selectors>` | generate a packaged `SKILL.md` from the ranked symbols and memories of modules, directory prefixes, or symbols; a deterministic critic checks its references and nothing is written when one fails (`--knowledge` names the knowledge folder whose memories are packaged, at most `--top-n`; `--repo` disambiguates a directory prefix present in several repos; the write lands through temp+rename and `references/*.md` files an earlier run emitted but this run does not are pruned) |
 | `cairn wiki import <path> [--dry-run] [--no-redact]` | alias of the page form of [`cairn knowledge import`](#cairn-knowledge-import), without its line about links and without updating knowledge documents: import documents (markdown, PDF, DOCX, ≤ 10 MiB each, subfolders included, symlinks and hidden entries skipped) as document pages under `wiki/documents/`; private blocks and credential-shaped strings are redacted before anything is stored (`--no-redact` stores the text as written and marks the page); `--dry-run` previews every outcome line and writes nothing; the report gives one outcome line per file, the five counts (created / updated / unchanged / skipped / failed), the redaction line when anything was redacted, and the embedding line — passages await embedding when no backend is available, and a re-import or [`cairn embed`](#embeddings) embeds them |
-| `cairn wiki status` | per-page generation state, derived at read time (planned / queued / in-progress / promoted / failed / dropped), with aggregate counts, joined from the manifest and live task state; each page also carries a staleness verdict — `fresh` when its recorded commit sha equals the repo's current HEAD, `stale` when both are present and differ, `unknown` when either is unavailable — with `fresh=… stale=… unknown=…` in the totals line; a `Document pages:` line with passages, awaiting-embedding and imported-as-written counts follows when documents are imported |
-| `cairn wiki retry` | re-queue exactly the failed pages — derived from the live task chain and promoted content, never a stored verdict (a done task with no passing critic verdict counts, so stuck chains are reachable) — as fresh task chains (cumulative queue-attempt count preserved); promoted pages untouched, and dropped tasks stay dropped — drop is terminal |
 | `cairn wiki show <page-id>` | print one imported document page: title, source line, the as-written line for a page imported with `--no-redact`, the contents as a nested list, then the document markdown as stored |
-| `cairn wiki remove <page-id>` | remove one imported document page and its passage vectors at once, confirmed on one line; the generated wiki pipeline never touches document pages, and removal is the only way to take one out |
-| `cairn wiki export --dir DIR [--force]` | write every promoted page as `DIR/{repo}/{page_id}.md` (OKF frontmatter preserved) and report the exported count; a non-empty target directory is refused unless `--force` is passed |
-| `cairn wiki enrich [<page-id>] [--repo R] [--all]` | queue one `wiki-page-enrich` task per promoted page — either a single `page-id` or `--all` (never both), optionally scoped with `--repo`; the task's facts carry page identity and fresh seeds (never the body); the critic-passing completion reads the promoted body at completion time, appends the new sections, and merges the new `## Sources` entries into the frontmatter. Requires an already-promoted page |
-| `cairn task list|show|claim|complete|drop` | LLM synthesis task queue; ids are 12-hex (48-bit); `list` filters by `--status`, `--kind`, or `--kind-prefix PREFIX` (e.g. `--kind-prefix wiki-page` lists every chain hop); `show` prints the `## Output spec` and its owner; `claim` takes `--as <identity>` — a task claimed under an identity completes only under that identity, a claim made without `--as` can be completed by anyone, and `complete`/`drop` default `--as` to host:pid; `complete --result-file <path>` (conflicting with `--result`) reads a file of at most 1 MiB; a failing completion spawns revise tasks until the chain exceeds its revise budget, then the task is dropped; `drop` abandons a pending or in-progress task (`--force` overrides another agent's claim) — terminal: done tasks are refused and a dropped task is never claimable again; completing a `doc-link` task that is still queued puts its pairs on the [review list](#cairn-knowledge-suggest-and-review) and writes no link; a stalled completion leaves the task in-progress with its claim, reclaimable after the stale window (1h) even when the claim marker is gone |
-| `cairn dataflow build\|lookup` | precomputed impact index; `build` caps public symbols per run — `--max-symbols`, else `CAIRN_DATAFLOW_MAX_SYMBOLS`, else 2000 — and warns on stderr when truncating (partial index) |
+| `cairn wiki remove <page-id>` | remove one imported document page and its passage vectors at once, confirmed on one line; removal is the only way to take one out |
 
 ## Health & ops
 
 | Command | Purpose |
 |---|---|
-| `cairn status` | graph, compass/wiki and memory-tier counts, and a parse-error total with the 5 most recent rows (the full list lives in the store: query `parse_errors`, or run `cairn doctor`) |
+| `cairn status` | graph counts, imported document pages (`documents N pages`), memory-tier counts, and a parse-error total with the 5 most recent rows (the full list lives in the store: query `parse_errors`, or run `cairn doctor`) |
 | `cairn doctor [--json] [--fix]` | degradation check (exit 0 = PASS/WARN, 1 = FAIL). Store-internal checks (schema integrity, embedding backend of documents, knowledge and memories (it also counts unused code vectors, without a warning), embedding server, freshness, parse errors, resolver edge signals — WARN when reference edges predate the `edges` signal columns, run `cairn build` to rebuild — lock contention, tool health, memory staleness, effective config) plus `daemon` (which process serves `/mcp`), `agent_files` (WARN when the install manifests are older than the binary or predate manifests, with the `install-agents --refresh` commands as the hint, or when a refresh would keep hand-edited files), `environment` (store existence, client-registration consistency — FAIL on a provable wrong-store or unreachable daemon endpoint, or a hook command pointing at a missing cairn binary; cairn-owned stdio/SSE registrations are flagged and, under `--fix`, repointed to the URL+key form alongside repairing broken user-owned hook configs — platform supportability, binary coherence). `daemon`, `environment` and `agent_files` also run on the db-unavailable degraded path. `--json` always emits `checks`, `actions`, and `summary`; `--fix` reports each action with its `from`/`url` and backs up every rewritten file as a numbered `.bak`. |
-| `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tasks`/`--tokens` add telemetry sections, `--unused` lists MCP catalog tools never called; `--tool` filters the tool table and the `--tokens` section, and conflicts with `--builds`/`--quality`/`--contention`/`--tasks`/`--unused` — usage error; `--json` prints `[]` when there are no rows) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads; redacts secret-shaped and Windows-path strings) |
+| `cairn metrics` / `report` | tool metrics (`--builds`/`--quality`/`--contention`/`--tokens` add telemetry sections, `--unused` lists MCP catalog tools never called; `--tool` filters the tool table and the `--tokens` section, and conflicts with `--builds`/`--quality`/`--contention`/`--unused` — usage error; `--json` prints `[]` when there are no rows) and the redacted diagnostic bundle (`--json`, `--out <file>`; never uploads; redacts secret-shaped and Windows-path strings) |
 | `cairn term add|list|remove` | business terms: the words people say for a code word, applied by [`cairn story`](#cairn-story) |
-| `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance, stale file/symbol references, the deterministic critic on one document. `validate-paths` is a manual command only — it backtick-verifies every concept's file/symbol refs, skips `_tasks/` and zero-reference concepts, reports the stale ones, and with `--mark` sets `stale: true` in their frontmatter (it never touches `valid_until`) |
+| `cairn validate` / `validate-paths [--mark]` / `verify <doc>` | OKF conformance of every markdown file in the knowledge folder, stale file/symbol references, the deterministic critic on one document. `validate-paths` is a manual command only — it backtick-verifies every concept's file/symbol refs, skips imported document pages, files that an earlier version generated and concepts without references, reports the stale ones, and with `--mark` sets `stale: true` in their frontmatter (it never touches `valid_until`) |
 | `cairn viz [--export FILE]` | render graph diagrams (`--format mermaid|dot|json`, `--scope symbol|module|impact|repo|deps`); `--scope symbol|impact` requires `--symbol` (exit 2 otherwise); the impact scope's JSON metadata carries `total` and `truncated`; `--export` writes one self-contained HTML file via temp+rename; `--output <file>` and `--embed` (wrap the Mermaid in OKF markdown) both write through temp+rename too; `--embed` needs `--format mermaid` and excludes `--export` |
 | `cairn hooks install|uninstall|run <entrypoint>` | manage the cairn git hooks — post-commit + post-checkout (see [below](#cairn-hooks)) — and run an agent hook entrypoint (`post_edit`, `session_start`, `session_end`, `post_tool_failure`, `pre_search`) over the JSON payload on stdin; inside a hook-spawned process tree (`CAIRN_HOOK_CHILD` set) `run` exits 0 without work. `session_start` reads the workspace and global install manifests and, when either is older than the binary, prints a notice asking the agent to offer `cairn install-agents --refresh` or `--refresh --all-workspaces` to the user |
 | `cairn version` | print the installed version |

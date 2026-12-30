@@ -6,11 +6,8 @@ use super::memory::{
     memory_record, parse_candidate,
 };
 use super::run::run;
-use super::skill::settle_polish;
-use super::task_queue::task_complete;
 use crate::store_paths::knowledge_default_for;
 use crate::store_paths::resolve_store;
-use cairn_query::skillgen;
 use cairn_query::tools_km;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -128,48 +125,6 @@ fn unique_slug_caps_and_numbers_collisions() {
         unique_slug("release-notes", "cairn", &mut seen),
         "release-notes-cairn-2"
     );
-}
-
-#[test]
-fn settle_polish_fails_when_the_polished_text_cannot_be_written() {
-    let env = crate::test_env::EnvScope::new("polish-write");
-    let target = env.dir().join("skill");
-    // A directory sitting where SKILL.md belongs blocks the rename into place.
-    std::fs::create_dir_all(target.join("SKILL.md")).expect("blocking dir");
-    let outcome = skillgen::PolishOutcome {
-        state: "applied".into(),
-        task_id: "task".into(),
-        rendered: "polished".into(),
-        ..Default::default()
-    };
-    assert_eq!(settle_polish(outcome, &target), ExitCode::FAILURE);
-    let names: Vec<String> = std::fs::read_dir(&target)
-        .expect("skill dir")
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().to_string())
-        .collect();
-    assert_eq!(names, ["SKILL.md"], "the temp file is removed on failure");
-}
-
-#[test]
-fn task_complete_refuses_a_missing_store_without_fabricating_one() {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let parent =
-        std::env::temp_dir().join(format!("cairn-task-nostore-{}-{nanos}", std::process::id()));
-    let db = parent.join("store.kg");
-    let code = task_complete(
-        "sometask",
-        Some("result"),
-        None,
-        "",
-        Some(&db.to_string_lossy()),
-        None,
-    );
-    assert_eq!(code, std::process::ExitCode::FAILURE);
-    assert!(!parent.exists(), "no store directory may be fabricated");
 }
 
 fn memory_front(title: &str, extra: &str) -> String {
@@ -309,7 +264,7 @@ fn capture_candidates_must_meet_the_output_spec() {
 }
 
 #[test]
-fn capture_prompt_and_task_text_share_the_capped_transcript() {
+fn capture_prompt_delimits_the_capped_transcript() {
     let long = "x".repeat(CAPTURE_TRANSCRIPT_CHARS + 500);
     let transcript = capture_transcript(&format!("session notes {long}"));
     assert_eq!(transcript.chars().count(), CAPTURE_TRANSCRIPT_CHARS);

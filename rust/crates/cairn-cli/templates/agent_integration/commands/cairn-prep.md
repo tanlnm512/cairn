@@ -18,7 +18,7 @@ Before editing: $ARGUMENTS
    `impact_analysis("<symbol>")` adds the count per depth, the affected
    tests and a `Cross-repo:` line; `cross_repo_deps("<repo>")` only when
    the workspace indexes several repos. For a common name (`get`, `create`,
-   `onCreate`) run `cairn impact <symbol> --guard` instead.
+   `onCreate`) pass its qualified name, or `strict=true`.
 
 Without MCP: `cairn search "$ARGUMENTS"`, `cairn impact <symbol>`.
 

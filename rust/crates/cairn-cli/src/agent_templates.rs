@@ -57,10 +57,6 @@ pub const TEMPLATES: &[(&str, &str)] = &[
         include_str!("../templates/agent_integration/skill/evals/rule06-impact-common-name.md"),
     ),
     (
-        "skill/evals/rule08-precise-then-fuzzy.md",
-        include_str!("../templates/agent_integration/skill/evals/rule08-precise-then-fuzzy.md"),
-    ),
-    (
         "skill/evals/rule08b-empty-precise-gave-up.md",
         include_str!("../templates/agent_integration/skill/evals/rule08b-empty-precise-gave-up.md"),
     ),
@@ -87,10 +83,6 @@ pub const TEMPLATES: &[(&str, &str)] = &[
     (
         "skill/references/golden-rules.md",
         include_str!("../templates/agent_integration/skill/references/golden-rules.md"),
-    ),
-    (
-        "skill/references/task-queue.md",
-        include_str!("../templates/agent_integration/skill/references/task-queue.md"),
     ),
     (
         "skill/references/tool-behaviors.md",
@@ -124,11 +116,11 @@ mod tests {
     #[test]
     fn skill_tree_covers_the_whole_vendored_package() {
         let paths: Vec<&str> = TEMPLATES.iter().map(|(name, _)| *name).collect();
-        assert_eq!(paths.len(), 24);
+        assert_eq!(paths.len(), 22);
         assert!(paths.iter().all(|p| p.starts_with("skill/")
             || p.starts_with("commands/")
             || p.starts_with("cursor/")));
-        assert_eq!(skill_tree().count(), 16);
+        assert_eq!(skill_tree().count(), 14);
     }
 
     #[test]

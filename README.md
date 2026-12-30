@@ -4,7 +4,7 @@
 
 # cairn
 
-> **Verifiable codebase memory for AI agents** — a structural graph + compass + wiki + tribal memory, all local, all traceable to source.
+> **Verifiable codebase memory for AI agents** — a structural graph + your documents + tribal memory, all local, all traceable to source.
 
 <div align="center">
 
@@ -18,12 +18,11 @@ The precise call graph, without the guesswork · every answer re-derivable from 
 [![CI](https://img.shields.io/github/actions/workflow/status/tanlnm512/cairn/ci.yml?branch=main&label=CI)](https://github.com/tanlnm512/cairn/actions/workflows/ci.yml)
 
 cairn parses your repos with tree-sitter into a **resolution-labeled structural
-graph** (15 languages), fuses it with **code-grounded tribal memory**, compass,
-and wiki, and serves all of it through one MCP server (19 tools) + a `cairn`
+graph** (15 languages), fuses it with **code-grounded tribal memory** and your
+documents, and serves all of it through one MCP server (18 tools) + a `cairn`
 CLI — a single static Rust binary. The product is a **verification contract**:
-every `exact` edge is actually resolved, every symbol in a synthesized doc is
-graph-verified by a deterministic critic, and the LLM never sits in the query
-path.
+every `exact` edge is actually resolved, a generated skill names only code the
+graph can verify, and the LLM never sits in the query path.
 
 ## Contents
 
@@ -192,20 +191,20 @@ Not indexed (yet): Vue / Svelte single-file components, CSS, HTML. Details:
 A code graph alone is commoditized — several tools index symbols and call
 edges. Generic agent memory is ungrounded — it lets an LLM silently rewrite
 what it "remembers." cairn is the narrow intersection: a structural graph
-**fused with code-grounded memory, where every output is traceable to source
-and every synthesized doc is fact-checked before it lands.**
+**fused with code-grounded memory, where every output is traceable to source.**
 
 Three promises cairn can machine-check — and does, in CI, on cairn's own code:
 
 1. **Every `exact` edge is actually resolved.** The resolver pins each edge to
    one definition before labeling it `exact` (`target_id IS NOT NULL`); an
    invariant test guards this on every build.
-2. **Every symbol in a compass / wiki / memory doc exists in the graph.** A
-   deterministic critic fact-checks every LLM-synthesized doc against the graph
-   before it is written; hallucinated references are rejected or flagged.
+2. **A generated skill names only code that exists.** `cairn skill generate`
+   fact-checks the skill against the graph with a deterministic critic and
+   writes nothing when a reference fails; `cairn verify <doc>` runs the critic
+   on one knowledge document.
 3. **Every answer is re-derivable from local data.** cairn never calls an LLM
-   in the query path — the LLM stays on a task queue behind the critic gate, so
-   outputs are verifiable, not probabilistic.
+   in the query path. Only `cairn memory capture` drives an agent CLI, and what
+   it extracts waits as drafts for your review.
 
 **Resolution labels are the evidence for promise #1.** Every code graph can
 tell you "who calls this." cairn tells you **whether to trust the answer**:
@@ -215,15 +214,15 @@ Graph tools default to precise mode — only `exact` edges — so blast radius i
 never inflated by name collisions:
 
 ```bash
-cairn impact invoke              # precise (default): real callers only — ground truth
-cairn impact invoke --fuzzy      # candidate list (name matches), each labelled unverified
+cairn impact invoke              # precise: real callers only — ground truth
+cairn callers invoke             # direct callers; name matches when nothing precise is found
 ```
 
-For common names, most of the fuzzy list is name-collision noise that precise
-mode excludes. An empty precise result means "no *resolvable* callers," not
-"unused" — retry with `--fuzzy` before concluding a symbol is dead. And
-`explore` surfaces `ambiguous` dispatch hops — polymorphism that grep
-fundamentally cannot see.
+For common names, most name matches are name-collision noise that precise mode
+excludes. An empty precise result means "no *resolvable* callers," not
+"unused" — `cairn callers` then lists the name matches, marked as candidates to
+verify, before you conclude a symbol is dead. And `explore` surfaces
+`ambiguous` dispatch hops — polymorphism that grep fundamentally cannot see.
 
 In TypeScript and JavaScript, a call through an interface or abstract class has
 no single exact target. `callers`, `impact`, `explore` and `story` list each
@@ -232,8 +231,8 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
 
 ### Honest trade-offs
 
-- **Code is searched by words, not by meaning.** `search`, `explore` and
-  `pack` find a symbol by the words in its name, path or doc comment, so
+- **Code is searched by words, not by meaning.** `search` and `explore`
+  find a symbol by the words in its name, path or doc comment, so
   describe it in the words the code would use.
 - **Semantic retrieval is mid-band and needs real vectors from somewhere.** It
   covers documents, knowledge and memories only. The default binary ships no
@@ -246,9 +245,6 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   https://github.com/tanlnm512/cairn --features local-embed cairn-cli`) and
   run `CAIRN_EMBED_BACKEND=native cairn embed --download-model` once for
   in-process bge-m3 with zero infrastructure.
-- **Synthesized docs need an LLM pass.** Compass/wiki generation runs through
-  the task queue (`cairn task`) with the critic gate — deterministic, but it
-  won't happen purely locally without any model access.
 
 ## Key Features
 
@@ -264,7 +260,8 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   documents and decisions in one round trip. The recommended first call for
   agents.
 - **Trust-labeled blast radius** — precise mode follows only resolved edges;
-  `--fuzzy` gives an explicitly-labelled candidate list for auditing and
+  when nothing precise is found, `callers` and `callees` show an
+  explicitly-labelled candidate list of name matches for auditing and
   dead-code hunts.
 - **Cross-repo reach** — `cross_repo_deps(repo)` maps who consumes your public
   API across registered repos; `impact_analysis` reports consumer reach.
@@ -276,14 +273,7 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   validity interval, `--as-of <date>` recall answers point-in-time queries,
   renamed/removed symbols auto-expire their memories (successor-linked, never
   deleted), and `cairn memory timeline <symbol>` shows the history.
-- **Closed review loop** — `cairn review` builds diff-scoped review packs
-  (blast radius + memories + compass + wiki), guards pre-submit against
-  recorded mistakes, and captures resolved review comments as new memories;
-  the bundled advisory GitHub Action posts findings on every PR.
-- **One-shot context packs** — `cairn pack --task "<text>" --budget <tokens>`
-  emits a single token-budgeted context block (ranked sources, blast lines,
-  compass, memories); deterministic, offline, no LLM. Measured fit-rate 1.00
-  at 99.7% token reduction vs a grep baseline.
+  `cairn memory promote` turns a memory into a knowledge document.
 - **Story to flow** — `cairn story` (MCP: `trace_flow` with `story`) takes
   a pasted user story, picks the route or function that implements it, and
   returns numbered steps with `file:line` links, a Mermaid diagram and a
@@ -295,10 +285,6 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   confirmed story against the current code (unchanged, changed, drifted or
   broken), and each confirmed flow is rendered as a `cairn-flow-<slug>` skill
   that follows the code. `cargo xtask flow-bench` measures both.
-- **Cross-repo federation** — `cairn search --scope code --all-stores`
-  (MCP: `search` with `all_stores=true`) merges code results across every
-  registered workspace store with per-repo attribution; unavailable stores
-  are named, never skipped.
 - **Docs as first-class knowledge** — `cairn knowledge import` is the way in
   for markdown / PDF / DOCX as searchable document pages; with `--type` it
   stores the markdown files of a folder as typed knowledge documents, and with
@@ -319,9 +305,9 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
 - **100% local** — one SQLite store under `~/.cairn`; no network calls by
   default (an optional embeddings server is the only outbound path), no
   telemetry egress.
-- **Agent-first surfaces** — the same store backs 19 MCP tools and the CLI;
+- **Agent-first surfaces** — the same store backs 18 MCP tools and the CLI;
   `cairn install-agents` wires every detected client in one command. A VS
-  Code extension (hover blast radius, code-lens counts, compass/memory
+  Code extension (hover blast radius, code-lens counts, memory
   panel, zero-config local server) installs from the `cairn-ext.vsix` on
   each [release](https://github.com/tanlnm512/cairn/releases).
 - **Local dashboard** — `cairn dashboard` opens a loopback web console at
@@ -329,9 +315,9 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   tool-call history and token usage (MCP + CLI, mode-labeled estimates),
   session chains, health/memory panels, a global workspace selector in the
   topbar (every view follows the selection), a `Ctrl/Cmd+K` command palette
-  (views, workspaces, symbol search), repo-scoped wiki navigation (grouped
-  catalog with filters and search, breadcrumbs, in-page TOCs, prev/next,
-  graph cross-links), knowledge views over the ingested docs (`/knowledge`
+  (views, workspaces, symbol search), a Documents page over imported
+  documents (search by title or meaning, breadcrumbs, in-page contents),
+  knowledge views over the ingested docs (`/knowledge`
   catalog with family/status/tag filters, per-doc detail with supersede
   chain, relationship panel, and linked code refs, and a `/knowledge/graph`
   relationship canvas whose legend chips filter edges in place), a
@@ -347,24 +333,24 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/readme-architecture-dark.png">
-  <img src="docs/diagrams/readme-architecture.png" alt="cairn architecture: AI coding agents reach three surfaces — the MCP server over Streamable HTTP, the CLI and the dashboard — that share one local SQLite store; an LLM task queue runs off-path and writes only through a deterministic critic gate">
+  <img src="docs/diagrams/readme-architecture.png" alt="cairn architecture: AI coding agents reach three surfaces — the MCP server over Streamable HTTP, the CLI and the dashboard — that share one local SQLite store; an optional agent CLI runs off-path and extracts memory drafts that wait for the user to keep or drop them">
 </picture>
 
 One static binary, one local SQLite store per workspace — the machinery in
 four parts.
 
 - **One binary, three surfaces, one store.** MCP daemon (Streamable HTTP
-  `:9876`, 19 tools), CLI, and dashboard (`:8765`) all read the same
+  `:9876`, 18 tools), CLI, and dashboard (`:8765`) all read the same
   per-workspace SQLite store. Underneath: graph engine = `cairn-store` +
-  `cairn-build` + `cairn-parse`; retrieval, knowledge & memory, compass &
-  wiki = `cairn-query` (crate map in
+  `cairn-build` + `cairn-parse`; retrieval and knowledge & memory =
+  `cairn-query` (crate map in
   [docs/architecture.md](docs/architecture.md)).
 - **Code becomes a labeled graph.** `cairn build`: take the flock build
   lock → scan → parse on a rayon pool (15 languages) → insert → resolve
   through tiers 0-4 → derive, all into a staged store installed by atomic
   rename that carries the vectors of documents, knowledge and memories and
-  the telemetry across. Derived indexes are opt-in (`--with-closure`,
-  `cairn dataflow build`); incremental `cairn update` is git-diff driven.
+  the telemetry across. The transitive closure is opt-in (`--with-closure`);
+  incremental `cairn update` is git-diff driven.
 - **Queries are deterministic.** Code is ranked by the words of the query;
   documents and memories by words and, where they have vectors, by meaning,
   fused by RRF. Precise mode follows only `exact` edges. One daemon per
@@ -372,11 +358,9 @@ four parts.
   flock build lock; full builds land as an atomic rename; CLI reads repair
   drift before answering, deferring behind a stale-graph banner while a build
   holds the lock.
-- **Knowledge is verified, not generated.** The LLM only ever runs
-  off-path: its work is a file-based task queue (`.knowledge/_tasks/`,
-  `cairn task claim` / `cairn task complete`), and the deterministic critic
-  verifies every cited file and symbol against the graph before a result
-  is promoted.
+- **The LLM stays off-path.** cairn calls no model itself. `cairn memory
+  capture` can drive an agent CLI, and what it extracts waits as drafts until
+  `cairn memory review` keeps them.
 
 ![Eight crates, one direction of dependence: cairn-cli on top; cairn-daemon above cairn-query; cairn-build and cairn-query side by side above cairn-embed, cairn-util and cairn-parse; cairn-store as the floor](docs/diagrams/crate-architecture.svg)
 
@@ -416,17 +400,15 @@ channel runs the same binary. The essentials:
 | `cairn index` | Full rebuild shown step by step, ending with route and link counts |
 | `cairn build` / `cairn update` | Full build / incremental reindex (`--staging` builds to a temp DB and atomic-swaps) |
 | `cairn def <symbol>` | Find a symbol's definition |
-| `cairn impact <symbol>` | Within-repo blast radius (precise default; `--fuzzy` to audit), then the documents and decisions linked to the symbol or its file |
-| `cairn blast` | Diff-based reverse-dependency radius (`--base <ref>`, text/markdown/mermaid/json, precise default with `--fuzzy` opt-in; empty radius exits 0, unknown base reports fetch-depth guidance) |
+| `cairn impact <symbol>` | Within-repo blast radius (precise; `--strict` to tighten), then the documents and decisions linked to the symbol or its file |
+| `cairn blast` | Diff-based reverse-dependency radius (`--base <ref>`, text/markdown/mermaid/json, precise; empty radius exits 0, unknown base reports fetch-depth guidance) |
 | `cairn map` | Deterministic repository orientation: directory clusters, counts, hubs, hotspots, and dropped counts (`--json`; capped with `--max-clusters` / `--max-hubs` / `--max-hotspots`) |
 | `cairn grep <pattern>` | Regex or literal search across indexed files, grouped by enclosing symbol (`-i`, `--fixed`, `--in <prefix>`, `--max-hits`; reports dropped hits/groups) |
 | `cairn search "QUERY"` | Code, documents and memories in one ranked list (see [below](#cairn-search)) |
 | `cairn embed` | Optional: create vectors for documents, knowledge and memories, so they are found by meaning too (code needs none) |
-| `cairn pack --task "<text>" --budget <N>` | One-shot token-budgeted context block: ranked sources, blast lines, compass excerpt, memories |
-| `cairn review` | Diff-scoped review pack (`--base`), pre-submit memory guard (`--pre-submit [--gate]`), comment capture (`--capture-event`) |
-| `cairn context <file>` | Compass + memory + wiki context for a file |
+| `cairn context <file>` | Linked knowledge and memory for a file |
 | `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`); `--recheck [FLOW]` re-verifies confirmed flows and exits 1 on drift |
-| `cairn memory / compass / wiki / task / knowledge …` | The layered stores + LLM task queue (memory: `timeline <symbol>`, `review` for captured drafts; recall is `cairn search --scope memory`) |
+| `cairn memory / knowledge / wiki …` | Memories, knowledge documents and imported document pages (memory: `timeline <symbol>`, `review` for captured drafts; recall is `cairn search --scope memory`) |
 | `cairn knowledge import <path>` | Import markdown, PDF and DOCX documents (`--dry-run` previews; `--type` stores the markdown files of a folder as knowledge documents); `cairn knowledge import --staged`, without a path, reviews first |
 | `cairn knowledge related <entry>` | What a document or memory is linked to: entries and code |
 | `cairn knowledge suggest` / `review` | Pairs an agent may link, and your decision on its suggestions |
@@ -439,7 +421,7 @@ channel runs the same binary. The essentials:
 
 `cairn search "QUERY"` ranks code, documents and memories in one list; every
 hit names its layer (`code`, `docs`, `memory`) and an id with a layer prefix
-(`sym:`, `doc:`, `wiki:`, `know:`, `mem:`). No hit exits 1, a bad option
+(`sym:`, `doc:`, `know:`, `mem:`). No hit exits 1, a bad option
 exits 2.
 
 Code is matched word by word in symbol names, qualified names, file paths and
@@ -451,8 +433,7 @@ is null.
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `--mode hybrid\|semantic\|keyword` | `hybrid` | `hybrid`: code by words, documents and memories by words and meaning; `semantic`: documents and memories by meaning (an error with `--scope code`; over every layer, code is not searched and a note says so); `keyword`: words only (`*` wildcards on code names) |
-| `--scope code\|docs\|memory\|all` | `all` | symbols; document passages, knowledge documents, wiki and compass pages; memories; or every layer |
-| `--all-stores` | off | code of every registered workspace store, each hit naming its workspace (`--scope code` only) |
+| `--scope code\|docs\|memory\|all` | `all` | symbols; document passages and knowledge documents; memories; or every layer |
 | `--limit N` | 20 | most hits, 1–1000 |
 | `--threshold F` | 0.3 | similarity a docs vector hit must reach, 0.0–1.0; no effect on code |
 | `--no-cache` | off | search afresh even when an accepted path matches |
@@ -469,15 +450,15 @@ Deep reference: [docs/cli-reference.md](docs/cli-reference.md).
 
 ## MCP Tools
 
-19 tools across five layers — same store as the CLI:
+18 tools across five layers — same store as the CLI:
 
 | Layer | Tools |
 |-------|-------|
 | **search** (1) | `search` — code, documents and memories in one ranked list (parameters below) |
 | **graph** (10) | `find_definition`, `get_callers` / `get_callees`, `impact_analysis`, `cross_repo_deps`, `repo_map`, `file_api`, `explore` (the aggregator — recommended first call), `path` (shortest structural path between two symbols), `visualize_graph` |
-| **knowledge base + compass** (4) | `get_compass`, `wiki_read` (one imported document page or section, as a `search` docs hit names it), `trace_flow`, `generate_flow` |
+| **flows and documents** (3) | `wiki_read` (one imported document page or section, as a `search` docs hit names it), `trace_flow`, `generate_flow` (writes a workflow document from a call trace) |
 | **memory** (1) | tribal memory: `record_memory`; recall is `search` with `scope=memory` (lifecycle and maintenance verbs such as `promote`, `demote`, `forget`, `decay` and `purge` are CLI-only; the full list is in [docs/cli-reference.md](docs/cli-reference.md)) |
-| **knowledge docs** (3) | OKF business docs / workflows: `knowledge_add`, `knowledge_status`, `trace_workflow`; document search is `search` with `scope=docs` (delete and wiki generation are CLI-only: `cairn knowledge remove`, `cairn wiki generate`) |
+| **knowledge docs** (3) | OKF business docs / workflows: `knowledge_add`, `knowledge_status`, `trace_workflow`; document search is `search` with `scope=docs` (delete is CLI-only: `cairn knowledge remove`) |
 
 `search` takes the `cairn search` options as parameters, with the same
 defaults and limits; a bad value returns an error result naming the
@@ -488,7 +469,6 @@ parameter, never a clamped answer:
 | `query` | required | symbol name, keywords or a question |
 | `mode` | `hybrid` | `hybrid`, `semantic` or `keyword`; code has no semantic search, so `semantic` with `scope=code` is an error result |
 | `scope` | `all` | `code`, `docs`, `memory` or `all` |
-| `all_stores` | `false` | code of every registered store (`scope=code` only) |
 | `limit` | 20 | most hits, 1–1000 |
 | `threshold` | 0.3 | similarity a docs vector hit must reach, 0.0–1.0; no effect on code |
 | `cache` | `true` | `false` is `--no-cache`: search afresh |
@@ -500,17 +480,15 @@ parameter, never a clamped answer:
 
 Per-tool shapes and examples: [docs/mcp-tools.md](docs/mcp-tools.md).
 Resolver edge cases (empty precise results, Kotlin `operator fun invoke`
-idioms, vendored-code noise in fuzzy lists) are cataloged in the tool-behaviors reference shipped with the agent skill (`rust/crates/cairn-cli/templates/agent_integration/skill/references/tool-behaviors.md`).
+idioms, vendored-code noise in name-match lists) are cataloged in the tool-behaviors reference shipped with the agent skill (`rust/crates/cairn-cli/templates/agent_integration/skill/references/tool-behaviors.md`).
 
 ## Configuration
 
 Workspace `cairn.json` may set `"include_nested_repos": true` to index
 initialized submodules and nested child repositories under prefixed repo ids;
 the default is `false`. `"exclude"` globs drop paths from indexing. This
-repository's own `cairn.json` keeps two directories out of its index: the
-vendored dashboard chunks under
-`rust/crates/cairn-cli/dashboard-assets/static/chunks/` (minified
-third-party code) and the frozen golden corpora under `rust/golden/`.
+repository's own `cairn.json` keeps the frozen golden corpora under
+`rust/golden/` out of its index.
 
 The engine is dependency-light and network-free: every command runs from the
 binary alone on every install channel. `cairn knowledge import`
@@ -548,10 +526,9 @@ knobs with their defaults.
 | `CAIRN_WORKERS` | parse-pool size (default: CPU count) |
 | `CAIRN_READ_ONLY` | open the store read-only, skipping the pre-query freshness refresh (what `cairn serve --read-only` sets for the daemon); affirmative values are `1`/`true`/`yes`/`on` case-insensitively |
 | `CAIRN_NO_REFRESH=1` | skip the freshness refresh before a CLI read; the read answers from the stale graph behind its banner |
-| `CAIRN_REPO_NAMESPACES` | JSON object of `namespace: repo` pairs that overrides the cross-repo namespace map (default: `cairn.json`, then a built-in table); read wherever the map is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools, the dataflow build and the knowledge tools |
+| `CAIRN_REPO_NAMESPACES` | JSON object of `namespace: repo` pairs that overrides the cross-repo namespace map (default: `cairn.json`, then a built-in table); read wherever the map is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools and the knowledge tools |
 | `CAIRN_SCIP_COMMANDS` | any non-empty value lets `index`, `build` and `init` start a SCIP indexer that `cairn.json` asks for: a known one such as `scip-typescript`, or the repo-committed `scip.commands` argv; otherwise existing index files are used and none is started, because an indexer can run code of the repository |
-| `CAIRN_DATAFLOW_MAX_SYMBOLS` | cap on the precomputed per-symbol impact index written by `cairn dataflow build` (default 2000) |
-| `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: `cairn memory capture` and `cairn compass generate --use-llm` drive that agent CLI; any other value queues a task instead |
+| `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: the agent CLI that `cairn memory capture` drives; with any other value capture says that it skipped extraction |
 | `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of new and searched vectors from an embeddings server (default `server/<host>/<model>`) |
 | `HF_HOME` / `FASTEMBED_CACHE_DIR` | cache root for the native bge-m3 model weights (`local-embed` builds); `HF_HOME` wins over `FASTEMBED_CACHE_DIR`, else `<CAIRN_HOME>/fastembed-cache` |
 | `CAIRN_TELEMETRY=off` | master kill switch for the local telemetry tables (daemon and CLI writers) |
@@ -597,7 +574,8 @@ knobs with their defaults.
 - `cairn report` — redacted diagnostic bundle for bug reports; it never
   uploads anything.
 - Empty `impact` / `get_callers` on a symbol you know is used → it's precise
-  mode: retry `--fuzzy` / `fuzzy=true`; the name-matches list is labelled.
+  mode: `cairn callers` / `get_callers` list labelled name matches when
+  nothing precise is found.
 - `This index has no routes or inferred links` → the index was written by an
   older cairn; run `cairn index` once.
 - `cairn update` did nothing on a fresh clone → that's correct (clean tree,

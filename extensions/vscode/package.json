@@ -1,7 +1,7 @@
 {
   "name": "cairn",
   "displayName": "cairn — code intelligence",
-  "description": "Codebase intelligence from the local cairn server, inline in VS Code: blast radius, compass, and memory for the active workspace.",
+  "description": "Codebase intelligence from the local cairn server, inline in VS Code: blast radius and memory for the active workspace.",
   "version": "0.1.0",
   "publisher": "cairn",
   "private": true,
@@ -19,7 +19,6 @@
     "cairn",
     "code-intelligence",
     "blast-radius",
-    "compass",
     "call-graph"
   ],
   "engines": {

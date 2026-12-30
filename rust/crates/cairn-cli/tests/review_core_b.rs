@@ -1,6 +1,6 @@
 // F2
 //! Core-B review contracts at the CLI boundary: lookup caps and labels, wildcard search,
-//! derived-index staleness, update argument handling, and writer open discipline.
+//! update argument handling, and writer open discipline.
 
 mod common;
 use common::*;
@@ -33,21 +33,6 @@ fn db(fx: &Fixture) -> &str {
 /// Workspace-relative path of the fixture's source file.
 fn write_source(fx: &Fixture, source: &str) {
     std::fs::write(fx.repo.join("mod.py"), source).expect("source");
-}
-
-/// `(text)` of a resolved-comment event naming `file` at `line`.
-fn write_event(fx: &Fixture, file: &str, line: usize) -> PathBuf {
-    let event = fx.home.join("resolved.json");
-    std::fs::write(
-        &event,
-        format!(
-            "{{\"resolved\": true, \"file\": \"{file}\", \"line\": {line}, \
-             \"body\": \"Use resolve_store for the store paths cairn:pattern\", \
-             \"thread_url\": \"https://example.invalid/pull/7\"}}"
-        ),
-    )
-    .expect("event");
-    event
 }
 
 #[test]
@@ -322,93 +307,6 @@ fn viz_rejects_a_misplaced_embed_and_an_out_of_range_depth() {
 }
 
 #[test]
-fn derived_and_capture_writers_refuse_a_missing_store() {
-    let fx = Fixture::new("coreb-writers");
-    let missing = fx.ws.join("absent.kg");
-    let missing = missing.to_str().expect("utf8 path");
-    let event = write_event(&fx, "mod.py", 1);
-    let event = event.to_str().expect("utf8 event");
-
-    for args in [
-        vec!["dataflow", "build", "--db", missing],
-        vec!["review", "--capture-event", event, "--db", missing],
-    ] {
-        let refused = run(&fx, &[], &args);
-        assert_eq!(refused.code, Some(1), "{}", refused.report());
-        assert!(
-            refused.stderr.contains("no graph DB at"),
-            "{}",
-            refused.report()
-        );
-    }
-    assert!(!Path::new(missing).exists(), "a writer created the store");
-}
-
-#[test]
-fn dataflow_lookup_names_a_stale_index_once_the_graph_changes() {
-    let fx = Fixture::new("coreb-dataflow-stale");
-    write_source(
-        &fx,
-        "def public_fn():\n    return helper_fn()\n\ndef helper_fn():\n    return 1\n",
-    );
-    fx.build();
-    let built = run(&fx, &[], &["dataflow", "build", "--db", db(&fx)]);
-    assert!(built.ok(), "{}", built.report());
-
-    // The row lists `helper_fn`'s callers; it is fresh right after the build.
-    let fresh = run(
-        &fx,
-        &[],
-        &["dataflow", "lookup", "helper_fn", "--db", db(&fx)],
-    );
-    assert!(fresh.ok(), "{}", fresh.report());
-    assert!(fresh.stdout.contains("public_fn"), "{}", fresh.stdout);
-    assert!(!fresh.stdout.contains("stale"), "{}", fresh.stdout);
-
-    write_source(
-        &fx,
-        "def public_fn():\n    return helper_fn()\n\ndef helper_fn():\n    return 1\n\ndef late_fn():\n    return helper_fn()\n",
-    );
-    let (updated, out) = fx.update_file(&fx.repo.join("mod.py"));
-    assert!(updated, "{out}");
-
-    let stale = run(
-        &fx,
-        &[],
-        &["dataflow", "lookup", "helper_fn", "--db", db(&fx)],
-    );
-    assert!(stale.ok(), "{}", stale.report());
-    assert!(
-        stale
-            .stdout
-            .contains("the graph changed since this row was built"),
-        "{}",
-        stale.stdout
-    );
-    let json = run(
-        &fx,
-        &[],
-        &["dataflow", "lookup", "helper_fn", "--json", "--db", db(&fx)],
-    );
-    let parsed: serde_json::Value = serde_json::from_str(json.stdout.trim()).expect("json");
-    assert_eq!(parsed["stale"], serde_json::Value::Bool(true), "{parsed}");
-
-    // A symbol the index never saw: the miss names the stale index, not visibility.
-    let miss = run(
-        &fx,
-        &[],
-        &["dataflow", "lookup", "late_fn", "--db", db(&fx)],
-    );
-    assert_eq!(miss.code, Some(1), "{}", miss.report());
-    assert!(
-        miss.stderr
-            .contains("the index is stale (the graph changed since the last build)"),
-        "{}",
-        miss.stderr
-    );
-}
-
-#[test]
 fn import_scip_rejects_an_empty_index_and_names_an_unreadable_one() {
     let fx = Fixture::new("coreb-scip");
     fx.build();
@@ -565,7 +463,7 @@ fn context_resolves_an_absolute_path_against_the_index_and_reports_an_empty_resu
     assert!(
         found
             .stdout
-            .contains("(no compass, wiki, or memory context found)"),
+            .contains("(no linked knowledge or memory found)"),
         "{}",
         found.stdout
     );
@@ -605,68 +503,4 @@ fn a_failing_query_records_its_error_message_in_the_metrics_row() {
 
     let blank = run(&fx, &on, &["def", "", "--no-refresh", "--db", db(&fx)]);
     records(&blank, 2, db(&fx), "def", "symbol must be non-empty");
-
-    let gated = run(&fx, &on, &["review", "--gate", "--db", db(&fx)]);
-    records(
-        &gated,
-        2,
-        db(&fx),
-        "review",
-        "Pass exactly one mode: --base <ref>, --pre-submit, or --capture-event <file>.",
-    );
-}
-
-#[test]
-fn capture_event_skips_an_exact_duplicate_and_names_it() {
-    let fx = Fixture::new("coreb-capture");
-    fx.build();
-    let event = write_event(&fx, "mod.py", 1);
-    let event = event.to_str().expect("utf8 event");
-
-    let first = run(
-        &fx,
-        &[],
-        &["review", "--capture-event", event, "--db", db(&fx)],
-    );
-    assert!(first.ok(), "{}", first.report());
-    assert!(
-        first.stdout.contains("Recorded pattern"),
-        "{}",
-        first.stdout
-    );
-
-    let again = run(
-        &fx,
-        &[],
-        &["review", "--capture-event", event, "--db", db(&fx)],
-    );
-    assert!(again.ok(), "{}", again.report());
-    assert!(
-        again.stdout.contains("Duplicate of the existing memory '"),
-        "{}",
-        again.stdout
-    );
-}
-
-#[test]
-fn capture_event_rejects_the_diff_flags_it_cannot_use() {
-    let fx = Fixture::new("coreb-capture-flags");
-    fx.build();
-    let event = write_event(&fx, "mod.py", 1);
-    let event = event.to_str().expect("utf8 event");
-
-    let rejected = run(
-        &fx,
-        &[],
-        &[
-            "review",
-            "--capture-event",
-            event,
-            "--format",
-            "markdown",
-            "--db",
-            db(&fx),
-        ],
-    );
-    assert_eq!(rejected.code, Some(2), "{}", rejected.report());
 }

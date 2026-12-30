@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="precise-vs-fuzzy-title precise-vs-fuzzy-desc" id="precise-vs-fuzzy-root">
-      <title id="precise-vs-fuzzy-title">Precise versus fuzzy — what a query may follow</title>
-      <desc id="precise-vs-fuzzy-desc">The query tools run precise by default and follow only resolution = exact edges. get_callers and impact_analysis add calls through an interface or abstract class in an Inferred section. Only a query with neither precise nor inferred rows falls back to fuzzy name-matched edges, returning a candidate list rather than ground truth.</desc>
+      <title id="precise-vs-fuzzy-title">Precise versus name matches — what a query may follow</title>
+      <desc id="precise-vs-fuzzy-desc">The query tools run precise by default and follow only resolution = exact edges. get_callers and impact_analysis add calls through an interface or abstract class in an Inferred section. Only get_callers and get_callees with neither precise nor inferred rows fall back to name-matched edges, returning a candidate list rather than ground truth.</desc>
       <defs>
         <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap');
         #precise-vs-fuzzy-root { font-family: 'Geist', system-ui, sans-serif; color: #2d3142; }</style>
@@ -63,13 +63,13 @@
       <text x="376" y="479" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">interface, abstract class</text>
       <text x="376" y="495" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">may run, not proof</text>
 
-      <!-- fuzzy (optional) -->
+      <!-- name matches -->
       <rect x="528" y="296" width="176" height="80" rx="6" fill="#f5f5f5"/>
       <rect x="528" y="296" width="176" height="80" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" stroke-opacity="0.20" stroke-dasharray="4,3" fill-opacity="0.02"/>
       <rect x="536" y="302" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.30"/>
-      <text x="554" y="311" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">FUZZY</text>
-      <text x="616" y="331" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">fuzzy = true</text>
-      <text x="616" y="347" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">adds name-matched edges</text>
+      <text x="554" y="311" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">BY NAME</text>
+      <text x="616" y="331" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Name matches</text>
+      <text x="616" y="347" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">callers and callees only</text>
       <text x="616" y="363" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">unresolved or ambiguous</text>
 
       <!-- candidate list -->
@@ -91,7 +91,7 @@
       <line x1="108" y1="549" x2="136" y2="549" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#precise-vs-fuzzy-arrow)"/>
       <text x="144" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">QUERY FLOW</text>
       <line x1="252" y1="549" x2="280" y2="549" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#precise-vs-fuzzy-arrow)"/>
-      <text x="288" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">NO PRECISE OR INFERRED ROWS → FUZZY</text>
+      <text x="288" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">NO PRECISE OR INFERRED → BY NAME</text>
       <line x1="472" y1="549" x2="500" y2="549" stroke="#bf4520" stroke-width="1.2" marker-end="url(#precise-vs-fuzzy-arrow-accent)"/>
       <text x="508" y="552" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">GROUND-TRUTH PATH</text>
       <text x="920" y="552" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">the core contract of the query layer</text>

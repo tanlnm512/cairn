@@ -1,14 +1,13 @@
-//! Knowledge relationship index: supersede chains, islands, doc-link tasks.
+//! Knowledge relationship index: supersede chains and islands.
 
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
-use yaml_rust2::Yaml;
 
 use super::bundle::Bundle;
-use super::concept::{Concept, str_of};
+use super::concept::Concept;
 use super::knowledge_docs::{get_document, normalize_doc_id, refuse_out_of_namespace};
-use super::util::{ToolError, ys};
+use super::util::ToolError;
 
 /// One member of a supersede chain.
 pub struct ChainMember {
@@ -215,48 +214,4 @@ pub fn doc_islands(conn: &Connection, bundle: &Bundle) -> Vec<Vec<String>> {
         units.push(vec![reps[0].to_string(), last.to_string()]);
     }
     units
-}
-
-/// (task id, status, fact members) for doc-link tasks carrying members.
-pub fn doc_link_tasks(bundle: &Bundle) -> Vec<(String, String, Vec<String>)> {
-    let mut out = Vec::new();
-    for cid in bundle.list_concepts(Some("_tasks/")) {
-        if cid.ends_with(".result") {
-            continue;
-        }
-        let Ok(concept) = bundle.read_concept(&cid) else {
-            continue;
-        };
-        if concept.type_ != "Task" {
-            continue;
-        }
-        if !concept
-            .ext_str("task_kind")
-            .unwrap_or("")
-            .starts_with("doc-link")
-        {
-            continue;
-        }
-        let Some(Yaml::Hash(facts)) = concept.ext("facts") else {
-            continue;
-        };
-        let Some(Yaml::Array(items)) = facts.get(&ys("members")) else {
-            continue;
-        };
-        let members: Vec<String> = items
-            .iter()
-            .map(|i| str_of(Some(i)).unwrap_or_default())
-            .filter(|s| !s.is_empty())
-            .collect();
-        if members.is_empty() {
-            continue;
-        }
-        let status = concept
-            .status
-            .clone()
-            .unwrap_or_else(|| concept.ext_str("status").unwrap_or("pending").to_string());
-        let id = cid.rsplit('/').next().unwrap_or(&cid).to_string();
-        out.push((id, status, members));
-    }
-    out
 }

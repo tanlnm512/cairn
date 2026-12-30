@@ -53,14 +53,7 @@ const STATE_TABLE_COLUMNS: &[(&str, &str)] = &[
         "document_embeddings",
         "doc_id, passage_index, model, dim, vec, split_ver, embedded_at",
     ),
-    (
-        "dataflow",
-        "symbol, repo, within_repo, cross_repo, analysis_errors, updated",
-    ),
 ];
-
-/// `closure_state` row marking the carried `dataflow` index as stale.
-const DATAFLOW_STALE: (&str, &str) = ("dataflow_stale", "1");
 
 /// Symbol-id keyed indexes a full build cannot carry, each with the command
 /// that rebuilds it.
@@ -377,8 +370,7 @@ pub fn copy_telemetry_tables(dest: &Connection, old_db: &Path) {
 }
 
 /// Carry user-authored rows and bookkeeping from `old_db` into `dest` in one
-/// transaction, marking carried `dataflow` rows stale; returns `(table, rows)`
-/// of the symbol-id keyed indexes the old store held and `dest` does not.
+/// transaction; returns `(table, rows)` of the symbol-id keyed indexes the old store held and `dest` does not.
 fn carry_store_state(dest: &Connection, old_db: &Path) -> Vec<(&'static str, i64)> {
     let dropped = with_source(dest, old_db, || {
         if let Err(e) = carry_state(dest) {
@@ -406,26 +398,16 @@ fn carry_store_state(dest: &Connection, old_db: &Path) -> Vec<(&'static str, i64
     dropped
 }
 
-/// The state carries and the stale marker as one transaction: all of them or none.
+/// The state carries as one transaction: all of them or none.
 fn carry_state(dest: &Connection) -> rusqlite::Result<()> {
     let tx = dest.unchecked_transaction()?;
-    let mut dataflow_rows = 0;
     for &(table, columns) in STATE_TABLE_COLUMNS {
         if table_rows(dest, "srcdb", table).is_none() {
             continue;
         }
-        let rows = tx.execute(
+        tx.execute(
             &format!("INSERT INTO main.{table} ({columns}) SELECT {columns} FROM srcdb.{table}"),
             [],
-        )?;
-        if table == "dataflow" {
-            dataflow_rows = rows;
-        }
-    }
-    if dataflow_rows > 0 {
-        tx.execute(
-            "INSERT OR REPLACE INTO main.closure_state (key, value) VALUES (?1, ?2)",
-            [DATAFLOW_STALE.0, DATAFLOW_STALE.1],
         )?;
     }
     tx.commit()
@@ -549,7 +531,6 @@ mod tests {
                  VALUES ('doc-1', 0, 'm', 2, x'0000803f0000003f', 'text');
              INSERT INTO document_embeddings (doc_id, passage_index, model, dim, vec, split_ver)
                  VALUES ('wiki/documents/doc-1', 0, 'm', 2, x'0000803f0000003f', 1);
-             INSERT INTO dataflow (symbol, repo, within_repo, cross_repo) VALUES ('foo', 'repo', '{}', '{}');
              INSERT INTO transitive_edges (source_id, target_name, distance) VALUES ('s1', 'bar', 1);",
         )
         .expect("state rows");
@@ -564,7 +545,7 @@ mod tests {
     }
 
     #[test]
-    fn carry_store_state_copies_every_table_marks_dataflow_stale_and_reports_dropped_indexes() {
+    fn carry_store_state_copies_every_table_and_reports_dropped_indexes() {
         let (dir, old, new) = state_stores("state");
         let dest = Connection::open(&new).expect("open");
 
@@ -584,14 +565,6 @@ mod tests {
             carried,
             ("r1".into(), "memory/tribal/a".into(), Some("ctx".into()))
         );
-        let stale: String = dest
-            .query_row(
-                "SELECT value FROM closure_state WHERE key = 'dataflow_stale'",
-                [],
-                |r| r.get(0),
-            )
-            .expect("dataflow_stale marker");
-        assert_eq!(stale, "1");
         assert_eq!(dropped, [("transitive_edges", 1)]);
         let notice = dropped_notice(&dropped);
         for expected in ["transitive_edges (1 row)", "`cairn build --with-closure`"] {
@@ -623,26 +596,24 @@ mod tests {
         for (table, _) in STATE_TABLE_COLUMNS {
             assert_eq!(rows(&dest, table), 0, "{table} must not be half carried");
         }
-        assert_eq!(rows(&dest, "closure_state"), 0);
         drop(dest);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn carry_store_state_skips_a_table_the_old_store_lacks_and_marks_dataflow_only_when_carried() {
+    fn carry_store_state_skips_a_table_the_old_store_lacks() {
         let (dir, old, new) = state_stores("older");
         let old_conn = Connection::open(&old).expect("open old");
         old_conn
-            .execute_batch("DROP TABLE memory_validity; DELETE FROM dataflow;")
+            .execute_batch("DROP TABLE memory_validity;")
             .expect("older store");
         drop(old_conn);
         let dest = Connection::open(&new).expect("open");
 
         let dropped = carry_store_state(&dest, &old);
 
-        assert_eq!(rows(&dest, "closure_state"), 0, "no dataflow rows carried");
         for &(table, _) in STATE_TABLE_COLUMNS {
-            let expected = i64::from(table != "memory_validity" && table != "dataflow");
+            let expected = i64::from(table != "memory_validity");
             assert_eq!(rows(&dest, table), expected, "{table} carry count");
         }
         assert_eq!(dropped, [("transitive_edges", 1)]);

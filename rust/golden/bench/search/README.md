@@ -30,7 +30,7 @@ each. In a release build the median of the rounds' p95 must stay within
     symbol that does not exist (refs-verified 0.5), a superseded
     revision, a `raw`, an `archived` and a `pending` memory.
   - `knowledge/` — knowledge documents.
-  - `wiki/pages/` and `compass/` — generated pages.
+  - `wiki/pages/` and `compass/` — generated pages; no query expects one.
 - `queries.json` — the fixture queries.
 - `term-queries.json` — queries in business words, run last without and then
   with the terms of `../reworded/terms.json`; each labelled symbol must reach
@@ -48,8 +48,8 @@ A label is a search hit id, except for code:
   in the built store and must resolve to exactly one symbol;
 - `doc:PAGE_ID#N` — passage N of an imported document page; passage 0
   is the text under the page title, then one passage per heading;
-- `know:`, `wiki:`, `mem:` — the knowledge document, generated page or
-  memory with that bundle-relative concept id.
+- `know:`, `mem:` — the knowledge document or memory with that
+  bundle-relative concept id.
 
 In `queries.json` each query also has a `class`:
 

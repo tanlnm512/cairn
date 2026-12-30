@@ -19,7 +19,7 @@ pub struct RouteCache<'a> {
 }
 
 /// The accepted path answering the request; only hybrid mode over code or
-/// every layer, in one store with the cache on, consults it.
+/// every layer, with the cache on, consults it.
 pub(super) fn consult(
     conn: &Connection,
     bundle: &Bundle,
@@ -29,7 +29,6 @@ pub(super) fn consult(
     let route = route?;
     let consulted = request.cache
         && request.mode == Mode::Hybrid
-        && !request.all_stores
         && matches!(request.scope, Scope::Code | Scope::All)
         && bundle.root.is_dir();
     if !consulted {

@@ -567,14 +567,13 @@ mod tests {
     fn cli_flag_tokens_are_ignored_when_resolving() {
         let cli: CliCommands = [
             ("main".to_string(), set(&["update", "impact"])),
-            ("dataflow".to_string(), set(&["build"])),
+            ("term".to_string(), set(&["add"])),
         ]
         .into();
         let none = BTreeSet::new();
-        assert!(resolve_tool("cairn impact --guard", &BTreeSet::new(), &cli, &none, false).0);
         assert!(
             resolve_tool(
-                "cairn dataflow build --json",
+                "cairn impact --strict",
                 &BTreeSet::new(),
                 &cli,
                 &none,
@@ -582,7 +581,17 @@ mod tests {
             )
             .0
         );
-        assert!(!resolve_tool("cairn nope --guard", &BTreeSet::new(), &cli, &none, false).0);
+        assert!(
+            resolve_tool(
+                "cairn term add --json",
+                &BTreeSet::new(),
+                &cli,
+                &none,
+                false
+            )
+            .0
+        );
+        assert!(!resolve_tool("cairn nope --strict", &BTreeSet::new(), &cli, &none, false).0);
     }
 
     #[test]

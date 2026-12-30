@@ -1,9 +1,8 @@
-//! MCP tool surface for the memory, knowledge and compass tools.
+//! MCP tool surface for the memory and knowledge tools.
 
 use rusqlite::Connection;
 
 use super::bundle::Bundle;
-use super::compass_module::find_compass_concept;
 use super::knowledge_docs::{
     add_document, get_document, refuse_out_of_namespace, resolve_doc_concept_id, update_status,
 };
@@ -185,18 +184,4 @@ pub fn trace_workflow_tool(bundle: &Bundle, ref_: &str) -> Result<String, ToolEr
         }
     }
     Ok(out.join("\n"))
-}
-
-/// `get_compass`: get the compass navigation guide for a module.
-pub fn get_compass(bundle: &Bundle, module: &str) -> Result<String, ToolError> {
-    match find_compass_concept(bundle, module)? {
-        Some(concept) => Ok(format!(
-            "# {}\n\n{}",
-            concept.title.as_deref().unwrap_or(""),
-            concept.body
-        )),
-        None => Ok(format!(
-            "No compass file found for '{module}'. Generate with: cairn compass generate {module}"
-        )),
-    }
 }

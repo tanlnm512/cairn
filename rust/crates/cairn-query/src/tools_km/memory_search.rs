@@ -12,7 +12,7 @@ use crate::tools_search::{
 
 use super::bundle::Bundle;
 use super::concept::{Concept, scalar_repr};
-use super::memory::{in_memory_namespace, is_pending, rel_cid, set_ext};
+use super::memory::{in_memory_namespace, is_pending, set_ext};
 use super::util::{
     BASE_STOP_WORDS, ToolError, instant_key, iso_utc_now, parse_iso_ts, simple_tokenize,
     strip_private_data, unique_ref_id, ys,
@@ -209,36 +209,6 @@ pub fn memory_vectors_exist(conn: &Connection, env: &SemanticEnv) -> bool {
         |_| Ok(()),
     )
     .is_ok()
-}
-
-/// Search memories ranked by fused lexical + semantic matches (semantic gated
-/// on the memory embedding table).
-#[allow(clippy::too_many_arguments)]
-pub fn search_memory(
-    conn: &Connection,
-    bundle: &Bundle,
-    query: &str,
-    tier: Option<&str>,
-    session_id: Option<&str>,
-    include_superseded: bool,
-    as_of: Option<&str>,
-) -> Result<Vec<Concept>, ToolError> {
-    let filter = MemoryFilter {
-        tier,
-        include_superseded,
-        as_of,
-    };
-    let results = recall_for_code(conn, bundle, query, Some(query), filter)?;
-
-    if let Some(sid) = session_id {
-        let refs: Vec<(String, String)> = results
-            .iter()
-            .filter(|c| c.ext_str("memory_tier") == Some("tribal"))
-            .map(|c| (rel_cid(bundle, &c.concept_id), query.to_string()))
-            .collect();
-        record_references_batch(conn, &refs, sid);
-    }
-    Ok(results)
 }
 
 /// Memories matching `words`, or `meaning` where they have vectors. Only `meaning` may reach

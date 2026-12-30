@@ -1178,7 +1178,7 @@
   setState("running");
 })();
 
-/* Wiki catalog search + document reading view (NFR-009). */
+/* Documents search + document reading view. */
 (function () {
   "use strict";
 

@@ -19,9 +19,7 @@ use crate::parity::{Halt, exit_code, make_scratch, rust_workspace, target_dir};
 use corpus::{FIXTURE, Gap, Story};
 use score::{Found, Reported, round4, tokens};
 
-/// Probed in order; the first one the binary offers is the primary approach.
-const APPROACHES: [&str; 2] = ["story", "pack"];
-const PACK_BUDGET: &str = "2000";
+const APPROACH: &str = "story";
 const LOWER_IS_WORSE: [&str; 5] = [
     "mean_recall",
     "mean_precision",
@@ -99,13 +97,6 @@ impl Cairn {
         }
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
-
-    fn offers(&self, cwd: &Path, subcommand: &str) -> bool {
-        self.command(cwd)
-            .args([subcommand, "--help"])
-            .output()
-            .is_ok_and(|output| output.status.success())
-    }
 }
 
 pub(crate) fn build_cairn(debug: bool) -> Result<PathBuf, Halt> {
@@ -178,22 +169,20 @@ fn parse(output: &str, what: &str) -> Result<Value, String> {
     serde_json::from_str(output).map_err(|err| format!("{what}: output is not JSON: {err}"))
 }
 
-fn answer(cairn: &Cairn, store: &Store, approach: &str, story: &str) -> Result<Answer, String> {
+fn answer(cairn: &Cairn, store: &Store, story: &str) -> Result<Answer, String> {
     let db = store.db.as_str();
     let knowledge = store.knowledge.as_str();
-    let output = match approach {
-        "pack" => {
-            let args = ["pack", "--json", "--budget", PACK_BUDGET, "--db", db];
-            let tail = ["--knowledge", knowledge, "--task", story];
-            cairn.run(&store.repo, &[&args[..], &tail[..]].concat())?
-        }
-        "story" => {
-            let args = ["story", "--json", "--db", db, "--knowledge", knowledge];
-            cairn.run(&store.repo, &[&args[..], &[story]].concat())?
-        }
-        other => return Err(format!("unknown approach {other}")),
-    };
-    let value = parse(&output, approach)?;
+    let args = [
+        APPROACH,
+        "--json",
+        "--db",
+        db,
+        "--knowledge",
+        knowledge,
+        story,
+    ];
+    let output = cairn.run(&store.repo, &args)?;
+    let value = parse(&output, APPROACH)?;
     Ok(Answer {
         found: score::steps_from_answer(&value),
         reported: score::reported_from_json(&value),
@@ -227,17 +216,12 @@ struct Bench<'a> {
 }
 
 impl Bench<'_> {
-    fn approach_block(
-        &self,
-        approach: &str,
-        clean: &Store,
-        planted: &[(&Gap, Store)],
-    ) -> Result<Value, String> {
+    fn approach_block(&self, clean: &Store, planted: &[(&Gap, Store)]) -> Result<Value, String> {
         let mut stories = Map::new();
         let (mut recall, mut precision, mut order) = (Vec::new(), Vec::new(), Vec::new());
         let (mut total_tokens, mut located, mut criteria, mut alarms) = (0, 0, 0, 0);
         for story in self.stories {
-            let got = answer(self.cairn, clean, approach, &story.text)?;
+            let got = answer(self.cairn, clean, &story.text)?;
             let steps = score::score_steps(&got.found, &story.expected.steps);
             let verdict = score::score_criteria(&got.reported, &story.expected.criteria, None);
             let cost = charged_tokens(&got.output, self.scratch);
@@ -269,7 +253,7 @@ impl Bench<'_> {
                 .iter()
                 .find(|s| s.name == gap.story)
                 .ok_or_else(|| format!("gap {}: unknown story {}", gap.id, gap.story))?;
-            let got = answer(self.cairn, store, approach, &story.text)?;
+            let got = answer(self.cairn, store, &story.text)?;
             let verdict = score::score_criteria(
                 &got.reported,
                 &story.expected.criteria,
@@ -322,11 +306,6 @@ fn measure(cairn: &Cairn, scratch: &Path) -> Result<Value, String> {
     let stories = corpus::load_stories(&root)?;
     let gaps = corpus::load_gaps(&root)?;
     let clean = build_store(cairn, &source, &scratch.join("clean"), None)?;
-    let available: Vec<&str> = APPROACHES
-        .into_iter()
-        .filter(|name| *name != "story" || cairn.offers(&clean.repo, name))
-        .collect();
-    note(&format!("approaches: {}", available.join(", ")));
     let mut planted = Vec::new();
     for gap in &gaps {
         planted.push((
@@ -342,33 +321,21 @@ fn measure(cairn: &Cairn, scratch: &Path) -> Result<Value, String> {
     };
     let grep = grep_block(&corpus::fixture_files(&source)?, &stories);
     let grep_tokens = grep["totals"]["tokens"].as_f64().unwrap_or(0.0);
-    let mut approaches = Map::new();
-    for approach in &available {
-        let mut block = bench.approach_block(approach, &clean, &planted)?;
-        let spent = block["totals"]["tokens"].as_f64().unwrap_or(0.0);
-        block["totals"]["token_ratio_vs_grep"] = json!(if grep_tokens > 0.0 {
-            round4(spent / grep_tokens)
-        } else {
-            0.0
-        });
-        approaches.insert((*approach).to_string(), block);
-    }
-    // Last: confirmed flows land in the clean store's bundle, which pack also reads.
-    let repeat = if available.contains(&"story") {
-        bench.repeat_block(&clean)?
+    let mut block = bench.approach_block(&clean, &planted)?;
+    let spent = block["totals"]["tokens"].as_f64().unwrap_or(0.0);
+    block["totals"]["token_ratio_vs_grep"] = json!(if grep_tokens > 0.0 {
+        round4(spent / grep_tokens)
     } else {
-        Value::Null
-    };
-    let reworded = if available.contains(&"story") {
-        bench.reworded_block(&clean, &corpus::load_reworded(&root, &stories)?)?
-    } else {
-        Value::Null
-    };
+        0.0
+    });
+    // Last: confirmed flows land in the clean store's bundle and would change later answers.
+    let repeat = bench.repeat_block(&clean)?;
+    let reworded = bench.reworded_block(&clean, &corpus::load_reworded(&root, &stories)?)?;
     Ok(json!({
         "fixture": FIXTURE,
         "stories": stories.len(),
-        "primary": available.first().copied().unwrap_or_default(),
-        "approaches": approaches,
+        "primary": APPROACH,
+        "approaches": {APPROACH: block},
         "repeat": repeat,
         "reworded": reworded,
         "grep_baseline": grep,
@@ -539,7 +506,7 @@ mod tests {
     use super::*;
 
     fn report(recall: f64, tokens: u64, alarms: u64) -> Value {
-        json!({"approaches": {"pack": {
+        json!({"approaches": {"story": {
             "totals": {"mean_recall": recall, "tokens": tokens, "false_alarms": alarms},
             "stories": {"login": {"recall": recall}},
         }}})
@@ -552,7 +519,7 @@ mod tests {
         assert_eq!(regressions(&base, &report(0.4, 111, 1), 1.1).len(), 4);
         assert_eq!(
             regressions(&base, &json!({"approaches": {}}), 1.1),
-            ["pack: approach no longer runs"]
+            ["story: approach no longer runs"]
         );
     }
 }

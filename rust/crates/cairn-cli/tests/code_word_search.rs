@@ -553,11 +553,10 @@ fn ties_and_repeated_indexes_keep_one_order() {
     build(&fx, &fx.db);
     build(&fx, again);
 
-    let ask = |db: &str| -> [String; 3] {
+    let ask = |db: &str| -> [String; 2] {
         [
             &["search", "--scope", "code", "--json", "load user"][..],
             &["search", "--json", "load user"],
-            &["pack", "--task", "load user", "--budget", "2000"],
         ]
         .map(|args| {
             let run = cairn(&fx, &[], &[args, &["--db", db]].concat());
@@ -582,7 +581,6 @@ fn ties_and_repeated_indexes_keep_one_order() {
     let other = ask(again);
     assert_eq!(places(&other[0]), places(&first[0]), "code search");
     assert_eq!(places(&other[1]), places(&first[1]), "default search");
-    assert_eq!(other[2], first[2], "pack");
 
     // All ten symbols tie, apart from those the memories vote for.
     let tied: Vec<(String, i64)> = code_hits(&fx, &[], "user load")

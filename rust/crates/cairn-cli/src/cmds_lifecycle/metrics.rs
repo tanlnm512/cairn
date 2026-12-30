@@ -22,19 +22,15 @@ pub struct MetricsArgs {
     pub builds: bool,
     pub quality: bool,
     pub contention: bool,
-    pub tasks: bool,
     pub tokens: bool,
     pub unused: bool,
 }
 
 pub fn run_metrics(args: MetricsArgs) -> ExitCode {
-    if !(args.builds || args.quality || args.contention || args.tasks || args.tokens || args.unused)
-    {
+    if !(args.builds || args.quality || args.contention || args.tokens || args.unused) {
         return metrics_default(&args);
     }
-    if args.tool.is_some()
-        && (args.builds || args.quality || args.contention || args.tasks || args.unused)
-    {
+    if args.tool.is_some() && (args.builds || args.quality || args.contention || args.unused) {
         return crate::cmds_core::usage_error(
             "--tool can only be used with the default tool table or --tokens.",
         );
@@ -70,9 +66,6 @@ pub fn run_metrics(args: MetricsArgs) -> ExitCode {
             ),
         ));
     }
-    if args.tasks {
-        sections.push(("tasks", gather_tasks(&conn)));
-    }
     if args.tokens {
         let mut data = crate::dashboard::data::get_tool_tokens(&conn, None);
         if let Some(filter) = args.tool.as_deref()
@@ -104,7 +97,6 @@ pub fn run_metrics(args: MetricsArgs) -> ExitCode {
         match *kind {
             "builds" => render_builds(value.as_array().map(Vec::as_slice).unwrap_or(&[])),
             "quality" => render_quality(value),
-            "tasks" => render_tasks(value),
             "tokens" => render_tokens(value),
             "never_called" => render_never_called(value),
             _ => render_contention(value.as_array().map(Vec::as_slice).unwrap_or(&[])),
@@ -417,14 +409,6 @@ fn gather_contention(conn: &Connection) -> Vec<Map<String, Value>> {
     out
 }
 
-fn gather_tasks(conn: &Connection) -> Value {
-    json!({
-        "total": count_events(conn, "task_lifecycle"),
-        "by_event": Value::Object(attr_counts(conn, "task_lifecycle", "event")),
-        "by_kind": Value::Object(attr_counts(conn, "task_lifecycle", "task_kind")),
-    })
-}
-
 pub(super) fn fmt_ts(value: &Value) -> String {
     match value {
         Value::Null => "—".into(),
@@ -635,24 +619,6 @@ fn render_contention(rows: &[Value]) {
         &["site", "count", "last seen"],
         &table_rows,
     );
-}
-
-fn render_tasks(data: &Value) {
-    let total = data.get("total").and_then(Value::as_i64).unwrap_or(0);
-    if total == 0 {
-        display::info("No task-lifecycle events recorded yet.");
-        return;
-    }
-    println!("Task queue lifecycle");
-    display::kv("events (total)", &crate::cmds_core::fmt_int(total));
-    for (label, key) in [("by event", "by_event"), ("by kind", "by_kind")] {
-        match data.get(key).and_then(Value::as_object) {
-            Some(counts) if !counts.is_empty() => {
-                display::kv(label, &sorted_counts(counts));
-            }
-            _ => display::kv(label, "none recorded"),
-        }
-    }
 }
 
 /// Render estimated token usage by tool as a formatted table.

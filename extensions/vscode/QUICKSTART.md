@@ -1,8 +1,8 @@
 # cairn for VS Code — quick start
 
 Zero-setup codebase intelligence: hover blast radius, caller/callee lenses,
-and compass/memory for your workspace, served by a local process the
-extension manages for you.
+and memory for your workspace, served by a local process the extension
+manages for you.
 
 ## Install and use
 

@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use yaml_rust2::Yaml;
 
-use crate::tasks::{extract_relationships, normalize_relationships};
 use crate::textfmt::repr_single_quoted;
-use crate::tools_km::{self, Bundle, Concept, doc_type_slug, strip_private_data};
+use crate::tools_km::{
+    self, Bundle, Concept, doc_type_slug, normalize_relationships, strip_private_data,
+};
 
 use super::adapters::{
     CONVERT_SUFFIXES, CONVERTED_ORIGIN, DEFAULT_DOC_DIRS, FED_ORIGIN, FED_REPO, SourcedDoc,
@@ -19,6 +20,7 @@ use super::classify::{Classification, classify_doc};
 use super::config::{IngestConfig, load_ingest_config};
 use super::identity::{DocIdentity, build_identity};
 use super::parse::{ParsedDoc, parse_source_doc, ys, ystr};
+use super::pointers::extract_relationships;
 
 pub const MANIFEST_NAME: &str = "manifest.json";
 

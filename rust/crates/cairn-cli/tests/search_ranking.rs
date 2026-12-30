@@ -482,8 +482,6 @@ fn each_scope_searches_its_layers_and_no_other() {
         [
             "doc:wiki/documents/guide#0",
             "know:knowledge/decision/policy",
-            "wiki:compass/ledger",
-            "wiki:wiki/pages/overview",
         ]
     );
     assert_eq!(scoped("memory"), ["mem:memory/tribal/rule"]);
@@ -492,46 +490,6 @@ fn each_scope_searches_its_layers_and_no_other() {
     all.extend(ids(&code));
     all.sort();
     assert_eq!(scoped("all"), all);
-}
-
-#[test]
-fn generated_pages_rank_by_keyword_and_are_skipped_in_semantic_mode() {
-    let ws = Ws::new("rank-pages");
-    ws.write("repo/mod.py", &functions(&["reconciliation_ledger"]));
-    ws.write(
-        "docs/close.md",
-        "# Close\n\n## Steps\n\nreconciliation ledger\n",
-    );
-    ws.note(
-        "wiki/pages/recon.md",
-        "---\ntype: Wiki\ntitle: Month end\n---\nThe ledger closes each month.\n\nA reconciliation runs after it.\n",
-    );
-    ws.index(HASH);
-    ws.import(HASH);
-    let query = "reconciliation ledger";
-    let note = "Note: generated pages have no vectors and were not searched in semantic mode.";
-    let page = "wiki:wiki/pages/recon";
-
-    for mode in ["hybrid", "keyword"] {
-        let doc = ws.found(HASH, &[query, "--scope", "docs", "--mode", mode]);
-        let hit = hits(&doc)
-            .iter()
-            .find(|hit| hit["id"] == page)
-            .unwrap_or_else(|| panic!("{mode}: page missing: {doc}"));
-        assert_eq!(hit["via"], json!(["keyword"]), "{mode}");
-    }
-    for scope in ["docs", "all"] {
-        let run = ws.search(HASH, &[query, "--scope", scope, "--mode", "semantic"]);
-        assert_eq!(run.code, Some(0), "{scope}: {}", run.report());
-        assert!(!run.stdout.contains(page), "{scope}: {}", run.stdout);
-        assert!(
-            run.stdout.lines().any(|line| line == note),
-            "{scope}: {}",
-            run.stdout
-        );
-    }
-    let code = ws.search(HASH, &[query, "--scope", "code", "--mode", "semantic"]);
-    assert_eq!(code.code, Some(2), "{}", code.report());
 }
 
 #[test]
@@ -816,11 +774,7 @@ fn every_hit_names_its_layer_and_a_prefixed_id() {
         "{}",
         run.stdout
     );
-    assert!(
-        prefixed("docs", "wiki:wiki/pages/overview"),
-        "{}",
-        run.stdout
-    );
+    assert!(!run.stdout.contains("wiki:"), "{}", run.stdout);
     assert!(
         prefixed("docs", "know:knowledge/decision/policy"),
         "{}",
@@ -1162,13 +1116,7 @@ fn json_document_holds_the_documented_keys_in_order() {
     }
     assert_eq!(
         sources.into_iter().collect::<Vec<_>>(),
-        [
-            "code:",
-            "docs:knowledge",
-            "docs:page",
-            "docs:passage",
-            "memory:"
-        ],
+        ["code:", "docs:knowledge", "docs:passage", "memory:"],
         "{all}"
     );
 
@@ -1177,16 +1125,6 @@ fn json_document_holds_the_documented_keys_in_order() {
     let mut expected = code_keys.to_vec();
     expected.extend(["callers", "callees"]);
     for hit in hits(&callers) {
-        assert_eq!(hit_keys(hit), with(&expected), "{hit}");
-    }
-
-    let stores = document(&["--scope", "code", "--all-stores"]);
-    let mut top_with_errors = top.to_vec();
-    top_with_errors.push("errors");
-    assert_eq!(keys(&stores), top_with_errors);
-    let mut expected = code_keys.to_vec();
-    expected.push("workspace");
-    for hit in hits(&stores) {
         assert_eq!(hit_keys(hit), with(&expected), "{hit}");
     }
 }

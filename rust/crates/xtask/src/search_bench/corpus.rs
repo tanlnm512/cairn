@@ -143,7 +143,7 @@ fn resolve_label(
             let page = rest.rsplit_once('#').map_or(rest, |(page, _)| page);
             Ok(found(concept_exists(page), label.to_string()))
         }
-        "know" | "wiki" | "mem" => Ok(found(concept_exists(rest), label.to_string())),
+        "know" | "mem" => Ok(found(concept_exists(rest), label.to_string())),
         other => Err(format!("label {label} has unknown layer prefix {other}")),
     }
 }

@@ -36,9 +36,9 @@ fn truncate_result(name: &str, result: String) -> String {
     }
     format!(
         "{head}\n\n[TRUNCATED: '{name}' returned {char_count} chars, over the \
-         {CAP}-char cap. Narrow the query -- e.g. pass a smaller `limit`, use \
-         fuzzy=False, a more specific pattern, or a lower `depth` -- rather \
-         than relying on this truncated output.]"
+         {CAP}-char cap. Narrow the query -- e.g. pass a smaller `limit`, a \
+         more specific pattern, or a lower `depth` -- rather than relying on \
+         this truncated output.]"
     )
 }
 

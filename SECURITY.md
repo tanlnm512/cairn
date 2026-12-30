@@ -57,9 +57,13 @@ code** via tree-sitter. The following are in scope:
   hook-spawned process tree is a no-op and agent hooks cannot recurse.
 - Path traversal or arbitrary file read/write outside the indexed workspace.
 - Injection via `.knowledge/` markdown or graph data being rendered/executed
-  unsafely. Task-queue results (wiki/compass/catalog/memory) and their facts
-  are scrubbed of secret-shaped substrings before storage, so injected
-  credentials never reach `search`, `get_compass` or the knowledge bundle. The
+  unsafely. Recorded and captured memories, knowledge documents and imported
+  documents are scrubbed of secret-shaped substrings before storage
+  (`--no-redact` turns this off for an import), so injected credentials do not
+  reach `search` or the knowledge bundle. A confirmed flow or accepted answer
+  (`cairn story --confirm`, `record_memory` with `type=flow` or `type=path`) is
+  stored as given, so keep credentials out of it. `cairn memory capture` also
+  scrubs the transcript before it hands it to the agent CLI. The
   dashboard renders bundle markdown through an allowlist: link targets must
   be `http(s)://`, site-relative, or `#` fragments (protocol-relative and
   `javascript:` targets stay literal text), a CSV export prefixes a guard

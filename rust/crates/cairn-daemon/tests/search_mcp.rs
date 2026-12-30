@@ -1,5 +1,5 @@
 //! MCP `search`: its catalog entry, strict parameters, empty reply, the
-//! path-memory tools it accepts, the 19-tool surface, and its telemetry
+//! path-memory tools it accepts, the 18-tool surface, and its telemetry
 //! (FR-012, FR-013, FR-014, NFR-004).
 
 mod common;
@@ -128,7 +128,6 @@ async fn search_tool_offers_the_cli_parameters_order_and_defaults() {
             "query",
             "mode",
             "scope",
-            "all_stores",
             "limit",
             "threshold",
             "cache",
@@ -142,7 +141,6 @@ async fn search_tool_offers_the_cli_parameters_order_and_defaults() {
     for (param, default) in [
         ("mode", json!("hybrid")),
         ("scope", json!("all")),
-        ("all_stores", json!(false)),
         ("limit", json!(20)),
         ("threshold", json!(0.3)),
         ("cache", json!(true)),
@@ -160,7 +158,10 @@ async fn search_tool_offers_the_cli_parameters_order_and_defaults() {
         ("mode", "keyword"),
         ("mode", "keyword (words only)"),
         ("mode", "semantic is refused with scope=code"),
-        ("scope", "code, docs"),
+        (
+            "scope",
+            "code, docs (imported document passages and knowledge documents)",
+        ),
         ("scope", "memory, or all"),
         ("limit", "from 1 to 1000"),
         ("threshold", "from 0.0 to 1.0"),
@@ -168,7 +169,6 @@ async fn search_tool_offers_the_cli_parameters_order_and_defaults() {
         ("cache", "in hybrid mode"),
         ("tier", "raw, drafts, tribal, archived or pending"),
         ("as_of", "ISO-8601 date"),
-        ("all_stores", "true or false"),
         ("cache", "true or false"),
         ("include_callers", "true or false"),
         ("include_superseded", "true or false"),
@@ -238,10 +238,6 @@ async fn search_refuses_bad_parameters_instead_of_clamping() {
         (json!({"query": ""}), "query must not be empty"),
         (json!({"query": "  "}), "query must not be empty"),
         (json!({}), "query is required"),
-        (
-            json!({"query": "OKFBundle", "all_stores": true}),
-            "all_stores searches code only; add scope=code",
-        ),
         (
             json!({"query": "OKFBundle", "scope": "code", "tier": "tribal"}),
             "tier applies to scope=memory only",
@@ -358,7 +354,7 @@ async fn record_path_accepts_search_and_explore_and_refuses_other_tools() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn mcp_lists_exactly_nineteen_tools_and_refuses_removed_ones() {
+async fn mcp_lists_exactly_eighteen_tools_and_refuses_removed_ones() {
     let temp = seeded_store("search-surface");
     let (addr, handle) = serve(&temp, false).await;
     let mut client = client_at(addr);
@@ -380,7 +376,6 @@ async fn mcp_lists_exactly_nineteen_tools_and_refuses_removed_ones() {
         "knowledge_add",
         "knowledge_status",
         "trace_workflow",
-        "get_compass",
         "generate_flow",
         "wiki_read",
         "search",

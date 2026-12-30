@@ -1,0 +1,56 @@
+{
+  "calls": [
+    {
+      "tool": "generate_flow",
+      "arguments": {
+        "entry": "cancel_order",
+        "as_workflow": true
+      },
+      "result": "Workflow: knowledge/workflow/flow-cancel-order (20 steps max)\nCompass: compass/flow-cancel_order (quality=1.00)\n```cairn-critic\n{\n  \"passed\": true,\n  \"quality_score\": 1.0,\n  \"errors\": [],\n  \"warnings\": []\n}\n```",
+      "isError": false,
+      "structured": {
+        "result": "Workflow: knowledge/workflow/flow-cancel-order (20 steps max)\nCompass: compass/flow-cancel_order (quality=1.00)\n```cairn-critic\n{\n  \"passed\": true,\n  \"quality_score\": 1.0,\n  \"errors\": [],\n  \"warnings\": []\n}\n```"
+      }
+    }
+  ],
+  "files": {
+    "written": [
+      {
+        "path": "compass/flow-cancel_order.md",
+        "content": "---\ntype: Compass\ntitle: 'Flow: cancel_order'\ndescription: Execution flow traced from `cancel_order`\nresource: cancel_order\ntags:\n- flow\n- cancel_order\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\n---\n\n# What Does This Flow Do?\n- Entry point: `cancel_order`\n- Traces 4 call step(s) across 1 module(s).\n\n# Call Sequence\n- `cancel_order` (method, orders.py:repo)\n  - `refund_card` (function, payments.py:repo)\n  - `release_stock` (function, stock.py:repo)\n    - `restock` (function, stock.py:repo)\n\n# Failure-Prone Steps\n- `cancel_order` branches to `release_stock`, `refund_card` -- a change here ripples to multiple downstream paths.\n- Terminal calls (no outgoing structural edges): `refund_card`, `restock`.\n\n# Modules Spanned\n- `orders.py` (`shop/orders.py`)\n- `payments.py` (`shop/payments.py`)\n- `stock.py` (`shop/stock.py`)\n\n# Tribal Knowledge\n- (populated from code comments and TODOs when an LLM is available)\n"
+      },
+      {
+        "path": "knowledge/workflow/flow-cancel-order.md",
+        "content": "---\ntype: Knowledge-workflow\ntitle: 'Flow: cancel_order'\ndescription: 'Flow: cancel_order'\nresource: cancel_order\ntags:\n- flow\n- cancel_order\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\ntier: asserted\ndoc_status: active\ndoc_owner: ''\ndoc_source: ''\nepic_link: ''\naffects_modules: []\naffects_repos: []\nsteps:\n- name: cancel_order\n  description: Entry point; method; branches to `release_stock`, `refund_card`\n  symbol: cancel_order\n  file: shop/orders.py\n- name: refund_card\n  description: function; called by `cancel_order`; terminal — side effect\n  symbol: refund_card\n  file: shop/payments.py\n- name: release_stock\n  description: function; called by `cancel_order`\n  symbol: release_stock\n  file: shop/stock.py\n- name: restock\n  description: function; called by `release_stock`; terminal — side effect\n  symbol: restock\n  file: shop/stock.py\n---\n\n# Flow: cancel_order\n\n1. **cancel_order**\n   Entry point; method; branches to `release_stock`, `refund_card`\n   - symbol: `cancel_order`\n   - file: `shop/orders.py`\n2. **refund_card**\n   function; called by `cancel_order`; terminal — side effect\n   - symbol: `refund_card`\n   - file: `shop/payments.py`\n3. **release_stock**\n   function; called by `cancel_order`\n   - symbol: `release_stock`\n   - file: `shop/stock.py`\n4. **restock**\n   function; called by `release_stock`; terminal — side effect\n   - symbol: `restock`\n   - file: `shop/stock.py`\n"
+      }
+    ],
+    "removed": []
+  },
+  "read_only": [
+    {
+      "tool": "generate_flow",
+      "arguments": {
+        "entry": "cancel_order",
+        "as_workflow": true
+      },
+      "result": "read-only server: flow generation writes the knowledge store; run it on the writable side",
+      "isError": false,
+      "structured": {
+        "result": "read-only server: flow generation writes the knowledge store; run it on the writable side"
+      }
+    },
+    {
+      "tool": "record_memory",
+      "arguments": {
+        "type": "decision",
+        "title": "Refused",
+        "body": "Refused."
+      },
+      "result": "read-only server: record_memory writes the knowledge store; run it on the writable side",
+      "isError": false,
+      "structured": {
+        "result": "read-only server: record_memory writes the knowledge store; run it on the writable side"
+      }
+    }
+  ]
+}

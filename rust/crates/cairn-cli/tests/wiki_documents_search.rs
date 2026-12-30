@@ -1,6 +1,6 @@
 // F4
 //! Document passage search through `cairn search --scope docs`: fusion, ties,
-//! limit and threshold, the keyword-only notes, and generated pages beside
+//! limit and threshold, the keyword-only notes, and no generated page beside
 //! passages (FR-011, FR-012, FR-013, FR-024, FR-032).
 
 mod common;
@@ -21,7 +21,7 @@ fn seeded_page(knowledge: &std::path::Path) -> std::path::PathBuf {
 }
 
 #[test]
-fn search_lists_document_passages_beside_generated_pages() {
+fn search_lists_document_passages_and_no_generated_page() {
     let fx = DocFixture::new("docsearch-after-pages");
     seeded_page(&fx.knowledge_path());
     fx.write(
@@ -38,10 +38,7 @@ fn search_lists_document_passages_beside_generated_pages() {
     assert!(run.ok(), "{}", run.report());
     let answer = fx.search_docs(&[], "permeate", &[]);
     assert!(
-        answer
-            .hits()
-            .iter()
-            .any(|hit| hit["id"] == "wiki:wiki/pages/yarl/overview" && hit["source"] == "page"),
+        answer.hits().iter().all(|hit| hit["source"] == "passage"),
         "{}",
         answer.run.stdout
     );

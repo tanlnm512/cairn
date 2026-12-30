@@ -287,7 +287,7 @@ fn impact_renders_tests_cycles_and_zero_caller_note() {
     assert!(text.contains("  Depth 0: 2 callers"));
     assert!(text.contains("  Depth 1: 2 callers"));
 
-    // No callers, no tests: the fuzzy-retry note, then the cross-repo line.
+    // No callers, no tests: the name-match note, then the cross-repo line.
     let empty = impact_analysis(&conn, "zzz", 3, false, 500, None).unwrap();
     let empty_data = super::impact_data(
         &empty,
@@ -299,11 +299,9 @@ fn impact_renders_tests_cycles_and_zero_caller_note() {
         false,
     );
     let text = super::render_impact(&empty_data, 500);
-    assert!(
-        text.contains(
-            "(0 precise within-repo callers — retry fuzzy=True before concluding unused.)"
-        )
-    );
+    assert!(text.contains(
+        "(0 precise within-repo callers — run callers to see name matches before concluding unused.)"
+    ));
     assert!(text.contains("Cross-repo: 1 repo(s) depend — be-sdk (x3)"));
 }
 

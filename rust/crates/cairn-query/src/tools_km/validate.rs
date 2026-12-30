@@ -8,6 +8,7 @@ use yaml_rust2::Yaml;
 
 use super::bundle::Bundle;
 use super::concept::{Concept, split_frontmatter};
+use super::entries::is_promoted_memory;
 use super::memory::sql_values;
 use super::refs::{
     escape_like, extract_file_refs, extract_symbol_refs, file_exists, path_match_params,
@@ -67,6 +68,15 @@ pub struct StaleConcept {
     pub verified: f64,
 }
 
+/// Files that no command reads or writes any more.
+pub fn is_leftover(concept_id: &str) -> bool {
+    let generated_guide = concept_id.starts_with("compass/") && !is_promoted_memory(concept_id);
+    generated_guide
+        || ["wiki/pages/", "reports/architecture/", "_wiki/", "_tasks/"]
+            .iter()
+            .any(|folder| concept_id.starts_with(folder))
+}
+
 /// Stale-entry report for backtick file/symbol refs: a concept is stale only
 /// when it cites at least one ref and some ref is unresolved.
 pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConcept> {
@@ -74,7 +84,7 @@ pub fn validate_paths_stale(conn: &Connection, bundle: &Bundle) -> Vec<StaleConc
     let mut file_memo: HashMap<String, bool> = HashMap::new();
     let mut sym_memo: HashMap<String, bool> = HashMap::new();
     for cid in bundle.list_concepts(None) {
-        if cid.starts_with("_tasks/") || bundle.is_document_page(&cid) {
+        if is_leftover(&cid) || bundle.is_document_page(&cid) {
             continue;
         }
         let concept = match bundle.read_concept(&cid) {

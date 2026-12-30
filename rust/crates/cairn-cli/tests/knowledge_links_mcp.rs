@@ -343,11 +343,44 @@ fn impact_tool_shows_the_same_entries_as_the_command() {
     assert_eq!(part(&command), format!("{expected}; --json lists all"));
 }
 
+/// The recorded tools without the removed names, their descriptions reworded where they changed.
+fn as_the_removals_leave_them(mut recorded: Vec<Value>) -> Vec<Value> {
+    recorded.retain(|tool| tool["name"] != "get_compass");
+    for tool in &mut recorded {
+        let name = tool["name"].as_str().expect("tool name").to_string();
+        let properties = tool["inputSchema"]["properties"]
+            .as_object_mut()
+            .expect("properties");
+        match name.as_str() {
+            "get_callers" | "get_callees" | "impact_analysis" | "path" => {
+                properties.remove("fuzzy");
+            }
+            "search" => {
+                properties.remove("all_stores");
+                properties["scope"]["description"] = json!(
+                    "Layers searched: code, docs (imported document passages and knowledge \
+                     documents), memory, or all."
+                );
+            }
+            "generate_flow" => {
+                properties["as_workflow"]["description"] =
+                    json!("A workflow is all this tool writes; false is refused.");
+                properties["as_workflow"]["default"] = json!(true);
+            }
+            _ => {}
+        }
+        if let Some(strict) = properties.get_mut("strict") {
+            let text = strict["description"].as_str().expect("description");
+            strict["description"] = json!(text.replace("; not with fuzzy", ""));
+        }
+    }
+    recorded
+}
+
 #[test]
 fn the_server_cannot_accept_or_drop_suggestions() {
     const VIEW: &str = "knowledge/spec/order-view";
     const HOURS: &str = "knowledge/spec/store-hours";
-    const TASK: &str = "32f59c67ffcb";
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/knowledge-graph");
     let mut fx = DocFixture::new("mcp-decide");
     let dir = fx.ws.to_str().expect("utf8").to_string();
@@ -382,18 +415,10 @@ fn the_server_cannot_accept_or_drop_suggestions() {
     };
     let recorded = std::fs::read_to_string(fixture.join("answers/mcp.json")).expect("answers");
     let recorded: Value = serde_json::from_str(&recorded).expect("recorded json");
+    let recorded = recorded["tools"].as_array().expect("tools").clone();
     assert_eq!(
         tools(&server.client.list_tools_raw()),
-        tools(recorded["tools"].as_array().expect("tools"))
-    );
-
-    stdout(&fx, &["task", "claim", TASK]);
-    let result = format!("{VIEW} relates-to {HOURS}");
-    stdout(
-        &fx,
-        &[
-            "task", "complete", TASK, "--result", &result, "--db", &fx.db,
-        ],
+        tools(&as_the_removals_leave_them(recorded))
     );
 
     let answers = [

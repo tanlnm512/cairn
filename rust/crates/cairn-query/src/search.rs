@@ -7,17 +7,14 @@ mod docs;
 mod fuse;
 mod memory;
 mod neighbors;
-mod pages;
 mod render;
 mod request;
-mod stores;
 mod votes;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use rusqlite::Connection;
 
-use crate::tools_federation::try_registered_stores;
 use crate::tools_flow::{Provenance, translate, unknown_word_hint};
 use crate::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX};
 use crate::tools_search::{
@@ -39,8 +36,6 @@ pub const MIN_POOL: usize = 50;
 
 const HASH_NOTE: &str = "the hash embedder's vectors reflect token overlap only; configure an \
                          embedding backend for meaning search (see cairn doctor).";
-const PAGES_SEMANTIC_NOTE: &str =
-    "generated pages have no vectors and were not searched in semantic mode.";
 const CODE_NOT_SEARCHED: &str = "code has no semantic search and was not searched";
 /// Bundle folders whose texts can hold vectors.
 const VECTOR_PREFIXES: [&str; 3] = [DOCUMENT_PAGES_PREFIX, "knowledge/", "memory/"];
@@ -84,7 +79,6 @@ impl Layer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocSource {
     Passage,
-    Page,
     Knowledge,
 }
 
@@ -92,7 +86,6 @@ impl DocSource {
     pub fn as_str(self) -> &'static str {
         match self {
             DocSource::Passage => "passage",
-            DocSource::Page => "page",
             DocSource::Knowledge => "knowledge",
         }
     }
@@ -144,7 +137,7 @@ pub enum HitDetail {
 #[derive(Debug, Clone)]
 pub struct SearchHit {
     pub layer: Layer,
-    /// Layer-prefixed id: `sym:`, `doc:PAGE#N`, `wiki:`, `know:` or `mem:`.
+    /// Layer-prefixed id: `sym:`, `doc:PAGE#N`, `know:` or `mem:`.
     pub id: String,
     pub title: String,
     pub location: String,
@@ -188,17 +181,6 @@ pub struct SearchResponse {
     pub notes: Vec<String>,
     /// Set when nothing matched by word: how to teach cairn the word.
     pub term_hint: Option<String>,
-    /// Set with `--all-stores` only.
-    pub stores: Option<StoresReport>,
-}
-
-/// What an `--all-stores` search adds to its answer.
-#[derive(Debug, Clone)]
-pub struct StoresReport {
-    /// The workspace of each hit, in hit order.
-    pub workspaces: Vec<String>,
-    /// Why each unsearched store was not searched, keyed by workspace path.
-    pub errors: BTreeMap<String, String>,
 }
 
 /// A ranked entry's source record, turned into a hit once the list is cut.
@@ -206,7 +188,6 @@ enum Item {
     Symbol(code::Symbol),
     Passage(docs::PassageItem),
     Knowledge(docs::KnowledgeItem),
-    Page(pages::PageItem),
     Memory(Box<crate::tools_km::Concept>),
 }
 
@@ -279,17 +260,6 @@ pub fn run(
     ranked(conn, bundle, request, route, &ranking)
 }
 
-/// Search the code layer of every registered workspace store, as
-/// `--all-stores` does, without opening a local store.
-pub fn run_all_stores(request: &SearchRequest) -> Result<SearchResponse, SearchError> {
-    search_registered(request)
-}
-
-fn search_registered(request: &SearchRequest) -> Result<SearchResponse, SearchError> {
-    let registered = try_registered_stores().map_err(SearchError::Failed)?;
-    stores::search(request, registered)
-}
-
 /// Code is ranked by words only, so only documents, knowledge and memories can ask for vectors.
 fn may_use_vectors(request: &SearchRequest, bundle: &Bundle) -> bool {
     if !request.mode.uses_vectors() {
@@ -350,9 +320,6 @@ fn ranked(
         tuning,
         vectors_allowed,
     } = ranking;
-    if request.all_stores {
-        return search_registered(request);
-    }
     let mut layers: Vec<Layer> = Layer::ALL
         .into_iter()
         .filter(|layer| request.scope.includes(*layer))
@@ -389,7 +356,6 @@ fn ranked(
                 hits,
                 notes,
                 term_hint: None,
-                stores: None,
             });
         }
     }
@@ -460,9 +426,6 @@ fn ranked(
                 Layer::Memory => memory::gather(&ctx, &mut gathered),
             }
         }
-        if layer == Layer::Docs && request.mode == Mode::Semantic {
-            gathered.notes.push(PAGES_SEMANTIC_NOTE.to_string());
-        }
     }
     notes.append(&mut gathered.notes);
     notes.extend(hash_note);
@@ -523,7 +486,6 @@ fn ranked(
         hits,
         notes,
         term_hint,
-        stores: None,
     })
 }
 
@@ -597,10 +559,6 @@ fn finish(
             let (title, location, excerpt, hit) = docs::finish_knowledge(knowledge);
             (Layer::Docs, title, location, excerpt, HitDetail::Docs(hit))
         }
-        Item::Page(page) => {
-            let (title, location, excerpt, hit) = pages::finish(page);
-            (Layer::Docs, title, location, excerpt, HitDetail::Docs(hit))
-        }
         Item::Memory(concept) => {
             let (title, location, excerpt, hit) = memory::finish(conn, *concept);
             (
@@ -647,7 +605,6 @@ mod tests {
     use std::ffi::OsStr;
 
     use super::*;
-    use crate::tools_federation::RegisteredStore;
     use crate::tools_search::HASH_MODEL;
 
     const VOTES_OFF: Tuning = Tuning {
@@ -699,7 +656,7 @@ mod tests {
     }
 
     /// A store with one `ledger` function and a bundle holding a passage, a
-    /// knowledge document, a wiki page, a compass guide and a tribal memory.
+    /// knowledge document, a leftover wiki page and compass guide and a tribal memory.
     fn workspace() -> (tempfile::TempDir, Connection, Bundle) {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().join(".knowledge");
@@ -792,8 +749,6 @@ mod tests {
             [
                 ("docs", "doc:wiki/documents/ledger-guide#0"),
                 ("docs", "know:knowledge/decision/ledger-policy"),
-                ("docs", "wiki:compass/ledger"),
-                ("docs", "wiki:wiki/pages/ledger-overview"),
             ]
         );
         let memory = run("memory");
@@ -803,7 +758,7 @@ mod tests {
             memory.hits[0].location,
             "(tribal, refs-verified=1.0, stance=preferred)"
         );
-        assert_eq!(run("all").hits.len(), 6);
+        assert_eq!(run("all").hits.len(), 4);
     }
 
     #[test]
@@ -1314,175 +1269,5 @@ mod tests {
                 "{case}"
             );
         }
-    }
-
-    fn store_with(
-        dir: &std::path::Path,
-        key: &str,
-        workspace: &str,
-        seed: &str,
-    ) -> RegisteredStore {
-        let home = dir.join(key);
-        std::fs::create_dir_all(&home).expect("store dir");
-        let db = home.join(".kg");
-        if !seed.is_empty() {
-            let conn = Connection::open(&db).expect("db");
-            cairn_store::schema::apply_schema(&conn).expect("schema");
-            conn.execute_batch(seed).expect("seed");
-        }
-        RegisteredStore {
-            workspace: workspace.to_string(),
-            key: key.to_string(),
-            home,
-            db,
-        }
-    }
-
-    /// Alpha holds `post_ledger` with a code vector, beta `ledger_close`
-    /// under the same symbol id and no vector, gamma a corrupt database and
-    /// delta no database at all.
-    fn registered(dir: &std::path::Path) -> Vec<RegisteredStore> {
-        let symbol = |name: &str| {
-            format!(
-                "INSERT INTO repos (id, name, path) VALUES ('app', 'app', '/app');
-                 INSERT INTO files (id, repo_id, path, language) VALUES ('f1', 'app', 'src/ledger.rs', 'rust');
-                 INSERT INTO symbols (id, file_id, name, qualified_name, kind, line_start)
-                     VALUES ('s1', 'f1', '{name}', 'books.{name}', 'function', 7);"
-            )
-        };
-        let alpha = store_with(dir, "aaaaaaaaaaaaaaaa", "/ws/alpha", &symbol("post_ledger"));
-        add_code_vector(&Connection::open(&alpha.db).expect("alpha"));
-        let beta = store_with(dir, "bbbbbbbbbbbbbbbb", "/ws/beta", &symbol("ledger_close"));
-        let gamma = store_with(dir, "cccccccccccccccc", "/ws/gamma", "");
-        std::fs::write(&gamma.db, b"not a sqlite database").expect("corrupt");
-        let delta = store_with(dir, "dddddddddddddddd", "/ws/delta", "");
-        vec![gamma, beta, delta, alpha]
-    }
-
-    fn all_stores(query: &str, mode: &str) -> SearchRequest {
-        let mut request = request(query, mode, "code");
-        request.all_stores = true;
-        request
-    }
-
-    fn attributed(response: &SearchResponse) -> Vec<(&str, &str, String, Vec<ListName>)> {
-        let workspaces = &response.stores.as_ref().expect("stores report").workspaces;
-        response
-            .hits
-            .iter()
-            .zip(workspaces)
-            .map(|(hit, workspace)| {
-                (
-                    hit.id.as_str(),
-                    workspace.as_str(),
-                    format!("{:.4}", hit.score),
-                    hit.via.clone(),
-                )
-            })
-            .collect()
-    }
-
-    #[test]
-    fn all_stores_fuses_every_searchable_store_and_names_the_rest() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let homes = std::cell::Cell::new(0);
-        let stores_of = || {
-            homes.set(homes.get() + 1);
-            registered(&dir.path().join(homes.get().to_string()))
-        };
-        let search = |mode: &str, stores: Vec<RegisteredStore>| {
-            stores::search(&all_stores("ledger", mode), stores)
-        };
-        let stores = stores_of();
-        let delta_db = stores[2].db.display().to_string();
-        let unsearched = |response: &SearchResponse| -> Vec<String> {
-            response
-                .notes
-                .iter()
-                .filter(|note| note.starts_with("store "))
-                .cloned()
-                .collect()
-        };
-
-        let keyword = search("keyword", stores).expect("answer");
-        assert_eq!(
-            attributed(&keyword),
-            [
-                (
-                    "sym:s1",
-                    "/ws/alpha",
-                    "0.0164".to_string(),
-                    vec![ListName::Keyword]
-                ),
-                (
-                    "sym:s1",
-                    "/ws/beta",
-                    "0.0164".to_string(),
-                    vec![ListName::Keyword]
-                ),
-            ]
-        );
-        assert_eq!(keyword.hits[0].title, "function books.post_ledger");
-        assert_eq!(keyword.hits[1].title, "function books.ledger_close");
-        assert_eq!(keyword.backend, None);
-        let errors = &keyword.stores.as_ref().expect("stores report").errors;
-        assert_eq!(
-            errors.keys().collect::<Vec<_>>(),
-            ["/ws/delta", "/ws/gamma"]
-        );
-        let notes = unsearched(&keyword);
-        assert_eq!(
-            notes[0],
-            format!("store /ws/delta not searched: no graph DB at {delta_db}.")
-        );
-        assert!(
-            notes[1].starts_with("store /ws/gamma not searched: ") && notes.len() == 2,
-            "{notes:?}"
-        );
-
-        let hybrid = search("hybrid", stores_of()).expect("answer");
-        assert_eq!(attributed(&hybrid), attributed(&keyword));
-        assert_eq!(hybrid.backend, None);
-        assert_eq!(hybrid.notes.len(), 2, "{:?}", hybrid.notes);
-
-        let exact =
-            stores::search(&all_stores("ledger_close", "hybrid"), stores_of()).expect("answer");
-        assert_eq!(exact.hits[0].title, "function books.ledger_close");
-        assert_eq!(
-            exact.stores.as_ref().expect("report").workspaces[0],
-            "/ws/beta"
-        );
-
-        assert_eq!(
-            search("keyword", Vec::new()).map(|r| r.hits.len()),
-            Err(SearchError::Failed("No stores are registered.".to_string()))
-        );
-        let mut unreadable = stores_of();
-        unreadable.retain(|store| store.workspace == "/ws/gamma" || store.workspace == "/ws/delta");
-        assert_eq!(
-            search("hybrid", unreadable).map(|r| r.hits.len()),
-            Err(SearchError::Failed(
-                "No store could be searched.".to_string()
-            ))
-        );
-    }
-
-    #[test]
-    fn all_stores_names_a_registry_it_cannot_parse() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let registry = dir.path().join("workspaces.json");
-        std::fs::write(&registry, "not a registry").expect("registry");
-        let error = with_env(&[("CAIRN_HOME", dir.path().as_os_str())], || {
-            run_all_stores(&all_stores("ledger", "keyword"))
-        })
-        .expect_err("unparseable registry");
-        let named = "workspaces.json is not a parseable workspace registry (";
-        assert!(
-            matches!(
-                &error,
-                SearchError::Failed(message) if message.contains(named) && message.ends_with(')')
-            ),
-            "{error:?}"
-        );
     }
 }

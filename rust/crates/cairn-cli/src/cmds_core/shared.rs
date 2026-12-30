@@ -5,7 +5,6 @@ use crate::link_update::{self, Event};
 use crate::store_paths::{self, registered_store_workspace};
 use crate::targz::{AtomicOpts, Mode};
 use rusqlite::Connection;
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -106,11 +105,6 @@ pub fn command_error(message: &str) -> ExitCode {
     eprintln!("Error: {message}");
     remember_error(message);
     ExitCode::FAILURE
-}
-
-/// The store DB path for the current context.
-pub fn default_db_path() -> String {
-    default_db()
 }
 
 /// Open the query store for a read without creating it, then run the pre-read refresh.
@@ -330,13 +324,6 @@ pub(super) fn refresh_flag(refresh: bool, no_refresh: bool) -> Option<bool> {
 pub(super) fn namespace_table(workspace: &Path) -> Vec<(String, String)> {
     let env_raw = cairn_query::graph::repo_namespaces_env_raw();
     cairn_query::graph::resolve_namespaces(workspace, env_raw.as_deref())
-}
-
-/// Float json rendering (repr keeps shortest round-trip form).
-pub(super) fn number_value(value: f64) -> Value {
-    serde_json::Number::from_f64(value)
-        .map(Value::Number)
-        .unwrap_or(Value::Null)
 }
 
 /// Refresh drift; returns the stale-graph banner ("" when the graph is current).

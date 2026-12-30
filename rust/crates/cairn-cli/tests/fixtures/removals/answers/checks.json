@@ -1,0 +1,45 @@
+[
+  {
+    "args": [
+      "validate"
+    ],
+    "exit": 0,
+    "stdout": "OKF bundle at <DIR>/.knowledge is conformant (0 errors).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "validate-paths"
+    ],
+    "exit": 1,
+    "stdout": "  [STALE] knowledge/business-rule/stock-first  (verified: 0.75)\n  [STALE] memory/tribal/restock-counts-twice-5a1c0e  (verified: 0.667)\n\nfound 2 stale concept(s).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "verify",
+      "knowledge/spec/refund-policy"
+    ],
+    "exit": 0,
+    "stdout": "[OK] knowledge/spec/refund-policy (quality=1.00)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "verify",
+      "knowledge/spec/store-hours"
+    ],
+    "exit": 0,
+    "stdout": "[OK] knowledge/spec/store-hours (quality=1.00)\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "verify",
+      "memory/tribal/restock-counts-twice-5a1c0e"
+    ],
+    "exit": 0,
+    "stdout": "[OK] memory/tribal/restock-counts-twice-5a1c0e (quality=1.00)\n  warn: Unknown symbol reference: restock_everything\n",
+    "stderr": ""
+  }
+]

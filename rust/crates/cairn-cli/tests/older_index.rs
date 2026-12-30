@@ -31,7 +31,7 @@ scripts/settle.py:5  module settle  (repo)  [contains exact]
 ";
 
 /// Commands that do not depend on routes or inferred links, with their usual exit code.
-const OTHER_COMMANDS: [(&[&str], i32); 16] = [
+const OTHER_COMMANDS: [(&[&str], i32); 15] = [
     (&["stats"], 0),
     (&["def", "pay"], 0),
     (&["callees", "createPayment"], 0),
@@ -42,7 +42,6 @@ const OTHER_COMMANDS: [(&[&str], i32); 16] = [
     (&["search", "payment", "--scope", "code"], 0),
     (&["grep", "charge"], 0),
     (&["viz", "--symbol", "pay"], 0),
-    (&["compass", "generate", "src", "--dry-run"], 0),
     (&["rationale"], 0),
     (&["status"], 0),
     (&["metrics"], 0),
@@ -223,12 +222,10 @@ impl Drop for Daemon {
     }
 }
 
-/// Code searches by one and by several words, packs and explorations, none of which asks for a
-/// rebuild.
+/// Code searches by one and by several words and explorations, none of which asks for a rebuild.
 #[derive(Debug, Clone, PartialEq)]
 struct WordAnswers {
     searches: Vec<(String, Vec<String>)>,
-    packs: [Value; 3],
     explorations: Vec<String>,
 }
 
@@ -265,30 +262,15 @@ impl WordAnswers {
                 searches.push((format!("{query} ({mode})"), hits));
             }
         }
-        // The last two tasks match no code as a phrase, so only words or vectors can seed them.
-        let tasks = ["delete article", "parse http request", "удалить черновик"];
-        let packs = tasks.map(|task| {
-            let pack = json_of(&[
-                "pack",
-                "--task",
-                task,
-                "--budget",
-                "4000",
-                "--knowledge",
-                knowledge,
-                "--json",
-            ]);
-            assert_ne!(pack["symbols"], json!([]), "{pack}");
-            pack
-        });
-        let explorations = explore(project, &env, daemon_flags, &tasks);
+        // The last two queries match no code as a phrase, so only words or vectors can seed them.
+        let queries = ["delete article", "parse http request", "удалить черновик"];
+        let explorations = explore(project, &env, daemon_flags, &queries);
         for reply in &explorations {
             assert!(reply.contains(" symbol(s) matched."), "{reply}");
             assert!(!reply.contains("Run `cairn"), "{reply}");
         }
         WordAnswers {
             searches,
-            packs,
             explorations,
         }
     }

@@ -85,7 +85,7 @@ pub enum Surface {
 }
 
 impl Surface {
-    /// `param` is the MCP parameter name (`all_stores`); the CLI spells it `--all-stores`.
+    /// `param` is the MCP parameter name (`as_of`); the CLI spells it `--as-of`.
     pub fn flag(self, param: &str) -> String {
         match self {
             Surface::Cli => format!("--{}", param.replace('_', "-")),
@@ -109,7 +109,6 @@ pub struct RawRequest {
     pub query: String,
     pub mode: Option<String>,
     pub scope: Option<String>,
-    pub all_stores: bool,
     pub limit: Option<i64>,
     pub threshold: Option<f64>,
     pub no_cache: bool,
@@ -127,7 +126,6 @@ pub struct SearchRequest {
     pub query: String,
     pub mode: Mode,
     pub scope: Scope,
-    pub all_stores: bool,
     pub limit: usize,
     pub threshold: f64,
     pub cache: bool,
@@ -193,13 +191,6 @@ impl RawRequest {
         let tier = non_empty(self.tier);
         let as_of = non_empty(self.as_of);
 
-        if self.all_stores && scope != Scope::Code {
-            return usage(format!(
-                "{} searches code only; add {}",
-                surface.flag("all_stores"),
-                surface.flag_value("scope", "code")
-            ));
-        }
         let memory_only = [
             ("tier", tier.is_some()),
             ("as_of", as_of.is_some()),
@@ -246,7 +237,6 @@ impl RawRequest {
             query: self.query,
             mode,
             scope,
-            all_stores: self.all_stores,
             limit,
             threshold,
             cache: !self.no_cache,
@@ -299,7 +289,6 @@ impl SearchRequest {
             query,
             mode: mcp_string(args, "mode")?,
             scope: mcp_string(args, "scope")?,
-            all_stores: mcp_bool(args, "all_stores")?.unwrap_or(false),
             limit,
             threshold,
             no_cache: !mcp_bool(args, "cache")?.unwrap_or(true),
@@ -445,11 +434,6 @@ mod tests {
                 "query must not be empty",
             ),
             (
-                scoped("", |r| r.all_stores = true),
-                "--all-stores searches code only; add --scope code",
-                "all_stores searches code only; add scope=code",
-            ),
-            (
                 scoped("", |r| r.tier = Some("tribal".into())),
                 "--tier applies to --scope memory only",
                 "tier applies to scope=memory only",
@@ -497,7 +481,6 @@ mod tests {
             (
                 scoped("code", |r| {
                     r.mode = Some("semantic".into());
-                    r.all_stores = true;
                     r.kind = Some("function".into());
                     r.include_callers = true;
                 }),

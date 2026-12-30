@@ -8,6 +8,11 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use cairn_query::tools_documents::import::passage_backlog;
+use cairn_query::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX};
+use cairn_query::tools_search::HASH_MODEL;
+use regex::{Captures, Regex};
+
 /// One CLI run: exit code, stdout, and stderr.
 pub struct Run {
     pub code: Option<i32>,
@@ -27,6 +32,15 @@ impl Run {
             "exit {:?} stdout={:?} stderr={:?}",
             self.code, self.stdout, self.stderr
         )
+    }
+
+    /// True when `cairn status` counted `pages` imported document pages.
+    pub fn has_documents_row(&self, pages: usize) -> bool {
+        let pages = pages.to_string();
+        let row = ["documents", pages.as_str(), "pages"];
+        self.stdout
+            .lines()
+            .any(|line| line.split_whitespace().eq(row))
     }
 
     /// Combined stdout followed by stderr.
@@ -128,6 +142,36 @@ pub fn cairn(
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&out.stderr));
     (out.status.success(), text)
+}
+
+/// `text` with each recorded path below `<DIR>` as this system writes it below `dir`.
+pub fn with_folder(text: &str, dir: &str) -> String {
+    let below = Regex::new(r#"<DIR>[^\s'"]*"#).expect("pattern");
+    let native = |path: &Captures| {
+        let path = path[0].replacen("<DIR>", dir, 1);
+        path.replace('/', std::path::MAIN_SEPARATOR_STR)
+    };
+    below.replace_all(text, native).into_owned()
+}
+
+/// `text` with `dir` as `<DIR>` and `/` in the paths below it.
+pub fn without_folder(text: &str, dir: &str) -> String {
+    let mut text = text.to_string();
+    // Windows prints `\`, which JSON doubles once or twice, writes `/` in ids, and may put a
+    // verbatim prefix in front.
+    for separator in [r"\\\\", r"\\", r"\", "/"] {
+        let spelled = |path: &str| regex::escape(&path.replace('\\', separator));
+        let pattern = format!(
+            r#"(?:{})?{}((?:{}|[^\s'"\\])*)"#,
+            spelled(r"\\?\"),
+            spelled(dir),
+            regex::escape(separator),
+        );
+        let slashed = |path: &Captures| format!("<DIR>{}", path[1].replace(separator, "/"));
+        let paths = Regex::new(&pattern).expect("pattern");
+        text = paths.replace_all(&text, slashed).into_owned();
+    }
+    text
 }
 
 /// A new folder name; tests that start in one clock tick get different ones.
@@ -342,15 +386,40 @@ impl DocFixture {
         run_cairn(&self.home, Some(&self.ws), env, args, None)
     }
 
-    /// `cairn wiki status`: it takes no `--db`, so the store comes from `CAIRN_DB`.
+    /// `cairn status` over the fixture store and bundle.
     pub fn status(&self) -> Run {
-        run_cairn(
-            &self.home,
-            Some(&self.ws),
-            &[("CAIRN_DB", &self.db)],
-            &["wiki", "status", "--knowledge", &self.knowledge],
-            None,
-        )
+        let no_env: &[(&str, &str)] = &[];
+        self.wiki(no_env, &["status"])
+    }
+
+    /// The imported document pages, their vectors counted under the hash model.
+    pub fn document_pages(&self) -> DocumentPages {
+        self.document_pages_under(HASH_MODEL)
+    }
+
+    /// The imported document pages, their vectors counted under `model`.
+    pub fn document_pages_under(&self, model: &str) -> DocumentPages {
+        let bundle = Bundle::new(&self.knowledge);
+        let ids = bundle.list_concepts(Some(DOCUMENT_PAGES_PREFIX));
+        // Opening a missing store would create it.
+        if ids.is_empty() {
+            return DocumentPages::default();
+        }
+        let conn = rusqlite::Connection::open(&self.db).expect("open store");
+        let backlog = passage_backlog(&conn, &bundle, model);
+        let as_written = ids
+            .iter()
+            .filter(|id| {
+                let page = bundle.read_concept(id).expect("document page");
+                page.ext_bool("doc_redacted") == Some(false)
+            })
+            .count();
+        DocumentPages {
+            pages: ids.len(),
+            passages: backlog.up_to_date + backlog.pending.len(),
+            awaiting: backlog.pending.len(),
+            as_written,
+        }
     }
 
     /// The knowledge bundle root of the fixture.
@@ -368,6 +437,17 @@ impl Drop for DocFixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.home);
     }
+}
+
+/// What a fixture holds of imported documents.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct DocumentPages {
+    pub pages: usize,
+    pub passages: usize,
+    /// Passages without a vector.
+    pub awaiting: usize,
+    /// Pages imported with `--no-redact`.
+    pub as_written: usize,
 }
 
 /// Environment that resolves no embedding backend: a loopback address nothing
@@ -504,6 +584,11 @@ impl FakeServer {
             ("CAIRN_EMBED_BASE_URL", self.base.clone()),
             ("CAIRN_EMBED_BACKEND", "server".to_string()),
         ]
+    }
+
+    /// The model stamp of the vectors this server's embeddings are stored under.
+    pub fn model(&self) -> String {
+        format!("server/{}/bge-m3", self.base.trim_start_matches("http://"))
     }
 
     /// Every input text the server has been asked to embed, in arrival order.

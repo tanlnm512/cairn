@@ -54,13 +54,7 @@ fn import_walks_subfolders_in_any_extension_case() {
         "{}",
         run.stdout
     );
-    let status = fx.status();
-    assert!(status.ok(), "{}", status.report());
-    assert!(
-        status.stdout.contains("Document pages: 4  passages="),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().pages, 4);
 }
 
 #[test]
@@ -132,15 +126,8 @@ fn import_imports_three_hundred_documents_whole() {
         "{}",
         run.stdout
     );
-    let status = fx.status();
-    assert!(status.ok(), "{}", status.report());
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 300  passages=300  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (300, 300, 0));
 }
 
 #[test]
@@ -151,13 +138,7 @@ fn import_creates_one_page_per_document_without_indexed_code() {
     fx.copy_fixture("manual.docx", "sample.docx");
     let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
     assert!(run.ok(), "{}", run.report());
-    let status = fx.status();
-    assert!(status.ok(), "{}", status.report());
-    assert!(
-        status.stdout.contains("Document pages: 3  passages="),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().pages, 3);
     let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/manual"]);
     assert!(show.ok(), "{}", show.report());
     assert!(
@@ -358,12 +339,7 @@ fn import_usage_errors_exit_two() {
     }
     let run = fx.run(&[], &["wiki", "import"]);
     assert!(run.stderr.contains("Usage: cairn"), "{}", run.stderr);
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("Document pages: 1  "),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().pages, 1);
 }
 
 #[test]
@@ -570,12 +546,7 @@ fn import_follows_no_link_loop_and_writes_only_inside_the_bundle() {
         pages += 1;
     }
     assert_eq!(pages, 3, "every page lies inside wiki/documents");
-    let status = fx.status();
-    assert!(
-        status.stdout.contains("Document pages: 3  "),
-        "{}",
-        status.stdout
-    );
+    assert_eq!(fx.document_pages().pages, 3);
 }
 
 fn collect_sizes(
@@ -761,14 +732,8 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
         .map(|file| page_of(&run.stdout, file))
         .collect();
     assert_eq!(created, again, "{}", run.stdout);
-    let status = fx.status();
-    assert!(
-        status
-            .stdout
-            .contains("Document pages: 3  passages=3  awaiting-embedding=0"),
-        "{}",
-        status.stdout
-    );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (3, 3, 0));
     for (id, word) in created.iter().zip(["indexbody", "logbody", "oddbody"]) {
         let answer = fx.search_docs(&[], word, &[]);
         assert!(
@@ -959,15 +924,8 @@ fn import_embeds_every_passage_with_its_vector() {
         "{}",
         run.stdout
     );
-    let status_args = ["wiki", "status", "--knowledge", &fx.knowledge];
-    let run = run_cairn(&fx.home, Some(&fx.ws), &env, &status_args, None);
-    assert!(run.ok(), "{}", run.report());
-    assert!(
-        run.stdout
-            .contains("Document pages: 1  passages=4  awaiting-embedding=0"),
-        "{}",
-        run.stdout
-    );
+    let pages = fx.document_pages_under(&server.model());
+    assert_eq!((pages.pages, pages.passages, pages.awaiting), (1, 4, 0));
     let env = borrowed(&env);
     for (word, place) in [
         ("alphaword", "One"),

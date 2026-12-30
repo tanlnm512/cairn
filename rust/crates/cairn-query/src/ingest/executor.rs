@@ -7,12 +7,10 @@ use rusqlite::Connection;
 use yaml_rust2::Yaml;
 
 use crate::entry_links::update::{Computed, Mode, Obstacle, Unlinked, update};
-use crate::tasks::{
-    DanglingPointer, StagedPointerRow, dangling_manifest_pointers, normalize_relationships,
-};
 use crate::tools_km::{
     self, Bundle, ToolError, check_bundle, extract_file_refs, extract_symbol_refs, file_exists,
-    list_documents, normalize_doc_id, search_knowledge_docs, strip_private_data, symbol_exists,
+    list_documents, normalize_doc_id, normalize_relationships, search_knowledge_docs,
+    strip_private_data, symbol_exists,
 };
 
 use super::adr::{
@@ -20,6 +18,7 @@ use super::adr::{
     rel_entry, staged_slug,
 };
 use super::parse::ys;
+use super::pointers::{DanglingPointer, StagedPointerRow, dangling_manifest_pointers};
 use super::staging::{IngestManifest, ManifestRow, StagedRow};
 
 /// Refs verified against the graph: files before symbols.

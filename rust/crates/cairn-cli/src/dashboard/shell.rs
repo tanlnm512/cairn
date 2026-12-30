@@ -9,7 +9,7 @@ pub const LAUNCH_LABEL: &str = "Launch workspace";
 const NAV_SECTIONS: [(Option<&str>, &[&str]); 5] = [
     (None, &["workspaces"]),
     (Some("Explore"), &["projects", "graph"]),
-    (Some("Knowledge"), &["knowledge", "wiki", "memory", "tasks"]),
+    (Some("Knowledge"), &["knowledge", "wiki", "memory"]),
     (Some("Activity"), &["history", "tokens", "chains"]),
     (
         Some("System"),
@@ -31,8 +31,7 @@ fn nav_label(view_id: &str) -> &'static str {
         "health" => "Health",
         "memory" => "Memory",
         "knowledge" => "Knowledge",
-        "wiki" => "Wiki",
-        "tasks" => "Tasks",
+        "wiki" => "Documents",
         "embeddings" => "Embeddings",
         "database" => "Database",
         "settings" => "Settings",

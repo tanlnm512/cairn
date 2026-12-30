@@ -1,0 +1,113 @@
+[
+  {
+    "setup": "drafts, transcript as an argument",
+    "cases": [
+      {
+        "args": [
+          "memory",
+          "capture",
+          "--session-transcript",
+          "[{\"role\":\"user\",\"content\":\"Which card gets the refund?\"},{\"role\":\"assistant\",\"content\":\"The first one.\"}]",
+          "--session-id",
+          "fixture"
+        ],
+        "exit": 0,
+        "stdout": "Captured 1 draft memories from session fixture; review them with `cairn memory review`.\n",
+        "stderr": ""
+      }
+    ],
+    "files": {
+      "written": [
+        {
+          "path": "memory/pending/capture-recorded-here-<ID>.md",
+          "content": "---\ntype: Pending-decision\ntitle: Capture recorded here\ndescription: Capture recorded here\ntags:\n- decision\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: pending\nmemory_score: 0.435\nmemory_signals:\n  graph_verification: 0.5\n  cross_session_refs: 0.0\n  agent_confidence: 0.8\n  critic_score: 0.5\n  freshness: 1.0\n  reinforcement: 0.0\n  authority: 0.5\nmemory_tier: pending\ntier: asserted\nmemory_type: decision\nsession_origin: fixture\npromotion_history:\n- date: '<TIME>'\n  action: captured\n  score: 0.8\n  tier: pending\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nRefunds go to the first card."
+        }
+      ],
+      "removed": []
+    }
+  },
+  {
+    "setup": "drafts, transcript on standard input",
+    "cases": [
+      {
+        "args": [
+          "memory",
+          "capture",
+          "--session-transcript-stdin",
+          "--session-id",
+          "fixture"
+        ],
+        "exit": 0,
+        "stdout": "Captured 1 draft memories from session fixture; review them with `cairn memory review`.\n",
+        "stderr": ""
+      }
+    ],
+    "files": {
+      "written": [
+        {
+          "path": "memory/pending/capture-recorded-here-<ID>.md",
+          "content": "---\ntype: Pending-decision\ntitle: Capture recorded here\ndescription: Capture recorded here\ntags:\n- decision\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: pending\nmemory_score: 0.435\nmemory_signals:\n  graph_verification: 0.5\n  cross_session_refs: 0.0\n  agent_confidence: 0.8\n  critic_score: 0.5\n  freshness: 1.0\n  reinforcement: 0.0\n  authority: 0.5\nmemory_tier: pending\ntier: asserted\nmemory_type: decision\nsession_origin: fixture\npromotion_history:\n- date: '<TIME>'\n  action: captured\n  score: 0.8\n  tier: pending\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nRefunds go to the first card."
+        }
+      ],
+      "removed": []
+    }
+  },
+  {
+    "setup": "session-end hook, drafts",
+    "cases": [
+      {
+        "args": [
+          "hooks",
+          "run",
+          "session_end"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "Captured 1 draft memories from session fixture; review them with `cairn memory review`.\n"
+      }
+    ],
+    "files": {
+      "written": [
+        {
+          "path": "memory/pending/capture-recorded-here-<ID>.md",
+          "content": "---\ntype: Pending-decision\ntitle: Capture recorded here\ndescription: Capture recorded here\ntags:\n- decision\ngenerated:\n  by: cairn/<VERSION>\n  at: '<TIME>'\nokf_version: '0.2'\nmemory_status: pending\nmemory_score: 0.435\nmemory_signals:\n  graph_verification: 0.5\n  cross_session_refs: 0.0\n  agent_confidence: 0.8\n  critic_score: 0.5\n  freshness: 1.0\n  reinforcement: 0.0\n  authority: 0.5\nmemory_tier: pending\ntier: asserted\nmemory_type: decision\nsession_origin: fixture\npromotion_history:\n- date: '<TIME>'\n  action: captured\n  score: 0.8\n  tier: pending\nmemory_is_latest: true\nmemory_supersedes: []\nmemory_superseded_by: null\nvalid_from: '<TIME>'\n---\n\nRefunds go to the first card."
+        }
+      ],
+      "removed": []
+    }
+  },
+  {
+    "setup": "session-end hook, no transcript",
+    "cases": [
+      {
+        "args": [
+          "hooks",
+          "run",
+          "session_end"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "(no transcript; nothing to capture)\n"
+      }
+    ],
+    "files": {
+      "written": [],
+      "removed": []
+    }
+  },
+  {
+    "setup": "session-end hook, no agent",
+    "cases": [
+      {
+        "args": [
+          "hooks",
+          "run",
+          "session_end"
+        ],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "No agent available; queued memory-extract task <TASK>.\n"
+      }
+    ]
+  }
+]

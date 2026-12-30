@@ -201,6 +201,7 @@ fn plain_search_spans_every_layer_in_hybrid_mode() {
         "{}",
         run.stdout
     );
+    assert!(!run.stdout.contains("wiki/pages/"), "{}", run.stdout);
     for layer in ["[code]", "[docs]", "[memory]"] {
         assert!(
             hits.iter().any(|line| line.contains(layer)),
@@ -346,7 +347,6 @@ fn only_the_listed_options_are_accepted() {
         ],
         &["ledger", "--mode", "hybrid", "--scope", "docs"],
         &["ledger", "--scope", "all"],
-        &["ledger", "--all-stores", "--scope", "code"],
     ];
     for args in valid {
         let run = ws.search(args);

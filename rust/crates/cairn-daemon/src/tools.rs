@@ -22,6 +22,7 @@ use cairn_query::tools_repo as repo;
 use cairn_query::tools_search;
 
 use crate::conn_pool::{ConnLease, ConnPool};
+use crate::removed;
 
 /// Called with the store, bundle and workspace after a flow is confirmed.
 pub type FlowConfirmedHook = fn(&Connection, &km::Bundle, &Path) -> Vec<String>;
@@ -251,12 +252,8 @@ fn arg_bool_or(args: &Value, key: &str, default: bool) -> bool {
 }
 
 fn caller_precision(conn: &Connection, args: &Value) -> Result<nav::Precision, ToolFailure> {
-    let fuzzy = arg_bool_or(args, "fuzzy", false);
     if !arg_bool_or(args, "strict", false) {
-        return Ok(fuzzy.into());
-    }
-    if fuzzy {
-        return Err(ToolFailure("strict and fuzzy cannot be combined".into()));
+        return Ok(nav::Precision::Precise);
     }
     if !cairn_query::graph::strict_ready(conn) {
         return Err(ToolFailure(
@@ -353,7 +350,7 @@ fn build_missing_links(ctx: &ToolCtx) {
 fn writes_entries(ctx: &ToolCtx, name: &str, args: &Value) -> bool {
     let entry_tool = match name {
         "record_memory" | "knowledge_add" | "knowledge_status" => true,
-        "generate_flow" => arg_bool_or(args, "as_workflow", false),
+        "generate_flow" => arg_bool_or(args, "as_workflow", true),
         _ => false,
     };
     entry_tool && !ctx.read_only && ctx.writes_allowed
@@ -538,14 +535,13 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "get_callers",
-            "Direct callers of a symbol (one hop). Use for 'who calls X'; use impact_analysis for the transitive blast radius. Precise by default, then an Inferred section with calls that may reach it through an interface or abstract class; fuzzy is retried only when both are empty, never with strict.",
+            "Direct callers of a symbol (one hop). Use for 'who calls X'; use impact_analysis for the transitive blast radius. Precise by default, then an Inferred section with calls that may reach it through an interface or abstract class; name matches show only when both are empty, never with strict.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names)."),
                 "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
-                "fuzzy": prop_default("fuzzy", "boolean", "Include unresolved name-match candidates.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum rows (1-1000).", serde_json::json!(200)),
                 "compact": prop_default("compact", "boolean", "Group callers under file headers to reduce tokens.", Value::Bool(false)),
-                "strict": prop_default("strict", "boolean", "Leave out callers pinned on name uniqueness alone; not with fuzzy.", Value::Bool(false)),
+                "strict": prop_default("strict", "boolean", "Leave out callers pinned on name uniqueness alone.", Value::Bool(false)),
             }),
             &[],
             true,
@@ -554,11 +550,10 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "get_callees",
-            "Direct callees of a symbol (one hop). Use for 'what does X call'; use trace_flow for the ordered execution of an entry point. Precise by default, fuzzy adds unresolved edges.",
+            "Direct callees of a symbol (one hop). Use for 'what does X call'; use trace_flow for the ordered execution of an entry point. Precise by default; name matches show only when nothing precise is found.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names)."),
                 "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
-                "fuzzy": prop_default("fuzzy", "boolean", "Include unresolved name-match candidates.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum rows (1-1000).", serde_json::json!(200)),
                 "compact": prop_default("compact", "boolean", "Group callees under file headers to reduce tokens.", Value::Bool(false)),
             }),
@@ -569,14 +564,13 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "impact_analysis",
-            "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default; fuzzy adds unresolved edges. An Inferred section names what reaches it only through an interface or abstract class. A Knowledge section lists the documents and decisions linked to the symbol or its file.",
+            "Transitive callers up to depth: the blast radius of changing a symbol. Use for non-leaf symbols (get_callers for one hop) and pair with cross_repo_deps for cross-repo consumers. Precise by default. An Inferred section names what reaches it only through an interface or abstract class. A Knowledge section lists the documents and decisions linked to the symbol or its file.",
             serde_json::json!({
                 "name": prop("name", "string", "Symbol name (or comma-separated names) to analyze blast radius for."),
                 "names": prop_string_array("Batch lookup: symbol names, merged with `name` and de-duplicated."),
                 "depth": prop_default("depth", "integer", "Traversal depth (1-10; the default 3 rides the transitive-closure fast path).", serde_json::json!(3)),
-                "fuzzy": prop_default("fuzzy", "boolean", "Traverse unresolved name-match edges too.", Value::Bool(false)),
                 "limit": prop_default("limit", "integer", "Maximum impacted rows (1-1000).", serde_json::json!(500)),
-                "strict": prop_default("strict", "boolean", "Skip edges pinned on name uniqueness alone; not with fuzzy.", Value::Bool(false)),
+                "strict": prop_default("strict", "boolean", "Skip edges pinned on name uniqueness alone.", Value::Bool(false)),
             }),
             &[],
             true,
@@ -585,11 +579,10 @@ fn catalog_entries() -> Vec<Tool> {
         ),
         text_tool(
             "path",
-            "Trace the shortest structural path between two symbol patterns; fuzzy follows ambiguous hops.",
+            "Trace the shortest structural path between two symbol patterns.",
             serde_json::json!({
                 "from_pattern": prop("from_pattern", "string", "Origin symbol pattern (substring, case-insensitive)."),
                 "to_pattern": prop("to_pattern", "string", "Destination symbol pattern (substring, case-insensitive)."),
-                "fuzzy": prop_default("fuzzy", "boolean", "Follow ambiguous/unresolved hops within a repo.", Value::Bool(false)),
                 "max_depth": prop_default("max_depth", "integer", "Maximum hops (1-10).", serde_json::json!(4)),
                 "limit": prop_default("limit", "integer", "Maximum paths shown (1-1000).", serde_json::json!(50)),
             }),
@@ -723,22 +716,11 @@ fn catalog_entries() -> Vec<Tool> {
             true,
         ),
         text_tool(
-            "get_compass",
-            "Get the compass navigation guide for a module. Returns the OKF compass body.",
-            serde_json::json!({
-                "module": prop("module", "string", "Module name."),
-            }),
-            &["module"],
-            true,
-            false,
-            true,
-        ),
-        text_tool(
             "generate_flow",
-            "Generate a flow compass (and optionally a workflow) from a call-graph trace.",
+            "Write a workflow document from a call-graph trace.",
             serde_json::json!({
                 "entry": prop("entry", "string", "Entry-point symbol name."),
-                "as_workflow": prop_default("as_workflow", "boolean", "Also write a Knowledge-workflow doc.", Value::Bool(false)),
+                "as_workflow": prop_default("as_workflow", "boolean", "A workflow is all this tool writes; false is refused.", Value::Bool(true)),
                 "max_steps": prop_default("max_steps", "integer", "Workflow step cap.", serde_json::json!(20)),
             }),
             &["entry"],
@@ -764,8 +746,7 @@ fn catalog_entries() -> Vec<Tool> {
             serde_json::json!({
                 "query": prop("query", "string", "Symbol name, keywords or a natural-language question; must not be empty."),
                 "mode": prop_enum("mode", "Ranking: hybrid (code by words, documents and memories by words and meaning), semantic (documents and memories by meaning; code is not searched, and semantic is refused with scope=code) or keyword (words only); * wildcards match code names.", &["hybrid", "semantic", "keyword"], "hybrid"),
-                "scope": prop_enum("scope", "Layers searched: code, docs (document passages, knowledge documents, wiki and compass pages), memory, or all.", &["code", "docs", "memory", "all"], "all"),
-                "all_stores": prop_default("all_stores", "boolean", "Search the code of every registered workspace store; true or false, true only with scope=code.", Value::Bool(false)),
+                "scope": prop_enum("scope", "Layers searched: code, docs (imported document passages and knowledge documents), memory, or all.", &["code", "docs", "memory", "all"], "all"),
                 "limit": prop_range("limit", "integer", "Most hits in the whole list, an integer from 1 to 1000.", serde_json::json!(1), serde_json::json!(MAX_LIMIT), serde_json::json!(DEFAULT_LIMIT)),
                 "threshold": prop_range("threshold", "number", "Similarity a docs vector hit must reach, a number from 0.0 to 1.0; no effect for code or in keyword mode.", serde_json::json!(0.0), serde_json::json!(1.0), serde_json::json!(DEFAULT_THRESHOLD)),
                 "cache": prop_default("cache", "boolean", "Answer from an accepted path (record_memory type=path or flow) when one matches the query in hybrid mode over scope=code or all; true or false, false searches afresh.", Value::Bool(true)),
@@ -800,6 +781,9 @@ pub(crate) fn dispatch_output(
     name: &str,
     args: &Value,
 ) -> Result<ToolOutput, ToolFailure> {
+    if let Some(why) = removed::refused(name, args) {
+        return Err(ToolFailure(why));
+    }
     if name == "search" {
         return search_output(ctx, args);
     }
@@ -841,11 +825,10 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
         "get_callers" | "get_callees" => {
             let conn = ctx.read_conn()?;
             let symbols = extract_symbol_names(args, name)?;
-            let fuzzy = arg_bool_or(args, "fuzzy", false);
             let precision = if name == "get_callers" {
                 caller_precision(&conn, args)?
             } else {
-                fuzzy.into()
+                nav::Precision::Precise
             };
             let limit = arg_i64_or(args, "limit", 200);
             let compact = arg_bool_or(args, "compact", false);
@@ -857,8 +840,8 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
                     ("get_callers", true) => {
                         nav::callers_text_compact(&conn, symbol, precision, limit, "")
                     }
-                    (_, false) => nav::callees_text(&conn, symbol, fuzzy, limit, ""),
-                    (_, true) => nav::callees_text_compact(&conn, symbol, fuzzy, limit, ""),
+                    (_, false) => nav::callees_text(&conn, symbol, false, limit, ""),
+                    (_, true) => nav::callees_text_compact(&conn, symbol, false, limit, ""),
                 };
                 result.map_err(|e| ToolFailure(e.to_string()))
             })?;
@@ -901,7 +884,7 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
                     .ok_or_else(|| ToolFailure("path requires a string from_pattern".into()))?,
                 arg_str(args, "to_pattern")
                     .ok_or_else(|| ToolFailure("path requires a string to_pattern".into()))?,
-                arg_bool_or(args, "fuzzy", false),
+                false,
                 arg_i64_or(args, "max_depth", 4),
                 arg_i64_or(args, "limit", 50),
             )
@@ -1109,15 +1092,12 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
                 .ok_or_else(|| ToolFailure("trace_workflow requires a string ref".into()))?,
         )
         .map_err(|e| ToolFailure(e.0)),
-        "get_compass" => km::get_compass(
-            &ctx.bundle(),
-            arg_str(args, "module")
-                .ok_or_else(|| ToolFailure("get_compass requires a string module".into()))?,
-        )
-        .map_err(|e| ToolFailure(e.0)),
         "generate_flow" => {
             if let Some(msg) = ctx.refuse_writes() {
                 return Err(ToolFailure(msg));
+            }
+            if !ctx.read_only && !arg_bool_or(args, "as_workflow", true) {
+                return Err(ToolFailure(removed::WORKFLOW_ONLY.into()));
             }
             let conn = ctx.conn()?;
             km::generate_flow_tool(
@@ -1125,7 +1105,6 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
                 &conn,
                 arg_str(args, "entry")
                     .ok_or_else(|| ToolFailure("generate_flow requires a string entry".into()))?,
-                arg_bool_or(args, "as_workflow", false),
                 arg_i64_or(args, "max_steps", km::DEFAULT_FLOW_STEP_LIMIT as i64) as usize,
                 ctx.read_only,
             )
@@ -1146,10 +1125,6 @@ fn tool_text(ctx: &ToolCtx, name: &str, args: &Value) -> Result<String, ToolFail
 fn search_output(ctx: &ToolCtx, args: &Value) -> Result<ToolOutput, ToolFailure> {
     let failure = |error: unified::SearchError| ToolFailure(error.message().to_string());
     let request = SearchRequest::from_mcp(args).map_err(failure)?;
-    if request.all_stores {
-        let response = unified::run_all_stores(&request).map_err(failure)?;
-        return Ok(search_answer(&response));
-    }
     let consults_cache = request.cache
         && request.mode == unified::Mode::Hybrid
         && request.scope.includes(unified::Layer::Code);

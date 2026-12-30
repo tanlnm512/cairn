@@ -80,10 +80,6 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "a2079b5235f27069e94a5038f095e0c176a3636d88412acc143084713f4387ef",
     ),
     (
-        "pack --json --task parse dispatch --budget 512",
-        "20692dc1d9169917176f5cc275c74eee50c1223cec0171c5723601f8566c7a8a",
-    ),
-    (
         "knowledge list --json",
         "642fe74eb25ca8a76e1f0d0c6c09768da4fdc077878e3fc521238793f7eb4454",
     ),
@@ -100,92 +96,8 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "8d0d9412eaa6a2e6021bdce5410a61424db112edd7d7f2079050e0ce349a87b7",
     ),
     (
-        "compass list",
-        "3b8ae6b15cc359385b7a73620d3e4f4055623953b6c936970770ac7efacce2b5",
-    ),
-    (
-        "task list",
-        "4a3d708d3080472354941188cef9ee2c2883ace1d134044a51503655176d550d",
-    ),
-    (
-        "task list --status pending",
-        "157d10df048f65b614e5f6d1be45944d04b2843412c3f634363a265cc80af89d",
-    ),
-    (
-        "task list --status failed",
-        "c206b47a13acbe073279c8044283c4e752fa0e06acbff7c9e33daef831b0bd6b",
-    ),
-    (
-        "task show golden-catalog",
-        "a10b2e4585886a4d3c31a9edff7c822b5e1e2c8b187ebaa9818d32c90d6ada2c",
-    ),
-    (
-        "task show golden-done",
-        "ceb9ab084cfe3c3c1510625fe39767cd54015ab9f6407ffe6b7e0710e4aa2f6a",
-    ),
-    (
-        "task show no-such-task",
-        "df4524b07bdfbaff3a5d95c0e5074eb2b158425d5d874e0612cc63c2f34a721c",
-    ),
-    (
-        "task claim golden-claim",
-        "136c1244abef038ea2923a3066e421beb63c19c5736954d007c229a7e6375ee3",
-    ),
-    (
-        "task claim golden-claim --as alice",
-        "262247e113a232ab76ae420b5c0275441149a2107e5cb5f05e15173d8359e3b1",
-    ),
-    (
-        "task claim no-such-task",
-        "fbc8dc7eed7f96e37fcb5222e2e3cafe8a388e589ed463a3ed8f71d0f29981e6",
-    ),
-    (
-        r#"task complete golden-complete --result [{"module": "src/cairn/llm", "title": "Task queue"}]"#,
-        "7c67df1777357e2a4162668202c741d598a8d78797f8f348186411bb5c10564c",
-    ),
-    (
-        "task complete golden-revise --result See `no/such/file.py`.",
-        "960a227df7f31bba3e8b3b7b42a9b7b6749756fd1ff4e2c6785279a89eec82fa",
-    ),
-    (
-        "task drop golden-drop",
-        "1c515a98d903f0709fa3e2dd11509290635d04ef8d8dddb157e22ed74e959322",
-    ),
-    (
-        "wiki generate",
-        "5942c93e21763537ef9fdfc3dea55135f8d10612967611a7b0de1aedb4253836",
-    ),
-    (
-        "wiki generate --dry-run",
-        "4a61ba4d3862ada8ceed33cfeff500b6201c6c8cc1438282d5f274c9e5d36795",
-    ),
-    (
-        "wiki generate --llm",
-        "de5cd1e4b99757b54538e948f414993854dfb883f4d0fa8d13540c17338fe1e6",
-    ),
-    (
-        "wiki generate --llm --dry-run",
-        "fa2310d8be8c0e7f6630d00326e7b6afaff51c5df035de791fc0f1c15ca7a20e",
-    ),
-    (
-        "wiki status",
-        "1f46171e0b339b99768fefe6f2b146520ccc63b3b78bff84d5c9d277065aec50",
-    ),
-    (
-        "wiki status --repo cairn",
-        "1f46171e0b339b99768fefe6f2b146520ccc63b3b78bff84d5c9d277065aec50",
-    ),
-    (
-        "wiki retry",
-        "ccc04321c427d6051faca780c37d9e5e86aa6132e4cbb9992a800a199cf04b96",
-    ),
-    (
-        "wiki enrich --all",
-        "3c33a6aa0b03383ffdc87be1ce3f9b6a4772332b3782850769d42e9c84b53357",
-    ),
-    (
         "status",
-        "98bb8184b98b07b9112344fb69e7c9af2166070217c56801906ffafebf7ccee3",
+        "e99baeb336d25ec230d9667d325d4f482b3ca0bedf73e534db8d724faa0a8b2e",
     ),
     (
         "version",
@@ -205,7 +117,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "metrics --tasks",
-        "90fea2f338e7519bf1234d0552907f729114219328bfe420b834bac7378961dd",
+        "3b0f6db837c5a716e803e76fcd5bb1967e112c8fb9e48d6f617cc814facbc462",
     ),
     (
         "sync",
@@ -304,22 +216,6 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "e57fa0f3db90574a45556dd336fc2d2e252f010d97f73f94201124a461281bcb",
     ),
     (
-        "dataflow lookup A",
-        "48d418827478c728311b5f2ec6087ddfa2b70787f957904d2d5a57d28fca6904",
-    ),
-    (
-        "dataflow lookup --json Ae",
-        "8bb949cf7dad87a9c0f5cbd290c4d85f5e1dba607c7d1a32aa12bcc588db3dd4",
-    ),
-    (
-        "dataflow lookup no_such_symbol",
-        "ee6ac1d852190822908bc0efaa53d391428f468ab5a91dc95c177c924eb0768d",
-    ),
-    (
-        "dataflow build --max-symbols 3",
-        "cf4d810b72ea78ac76cd867df0e861a2bacf63fe2ebcfc8a7e7669b30973c0fb",
-    ),
-    (
         "embed --limit 5",
         "641911953c7e8a64f454ec0321ee6835d31c2b5070292b24fe96c37be20290e4",
     ),
@@ -329,7 +225,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "validate-paths",
-        "f5ee16f1ce55f7e2db291097ecc2550f947afd66fbe62c8eb315ac717581b571",
+        "75f6569452d220b860dae689fdf9ae6266c8075c1b9d9b97f0703e2d8a2c3869",
     ),
     (
         "verify compass/golden-capture",
@@ -409,11 +305,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         r#"memory capture --session-transcript [{"role": "user", "content": "learned to run the golden capture"}]"#,
-        "2d8e48f1c46d905eb4d10b463e06f256138cca4f7e04cc1733819aa5ab65bc78",
+        "2886a7d16643b009c785dd6003f23e91342c1183618a2857d10c4888860fba09",
     ),
     (
         "memory capture --session-transcript-stdin",
-        "2d8e48f1c46d905eb4d10b463e06f256138cca4f7e04cc1733819aa5ab65bc78",
+        "2886a7d16643b009c785dd6003f23e91342c1183618a2857d10c4888860fba09",
     ),
     (
         "memory embed",
@@ -428,108 +324,12 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "f48ae677c5c7e3412786e884a698502b4247823b654465a2bcc86824d08f369c",
     ),
     (
-        "compass generate --dry-run src/cairn/graph",
-        "72442c0b6f0d5bd82b195faf38b6c5be29b27e2ac34aaed7f15700ea78a0a603",
-    ),
-    (
-        "compass generate --dry-run cairn/graph",
-        "72442c0b6f0d5bd82b195faf38b6c5be29b27e2ac34aaed7f15700ea78a0a603",
-    ),
-    (
-        "compass generate src/cairn/graph",
-        "6fddf03dcf8449de296f3ecb727fc2c9528e4d1e93781f4df13d79b60d9f96a9",
-    ),
-    (
-        "compass generate --use-llm --dry-run src/cairn/graph",
-        "28c695ab70e21a0ce0373b6f9f4307b52e160d6393a3d14460bb110742208223",
-    ),
-    (
-        "compass generate --use-llm src/cairn/graph",
-        "3ec164501018f57159dbeba1dc762b9998bcdfffd6f6d767d7b2294d6266bf95",
-    ),
-    (
-        "compass gaps",
-        "cd22adf580757c46cdf034ef7ed7b0015f7d1be972dbd634431fb60c0db8787e",
-    ),
-    (
-        "compass flow --dry-run build_pack",
-        "a2385e1fad9d8befb3f2afe6c1403308aaad02aa2259e8ff7e22c6d672bef003",
-    ),
-    (
-        "compass flow build_pack",
-        "32214103a478ae057d6e8ccc4f3a9b6e124d8bcfc652dca044081a124b0062e1",
-    ),
-    (
-        "compass flow --as-workflow --max-steps 5 build_pack",
-        "d1af22b3d8797c9b173181e76840410aed7ee0a47dffd23b9474ae35bcd00a9c",
-    ),
-    (
-        "compass flow main",
-        "20bfedd82aa1511fe619e19fba7acf112c834efbcf7f9be36fbc338273c0ae5f",
-    ),
-    (
-        "compass flow NoSuchSymbol",
-        "54d350db80fcb38c0334b35ab322b9b3ac93b12c87edf37c3cc82bf66947eddf",
-    ),
-    (
-        "compass flow --use-llm --dry-run build_pack",
-        "276319129e811032a2835f2668770a0856364da257925b728ecd61de268ca337",
-    ),
-    (
-        "compass flow --use-llm build_pack",
-        "a1e2cd9391de80d95cdf871997cb7184b2b7d2022dd0373593693d856eefe286",
-    ),
-    (
-        "compass flow-gaps --min-edges 15",
-        "8897739a4feb45f3064147d4f3658234022fd5f767d7b63954409334c6408b14",
-    ),
-    (
-        "compass flow-gaps --generate --dry-run --min-edges 15 --limit 2",
-        "c40c0b6f070d0dfdafedef2acae8361a0d11552b5f0cdf768e956a8b173fe1ce",
-    ),
-    (
-        "compass flow-gaps --generate --limit 1 --min-edges 25",
-        "4a900c7fd6aad4726dd5ff2085c519f48343d563b27fa5352c59fa5301cf4aa9",
-    ),
-    (
         "context src/cairn/paths.py",
-        "a9aa336dbfda451b9bf98ab8d0b170e4f2a80c7b8cabddbd633929cbeb57e27a",
+        "27fb84c59d9626056a553305522a4d2d44566443bd5380204588a43c202bbee9",
     ),
     (
         "context rust/crates/cairn-build/src/builder.rs",
         "c5d5f6a1469e7e0b908b96d75ca89807fd2baf3089d50c96dd1c543794f54a39",
-    ),
-    (
-        "review",
-        "a6dbaaf0af6cf0115f4bea0b74c285e5184ad50b8df512c899c84989039edf4c",
-    ),
-    (
-        "review --gate",
-        "a6dbaaf0af6cf0115f4bea0b74c285e5184ad50b8df512c899c84989039edf4c",
-    ),
-    (
-        "review --base x --pre-submit",
-        "083459c4c18f65474f03fd6530bc946ffa418031c5f974d13611d155d1e95038",
-    ),
-    (
-        "review --base main",
-        "ee32382ab67e8f3c16ed3235674b4c8c836fca92d6bdddf3d1bfbec9f0049c41",
-    ),
-    (
-        "review --base main --format markdown",
-        "fa4c0a74498a4a26a4fa8955e4f7045a9d3d2b3af63c765273a67c1cb9ead029",
-    ),
-    (
-        "review --base origin/main",
-        "e57fa0f3db90574a45556dd336fc2d2e252f010d97f73f94201124a461281bcb",
-    ),
-    (
-        "review --pre-submit",
-        "b0efbbc43054beee753cd10fab49ea0fe2fabdba420e72d0ba74fe2a0222dbf9",
-    ),
-    (
-        "review --pre-submit --gate",
-        "b0efbbc43054beee753cd10fab49ea0fe2fabdba420e72d0ba74fe2a0222dbf9",
     ),
     (
         "hooks install --workspace <STORE_HOME>/hooks-ws",
@@ -544,12 +344,8 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "37c30b3bd58776218d3f94c5fed4505bc612ebef9d72054c175f302efc8a18ca",
     ),
     (
-        "wiki export --dir <STORE_HOME>/export --force",
-        "0aea6b5c21e6f82b7f314a75fdbb7aa93ce8334542ca1aa74479eb600a22b55c",
-    ),
-    (
         "status --knowledge <STORE_HOME>/empty-knowledge",
-        "56c66b37ff5a4b413208854b3bc35b9b77e09ac2b1b19e39f437a67b7e305dce",
+        "39f9a70cb25caf5dd975ac9b5f2af782c405b2388df0a6d90e0ed5a0e5a486c6",
     ),
     (
         "report --db <STORE_HOME>/missing.kg",
@@ -576,18 +372,6 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "9b7a6ac1ed08204039d806193c1d6aef5cce5d93128100a98e9001e608541a38",
     ),
     (
-        "review --capture-event <STORE_HOME>/events/resolved.json",
-        "b1b651fb77e7b63f9b07943753b18d1599f0bcabf9304d0f2c41714eab379944",
-    ),
-    (
-        "review --capture-event <STORE_HOME>/events/open.json",
-        "9c2a311059d2dfceaa78ef31196b1a989155eeb8495d1e70c9edb2c3d2e5ee30",
-    ),
-    (
-        "review --capture-event <STORE_HOME>/events/bad-payload.json",
-        "dd86fff0812e1f2f1338078790528a4d8dcde53282704c120a967153ae66f8a9",
-    ),
-    (
         "config --help",
         "6101db1fb89518b3f7dc6c5179f2f47266060c5a33a3adcde46c0d94981b4797",
     ),
@@ -597,15 +381,15 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "callers --help",
-        "7f0e2321189a3f0a7262e60b216cc56d016602e5652cefa68553e7beb626c041",
+        "d1555c5fbc62bb84d53a340b4134d3bf1f31976e8e134d8a9e475b73e73f49ce",
     ),
     (
         "callees --help",
-        "d6acce6fd52c72f82cf452aee24917b1630a0449b84878c8d228d6ba9c270eb3",
+        "8c26b3b16c040d1a2cd7be439a8e3a200515abf1c5fdf5cf92969a843c86d503",
     ),
     (
         "impact --help",
-        "38c6cd9d2ac49417e15c60eefc44e639a6b65aa5e4be554c187aaaede8f71a4f",
+        "f6db539cdd69873843fe87cf2bbe901dbc338476b83e9226c60c2a7b96c81fed",
     ),
     (
         "deps --help",
@@ -614,18 +398,6 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     (
         "tree --help",
         "78c7632f8216940fe47e066114d8996434be297444430625d15c522beb140e47",
-    ),
-    (
-        "pack --help",
-        "6c6ac8423fe025870c30f0287e0fb43fde401193d6427fed622a677ea8917d42",
-    ),
-    (
-        "compass --help",
-        "e6eaf2765a32d435a8e6798a468dd822626f2e0515b321081a66e1a614fe5bbf",
-    ),
-    (
-        "task --help",
-        "94275effdb13346bbfdfae8fe61ec92705970a728e91afb1558aafd3284ae5cc",
     ),
     (
         "status --help",
@@ -637,7 +409,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "metrics --help",
-        "0832ca306a688efc43d92406de8798bd30f3a63122e37ee89568a6e5453ff57b",
+        "e6950c4c5c81b30858411066c5b049a3547432fbbb8a950bcf7f5b3d08ce7ff0",
     ),
     (
         "sync --help",
@@ -661,11 +433,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "blast --help",
-        "00b3f42edda6c591c960fdd18a7ab547752adfaf7024960177e46117fd90cb60",
-    ),
-    (
-        "dataflow --help",
-        "68b38c8918c28e45bd609d43110e861ee0b0f8c85cb103998152decd8d5879df",
+        "293096db5f90e9c38b2011f4239feb1c089a8b557eb8d57d8812081985727df0",
     ),
     (
         "embed --help",
@@ -689,11 +457,83 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "context --help",
-        "eaab54f8d34ab43be7e64d6a2ad6c5256eefb0bfff57ea9b7e6e469bcdc26a90",
+        "4887e6a5ab4fb0a35892435f34577238d5a50478e3d9356ce4d655aa7968806d",
     ),
     (
-        "review --help",
-        "17c655a78b051eaf6439f3913e822097e7d505b2a58417a6540551578a470d6c",
+        "compass",
+        "208a9ee221476c87f4efc0e24e0429cee8d03f00b419f7c93f9120fccc4463e7",
+    ),
+    (
+        "compass flow",
+        "829a1441c3fb814ba37e7558b29a5f8f5c9923356a21dbe03fe27c1b196c8c0b",
+    ),
+    (
+        "wiki generate --help",
+        "f8ef49101c2d1b6e7a295ba6f963d0d0d83b203123fc355a24271b16cbd7fae3",
+    ),
+    (
+        "wiki status --help",
+        "54306886bb0833760a128f2b5abc968c8e6f607350014f1a600061cbf02c716f",
+    ),
+    (
+        "wiki retry --help",
+        "cbd23df0a80a7c05fdaa7bb07a830561e4846e43b45b71069c5cf5014fe3b1ca",
+    ),
+    (
+        "wiki export",
+        "b2fc11b76d634af6e74a85acc8dfb1f32752f8b2a42768becaa58cef393af26f",
+    ),
+    (
+        "wiki enrich",
+        "30994c5039d07541e10dd9d8ada8474b53c1a5d914af493154be80209e471cd6",
+    ),
+    (
+        "task",
+        "90c705c4af60767da5cd5b593eeab74d80ce24bdb4d3f390e2bebd603f190e15",
+    ),
+    (
+        "dataflow",
+        "74ec9cb4ffcb8e6c76279efb1db59c5fe603c0a6fb0625296eb5c8cef5cf6698",
+    ),
+    (
+        "pack",
+        "02f9c2f7310c321c61dd873f4aa1ea0f4261a5d5eb2f0870508459527993b9bb",
+    ),
+    (
+        "review --pre-submit --help",
+        "872412a501ee32d707f0958a7801c860debb30d811afb74d581c75a1ad6d16c1",
+    ),
+    (
+        "callers --fuzzy",
+        "307d203fa5024ad2c77bb4ed0afedc6cb27b1c9e60c52444d75c4b56f7fa9746",
+    ),
+    (
+        "callees --fuzzy",
+        "307d203fa5024ad2c77bb4ed0afedc6cb27b1c9e60c52444d75c4b56f7fa9746",
+    ),
+    (
+        "impact --fuzzy",
+        "fe20943c79cdb0ce32a59fc9fe06b23b8ed3cd401b38bed1d580858e63ce5d51",
+    ),
+    (
+        "path --fuzzy",
+        "fe20943c79cdb0ce32a59fc9fe06b23b8ed3cd401b38bed1d580858e63ce5d51",
+    ),
+    (
+        "blast --fuzzy",
+        "fe20943c79cdb0ce32a59fc9fe06b23b8ed3cd401b38bed1d580858e63ce5d51",
+    ),
+    (
+        "impact --guard",
+        "804b96a77bd4e888704188ebf54414c9f19206f42776bdd806e2af8db9af4e7f",
+    ),
+    (
+        "impact --threshold",
+        "863a4c86aee1b434fe2b5f558358ffb671918769cb8a96a0caf8a1ffd2e53e40",
+    ),
+    (
+        "skill generate --polish",
+        "87e70063c2bf89c47e653c5bfa040d056f87a0a1ccdd5498fc6ae9d5565a91b2",
     ),
 ];
 
@@ -826,7 +666,7 @@ const REJECTION_TESTS: [(&str, &str); 2] = [
     ),
     (
         "rust/crates/cairn-daemon/tests/search_mcp.rs",
-        "mcp_lists_exactly_nineteen_tools_and_refuses_removed_ones",
+        "mcp_lists_exactly_eighteen_tools_and_refuses_removed_ones",
     ),
 ];
 
@@ -837,12 +677,11 @@ const LEGACY_KEY_MARKERS: [&str; 3] = [
     "legacy `semantic_search`",
 ];
 
-const MCP_TOOL_COUNT: &str = "19";
+const MCP_TOOL_COUNT: &str = "18";
 
-const CLI_OPTIONS: [&str; 14] = [
+const CLI_OPTIONS: [&str; 13] = [
     "--mode",
     "--scope",
-    "--all-stores",
     "--limit",
     "--threshold",
     "--no-cache",
@@ -856,11 +695,10 @@ const CLI_OPTIONS: [&str; 14] = [
     "--knowledge",
 ];
 
-const MCP_PARAMETERS: [&str; 12] = [
+const MCP_PARAMETERS: [&str; 11] = [
     "query",
     "mode",
     "scope",
-    "all_stores",
     "limit",
     "threshold",
     "cache",

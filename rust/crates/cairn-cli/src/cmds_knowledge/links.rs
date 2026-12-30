@@ -15,7 +15,7 @@ use cairn_query::entry_links::suggest::{
     Basis, MAX_ANSWER_BYTES, Member, Pairs, decide, pairs, take_answer,
 };
 use cairn_query::entry_links::update::{Built, Mode, Obstacle, Unlinked, compute, update_store};
-use cairn_query::tasks::{DanglingPointer, StagedPointerRow, dangling_manifest_pointers};
+use cairn_query::ingest::{DanglingPointer, StagedPointerRow, dangling_manifest_pointers};
 use cairn_query::tools_km::{
     Bundle, Concept, LinkReview, Suggestion, configured_embed_model, entry_kind, is_current_entry,
     iso_utc_micros, normalize_doc_id,

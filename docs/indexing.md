@@ -71,7 +71,7 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    Labels written to `edges.resolution`:
    - `exact` — one candidate; `target_id` set.
    - `ambiguous` — several candidates; `target_id` NULL, `target_name` kept
-     for fuzzy queries.
+     for name matches.
    - `unresolved` — no candidates (stdlib/external).
 
    A TypeScript or JavaScript call whose receiver has a known declared type
@@ -116,9 +116,7 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
 
 8. **Derived indexes** — `cairn build --with-closure` materializes
    `transitive_edges` (multi-hop calls at O(1), keyed
-   `(source_id, target_id, distance)`); the precomputed impact
-   index is a separate step, `cairn dataflow build` (capped by
-   `--max-symbols` / `CAIRN_DATAFLOW_MAX_SYMBOLS`, default 2000).
+   `(source_id, target_id, distance)`).
 
 9. **Persist** — a full build always writes into a fresh staged store
    (`<db>.tmp`) and atomically swaps it in under the build lock, carrying
@@ -149,7 +147,7 @@ above.
 |---|---|
 | concrete class | one `exact` link to its method, or to the nearest indexed parent class that has it |
 | interface or abstract class | no exact link; one inferred link per method that an implementation would run |
-| library, built-in or array type | `unresolved`, visible only with `--fuzzy` |
+| library, built-in or array type | `unresolved`, shown only among name matches |
 
 The call is never linked by method name alone. So `this.items.findAll()` in a
 controller leads to the injected service and not to the controller's own
@@ -299,10 +297,12 @@ entry files edited by hand.
 
 ## What agents should know about resolution labels
 
-Precise queries (`get_callers`, `impact_analysis` default) follow only
-`exact` edges — ground truth for blast radius. **Empty precise ≠ unused**:
-retry `fuzzy=true` before concluding a symbol is dead; fuzzy results are a
-candidate list to verify, not truth. Kotlin `operator fun invoke` idioms are
+Precise queries (`get_callers`, `impact_analysis`) follow only `exact`
+edges — ground truth for blast radius. **Empty precise ≠ unused**: when they
+find nothing precise (nor inferred), `get_callers` and `get_callees` show the
+matches by name, marked as such; `impact_analysis` does not, so ask
+`get_callers` before concluding a symbol is dead. Name matches are a candidate
+list to verify, not truth. Kotlin `operator fun invoke` idioms are
 handled (bare and explicit-receiver call shapes retarget correctly).
 
 Rows in an `Inferred` section are neither: the call goes through an interface or

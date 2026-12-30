@@ -16,7 +16,7 @@ fn content_type(path: &str) -> &'static str {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "css" => "text/css; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
         "svg" => "image/svg+xml",
         "json" => "application/json",
         "png" => "image/png",
@@ -65,12 +65,11 @@ mod tests {
                 .iter()
                 .filter(|(n, _)| n.starts_with("templates/"))
                 .count(),
-            39
+            35
         );
         assert!(!static_file("/app.css").unwrap().is_empty());
         assert!(static_file("/htmx.min.js").is_some());
         assert!(static_file("/favicon.svg").is_some());
-        assert!(static_file("/chunks/mermaid.esm.min").is_none());
     }
 
     #[test]

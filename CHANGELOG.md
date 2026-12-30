@@ -13,6 +13,115 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Cairn loses compass guides, generated wiki pages, the task queue, the dataflow
+index, search over all workspaces, fuzzy mode, the context pack and the review
+command. Imported documents, memories, workflows, confirmed flows, terms and the
+code graph keep working.
+
+### Removed
+
+- **Breaking**: the commands, options and MCP names below. A removed command or
+  option prints one line to stderr that says what to use, and exits 2. A removed
+  MCP tool, or a removed parameter with the value `true`, returns an error result
+  with the same advice; `false` or `null` is ignored.
+
+  | Removed | Where | What to use instead |
+  |---|---|---|
+  | `cairn compass` | command; with `generate`, `list`, `validate`, `gaps`, `flow-gaps` | nothing replaces it |
+  | `cairn compass flow` | command | the MCP tool `generate_flow`, or `cairn knowledge workflow add` |
+  | `cairn wiki generate` | command | nothing replaces it |
+  | `cairn wiki status` | command | nothing replaces it |
+  | `cairn wiki retry` | command | nothing replaces it |
+  | `cairn wiki export` | command | nothing replaces it |
+  | `cairn wiki enrich` | command | nothing replaces it |
+  | `cairn task` | command; with `list`, `show`, `claim`, `complete`, `drop` | nothing replaces it |
+  | `cairn dataflow` | command; with `build`, `lookup` | `cairn impact SYMBOL` or `cairn callers SYMBOL` |
+  | `cairn pack` | command | `cairn search`, or the MCP tool `explore` |
+  | `cairn review` | command, in every form | `cairn blast --base REF`, and `cairn memory record` for what a review taught |
+  | `--fuzzy` | `callers`, `callees` | nothing to pass: name matches already show when nothing precise is found |
+  | `--fuzzy` | `impact`, `path`, `blast` | nothing replaces it |
+  | `--all-stores` | `search` | `cairn search` in each workspace |
+  | `--guard` | `impact` | a qualified name, or `--strict` |
+  | `--threshold` | `impact` (`search --threshold` stays) | a qualified name, or `--strict` |
+  | `--polish` | `skill generate` | nothing replaces it |
+  | `--tasks` | `metrics` | nothing replaces it |
+  | `get_compass` | MCP tool | `explore`, or `search` with scope `docs` |
+  | `fuzzy` | MCP `get_callers`, `get_callees` | nothing to pass: name matches already show when nothing precise is found |
+  | `fuzzy` | MCP `impact_analysis`, `path` | nothing replaces it |
+  | `all_stores` | MCP `search` | search each workspace with its own server |
+  | `CAIRN_DATAFLOW_MAX_SYMBOLS` | environment variable | nothing replaces it; it is ignored without a message |
+
+- The dashboard pages `/tasks` and `/wiki/{repo}/{page_id}`, the "Tasks" entry
+  and the "Task queue" card.
+- Generated wiki pages and compass guides in `search`, in the CLI, MCP and the
+  dashboard. No hit has an id that starts with `wiki:`.
+- The dataflow index. A new store has no `dataflow` table, an older store keeps
+  its table, unread, until the next full `cairn index`, and the flags
+  `dataflow_stale` and `dataflow_truncated` are no longer written.
+- The Mermaid library of the dashboard, which only the generated wiki pages used.
+  Mermaid code in a memory or knowledge entry shows as a code block.
+
+### Changed
+
+- **Breaking**: `cairn memory promote` stores the memory as a knowledge document
+  of kind `decision` under `knowledge/decision/`, with its title, body, tags,
+  history, links and other fields, the story and steps of a confirmed flow among
+  them; the memory type becomes a tag and the memory file is gone. `search`
+  finds the document in the scopes `all` and `docs`. Remove it with
+  `cairn knowledge remove`, not with `cairn memory forget`.
+- **Breaking**: `cairn memory capture` queues nothing. Without a usable agent
+  (`CAIRN_LLM_BACKEND` set to `droid`, `opencode` or `claude`), or when the
+  agent fails, it says in one line that extraction was skipped and keeps no
+  transcript.
+- **Breaking**: the MCP tool `generate_flow` only makes a workflow. It writes no
+  compass guide, and `as_workflow=false` returns an error; use `trace_flow` to
+  read the call chain. A call without `as_workflow`, which wrote only a guide
+  before, now replaces an existing workflow `Flow: ENTRY`, edits by hand
+  included, and the answer says so.
+- `cairn context FILE` shows the knowledge linked to the file and its symbols,
+  as `impact` lists it, and then a memory. It prints no compass or wiki text.
+- `cairn impact` prints every result: the collision check, the warning about
+  common names and the dataflow fallback are gone, and `impact --json` always
+  has `impacted`.
+- `cairn skill generate` writes a skill without the "Module Compass" section and
+  without a polish step.
+- `cairn status` has no `compass` row, and the row `wiki N articles` is now
+  `documents N pages`, which counts imported documents only.
+  `cairn metrics --unused` lists no removed tool.
+- `cairn knowledge islands` says `not linked; see `cairn knowledge suggest`` for
+  every island; `task_id` and `task_status` in its JSON are always `null`.
+- `cairn validate-paths` does not check leftover files and `cairn knowledge
+  remove` marks no task file. `cairn validate` still checks every markdown file.
+- The dashboard page `/wiki` is now "Documents" and lists imported documents
+  only.
+- `/editor/file` has no `compass` key. The panel of the VS Code extension is
+  named "cairn memory" and shows memories only; an older extension reads the new
+  answer without an error.
+
+### Upgrade notes
+
+- No migration and no new index is needed. Going back to the version before still
+  works on the same store and knowledge folder; a promoted memory stays a
+  knowledge document.
+- **Leftover files stay.** The upgrade deletes and rewrites nothing in a
+  knowledge folder. Cairn no longer reads for an answer or counts generated
+  compass guides (`compass/`, except `compass/promoted-…`), generated wiki pages
+  (`wiki/pages/`, `_wiki/`, `reports/architecture/`) and task files (`_tasks/`).
+  `cairn validate` still checks their form, and `cairn verify ID` the file it is
+  given. You may delete them by hand. Imported documents (`wiki/documents/`) and
+  promoted memories are not leftovers.
+- **Waiting tasks are not processed.** A waiting `doc-link` task can no longer be
+  completed; `cairn knowledge suggest` lists the unlinked entries again.
+- Memories promoted by an earlier version stay at their id and path and work as
+  before, but `cairn context` no longer shows one whose `resource` is a folder.
+  `search` does not find them.
+- A superseded or expired memory stays marked so when it is promoted: `search`
+  finds the document, and `impact` and `context` do not list it.
+- **Refresh installed agent files** with `cairn install-agents --refresh`. Until
+  then agents still read the old files. An edited file is kept and named.
+- **Breaking**: update scripts and CI jobs that call a removed command or option;
+  they now exit 2. A review job can run `cairn blast --base REF`.
+
 ## [0.29.0] - 2026-12-29
 
 ### Added

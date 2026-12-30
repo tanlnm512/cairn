@@ -7,10 +7,10 @@ use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
 
 use super::bundle::Bundle;
-use super::compass_flow::{
+use super::concept::{Concept, str_of};
+use super::flow_workflow::{
     coverage_resource, flow_name_files, flow_same_file_ids, flow_to_workflow, gather_flow_facts,
 };
-use super::concept::{Concept, str_of};
 use super::knowledge_docs::{
     add_document, delete_doc_vectors, get_document, list_documents, normalize_doc_id,
 };

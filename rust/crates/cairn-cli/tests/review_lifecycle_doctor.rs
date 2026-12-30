@@ -153,13 +153,7 @@ fn metrics_rejects_tool_filter_with_incompatible_sections() {
     let db = empty_store(&root, "store.kg");
     let db_str = db.to_str().expect("utf8");
 
-    for flag in [
-        "--builds",
-        "--quality",
-        "--contention",
-        "--tasks",
-        "--unused",
-    ] {
+    for flag in ["--builds", "--quality", "--contention", "--unused"] {
         let run = run_cairn(
             &root,
             None,

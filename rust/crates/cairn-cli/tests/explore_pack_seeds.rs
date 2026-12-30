@@ -1,4 +1,4 @@
-//! `explore` and `pack` start from the hits of word search, in its order.
+//! `explore` starts from the hits of word search, in its order.
 
 mod common;
 #[path = "../../cairn-daemon/tests/common/mod.rs"]
@@ -16,8 +16,6 @@ use serde_json::{Value, json};
 const EXPLORE_SEEDS: usize = 20;
 /// The starting points the blast radius section names at most.
 const BLAST_SHOWN: usize = 5;
-/// The symbols `pack` starts from at most.
-const PACK_SEEDS: usize = 10;
 
 struct Project {
     fx: Fixture,
@@ -243,119 +241,4 @@ fn explore_starts_from_the_first_word_search_hits() {
         ["remove_expired_drafts", "archive_old_articles"],
         "{reply}"
     );
-}
-
-/// `delete article` matches one function by both words and the module by one; `export report`
-/// matches more symbols than `pack` starts from, and calls among them favour a late hit.
-fn packing_project() -> Project {
-    let project = Project::new("pack-seeds");
-    let sources = [
-        ("article.py", "def render():\n    return 1\n".to_string()),
-        (
-            "service.py",
-            "def delete_article(article_id):\n    return article_id\n".to_string(),
-        ),
-        ("reporting.py", reporting_source()),
-    ];
-    for (name, source) in sources {
-        std::fs::write(project.fx.repo.join(name), source).expect("source");
-    }
-    let workspace = project.fx.ws.to_str().expect("utf8 workspace");
-    project.cairn(&["index", "--workspace", workspace]);
-    project
-}
-
-fn reporting_source() -> String {
-    let mut source = String::from("def report_total():\n    return 0\n");
-    for name in [
-        "export_report",
-        "export_report_header",
-        "export_report_rows_as_text",
-        "export_rows",
-        "export_header",
-        "report_header",
-        "report_rows",
-        "report_footer",
-        "export_footer",
-        "export_summary",
-        "report_summary",
-        "export_index",
-        "report_index",
-    ] {
-        source.push_str(&format!("\n\ndef {name}():\n    return report_total()\n"));
-    }
-    source
-}
-
-/// The text and JSON forms of one pack.
-fn pack(project: &Project, task: &str, budget: usize) -> (String, Value) {
-    let budget = budget.to_string();
-    let knowledge = &project.knowledge;
-    let args = [
-        "pack",
-        "--task",
-        task,
-        "--budget",
-        &budget,
-        "--knowledge",
-        knowledge,
-    ];
-    let text = project.cairn(&args);
-    let answer = project.json(&[&args[..], &["--json"]].concat());
-    (text, answer)
-}
-
-fn seed_names(answer: &Value) -> Vec<String> {
-    let symbols = answer["symbols"].as_array().expect("symbols");
-    let seeds: Vec<Value> = symbols
-        .iter()
-        .filter(|symbol| symbol["is_seed"] == true)
-        .cloned()
-        .collect();
-    strings(&Value::Array(seeds), "qualified_name")
-}
-
-fn assert_usual_format(task: &str, budget: usize, text: &str, answer: &Value) {
-    let header: Vec<&str> = text.lines().take(8).collect();
-    assert_eq!(header[0], "# cairn context pack", "{text}");
-    assert_eq!(header[2], format!("- task: {task}"), "{text}");
-    assert_eq!(header[3], format!("- budget: {budget}"), "{text}");
-    assert_eq!(header[4], "- tokenizer: heuristic (chars/4)", "{text}");
-    let tokens: usize = header[5]
-        .strip_prefix("- tokens: ")
-        .and_then(|count| count.parse().ok())
-        .unwrap_or_else(|| panic!("no token count in {text}"));
-    assert!(tokens <= budget, "{text}");
-    assert!(header[6].starts_with("- kept: symbols="), "{text}");
-    assert!(header[7].starts_with("- dropped: symbols="), "{text}");
-    assert!(text.contains("\n## 1. "), "{text}");
-    let keys: Vec<&String> = answer.as_object().expect("object").keys().collect();
-    assert_eq!(keys, ["task", "budget", "symbols", "items", "dropped"]);
-}
-
-#[test]
-fn pack_starts_from_the_first_ten_word_search_hits() {
-    let project = packing_project();
-    let (ample, small) = (20_000, 250);
-    let many = "export report";
-    let hits = project.word_hits(many, 50);
-    assert!(hits.len() > PACK_SEEDS, "{hits:?}");
-
-    for budget in [ample, small] {
-        let (text, answer) = pack(&project, "delete article", budget);
-        assert_usual_format("delete article", budget, &text, &answer);
-        let symbols = strings(&answer["symbols"], "qualified_name");
-        let position = |name: &str| symbols.iter().position(|symbol| symbol == name);
-        let function = position("delete_article").expect("the function");
-        let module = position("article").expect("the module");
-        assert!(function < module, "{symbols:?}");
-
-        let (text, answer) = pack(&project, many, budget);
-        assert_usual_format(many, budget, &text, &answer);
-        assert_eq!(seed_names(&answer), hits[..PACK_SEEDS], "{answer}");
-        let symbols = strings(&answer["symbols"], "qualified_name");
-        assert_eq!(symbols[..PACK_SEEDS], hits[..PACK_SEEDS], "{answer}");
-    }
-    let (_, answer) = pack(&project, many, small);
-    assert!(answer["dropped"]["symbols"].as_u64() > Some(0), "{answer}");
 }

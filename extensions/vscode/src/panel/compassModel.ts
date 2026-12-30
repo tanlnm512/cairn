@@ -1,16 +1,10 @@
 /**
- * Pure compass/memory panel model: file-endpoint payload parsing,
+ * Pure memory panel model: file-endpoint payload parsing,
  * panel view mapping, HTML rendering, and the latest-wins request runner.
  * No editor API here so the mapping is testable under plain Node.
  */
 import { EDITOR_ENDPOINTS, SERVER_HOST, SERVER_PORT, getJson, type ServerState } from "../server";
 import { aggregateDisplay, isDegraded } from "../statusModel";
-
-export interface CompassExcerpt {
-  found: boolean;
-  title: string;
-  body: string;
-}
 
 export interface MemoryItem {
   id: string;
@@ -23,7 +17,6 @@ export interface MemoryItem {
 export interface FilePanelPayload {
   path: string;
   module: string;
-  compass: CompassExcerpt;
   memories: MemoryItem[];
 }
 
@@ -34,18 +27,6 @@ export type PanelView =
 
 function asText(value: unknown): string {
   return typeof value === "string" ? value : "";
-}
-
-function parseCompass(value: unknown): CompassExcerpt {
-  if (value === null || typeof value !== "object") {
-    return { found: false, title: "", body: "" };
-  }
-  const record = value as Record<string, unknown>;
-  return {
-    found: record.found === true,
-    title: asText(record.title),
-    body: asText(record.body),
-  };
 }
 
 function parseMemories(value: unknown): MemoryItem[] {
@@ -63,19 +44,18 @@ function parseMemories(value: unknown): MemoryItem[] {
 /** Normalizes any response body into the contract shape; never throws. */
 export function parseFilePayload(payload: unknown): FilePanelPayload {
   if (payload === null || typeof payload !== "object") {
-    return { path: "", module: "", compass: { found: false, title: "", body: "" }, memories: [] };
+    return { path: "", module: "", memories: [] };
   }
   const record = payload as Record<string, unknown>;
   return {
     path: asText(record.path),
     module: asText(record.module),
-    compass: parseCompass(record.compass),
     memories: parseMemories(record.memories),
   };
 }
 
 export function hasContent(payload: FilePanelPayload): boolean {
-  return payload.compass.found || payload.memories.length > 0;
+  return payload.memories.length > 0;
 }
 
 /** The aggregate status note while inline data is withheld, else null. */
@@ -117,23 +97,15 @@ function renderBody(view: PanelView): string {
       return `<h1>cairn</h1><p class="note">${escapeHtml(view.note)}</p>`;
     case "empty": {
       const target = view.path ? ` for <code>${escapeHtml(view.path)}</code>` : "";
-      return `<h1>cairn</h1><p class="note">No compass or memory content${target}.</p>`;
+      return `<h1>cairn</h1><p class="note">No memory content${target}.</p>`;
     }
     case "content": {
-      const compassSection = view.payload.compass.found
-        ? `<h2>Compass — ${escapeHtml(view.payload.compass.title)}</h2>` +
-          `<pre>${escapeHtml(view.payload.compass.body)}</pre>`
-        : "";
-      const memorySection = view.payload.memories.length
-        ? `<h2>Memories</h2><ul>${view.payload.memories
-            .map((memory) => {
-              const type = memory.type ? ` <span class="type">[${escapeHtml(memory.type)}]</span>` : "";
-              const body = memory.body ? `<pre>${escapeHtml(memory.body)}</pre>` : "";
-              return `<li><strong>${escapeHtml(memory.title)}</strong>${type}${body}</li>`;
-            })
-            .join("")}</ul>`
-        : "";
-      return `<h1>cairn</h1>${compassSection}${memorySection}`;
+      const items = view.payload.memories.map((memory) => {
+        const type = memory.type ? ` <span class="type">[${escapeHtml(memory.type)}]</span>` : "";
+        const body = memory.body ? `<pre>${escapeHtml(memory.body)}</pre>` : "";
+        return `<li><strong>${escapeHtml(memory.title)}</strong>${type}${body}</li>`;
+      });
+      return `<h1>cairn</h1><h2>Memories</h2><ul>${items.join("")}</ul>`;
     }
   }
 }
