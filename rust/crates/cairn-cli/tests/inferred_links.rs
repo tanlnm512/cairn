@@ -440,7 +440,7 @@ fn an_index_holds_the_same_links_up_to_the_limit_after_index_and_sync() {
     );
     assert_cut(&cairn(&project, &project.db, &["sync"]), &project.db);
     let fresh = format!("{}.fresh", project.db);
-    assert_cut(&cairn(&project, &fresh, &["build"]), &fresh);
+    assert_cut(&cairn(&project, &fresh, &["index"]), &fresh);
     assert!(
         all_inferred(&project.db) == all_inferred(&fresh),
         "sync and a fresh index cut at different links"

@@ -141,8 +141,8 @@ cairn init           # register workspace + build the graph (~4s on cairn itself
 
 To check first what will be indexed, run `cairn census`: it prints a preview and
 creates no index. Already registered? Run `cairn index` for a full rebuild that
-shows each step (`cairn build` gives the same graph), or `cairn update` for
-an incremental git-diff reindex. `cairn install-agents` wires a `post_edit`
+shows each step, or `cairn sync` to re-index only what changed.
+`cairn install-agents` wires a `post_edit`
 agent hook (`cairn hooks run post_edit`) and, for Claude Code, a `pre_search`
 hook that points a symbol or feature-phrase `Grep`/`Glob` at `cairn def` /
 `cairn story` without blocking it, and `cairn hooks install` (or
@@ -299,7 +299,7 @@ precise rows. Limits: [docs/indexing.md](docs/indexing.md#declared-types-routes-
   `cairn knowledge suggest`, and only you accept them
   (`cairn knowledge review`). See
   [the knowledge graph](docs/cli-reference.md#the-knowledge-graph).
-- **Always fresh** — incremental `cairn update` (git-diff-driven), driven
+- **Always fresh** — incremental `cairn sync`, driven
   automatically by the agent and git hooks, and `cairn doctor`'s health
   checks gating CI.
 - **100% local** — one SQLite store under `~/.cairn`; no network calls by
@@ -345,12 +345,12 @@ four parts.
   `cairn-build` + `cairn-parse`; retrieval and knowledge & memory =
   `cairn-query` (crate map in
   [docs/architecture.md](docs/architecture.md)).
-- **Code becomes a labeled graph.** `cairn build`: take the flock build
+- **Code becomes a labeled graph.** `cairn index`: take the flock build
   lock → scan → parse on a rayon pool (15 languages) → insert → resolve
   through tiers 0-4 → derive, all into a staged store installed by atomic
   rename that carries the vectors of documents, knowledge and memories and
   the telemetry across. The transitive closure is opt-in (`--with-closure`);
-  incremental `cairn update` is git-diff driven.
+  `cairn sync` re-indexes only what changed.
 - **Queries are deterministic.** Code is ranked by the words of the query;
   documents and memories by words and, where they have vectors, by meaning,
   fused by RRF. Precise mode follows only `exact` edges. One daemon per
@@ -379,7 +379,7 @@ a clone — the build takes seconds:
 
 ```bash
 git clone https://github.com/tanlnm512/cairn && cd cairn
-cairn build
+cairn index
 cairn def load_pinned_store         # -> rust/crates/xtask/src/parity.rs
 cairn impact load_pinned_store      # -> real transitive callers (non-empty)
 sqlite3 "$(cairn config --db)" \
@@ -397,18 +397,19 @@ channel runs the same binary. The essentials:
 | `cairn connect` | Ensure the MCP daemon is running (starts it on first dial) and print its URL |
 | `cairn dashboard` | Local web console, loopback :8765 (views + Settings) |
 | `cairn census` | Preview what would be indexed and suggest excludes for `cairn.json` |
-| `cairn index` | Full rebuild shown step by step, ending with route and link counts |
-| `cairn build` / `cairn update` | Full build / incremental reindex (`--staging` builds to a temp DB and atomic-swaps) |
+| `cairn index` | Full rebuild shown step by step, ending with route and link counts (`--repo` rebuilds one repository; `--with-closure`) |
+| `cairn sync` | Re-index what changed (`--diff-ref`, `--file`, `--repo`), archive stale memories, refresh flow skills and links |
+| `cairn status` | Graph, document and memory counts (`--details` adds the tables by repository, kind and skip reason) |
 | `cairn def <symbol>` | Find a symbol's definition |
 | `cairn impact <symbol>` | Within-repo blast radius (precise; `--strict` to tighten), then the documents and decisions linked to the symbol or its file |
-| `cairn blast` | Diff-based reverse-dependency radius (`--base <ref>`, text/markdown/mermaid/json, precise; empty radius exits 0, unknown base reports fetch-depth guidance) |
+| `cairn impact --diff` | What your git changes reach (`--base <ref>`, text/markdown/mermaid/json, precise; empty radius exits 0, unknown base reports fetch-depth guidance) |
 | `cairn map` | Deterministic repository orientation: directory clusters, counts, hubs, hotspots, and dropped counts (`--json`; capped with `--max-clusters` / `--max-hubs` / `--max-hotspots`) |
 | `cairn grep <pattern>` | Regex or literal search across indexed files, grouped by enclosing symbol (`-i`, `--fixed`, `--in <prefix>`, `--max-hits`; reports dropped hits/groups) |
 | `cairn search "QUERY"` | Code, documents and memories in one ranked list (see [below](#cairn-search)) |
 | `cairn embed` | Optional: create vectors for documents, knowledge and memories, so they are found by meaning too (code needs none) |
 | `cairn context <file>` | Linked knowledge and memory for a file |
 | `cairn story --file <story.md>` | Map a user story to its flow: entry candidates, numbered steps with `file:line`, Mermaid diagram, found / NOT FOUND / unclear per acceptance criterion (MCP: `trace_flow` with `story`); `--recheck [FLOW]` re-verifies confirmed flows and exits 1 on drift |
-| `cairn memory / knowledge / wiki …` | Memories, knowledge documents and imported document pages (memory: `timeline <symbol>`, `review` for captured drafts; recall is `cairn search --scope memory`) |
+| `cairn memory / knowledge …` | Memories, knowledge documents and imported document pages (`knowledge list`, `show`, `remove`; memory: `timeline <symbol>`, `review` for captured drafts; recall is `cairn search --scope memory`) |
 | `cairn knowledge import <path>` | Import markdown, PDF and DOCX documents (`--dry-run` previews; `--type` stores the markdown files of a folder as knowledge documents); `cairn knowledge import --staged`, without a path, reviews first |
 | `cairn knowledge related <entry>` | What a document or memory is linked to: entries and code |
 | `cairn knowledge suggest` / `review` | Pairs an agent may link, and your decision on its suggestions |
@@ -527,7 +528,7 @@ knobs with their defaults.
 | `CAIRN_READ_ONLY` | open the store read-only, skipping the pre-query freshness refresh (what `cairn serve --read-only` sets for the daemon); affirmative values are `1`/`true`/`yes`/`on` case-insensitively |
 | `CAIRN_NO_REFRESH=1` | skip the freshness refresh before a CLI read; the read answers from the stale graph behind its banner |
 | `CAIRN_REPO_NAMESPACES` | JSON object of `namespace: repo` pairs that overrides the cross-repo namespace map (default: `cairn.json`, then a built-in table); read wherever the map is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools and the knowledge tools |
-| `CAIRN_SCIP_COMMANDS` | any non-empty value lets `index`, `build` and `init` start a SCIP indexer that `cairn.json` asks for: a known one such as `scip-typescript`, or the repo-committed `scip.commands` argv; otherwise existing index files are used and none is started, because an indexer can run code of the repository |
+| `CAIRN_SCIP_COMMANDS` | any non-empty value lets `index` and `init` start a SCIP indexer that `cairn.json` asks for: a known one such as `scip-typescript`, or the repo-committed `scip.commands` argv; otherwise existing index files are used and none is started, because an indexer can run code of the repository |
 | `CAIRN_LLM_BACKEND` | `droid`, `opencode` or `claude`: the agent CLI that `cairn memory capture` drives; with any other value capture says that it skipped extraction |
 | `CAIRN_EMBED_MODEL_STAMP` | overrides the model stamp of new and searched vectors from an embeddings server (default `server/<host>/<model>`) |
 | `HF_HOME` / `FASTEMBED_CACHE_DIR` | cache root for the native bge-m3 model weights (`local-embed` builds); `HF_HOME` wins over `FASTEMBED_CACHE_DIR`, else `<CAIRN_HOME>/fastembed-cache` |
@@ -557,7 +558,7 @@ knobs with their defaults.
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | system shape, storage layout, crate map |
 | [docs/architecture-diagrams.md](docs/architecture-diagrams.md) · [HTML edition](docs/diagrams/architecture.html) | the same architecture as diagrams, at seven zoom levels — Mermaid sources in the first; the second is the architecture text with every figure rendered (open it from a checkout) |
-| [docs/indexing.md](docs/indexing.md) | how `cairn build` / `update` work, resolver tiers |
+| [docs/indexing.md](docs/indexing.md) | how `cairn index` / `sync` work, resolver tiers |
 | [docs/modules/](docs/modules/index.md) | module map: one owning module per engine file, the import rules the drift gate enforces, the debt baseline |
 | [docs/mcp-tools.md](docs/mcp-tools.md) · [docs/cli-reference.md](docs/cli-reference.md) | the two tool surfaces |
 | [docs/deployment.md](docs/deployment.md) | HTTP serving: key policy, networked and container deployment |
@@ -578,8 +579,8 @@ knobs with their defaults.
   nothing precise is found.
 - `This index has no routes or inferred links` → the index was written by an
   older cairn; run `cairn index` once.
-- `cairn update` did nothing on a fresh clone → that's correct (clean tree,
-  no diff); run `cairn build` first.
+- `no graph DB at …` or `store not found at …` → the workspace has no index
+  yet; run `cairn index`.
 - Document or memory hits look like token matches → the hash backend is
   active; point `CAIRN_EMBED_BACKEND` at an embeddings server (see
   [Configuration](#configuration)) and re-run `cairn embed`.

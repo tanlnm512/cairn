@@ -566,7 +566,7 @@ mod tests {
     #[test]
     fn cli_flag_tokens_are_ignored_when_resolving() {
         let cli: CliCommands = [
-            ("main".to_string(), set(&["update", "impact"])),
+            ("main".to_string(), set(&["sync", "impact"])),
             ("term".to_string(), set(&["add"])),
         ]
         .into();

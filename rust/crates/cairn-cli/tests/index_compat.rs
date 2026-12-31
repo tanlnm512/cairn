@@ -1,5 +1,5 @@
 // F1
-//! `build`, `update` and `init` keep the options, exit codes and output layout of the recorded release.
+//! `init` keeps the options, exit codes and output layout of the recorded release.
 
 #![cfg(unix)]
 
@@ -68,7 +68,7 @@ fn layout(text: &str, root: &Path) -> String {
 }
 
 #[test]
-fn build_update_init_keep_options_exit_codes_and_layout() {
+fn init_keeps_options_exit_codes_and_layout() {
     let recording = std::fs::read_to_string(recorded().join("cases.json")).expect("recording");
     let recording: Value = serde_json::from_str(&recording).expect("recording");
     let scratch = Fixture::new("index-compat");
@@ -84,17 +84,16 @@ fn build_update_init_keep_options_exit_codes_and_layout() {
         .map(|(key, value)| (key.as_str(), value.as_str().expect("value")))
         .collect();
 
-    let cases = recording["cases"].as_array().expect("cases");
-    assert!(!cases.is_empty());
+    let cases: Vec<&Value> = recording["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .filter(|case| case["args"][0] == "init")
+        .collect();
+    assert_eq!(cases.len(), 6);
     for case in cases {
         let label = &case["label"];
         let text = |key: &str| case[key].as_str().expect("text");
-        if let Some(append) = case.get("append") {
-            let path = repo.join(append["path"].as_str().expect("path"));
-            let mut source = std::fs::read_to_string(&path).expect("source");
-            source.push_str(append["text"].as_str().expect("text"));
-            std::fs::write(path, source).expect("append");
-        }
         let args: Vec<&str> = case["args"]
             .as_array()
             .expect("args")
@@ -111,9 +110,10 @@ fn build_update_init_keep_options_exit_codes_and_layout() {
             run.report()
         );
         for (stream, shown) in [("stdout", &run.stdout), ("stderr", &run.stderr)] {
+            let expected = text(stream).replace("cairn build", "cairn index");
             assert_eq!(
                 layout(shown, root),
-                layout(text(stream), root),
+                layout(&expected, root),
                 "{label}: {stream}"
             );
         }

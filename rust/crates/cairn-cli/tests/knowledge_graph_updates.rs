@@ -482,8 +482,6 @@ fn every_adding_command_equals_a_rebuild() {
         "wiki/documents/cancel",
         "knowledge/spec/hours-plan",
         "knowledge/spec/workspace-lockers-md-lockers",
-        "knowledge/spec/workspace-packing-md-packing",
-        "wiki/documents/returns",
         "knowledge/workflow/cancel-an-order",
         "knowledge/workflow/flow-cancel-order",
     ];
@@ -557,22 +555,6 @@ fn every_adding_command_equals_a_rebuild() {
     assert_eq!(id, coming[3]);
     knows_older(&id, "reserve_stock");
 
-    let packing = project.input(
-        "packing.md",
-        "# Packing\n\nPacking uses `check_address` before a parcel leaves.\n",
-    );
-    let id = project.adds(
-        &["knowledge", "ingest", "--file", &packing, "--ingest"],
-        "knowledge/",
-    );
-    assert_eq!(id, coming[4]);
-    knows_older(&id, "check_address");
-
-    let returns = project.input("returns.md", "# Returns\n\nCheck with `check_address`.\n");
-    let id = project.adds(&["wiki", "import", &returns], "wiki/");
-    assert_eq!(id, coming[5]);
-    knows_older(&id, "check_address");
-
     let id = project.adds(
         &[
             "knowledge",
@@ -587,7 +569,7 @@ fn every_adding_command_equals_a_rebuild() {
         ],
         "knowledge/",
     );
-    assert_eq!(id, coming[6]);
+    assert_eq!(id, coming[4]);
     knows_older(&id, "cancel_order");
     assert!(!project.linked(&id, "reserve_stock"), "one step so far");
 
@@ -598,7 +580,7 @@ fn every_adding_command_equals_a_rebuild() {
     let before = project.ids();
     Server::start(&project, &[]).call("generate_flow", json!({"entry": "cancel_order"}));
     let id = project.added(&before, "knowledge/", "generate_flow");
-    assert_eq!(id, coming[7]);
+    assert_eq!(id, coming[5]);
     knows_older(&id, "reserve_stock");
 
     let recorded = project.adds(
@@ -712,7 +694,7 @@ fn moves_removals_and_status_changes_equal_a_rebuild() {
         ],
     );
     let page_file = project.input("page.md", "# Page\n\nSee knowledge/spec/keep.\n");
-    let page = project.adds(&["wiki", "import", &page_file], "wiki/");
+    let page = project.adds(&["knowledge", "import", &page_file], "wiki/");
     project.assert_linked(&page, keep);
     let answer = format!("{apart} relates-to {demoted} both are about the same call.\n");
     let taken = project.run_with(&["knowledge", "suggest", "--from", "-"], Some(&answer));
@@ -771,9 +753,9 @@ fn moves_removals_and_status_changes_equal_a_rebuild() {
     project.assert_unnamed(gone);
     project.assert_rebuilt("knowledge remove");
 
-    project.ok(&["wiki", "remove", &page]);
+    project.ok(&["knowledge", "remove", &page]);
     project.assert_unnamed(&page);
-    project.assert_rebuilt("wiki remove");
+    project.assert_rebuilt("knowledge remove of a page");
 
     for (id, status) in [(archived_doc, "archived"), (replaced_doc, "superseded")] {
         project.ok(&["knowledge", "status", id, status]);
@@ -865,19 +847,17 @@ def send_receipt(order):
     let new = "knowledge/spec/new-name";
     let saving = "knowledge/spec/saving";
     let moved = "knowledge/spec/moved";
-    let events: [(&str, &[&[&str]]); 8] = [
+    let events: [(&str, &[&[&str]]); 6] = [
         ("index", &[&["index"]]),
-        ("build", &[&["build"]]),
-        ("build --repo", &[&["build", "--repo", "repo"]]),
+        ("index --repo", &[&["index", "--repo", "repo"]]),
         ("init", &[&["init"]]),
-        ("update", &[&["update"]]),
         (
-            "update --file",
+            "sync --file",
             &[
-                &["update", "--file", "repo/orders.py"],
-                &["update", "--file", "repo/mail.py"],
-                &["update", "--file", "repo/stock.py"],
-                &["update", "--file", "repo/depot.py"],
+                &["sync", "--file", "repo/orders.py"],
+                &["sync", "--file", "repo/mail.py"],
+                &["sync", "--file", "repo/stock.py"],
+                &["sync", "--file", "repo/depot.py"],
             ],
         ),
         ("sync", &[&["sync"]]),
@@ -967,7 +947,7 @@ fn files_changed_by_hand_are_picked_up() {
     let deleted = "knowledge/spec/deleted";
     let added = "knowledge/spec/added";
     let reader = "knowledge/spec/reader";
-    for event in ["index", "build", "update", "sync"] {
+    for event in ["index", "sync"] {
         let project = Project::new(
             &[("orders.py", ORDERS)],
             &[
@@ -1109,10 +1089,17 @@ fn an_unreadable_entry_is_left_out_with_a_warning() {
 
     let packing = project.input("packing.md", "# Packing\n\nPack the order.\n");
     // The command itself fails its document count over a file it cannot parse.
-    let run = project.run(&["knowledge", "ingest", "--file", &packing, "--ingest"]);
+    let run = project.run(&[
+        "knowledge",
+        "import",
+        "--staged",
+        "--file",
+        &packing,
+        "--ingest",
+    ]);
     assert!(run.stdout.contains("Wrote 1 document"), "{}", run.report());
     if !warned_once(&run.stderr) {
-        unwarned.push(format!("ingest: {}", run.report()));
+        unwarned.push(format!("staged import: {}", run.report()));
     }
 
     // A store without link state builds its links before the first answer.
@@ -1215,7 +1202,7 @@ impl Drop for Unlistable {
 fn a_failed_graph_update_loses_nothing() {
     let waits = "knowledge/spec/waits";
     let holder = "knowledge/spec/holder";
-    let renamed = ["step_update", "step_sync", "step_index", "step_build"];
+    let renamed = ["step_sync", "step_index"];
     let project = Project::new(
         &[("orders.py", ORDERS)],
         &[
@@ -1301,15 +1288,13 @@ fn a_failed_graph_update_loses_nothing() {
         );
         assert_eq!(project.symbols_named(name), 1, "{event}: code index lost");
     };
-    code_event("update", renamed[0]);
-    code_event("sync", renamed[1]);
+    code_event("sync", renamed[0]);
     assert_eq!(project.links(), before);
 
-    // A full build replaces the store and its trigger, so the folder lock refuses these two.
+    // A full index replaces the store and its trigger, so the folder lock refuses this one.
     let lock = cairn_store::swap::lock_file(&project.knowledge.join(".okf.lock"), Duration::ZERO)
         .expect("hold the folder lock");
-    code_event("index", renamed[2]);
-    code_event("build", renamed[3]);
+    code_event("index", renamed[1]);
     drop(lock);
 
     let run = project.ok(&["sync"]);
@@ -1492,7 +1477,14 @@ fn accepted_links_survive_a_new_import() {
     let page = project.input("pages/cancel.md", "# Cancel\n\nThe first wording.\n");
     let packing = project.input("packing.md", "# Packing\n\nThe first wording of packing.\n");
     let import: &[&str] = &["knowledge", "import", &page];
-    let ingest: &[&str] = &["knowledge", "ingest", "--file", &packing, "--ingest"];
+    let staged: &[&str] = &[
+        "knowledge",
+        "import",
+        "--staged",
+        "--file",
+        &packing,
+        "--ingest",
+    ];
     let by_title = |body| ["knowledge", "add", "--title", "Refund rule", "--body", body];
     let workflow: &[&str] = &[
         "knowledge",
@@ -1510,7 +1502,7 @@ fn accepted_links_survive_a_new_import() {
         (import, "wiki/", "relates-to", "A later wording."),
         (&added, "knowledge/", "references", "A later wording."),
         (
-            ingest,
+            staged,
             "knowledge/",
             "supersedes",
             "A later wording of packing.",
@@ -1532,7 +1524,7 @@ fn accepted_links_survive_a_new_import() {
     project.input("packing.md", "# Packing\n\nA later wording of packing.\n");
     project.ok(import);
     project.ok(&by_title("A later wording."));
-    project.ok(ingest);
+    project.ok(staged);
     project.ok(&["knowledge", "workflow", "sync", "Cancel an order"]);
     project.ok(&["knowledge", "rebuild"]);
 

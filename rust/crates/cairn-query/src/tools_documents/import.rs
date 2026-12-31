@@ -481,7 +481,7 @@ fn process_file(
                 .to_string();
             Action::Conflict(format!(
                 "page id {derived_id} is already imported from {recorded}; \
-                 remove it first with cairn wiki remove {derived_id}"
+                 remove it first with cairn knowledge remove {derived_id}"
             ))
         }
     } else {

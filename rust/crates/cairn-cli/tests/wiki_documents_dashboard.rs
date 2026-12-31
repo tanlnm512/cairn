@@ -345,7 +345,7 @@ async fn catalog_lists_only_the_imported_documents() {
     assert!(!body.contains("Overview"), "{body}");
     assert!(
         body.contains(
-            "No documents imported yet — import some with <code>cairn wiki import PATH</code>."
+            "No documents imported yet — import some with <code>cairn knowledge import PATH</code>."
         ),
         "{body}"
     );
@@ -487,7 +487,7 @@ async fn catalog_search_says_why_matches_are_keyword_only_or_the_store_is_unavai
         body.contains("Keyword matches only — 1 of 2 passages are not embedded."),
         "{body}"
     );
-    assert!(body.contains("cairn wiki import PATH"), "{body}");
+    assert!(body.contains("cairn knowledge import PATH"), "{body}");
 
     unsafe {
         std::env::set_var("CAIRN_EMBED_BACKEND", "server");
@@ -604,7 +604,7 @@ async fn reading_view_shows_not_found_and_unreadable_pages() {
     assert!(
         body.contains(
             "No imported document exists at this id. Import the file again with \
-             <code>cairn wiki import PATH</code>."
+             <code>cairn knowledge import PATH</code>."
         ),
         "{body}"
     );
@@ -620,7 +620,9 @@ async fn reading_view_shows_not_found_and_unreadable_pages() {
     );
     assert!(body.contains("The page file could not be read ("), "{body}");
     assert!(
-        body.contains("). Import its source file again with <code>cairn wiki import PATH</code>."),
+        body.contains(
+            "). Import its source file again with <code>cairn knowledge import PATH</code>."
+        ),
         "{body}"
     );
 }

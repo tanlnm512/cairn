@@ -30,7 +30,7 @@ don't skip on "I'm sure it's fine."
       skip-quarantining is forbidden.
 
 ## Build verification (for changes touching indexing/embedding)
-- [ ] `cairn build` succeeds against the real workspace.
+- [ ] `cairn index` succeeds against the real workspace.
 - [ ] Spot-check the DB: `sqlite3 <db> "SELECT path FROM files LIMIT 5"` —
       paths are repo-relative (portable), not absolute.
 - [ ] `cairn search --scope code "<words of a symbol name>"` returns that
@@ -49,14 +49,14 @@ If a change is supposed to be refactor/doc-only/comments-only:
 
 ## Concurrency / DB locks
 - [ ] If schema or write-path changed: start `cairn serve`, then run
-      `cairn build` in parallel — must not deadlock or hit "database is locked"
+      `cairn index` in parallel — must not deadlock or hit "database is locked"
       past the busy_timeout.
 - [ ] Read-only MCP daemon (`cairn serve --read-only`) still answers queries
       while a CLI build holds the write lock.
 
 ## Portability (the .kg is shared across machines)
 - [ ] Stored paths are repo-relative: `SELECT COUNT(*) FROM files WHERE path LIKE '/%'`
-      returns 0 after a fresh build.
+      returns 0 after a fresh index.
 - [ ] `resolve_file_path` reconstructs an absolute path that exists on disk
       for a sampled symbol.
 

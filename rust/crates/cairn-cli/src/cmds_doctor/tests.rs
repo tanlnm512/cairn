@@ -206,7 +206,7 @@ fn edge_signals_warns_on_pre_signal_column_edges() {
     assert_eq!(row.status, WARN);
     assert!(row.detail.contains("1 reference edge"), "{}", row.detail);
     let hint = row.hint.as_deref().unwrap_or_default();
-    assert!(hint.contains("cairn build"), "{hint}");
+    assert!(hint.contains("cairn index"), "{hint}");
     let _ = std::fs::remove_dir_all(db_path.parent().expect("parent"));
 }
 

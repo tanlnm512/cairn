@@ -590,7 +590,7 @@ fn git_hooks_render_with_the_marker_and_home_pin() {
     // and never the stale-marking pass.
     let binary = shell_quote(&cairn_for_hooks());
     assert!(
-        hook.contains(&format!("{binary} update --repo \"repo\" --diff-ref")),
+        hook.contains(&format!("{binary} sync --repo \"repo\" --diff-ref")),
         "{hook}"
     );
     assert!(!hook.contains("validate-paths"), "{hook}");
@@ -600,7 +600,7 @@ fn git_hooks_render_with_the_marker_and_home_pin() {
     );
     let checkout = std::fs::read_to_string(repo.join(".git/hooks/post-checkout")).expect("hook");
     assert!(
-        checkout.contains(&format!("{binary} update --repo \"repo\" --diff-ref")),
+        checkout.contains(&format!("{binary} sync --repo \"repo\" --diff-ref")),
         "{checkout}"
     );
     // Reinstall over the cairn-managed hook is allowed; a user hook is not.
@@ -1716,8 +1716,8 @@ fn a_grandchild_holding_the_pipes_cannot_block_the_caller() {
     // The child prints and exits at once; a background descendant keeps
     // its stdout and stderr open well past the grace period.
     let started = std::time::Instant::now();
-    let mut command = std::process::Command::new("sh");
-    command.args(["-c", "echo done; sleep 12 & exit 0"]);
+    let mut command = std::process::Command::new("/bin/sh");
+    command.args(["-c", "echo done; /bin/sleep 12 & exit 0"]);
     let out =
         spawn_with_timeout(&mut command, std::time::Duration::from_secs(30), None).expect("child");
     let elapsed = started.elapsed();

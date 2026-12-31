@@ -1,6 +1,6 @@
 // F4
 //! Document import contract: walking, ids, titles, redaction counts, skip
-//! reasons, exit codes and backend degradation of `cairn wiki import`.
+//! reasons, exit codes and backend degradation of `cairn knowledge import`.
 
 mod common;
 
@@ -19,7 +19,10 @@ fn import_walks_subfolders_in_any_extension_case() {
     fx.copy_fixture("guide.Docx", "sample.docx");
     fx.write("photo.png", b"not a document");
     fx.write("table.csv", b"a,b\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -67,7 +70,10 @@ fn import_skips_hidden_entries_and_symbolic_links_and_accepts_one_file() {
     let outside = fx.write_ws("outside.md", b"# Outside\n\nbody\n");
     #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, fx.docs.join("link.md")).expect("symlink");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     #[cfg(unix)]
     assert!(
@@ -95,7 +101,10 @@ fn import_skips_hidden_entries_and_symbolic_links_and_accepts_one_file() {
         run.stdout
     );
     let single = fx.write_ws("single.md", b"# Single\n\nbody\n");
-    let run = fx.wiki(&[], &["wiki", "import", single.to_str().expect("single")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", single.to_str().expect("single")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -117,7 +126,10 @@ fn import_imports_three_hundred_documents_whole() {
             );
         }
     }
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -136,10 +148,13 @@ fn import_creates_one_page_per_document_without_indexed_code() {
     fx.write("notes.md", NOTE.as_bytes());
     fx.copy_fixture("report.pdf", "gateway.pdf");
     fx.copy_fixture("manual.docx", "sample.docx");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert_eq!(fx.document_pages().pages, 3);
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/manual"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/manual"]);
     assert!(show.ok(), "{}", show.report());
     assert!(
         show.stdout.starts_with("Deployment Guide\n"),
@@ -167,7 +182,10 @@ fn import_reports_redactions_per_file_and_in_total() {
         b"# Secrets\n\n<private>\nplan: topsecretplan\n</private>\n\npassword = \"supersecretvalue12345\"\n\npostgres://admin:hunter2secret@db.example.com/app\n",
     );
     fx.write("clean.md", b"# Clean\n\nnothing here\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -190,7 +208,10 @@ fn import_reports_redactions_per_file_and_in_total() {
         run.stdout
     );
     let clean = fx.docs.join("clean.md");
-    let run = fx.wiki(&[], &["wiki", "import", clean.to_str().expect("clean")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", clean.to_str().expect("clean")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(!run.stdout.contains("Redacted"), "{}", run.stdout);
 }
@@ -201,7 +222,7 @@ fn import_derives_stable_page_ids_from_the_path_under_the_folder() {
     fx.write("My Note.md", b"# My Note\n\nbody\n");
     fx.write("My Sub/Second Note.md", b"# Second Note\n\nbody\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains("page wiki/documents/my-note"),
@@ -215,7 +236,10 @@ fn import_derives_stable_page_ids_from_the_path_under_the_folder() {
         run.stdout
     );
     let single = fx.docs.join("My Note.md");
-    let run = fx.wiki(&[], &["wiki", "import", single.to_str().expect("note")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", single.to_str().expect("note")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -223,7 +247,7 @@ fn import_derives_stable_page_ids_from_the_path_under_the_folder() {
         "{}",
         run.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -246,7 +270,10 @@ fn import_titles_from_first_heading_then_format_title_then_file_name() {
     fx.write("plain-note.md", b"just text, no heading\n");
     fx.copy_fixture("titled.docx", "titled.docx");
     fx.copy_fixture("gateway.pdf", "gateway.pdf");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     for (page_id, title) in [
         ("wiki/documents/heading-note", "First Heading"),
@@ -254,7 +281,7 @@ fn import_titles_from_first_heading_then_format_title_then_file_name() {
         ("wiki/documents/titled", "Gateway Run Book"),
         ("wiki/documents/gateway", "gateway"),
     ] {
-        let show = fx.wiki(&[], &["wiki", "show", page_id]);
+        let show = fx.wiki(&[], &["knowledge", "show", page_id]);
         assert!(show.ok(), "{page_id}: {}", show.report());
         let first = show.stdout.lines().next().expect("title line");
         assert_eq!(first, title, "{page_id}: {}", show.stdout);
@@ -268,7 +295,7 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
     fx.write("pic.png", b"\x89PNG");
     fx.write("broken.pdf", b"%PDF-1.4 garbage");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(run.stdout.contains("created  good.md"), "{}", run.stdout);
     assert!(run.stdout.contains("skipped"), "{}", run.stdout);
@@ -276,7 +303,10 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
     let empty = fx.write_ws("empty-docs/keep-me", b"x");
     let folder = empty.parent().expect("empty folder").to_path_buf();
     std::fs::remove_file(empty).expect("empty the folder");
-    let run = fx.wiki(&[], &["wiki", "import", folder.to_str().expect("folder")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", folder.to_str().expect("folder")],
+    );
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
         run.stderr.contains(&format!(
@@ -288,7 +318,10 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
     );
 
     let missing = fx.ws.join("does-not-exist");
-    let run = fx.wiki(&[], &["wiki", "import", missing.to_str().expect("missing")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", missing.to_str().expect("missing")],
+    );
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
         run.stderr
@@ -302,7 +335,7 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
     let run = fx.run(
         &[],
         &[
-            "wiki",
+            "knowledge",
             "import",
             docs,
             "--db",
@@ -323,21 +356,24 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
 fn import_usage_errors_exit_two() {
     let fx = DocFixture::new("docimp-usage");
     fx.write("note.md", b"# Note\n\nbody\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
-    let cases: Vec<Vec<&str>> = vec![
-        vec!["wiki", "import", "--frobnicate"],
-        vec!["wiki", "import"],
-        vec!["wiki", "show"],
-        vec!["wiki", "remove"],
+    let cases: [(&[&str], &str); 4] = [
+        (&["knowledge", "import", "--frobnicate"], "error:"),
+        (&["knowledge", "import"], "Error: Missing argument 'PATH'."),
+        (&["knowledge", "show"], "error:"),
+        (&["knowledge", "remove"], "error:"),
     ];
-    for args in &cases {
+    for (args, error) in cases {
         let run = fx.run(&[], args);
         assert_eq!(run.code, Some(2), "{}: {}", args.join(" "), run.report());
-        assert!(run.stderr.contains("error:"), "{}", run.stderr);
+        assert!(run.stderr.contains(error), "{}", run.stderr);
         assert!(run.stdout.is_empty(), "{}", run.stdout);
     }
-    let run = fx.run(&[], &["wiki", "import"]);
+    let run = fx.run(&[], &["knowledge", "import"]);
     assert!(run.stderr.contains("Usage: cairn"), "{}", run.stderr);
     assert_eq!(fx.document_pages().pages, 1);
 }
@@ -350,7 +386,10 @@ fn import_skips_invalid_utf8_unsupported_types_and_textless_documents() {
     fx.copy_fixture("blank.pdf", "blank.pdf");
     fx.write("empty.md", b"\n\n   \n");
     fx.write("good.md", b"# Good\n\nbody\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains("skipped  bad.md  not valid UTF-8"),
@@ -390,7 +429,10 @@ fn import_skips_documents_that_cannot_be_converted() {
     fx.write("damaged.pdf", b"%PDF-1.4 garbage");
     fx.write("damaged.docx", b"not a zip at all");
     fx.write("good.md", b"# Good\n\nbody\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -418,7 +460,10 @@ fn import_refuses_files_over_ten_mib_and_imports_exactly_ten() {
     let mib = 10 * 1024 * 1024;
     fx.write("exact.md", &vec![b'a'; mib]);
     fx.write("big.md", &vec![b'a'; mib + 1]);
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -451,7 +496,10 @@ fn import_skips_a_symbolic_link_and_an_unreadable_file_with_their_reasons() {
         perms.set_mode(0o000);
         std::fs::set_permissions(&locked, perms).expect("chmod");
     }
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     #[cfg(unix)]
     {
@@ -486,7 +534,10 @@ fn import_refuses_a_word_document_past_the_decompression_bound() {
     let fx = DocFixture::new("docimp-bomb");
     fx.copy_fixture("bomb.docx", "bomb.docx");
     fx.write("good.md", b"# Good\n\nbody\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -520,7 +571,10 @@ fn import_follows_no_link_loop_and_writes_only_inside_the_bundle() {
     std::os::unix::fs::symlink(&fx.docs, fx.docs.join("loop")).expect("symlink loop");
     let mut before = std::collections::BTreeMap::<String, u64>::new();
     collect_sizes(&fx.docs, &fx.docs, &mut before);
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     #[cfg(unix)]
     assert!(
@@ -598,7 +652,10 @@ fn import_completes_with_an_unreachable_embedding_server() {
     fx.write("n1.md", b"# N1\n\none a\n\n## S\none b\n");
     fx.write("n2.md", b"# N2\n\ntwo a\n");
     let env = no_backend_env();
-    let run = fx.wiki(&env, &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &env,
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -608,7 +665,7 @@ fn import_completes_with_an_unreachable_embedding_server() {
     );
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 3 awaiting embedding -- run `cairn wiki import PATH` again once an embedding backend is available."
+            "Embedded 0 passage(s); 3 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
         ),
         "{}",
         run.stdout
@@ -620,7 +677,7 @@ fn import_honours_the_store_and_bundle_overrides() {
     let fx = DocFixture::new("docimp-overrides");
     fx.write("note.md", b"# Override\n\noverride body\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         fx.knowledge_path().join("wiki/documents/note.md").exists(),
@@ -633,7 +690,7 @@ fn import_honours_the_store_and_bundle_overrides() {
         "{}",
         answer.run.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "show", "wiki/documents/note"]);
+    let run = fx.wiki(&[], &["knowledge", "show", "wiki/documents/note"]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.starts_with("Override\nSource: "),
@@ -646,7 +703,7 @@ fn import_honours_the_store_and_bundle_overrides() {
         stray.is_empty(),
         "the workspace's own store and bundle were created: {stray:?}"
     );
-    let run = fx.wiki(&[], &["wiki", "remove", "wiki/documents/note"]);
+    let run = fx.wiki(&[], &["knowledge", "remove", "wiki/documents/note"]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -679,7 +736,7 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
     fx.write("log.md", b"# Log Doc\n\nlogbody text\n");
     fx.write("++/note.md", b"# Odd Folder\n\noddbody text\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let page_of = |report: &str, file: &str| -> String {
         report
@@ -695,7 +752,7 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
         .map(|file| page_of(&run.stdout, file))
         .collect();
     for id in &created {
-        let run = fx.wiki(&[], &["wiki", "show", id]);
+        let run = fx.wiki(&[], &["knowledge", "show", id]);
         assert!(run.ok(), "{id}: {}", run.report());
     }
     assert_eq!(
@@ -725,7 +782,7 @@ fn import_suffixes_empty_and_reserved_id_segments_so_every_page_is_listed() {
         "{}",
         run.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let again: Vec<String> = ["index.md", "log.md", "++/note.md"]
         .iter()
@@ -753,7 +810,7 @@ fn import_splits_passages_at_headings_only() {
     );
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -801,7 +858,7 @@ fn import_cuts_a_long_passage_into_consecutive_passages() {
     fx.write("long.md", note.as_bytes());
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -840,7 +897,7 @@ fn import_keeps_the_first_two_thousand_passages_and_reports_the_rest() {
     fx.write("cap.md", sections(2050).as_bytes());
     fx.write("full.md", sections(2000).as_bytes());
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -910,7 +967,7 @@ fn import_embeds_every_passage_with_its_vector() {
         ("CAIRN_DB", fx.db.clone()),
         ("CAIRN_KNOWLEDGE", fx.knowledge.clone()),
     ]);
-    let import_args = ["wiki", "import", &note];
+    let import_args = ["knowledge", "import", &note];
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     assert!(
@@ -962,7 +1019,7 @@ fn import_without_a_backend_stores_passages_unembedded_and_says_so() {
     );
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -978,7 +1035,7 @@ fn import_without_a_backend_stores_passages_unembedded_and_says_so() {
     );
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 5 awaiting embedding -- run `cairn wiki import PATH` \
+            "Embedded 0 passage(s); 5 awaiting embedding -- run `cairn knowledge import PATH` \
              again once an embedding backend is available.",
         ),
         "{}",
@@ -989,7 +1046,7 @@ fn import_without_a_backend_stores_passages_unembedded_and_says_so() {
         "Warning: no embedding backend is available; passages are stored without embeddings."
     );
     for id in ["wiki/documents/a", "wiki/documents/b"] {
-        let run = fx.wiki(&[], &["wiki", "show", id]);
+        let run = fx.wiki(&[], &["knowledge", "show", id]);
         assert!(run.ok(), "{}", run.report());
     }
     let answer = fx.search_docs(&no_backend, "backfillword", &[]);
@@ -1008,7 +1065,7 @@ fn import_and_search_continue_past_unreadable_and_unconvertable_files() {
     fx.write("broken.docx", b"definitely not a real docx container");
     fx.write("badutf8.md", &[0xFF, 0xFE, b'a']);
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -1030,7 +1087,7 @@ fn import_and_search_continue_past_unreadable_and_unconvertable_files() {
     fx.write("pair/a.md", b"# A\n\ndamaged word\n");
     fx.write("pair/b.md", b"# B\n\nsurviving word\n");
     let pair = fx.docs.join("pair").to_str().expect("pair").to_string();
-    let run = fx.wiki(&[], &["wiki", "import", &pair]);
+    let run = fx.wiki(&[], &["knowledge", "import", &pair]);
     assert!(run.ok(), "{}", run.report());
     let page = fx.knowledge_path().join("wiki/documents/a.md");
     std::fs::remove_file(&page).expect("remove page");

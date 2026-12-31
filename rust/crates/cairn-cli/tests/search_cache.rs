@@ -64,7 +64,7 @@ impl Ws {
     /// Build the store, then run `cairn embed`.
     fn index(&self) {
         let root = self.root.to_str().expect("utf8 root");
-        self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);
+        self.ok(HASH, &["index", "--workspace", root, "--db", &self.db]);
         self.ok(HASH, &["embed", "--db", &self.db]);
     }
 
@@ -240,7 +240,7 @@ fn over_every_layer_cached_symbols_are_pinned_first() {
     ws.ok(
         HASH,
         &[
-            "wiki",
+            "knowledge",
             "import",
             docs.to_str().expect("utf8 docs"),
             "--db",
@@ -327,7 +327,7 @@ fn keyword_docs_and_memory_never_consult_the_cache() {
     let ws = Ws::new("cache-skip");
     ws.write("repo/mod.py", &functions(CHECKOUT));
     let root = ws.root.to_str().expect("utf8 root").to_string();
-    ws.ok(HASH, &["build", "--workspace", &root]);
+    ws.ok(HASH, &["index", "--workspace", &root]);
     ws.ok(HASH, &["embed"]);
     let config: Value =
         serde_json::from_str(&ws.ok(HASH, &["config", "--json"]).stdout).expect("config json");
@@ -396,7 +396,7 @@ fn a_stale_or_weakly_matching_path_is_not_used() {
     ws.ok(
         HASH,
         &[
-            "update",
+            "sync",
             "--file",
             source.to_str().expect("utf8 source"),
             "--workspace",

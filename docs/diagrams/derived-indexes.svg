@@ -82,8 +82,8 @@
 
       <!-- callout -->
       <g font-family="'Instrument Serif', serif" font-size="14" font-style="italic" fill="#2d3142">
-        <text x="300" y="370">Closure needs the --staging hook or cairn closure;</text>
-        <text x="300" y="388">entry links follow every build and update.</text>
+        <text x="300" y="370">Closure needs --with-closure or cairn closure;</text>
+        <text x="300" y="388">entry links follow every index and sync.</text>
       </g>
 
       </g>

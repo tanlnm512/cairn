@@ -444,14 +444,14 @@ fn graft_of_one_edited_rust_file_matches_full_rebuild() {
 /// sends the pass's writes to the replaced file; the deferral must happen
 /// before the store is ever touched.
 #[test]
-fn incremental_update_never_opens_the_store_before_the_build_lock() {
+fn update_never_opens_the_store_before_the_build_lock() {
     let dir = corpus("open-under-lock");
     let ws = dir.to_str().expect("ws");
     let db = dir.join("store.kg");
 
     let _held = cairn_store::swap::build_lock(&db).expect("hold build lock");
     let err =
-        cairn_build::incremental::incremental_update(ws, db.to_str().expect("db"), None, None)
+        cairn_build::incremental::incremental_update_repos(ws, db.to_str().expect("db"), &[], None)
             .expect_err("update must defer under a held build lock");
     assert!(err.contains("Cannot acquire build lock"), "{err}");
     assert!(

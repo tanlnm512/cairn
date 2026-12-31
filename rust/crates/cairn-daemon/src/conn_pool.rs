@@ -133,7 +133,7 @@ impl ConnPool {
         }
         if !self.db_path.exists() {
             return Err(format!(
-                "workspace store not initialized ({}); run `cairn build`",
+                "workspace store not initialized ({}); run `cairn index`",
                 self.db_path.display()
             ));
         }
@@ -167,7 +167,7 @@ mod tests {
             Err(err) => err,
         };
         assert!(err.contains("not initialized"), "{err}");
-        assert!(err.contains("cairn build"), "{err}");
+        assert!(err.contains("cairn index"), "{err}");
         assert!(
             !db.exists(),
             "the writable flavor must not create the store file"

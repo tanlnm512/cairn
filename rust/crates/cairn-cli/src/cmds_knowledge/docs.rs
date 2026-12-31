@@ -1,11 +1,12 @@
-//! `cairn knowledge` document commands: add, graph reads, export, validate, ingest.
+//! `cairn knowledge` document commands: add, show, list, remove, graph reads, export, validate, ingest.
 
 use super::helpers::{
     add_replaces, cli_err, ensure_knowledge, knowledge_bundle, knowledge_path_arg,
     open_db_existing, open_db_reader, open_db_writable, open_failed, require_db_dir,
     resolve_bundle, resolve_lenient, round3_text, usage_error, yaml_scalar_text,
 };
-use super::import::writable_bundle;
+use super::import::{USAGE, writable_bundle};
+use super::wiki_documents::{print_text, wiki_remove, wiki_show};
 use crate::cli_paths::db_path;
 use crate::concept_source::BundleConcepts;
 use crate::display;
@@ -15,7 +16,7 @@ use crate::store_paths::{conn_store_workspace, resolve_store};
 use crate::targz::io_at;
 use cairn_query::ingest::{self, DanglingPointer};
 use cairn_query::textfmt::{os_error_text, title_bool};
-use cairn_query::tools_km::{self, Bundle, Concept};
+use cairn_query::tools_km::{self, Bundle, Concept, DOCUMENT_PAGES_PREFIX};
 use cairn_query::tools_search::{self, EffectiveBackend};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -84,41 +85,110 @@ pub(super) fn knowledge_add(
     ExitCode::SUCCESS
 }
 
+const PAGE_TYPE: &str = "page";
+
+fn folder_type(concept_id: &str) -> &str {
+    match concept_id.split('/').collect::<Vec<_>>()[..] {
+        [_, folder, _, ..] => folder,
+        _ => "",
+    }
+}
+
+fn document_pages(bundle: &Bundle) -> Vec<Concept> {
+    bundle
+        .list_concepts(Some(DOCUMENT_PAGES_PREFIX))
+        .iter()
+        .filter_map(|id| bundle.read_concept(id).ok())
+        .collect()
+}
+
 pub(super) fn knowledge_list(
     doc_type: Option<&str>,
     status: Option<&str>,
     tag: Option<&str>,
     as_json: bool,
+    db: Option<&str>,
+    knowledge: Option<&str>,
 ) -> ExitCode {
-    let bundle = knowledge_bundle(None, None);
-    let docs = tools_km::list_documents(&bundle, doc_type, status, tag);
+    let bundle = knowledge_bundle(knowledge, db);
+    let pages_only = doc_type == Some(PAGE_TYPE);
+    let docs = if pages_only {
+        Vec::new()
+    } else {
+        tools_km::list_documents(&bundle, doc_type, status, tag)
+    };
+    // A page has no status and no tags, so those filters match none.
+    let wants_pages = status.is_none() && tag.is_none() && (doc_type.is_none() || pages_only);
+    let pages = if wants_pages {
+        document_pages(&bundle)
+    } else {
+        Vec::new()
+    };
+    let id_of = |c: &Concept| tools_km::normalize_doc_id(&bundle, &c.concept_id);
     if as_json {
-        let rows: Vec<Value> = docs
-            .iter()
-            .map(|c| {
-                let concept_id = tools_km::normalize_doc_id(&bundle, &c.concept_id);
-                let parts: Vec<&str> = concept_id.split('/').collect();
-                json!({
-                    "concept_id": concept_id,
-                    "title": c.title,
-                    "doc_type": if parts.len() > 2 { parts[1].to_string() } else { String::new() },
-                    "doc_status": c.ext("doc_status").map(json_compat::yaml_to_value).unwrap_or(Value::Null),
-                })
+        let doc_rows = docs.iter().map(|c| {
+            let concept_id = id_of(c);
+            json!({
+                "concept_id": concept_id,
+                "title": c.title,
+                "doc_type": folder_type(&concept_id),
+                "doc_status": c.ext("doc_status").map(json_compat::yaml_to_value).unwrap_or(Value::Null),
             })
-            .collect();
+        });
+        let page_rows = pages.iter().map(|c| {
+            json!({
+                "concept_id": id_of(c),
+                "title": c.title,
+                "doc_type": PAGE_TYPE,
+                "doc_status": null,
+            })
+        });
+        let rows: Vec<Value> = doc_rows.chain(page_rows).collect();
         println!("{}", json_compat::dumps(&Value::Array(rows)));
         return ExitCode::SUCCESS;
     }
-    if docs.is_empty() {
+    if docs.is_empty() && pages.is_empty() {
         println!("No knowledge documents found.");
         return ExitCode::SUCCESS;
     }
-    for c in &docs {
-        let st = c.ext_str("doc_status").unwrap_or("?");
-        let concept_id = tools_km::normalize_doc_id(&bundle, &c.concept_id);
+    let line = |mark: &str, c: &Concept| {
         let title = c.title.as_deref().unwrap_or("None");
-        println!("  [{st}] {title}  ({concept_id})");
+        println!("  [{mark}] {title}  ({})", id_of(c));
+    };
+    for c in &docs {
+        line(c.ext_str("doc_status").unwrap_or("?"), c);
     }
+    for c in &pages {
+        line(PAGE_TYPE, c);
+    }
+    ExitCode::SUCCESS
+}
+
+pub(super) fn knowledge_show(doc_id: &str, db: Option<&str>, knowledge: Option<&str>) -> ExitCode {
+    if doc_id.starts_with(DOCUMENT_PAGES_PREFIX) {
+        return wiki_show(doc_id, db, knowledge);
+    }
+    let bundle = knowledge_bundle(knowledge, db);
+    let concept = match resolve_or_exit(&bundle, doc_id) {
+        Ok(concept) => concept,
+        Err(code) => return code,
+    };
+    let concept_id = tools_km::normalize_doc_id(&bundle, &concept.concept_id);
+    let doc_type = Some(folder_type(&concept_id)).filter(|t| !t.is_empty());
+    println!("{}", concept.title.as_deref().unwrap_or("None"));
+    println!(
+        "{concept_id} · {} · {}",
+        doc_type.unwrap_or("?"),
+        concept.ext_str("doc_status").unwrap_or("?")
+    );
+    if !concept.tags.is_empty() {
+        println!("Tags: {}", concept.tags.join(", "));
+    }
+    if let Some(resource) = concept.resource.as_deref().filter(|uri| !uri.is_empty()) {
+        println!("Resource: {resource}");
+    }
+    println!();
+    print_text(&concept.body);
     ExitCode::SUCCESS
 }
 
@@ -225,13 +295,6 @@ pub(super) fn knowledge_islands(as_json: bool, db: Option<&str>) -> ExitCode {
 }
 
 fn resolve_or_exit(bundle: &Bundle, doc_id: &str) -> Result<Concept, ExitCode> {
-    if !bundle.root.exists() {
-        return Err(cli_err(&format!(
-            "unknown knowledge document: '{doc_id}'. No knowledge store at {} -- \
-             ingest (`cairn knowledge ingest --ingest`) or add documents first.",
-            bundle.root.display()
-        )));
-    }
     match tools_km::resolve_knowledge_doc(bundle, doc_id) {
         Ok(Some(concept)) => Ok(concept),
         Ok(None) => Err(cli_err(&format!(
@@ -293,8 +356,15 @@ pub(super) fn knowledge_chain(doc_id: &str, as_json: bool, db: Option<&str>) -> 
     ExitCode::SUCCESS
 }
 
-pub(super) fn knowledge_remove(doc_id: &str, db: Option<&str>) -> ExitCode {
-    let bundle = knowledge_bundle(None, db);
+pub(super) fn knowledge_remove(
+    doc_id: &str,
+    db: Option<&str>,
+    knowledge: Option<&str>,
+) -> ExitCode {
+    if doc_id.starts_with(DOCUMENT_PAGES_PREFIX) {
+        return wiki_remove(doc_id, db, knowledge);
+    }
+    let bundle = knowledge_bundle(knowledge, db);
     let db_file = db_path(db);
     if !bundle.root.exists() || !db_dir(&db_file).exists() {
         return cli_err(&format!("Not found: '{doc_id}'."));
@@ -728,7 +798,6 @@ fn rel_field(entry: &Yaml, key: &str) -> String {
 /// into an existing store and report the verification legs.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn knowledge_ingest(
-    usage: &str,
     files: &[String],
     dirs: &[String],
     repos: &[String],
@@ -739,13 +808,13 @@ pub(super) fn knowledge_ingest(
     knowledge: Option<&str>,
 ) -> ExitCode {
     if files.is_empty() && dirs.is_empty() && repos.is_empty() {
-        return usage_error(usage, "--file, --dir, or --repo required.");
+        return usage_error(USAGE, "--file, --dir, or --repo required.");
     }
     for (flag, paths) in [("--file", files), ("--dir", dirs), ("--repo", repos)] {
         for path in paths {
             if !Path::new(path).exists() {
                 return usage_error(
-                    usage,
+                    USAGE,
                     &format!("Invalid value for '{flag}': Path '{path}' does not exist."),
                 );
             }

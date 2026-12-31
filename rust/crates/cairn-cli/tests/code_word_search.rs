@@ -60,7 +60,7 @@ fn cairn(fx: &Fixture, env: &Env, args: &[&str]) -> Run {
 
 fn build(fx: &Fixture, db: &str) {
     let workspace = fx.ws.to_str().expect("utf8 workspace");
-    let run = cairn(fx, &[], &["build", "--workspace", workspace, "--db", db]);
+    let run = cairn(fx, &[], &["index", "--workspace", workspace, "--db", db]);
     assert!(run.ok(), "{}", run.report());
 }
 

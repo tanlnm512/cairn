@@ -139,7 +139,7 @@ fn passage_results(bundle: &Bundle, db: Option<&str>, query: &str) -> (Value, St
     } else if outcome.awaiting > 0 {
         format!(
             "{AWAITING_NOTE_PREFIX}{} of {} passages are not embedded. Run \
-             `cairn wiki import PATH` again with an embedding backend available to search by \
+             `cairn knowledge import PATH` again with an embedding backend available to search by \
              meaning.",
             outcome.awaiting, outcome.passages_total
         )
@@ -152,7 +152,7 @@ fn passage_results(bundle: &Bundle, db: Option<&str>, query: &str) -> (Value, St
 fn unavailable_sentence(err: &StoreOpenError) -> String {
     match err {
         StoreOpenError::Missing(_) => "Document search is unavailable: this workspace has no \
-             store database yet. Import documents with `cairn wiki import PATH`."
+             store database yet. Import documents with `cairn knowledge import PATH`."
             .to_string(),
         StoreOpenError::Unreadable { reason, .. } => {
             format!(
@@ -184,7 +184,7 @@ pub(super) async fn document_page(
                 StatusCode::NOT_FOUND,
                 "Document not found",
                 "No imported document exists at this id. Import the file again with \
-                 <code>cairn wiki import PATH</code>.",
+                 <code>cairn knowledge import PATH</code>.",
                 "/wiki",
                 "Back to the documents",
             );
@@ -233,7 +233,7 @@ fn unreadable_page(reason: &str) -> Response {
         "This document page cannot be read",
         &format!(
             "The page file could not be read ({}). Import its source file again with \
-             <code>cairn wiki import PATH</code>.",
+             <code>cairn knowledge import PATH</code>.",
             html_escape(reason, false)
         ),
         "/wiki",

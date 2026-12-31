@@ -46,7 +46,7 @@ pub(super) fn check_schema(conn: &Connection) -> CheckResult {
             "schema",
             FAIL,
             "not a cairn store: missing schema_meta table",
-            Some("pass a cairn .kg store or run `cairn build` to initialize one".to_string()),
+            Some("pass a cairn .kg store or run `cairn index` to initialize one".to_string()),
         );
     }
     let missing: Vec<&str> = ["repos", "files", "symbols", "edges"]
@@ -61,7 +61,7 @@ pub(super) fn check_schema(conn: &Connection) -> CheckResult {
                 "incomplete cairn schema: missing table(s) {}",
                 missing.join(", ")
             ),
-            Some("run `cairn build` to rebuild the store".to_string()),
+            Some("run `cairn index` to rebuild the store".to_string()),
         );
     }
     result("schema", PASS, "integrity ok", None)
@@ -228,11 +228,11 @@ pub(super) fn check_freshness(conn: &Connection, telemetry_off: bool) -> CheckRe
     if !interrupted.is_empty() {
         status = WARN;
         parts.push(format!(
-            "interrupted rebuild of {} (marker from a crashed `cairn build --repo`)",
+            "interrupted rebuild of {} (marker from a crashed `cairn index --repo`)",
             interrupted.join(", ")
         ));
         hint = Some(format!(
-            "re-run `cairn build --repo {}` to rebuild the partial repo",
+            "re-run `cairn index --repo {}` to rebuild the partial repo",
             interrupted[0]
         ));
     }
@@ -337,7 +337,7 @@ pub(super) fn check_parse_errors(conn: &Connection) -> CheckResult {
 
 const EDGE_SIGNAL_COLUMNS: [&str; 3] = ["ref_name", "receiver_type", "call_arity"];
 const EDGE_SIGNALS_HINT: &str =
-    "run `cairn build` to rebuild the store and populate the edge signals";
+    "run `cairn index` to rebuild the store and populate the edge signals";
 
 // contains/imports edges are structural (never resolved); scip-authored rows
 // and language-server-upgraded exact edges legitimately carry no ref_name.

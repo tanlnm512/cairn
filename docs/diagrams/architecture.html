@@ -181,8 +181,8 @@
 <h2>Runtime model</h2>
 <ul>
 <li>One daemon process serves one workspace's store over loopback, and every client of that workspace shares it; <code>cairn connect</code> starts it on first dial and reuses a healthy one via <code>/healthz</code>, refusing to reuse a daemon whose <code>/healthz</code> <code>store_id</code> identifies a different store. Tool calls lease pooled, park-and-reuse SQLite connections keyed by store identity — read-only for reads, writable for the write tools — so a read-only daemon (<code>--read-only</code>) cannot land writes.</li>
-<li>One writer at a time: builds, incremental writers and <code>sync</code> repair take the <code>build_lock</code> (flock, non-blocking); a full build writes to a fresh <code>&lt;db&gt;.tmp</code> and atomically swaps it in under that lock (<code>--staging</code> adds the before-swap hook: empty-build refusal, closure, checkpoint), carrying the telemetry tables and the vectors of documents, knowledge and memories across; code vectors of an older index are not carried.</li>
-<li>Freshness: CLI read commands refresh drifted files before answering and defer with a stale-graph banner while a build holds the lock; <code>cairn update</code> (git-diff driven, also run by the git and agent hooks) is the incremental path. The banner names the files left unrefreshed, and the next read retries the repair.</li>
+<li>One writer at a time: builds, incremental writers and <code>sync</code> repair take the <code>build_lock</code> (flock, non-blocking); a full build writes to a fresh <code>&lt;db&gt;.tmp</code> and atomically swaps it in under that lock (<code>cairn index --with-closure</code> builds the closure into that staging store first), carrying the telemetry tables and the vectors of documents, knowledge and memories across; code vectors of an older index are not carried.</li>
+<li>Freshness: CLI read commands refresh drifted files before answering and defer with a stale-graph banner while a build holds the lock; <code>cairn sync</code> (also run by the git and agent hooks) is the incremental path. The banner names the files left unrefreshed, and the next read retries the repair.</li>
 <li>Links of entries are updated after the command or tool that changed entries or code, once its own locks are released: the update takes the knowledge folder's lock and then one SQLite write transaction, not the build lock. A failed update is a warning and never loses the entry or the code index.</li>
 <li>Telemetry is local and best-effort (<code>tool_metrics</code>, <code>events</code>); <code>CAIRN_TELEMETRY=off</code> disables it. Nothing leaves the machine.</li>
 </ul>
@@ -828,11 +828,11 @@
 <section class="diagram" id="build-pipeline" aria-labelledby="build-pipeline-heading">
   <p class="eyebrow">Data in · build</p>
   <h2 id="build-pipeline-heading">A full build, lock to swap</h2>
-  <p class="purpose">the ordered stages of cairn build, ending in an atomic swap.</p>
+  <p class="purpose">the ordered stages of cairn index, ending in an atomic swap.</p>
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="build-pipeline-title build-pipeline-desc" id="build-pipeline-root">
         <title id="build-pipeline-title">A full build, lock to swap</title>
-        <desc id="build-pipeline-desc">The nine ordered stages of a cairn build: lock, scan, stage, register, parse, insert, resolve, derive (import edges, SCIP links, then inferred links), then an atomic swap that carries telemetry and the vectors of documents, knowledge and memories into the live store.</desc>
+        <desc id="build-pipeline-desc">The nine ordered stages of cairn index: lock, scan, stage, register, parse, insert, resolve, derive (import edges, SCIP links, then inferred links), then an atomic swap that carries telemetry and the vectors of documents, knowledge and memories into the live store.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #build-pipeline-root { --color-paper:   #f5f5f5;   
@@ -1242,7 +1242,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="06-incremental-freshness-title 06-incremental-freshness-desc" id="incremental-freshness-root">
         <title id="06-incremental-freshness-title">Keeping the graph fresh</title>
-        <desc id="06-incremental-freshness-desc">Pull-style freshness for the cairn graph: triggers open the store under the build lock, changed files are grafted and re-resolved, inferred links are recomputed for the whole store, staleness flags follow, and memory decays on cairn update.</desc>
+        <desc id="06-incremental-freshness-desc">Pull-style freshness for the cairn graph: triggers open the store under the build lock, changed files are grafted and re-resolved, inferred links are recomputed for the whole store, staleness flags follow, and memory decays on cairn sync.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #incremental-freshness-root { --color-paper:   #f5f5f5;   
@@ -1283,7 +1283,7 @@
         <rect x="380" y="134" width="36" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="398" y="143" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">INPUT</text>
         <text x="462" y="168" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Triggers</text>
-        <text x="462" y="188" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">update · hooks · read probe</text>
+        <text x="462" y="188" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">sync · hooks · read probe</text>
 
         <rect x="600" y="128" width="128" height="80" rx="6" fill="#f5f5f5"/>
         <rect x="600" y="128" width="128" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
@@ -1330,7 +1330,7 @@
         <rect x="784" y="294" width="48" height="12" rx="2" fill="none" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="808" y="303" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em" fill-opacity="0.80">OPTIONAL</text>
         <text x="848" y="326" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Memory decay pass</text>
-        <text x="848" y="348" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cairn update only</text>
+        <text x="848" y="348" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cairn sync, not --file</text>
 
         <!-- callout: near TRIG -->
         <text x="40" y="60" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">The read probe skips the walk</text>
@@ -1556,7 +1556,7 @@
 <section class="diagram" id="derived-indexes" aria-labelledby="derived-indexes-heading">
   <p class="eyebrow">Data in · derived indexes</p>
   <h2 id="derived-indexes-heading">Derived indexes — closure, entry links</h2>
-  <p class="purpose">the closure is not produced by a plain build; entry links follow every build and update.</p>
+  <p class="purpose">the closure is not produced by a plain build; entry links follow every index and sync.</p>
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="derived-indexes-title derived-indexes-desc" id="derived-indexes-root">
       <title id="derived-indexes-title">Derived indexes — closure, entry links</title>
@@ -1641,8 +1641,8 @@
 
       <!-- callout -->
       <g font-family="'Instrument Serif', serif" font-size="14" font-style="italic" fill="#2d3142">
-        <text x="300" y="370">Closure needs the --staging hook or cairn closure;</text>
-        <text x="300" y="388">entry links follow every build and update.</text>
+        <text x="300" y="370">Closure needs --with-closure or cairn closure;</text>
+        <text x="300" y="388">entry links follow every index and sync.</text>
       </g>
 
       </g>
@@ -2342,7 +2342,7 @@
         <!-- ============ MESSAGES (time top to bottom) ============ -->
         <!-- 1 build lock -->
         <line x1="116" y1="168" x2="476" y2="168" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#staged-swap-arrow)"/>
-        <!-- 2 build_graph_with -->
+        <!-- 2 build_graph_observed -->
         <line x1="116" y1="204" x2="292" y2="204" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#staged-swap-arrow)"/>
         <!-- 3 scan, parse, insert, resolve, derive -->
         <line x1="300" y1="240" x2="660" y2="240" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#staged-swap-arrow)"/>
@@ -2383,12 +2383,12 @@
         <text x="664" y="409" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ATOMIC RENAME</text>
 
         <!-- ============ ACTOR BOXES ============ -->
-        <!-- cairn build (input) -->
+        <!-- cairn index (input) -->
         <rect x="56" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
         <rect x="56" y="64" width="112" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
         <rect x="64" y="70" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8" stroke-opacity="0.40"/>
         <text x="78" y="79" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
-        <text x="112" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn build</text>
+        <text x="112" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cairn index</text>
 
         <!-- cairn-build (backend) -->
         <rect x="240" y="64" width="112" height="64" rx="6" fill="#f5f5f5"/>
@@ -4019,7 +4019,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="agent-wiring-title agent-wiring-desc" id="agent-wiring-root">
         <title id="agent-wiring-title">How coding agents get wired to cairn</title>
-        <desc id="agent-wiring-desc">Architecture map of agent integration: the cairn install-agents command fills one shared .agents/ hub, which writes an MCP registration into Claude Code, Cursor, Droid, ZCode, omp, agy, OpenCode and Kilo but never into Claude Desktop; a verification step re-reads each config and probes /healthz before git hooks run cairn update.</desc>
+        <desc id="agent-wiring-desc">Architecture map of agent integration: the cairn install-agents command fills one shared .agents/ hub, which writes an MCP registration into Claude Code, Cursor, Droid, ZCode, omp, agy, OpenCode and Kilo but never into Claude Desktop; a verification step re-reads each config and probes /healthz before git hooks run cairn sync.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #agent-wiring-root { --color-paper:   #f5f5f5;   
@@ -4060,7 +4060,7 @@
 
         <!-- arrow label -->
         <rect x="390" y="424" width="76" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="428" y="433" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CAIRN UPDATE</text>
+        <text x="428" y="433" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CAIRN SYNC</text>
 
         <!-- nodes -->
         <!-- RUN · input -->
@@ -4745,7 +4745,7 @@
   <div class="diagram-container">
 <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="bundle-writers-title bundle-writers-desc" id="bundle-writers-root">
         <title id="bundle-writers-title">Two more paths that write to the bundle</title>
-        <desc id="bundle-writers-desc">Two bundle-writing commands side by side: cairn skill generate resolves, ranks and drafts a skill that must pass the pre-write critic gate before it is written; cairn knowledge ingest parses, classifies, stages into an outbox, executes the approved manifest, and links the entries.</desc>
+        <desc id="bundle-writers-desc">Two bundle-writing commands side by side: cairn skill generate resolves, ranks and drafts a skill that must pass the pre-write critic gate before it is written; cairn knowledge import --staged parses, classifies, stages into an outbox, executes the approved manifest, and links the entries.</desc>
         <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #bundle-writers-root { --color-paper:   #f5f5f5;
@@ -4774,8 +4774,8 @@
         <text x="442" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">SKILL GENERATE · skillgen.rs</text>
 
         <rect x="688" y="48" width="240" height="472" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
-        <rect x="700" y="52" width="176" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE INGEST · ingest/</text>
+        <rect x="692" y="52" width="192" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="788" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KNOWLEDGE IMPORT --STAGED · ingest/</text>
 
         <!-- ============ ARROWS (before nodes) ============ -->
         <!-- skill zone -->

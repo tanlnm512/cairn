@@ -122,7 +122,7 @@ fn index_code(fx: &DocFixture) {
     fx.write_ws("repo/.git/HEAD", b"ref: refs/heads/main\n");
     fx.write_ws("repo/mod.py", b"def settle():\n    return 1\n");
     let ws = fx.ws.to_str().expect("utf8");
-    ok(cairn(fx, &["build", "--workspace", ws, "--db", &fx.db]));
+    ok(cairn(fx, &["index", "--workspace", ws, "--db", &fx.db]));
 }
 
 fn entry_file(fx: &DocFixture, id: &str) -> String {
@@ -885,7 +885,7 @@ fn a_dropped_pair_never_comes_back() {
     ok(cairn(&fx, &["sync", "--db", &fx.db]));
     never(&one, "an edit");
     index_code(&fx);
-    never(&one, "a full build");
+    never(&one, "a full index");
     std::fs::remove_file(&fx.db).expect("delete the store");
     index_code(&fx);
     never(&one, "a new store");
@@ -1324,7 +1324,7 @@ fn waiting_link_tasks_stay_and_their_entries_are_suggested_again() {
     let docs = docs.to_str().expect("utf8");
     ok(cairn(
         &fx,
-        &["knowledge", "ingest", "--dir", docs, "--ingest"],
+        &["knowledge", "import", "--staged", "--dir", docs, "--ingest"],
     ));
     assert_eq!(link_tasks(&fx), 3);
     let text = ok(cairn(&fx, &["knowledge", "islands", "--db", &fx.db])).stdout;

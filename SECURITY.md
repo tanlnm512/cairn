@@ -51,9 +51,9 @@ code** via tree-sitter. The following are in scope:
   unsafe or foreign `CAIRN_HOME` — a symlink, a filesystem root, `$HOME`,
   or a directory holding unrecognized entries — before removing anything.
 - Hook execution: the cairn git hooks (post-commit, post-checkout) run
-  `cairn update` over the committed or checked-out range only, and no
+  `cairn sync` over the committed or checked-out range only, and no
   stale-marking runs from a hook. The agent-hook runner sets
-  `CAIRN_HOOK_CHILD=1` on the update it spawns, so a `hooks run` inside a
+  `CAIRN_HOOK_CHILD=1` on the sync it spawns, so a `hooks run` inside a
   hook-spawned process tree is a no-op and agent hooks cannot recurse.
 - Path traversal or arbitrary file read/write outside the indexed workspace.
 - Injection via `.knowledge/` markdown or graph data being rendered/executed

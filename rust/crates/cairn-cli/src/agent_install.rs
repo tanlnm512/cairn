@@ -28,7 +28,9 @@ pub use drift::{
     AgentInstall, REFRESH_ALL, REFRESH_WORKSPACE, agent_installs, describe, outdated, refresh_hint,
     session_notice,
 };
-pub use flow_skills::{FlowSkillSync, flow_skill_hook, stale_flow_skills, sync_flow_skills};
+pub use flow_skills::{
+    FlowSkillSync, flow_skill_hook, refresh_flow_skills, stale_flow_skills, sync_flow_skills,
+};
 pub(crate) use fs_merge::copy_to_backup;
 pub use fs_merge::{agents_hub_dir, already_installed};
 pub use git_hooks::{

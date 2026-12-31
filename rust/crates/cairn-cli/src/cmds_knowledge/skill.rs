@@ -110,7 +110,7 @@ pub(super) fn skill_generate(
             .unwrap_or(false);
         if !known {
             return cli_err(&format!(
-                "--repo '{repo}' is not a repo in this store; run `cairn build` or omit --repo."
+                "--repo '{repo}' is not a repo in this store; run `cairn index` or omit --repo."
             ));
         }
     }

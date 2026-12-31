@@ -32,7 +32,7 @@ scripts/settle.py:5  module settle  (repo)  [contains exact]
 
 /// Commands that do not depend on routes or inferred links, with their usual exit code.
 const OTHER_COMMANDS: [(&[&str], i32); 15] = [
-    (&["stats"], 0),
+    (&["status", "--details"], 0),
     (&["def", "pay"], 0),
     (&["callees", "createPayment"], 0),
     (&["path", "--from", "createPayment", "--to", "pay"], 0),

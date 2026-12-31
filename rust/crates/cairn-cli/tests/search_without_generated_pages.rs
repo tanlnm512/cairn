@@ -72,7 +72,7 @@ fn project() -> DocFixture {
     let workspace = fx.ws.to_str().expect("utf8 workspace");
     ok(&fx, &["index", "--workspace", workspace, "--db", &fx.db]);
     let docs = fx.docs.to_str().expect("utf8 docs");
-    ok(&fx, &["wiki", "import", docs, "--db", &fx.db]);
+    ok(&fx, &["knowledge", "import", docs, "--db", &fx.db]);
     ok(&fx, &["knowledge", "embed", "--db", &fx.db]);
     ok(&fx, &["memory", "embed", "--db", &fx.db]);
     fx

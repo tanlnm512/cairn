@@ -5,6 +5,8 @@ use cairn_query::tools_repo::{
 };
 use clap::Subcommand;
 
+use crate::cmds_lifecycle::SyncArgs;
+
 const DEFAULT_PATH_LIMIT: i64 = 50;
 
 #[derive(Subcommand)]
@@ -17,17 +19,14 @@ pub enum CoreCommand {
     Index(IndexArgs),
     /// Preview what an index would cover and suggest excludes; creates no index.
     Census(CensusArgs),
-    /// Build (or rebuild) the code graph.
-    Build(BuildArgs),
     /// Import a SCIP index into an already-built graph as an edges-only overlay.
     #[command(name = "import-scip")]
     ImportScip(ImportScipArgs),
-    /// Show graph statistics.
-    Stats(StatsArgs),
     /// Checkpoint the graph DB's WAL into the main file (TRUNCATE).
     Checkpoint(CheckpointArgs),
-    /// Incremental graph update from git diff (or a single changed file).
-    Update(UpdateArgs),
+    /// The old name of `sync`, which installed git hooks call.
+    #[command(hide = true)]
+    Update(SyncArgs),
     /// Find where a SYMBOL is defined.
     #[command(name = "def")]
     Def(DefArgs),
@@ -37,7 +36,7 @@ pub enum CoreCommand {
     Search(SearchArgs),
     /// Find what a SYMBOL calls.
     Callees(CalleesArgs),
-    /// Recursive impact analysis: what breaks if SYMBOL changes.
+    /// What breaks if SYMBOL changes, or what your git changes reach (--diff).
     Impact(ImpactArgs),
     /// Cross-repo dependencies for REPO.
     Deps(DepsArgs),
@@ -56,8 +55,6 @@ pub enum CoreCommand {
     Context(ContextArgs),
     /// Map a user story to its flow: entry candidates, numbered steps, diagram, criteria gaps.
     Story(StoryArgs),
-    /// Show reverse dependents for symbols touched by a git diff.
-    Blast(BlastArgs),
     /// Print rationale comments (NOTE/WHY/HACK), ordered by file and line.
     Rationale(RationaleArgs),
     /// Generate visual diagrams from the graph.
@@ -96,12 +93,18 @@ pub struct ConfigArgs {
 
 #[derive(clap::Args)]
 pub struct IndexArgs {
+    /// Only re-index this repository, in the live store.
+    #[arg(long = "repo")]
+    pub repo: Option<String>,
     /// Workspace root.
     #[arg(long = "workspace")]
     pub workspace: Option<String>,
     /// SQLite DB path.
     #[arg(long = "db")]
     pub db: Option<String>,
+    /// Also build the transitive closure.
+    #[arg(long = "with-closure")]
+    pub with_closure: bool,
 }
 
 #[derive(clap::Args)]
@@ -112,25 +115,6 @@ pub struct CensusArgs {
     /// Write the suggested excludes to cairn.json without asking.
     #[arg(long = "yes", default_value_t = false)]
     pub yes: bool,
-}
-
-#[derive(clap::Args)]
-pub struct BuildArgs {
-    /// Only build this repo.
-    #[arg(long = "repo")]
-    pub repo: Option<String>,
-    /// Workspace root.
-    #[arg(long = "workspace")]
-    pub workspace: Option<String>,
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Stage the full build and swap it in; --staging adds the before-swap closure and checkpoint and refuses an empty build; cannot be combined with --repo.
-    #[arg(long = "staging", default_value_t = false)]
-    pub staging: bool,
-    /// Materialize the transitive closure (skipped by default).
-    #[arg(long = "with-closure", default_value_t = false)]
-    pub with_closure: bool,
 }
 
 #[derive(clap::Args)]
@@ -149,45 +133,10 @@ pub struct ImportScipArgs {
 }
 
 #[derive(clap::Args)]
-pub struct StatsArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-}
-
-#[derive(clap::Args)]
 pub struct CheckpointArgs {
     /// SQLite DB path (default: central store for this workspace).
     #[arg(long = "db")]
     pub db: Option<String>,
-}
-
-#[derive(clap::Args)]
-pub struct UpdateArgs {
-    /// Specific repo to update.
-    #[arg(long = "repo")]
-    pub repo: Option<String>,
-    /// Specific file changed (for PostToolUse hooks); excludes --diff-ref, --no-decay and --knowledge.
-    #[arg(
-        long = "file",
-        conflicts_with_all = ["diff_ref", "no_decay", "knowledge"]
-    )]
-    pub file_path: Option<String>,
-    /// Git ref range A..B or A...B to scope changed-file detection to.
-    #[arg(long = "diff-ref")]
-    pub diff_ref: Option<String>,
-    /// Workspace root.
-    #[arg(long = "workspace")]
-    pub workspace: Option<String>,
-    /// SQLite DB path.
-    #[arg(long = "db")]
-    pub db: Option<String>,
-    /// Knowledge bundle path (for the post-update memory staleness scan).
-    #[arg(long = "knowledge")]
-    pub knowledge: Option<String>,
-    /// Skip the post-update memory decay pass.
-    #[arg(long = "no-decay")]
-    pub no_decay: bool,
 }
 
 #[derive(clap::Args)]
@@ -308,7 +257,24 @@ pub struct CalleesArgs {
 #[derive(clap::Args)]
 pub struct ImpactArgs {
     /// Symbol name to analyze.
-    pub symbol: String,
+    pub symbol: Option<String>,
+    /// Show what your git changes reach, instead of a symbol's dependents.
+    #[arg(long = "diff", conflicts_with_all = ["symbol", "depth", "strict", "include_tests"])]
+    pub diff: bool,
+    /// With --diff, compare against this ref's merge base.
+    // clap drops `requires` when `--diff` is ruled out by a SYMBOL, so say that too.
+    #[arg(long = "base", requires = "diff", conflicts_with = "symbol")]
+    pub base: Option<String>,
+    /// With --diff, the output format [default: text].
+    #[arg(
+        long = "format",
+        requires = "diff",
+        conflicts_with_all = ["symbol", "as_json"]
+    )]
+    pub output_format: Option<BlastFormat>,
+    /// With --diff, write to a file instead of stdout.
+    #[arg(long = "output", requires = "diff", conflicts_with = "symbol")]
+    pub output: Option<String>,
     /// Max traversal depth (1-100).
     #[arg(long = "depth", default_value_t = 10)]
     pub depth: i64,
@@ -464,7 +430,7 @@ pub struct MapArgs {
     pub no_refresh: bool,
 }
 
-/// The blast `--format` choices (click.Choice parity).
+/// The `impact --diff` `--format` choices (click.Choice parity).
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum BlastFormat {
     Text,
@@ -484,25 +450,13 @@ impl BlastFormat {
     }
 }
 
-#[derive(clap::Args)]
+/// The options `impact --diff` hands to the diff report.
 pub struct BlastArgs {
-    /// SQLite DB path.
-    #[arg(long = "db")]
     pub db: Option<String>,
-    /// Compare against this ref's merge base.
-    #[arg(long = "base")]
     pub base: Option<String>,
-    /// Output format.
-    #[arg(long = "format", default_value = "text")]
     pub output_format: BlastFormat,
-    /// Reindex drifted files before diffing.
-    #[arg(long = "refresh", conflicts_with = "no_refresh")]
     pub refresh: bool,
-    /// Answer from the current graph without reindexing.
-    #[arg(long = "no-refresh")]
     pub no_refresh: bool,
-    /// Write to file instead of stdout.
-    #[arg(long = "output")]
     pub output: Option<String>,
 }
 

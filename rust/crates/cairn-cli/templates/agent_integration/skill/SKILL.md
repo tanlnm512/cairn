@@ -134,13 +134,13 @@ Full rationale: `references/golden-rules.md`.
 1. **Resolve ambiguous names first.** On an ambiguous name `impact_analysis` returns `[]` silently; `find_definition` or `search("X", scope="code", mode="keyword", kind=...)` gives the qualified name.
 2. **One question, one call.** `explore` is the aggregator; no parallel fan-out and no fixed multi-tool chain. Chain a second call only on what the first returned.
 3. **Discovery goes through `search`.** One ranked list over code, documents and memories; `scope` narrows the layers. Code is matched by words only; `*` wildcards work on names. The default `hybrid` also finds documents and memories by meaning; `semantic` is for documents and memories only. `explore` seeds from the same word search.
-4. **MCP answers do not check freshness.** The daemon serves the graph as last indexed: no drift probe and no staleness banner. CLI reads (`cairn def`, `cairn impact`, ...) probe for drifted files and reindex them first (`--no-refresh` skips it). Hooks re-index edited files; after a pull, branch switch or codegen, run `cairn update`.
+4. **MCP answers do not check freshness.** The daemon serves the graph as last indexed: no drift probe and no staleness banner. CLI reads (`cairn def`, `cairn impact`, ...) probe for drifted files and reindex them first (`--no-refresh` skips it). Hooks re-index edited files; after a pull, branch switch or codegen, run `cairn sync`.
 5. **Inheritance edges are reliable for Kotlin/Java only.** Don't retry for TypeScript, Python or Swift.
 6. **Common names blow up impact.** `get`, `create`, `onCreate` fan out through name collisions; use qualified names, cap `depth<=2`, or pass `strict=true` (CLI `--strict`). Never quote a 100+ count for a narrow feature as real.
 7. **`explore` before `search`** for structural questions; `search` with `scope="memory"` or `scope="docs"` for decisions and written context, which depend on memory and document coverage.
 8. **Name matches are candidates.** Verify each in the code; never conclude "unused" from precise rows or an impact total alone.
 9. **`cross_repo_deps` only across repos.** `impact_analysis` stays within one repo and its `Cross-repo:` line names dependent repos; call `cross_repo_deps(repo)` when the workspace indexes several repos and you need that repo-level map.
-10. **Mutations via CLI, reads via MCP.** `cairn update`, `cairn build`, `cairn memory purge`, `cairn knowledge remove` have no MCP tool.
+10. **Mutations via CLI, reads via MCP.** `cairn sync`, `cairn index`, `cairn memory purge`, `cairn knowledge remove` have no MCP tool.
 11. **Stories go through `trace_flow(story=...)`,** and a flow is recorded only after the user confirms it.
 
 ## Tools by layer

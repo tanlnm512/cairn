@@ -22,7 +22,7 @@ Author — confirm before requesting review:
 - [ ] **Blast radius checked** — callers of changed public symbols checked (`cairn impact`, `cairn deps cairn` if public API touched)
 - [ ] **Layering respected** — `cairn context <file>` on changed files; no documented-boundary violations
 - [ ] **Module map current** — files created/moved/deleted are registered in `docs/modules/modules.json`; `cargo xtask module-map --check` green (new debt baselined via `--update-baseline`, never growth)
-- [ ] **Graph updated** — `cairn update` ran so blast-radius is current
+- [ ] **Graph updated** — `cairn sync` ran so blast-radius is current
 - [ ] **Memory recorded** — `record_memory` for any decision / pattern / mistake
 - [ ] **Fallback/perf paths** — if the change alters a fallback or performance path, `cairn doctor` was run and the telemetry signal exposing the degradation is named
 - [ ] **Tests** — change is covered (`cargo test --workspace`); new tests are hermetic (no PATH/HOME/env dependence; `result.stdout`, not `result.output`)

@@ -563,6 +563,48 @@ fn secrets_are_redacted_as_added_knowledge_is() {
 }
 
 #[test]
+fn old_promoted_memory_is_not_found_and_can_be_forgotten() {
+    let recorded = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/removals");
+    let fx = DocFixture::new("old-promoted");
+    copy_folder(&recorded.join("project"), &fx.ws.join("repo"));
+    std::fs::create_dir_all(fx.ws.join("repo/.git")).expect("repository marker");
+    let id = "compass/promoted-promotion-recorded-here-59ff53";
+    let old = std::fs::read_to_string(recorded.join(format!("bundle/{id}.md")));
+    put(&fx, id, &old.expect("recorded entry"));
+    let title = "Promotion recorded here";
+    let memory_control = "memory/tribal/control-1a2b3c";
+    memory(&fx, memory_control, "decision", title, "", title);
+    let document_control = "knowledge/spec/control";
+    put(
+        &fx,
+        document_control,
+        &format!("---\ntype: Knowledge-spec\ntitle: {title}\n---\n{title}.\n"),
+    );
+    let workspace = fx.ws.to_str().expect("utf8 workspace");
+    ok(&fx, &["index", "--workspace", workspace]);
+    ok(&fx, &["knowledge", "rebuild"]);
+
+    let impact = ok(&fx, &["impact", "refund_card"]);
+    let knowledge = impact.split_once("Knowledge (");
+    assert!(
+        knowledge.is_some_and(|(_, part)| part.contains(id)),
+        "{impact}"
+    );
+    for (scope, control) in [
+        ("all", memory_control),
+        ("docs", document_control),
+        ("memory", memory_control),
+    ] {
+        let hits = ok(&fx, &["search", title, "--scope", scope]);
+        assert!(hits.contains(control), "{scope}: {hits}");
+        assert!(!hits.contains(id), "{scope}: {hits}");
+    }
+    assert!(fx.page_file(id).is_file(), "{id}");
+    ok(&fx, &["memory", "forget", id]);
+    assert!(!fx.page_file(id).exists(), "{id}");
+}
+
+#[test]
 fn failed_or_stopped_promote_loses_nothing_and_secrets_are_redacted() {
     a_failed_write_leaves_the_memory_and_its_links();
     a_killed_promote_keeps_all_of_the_text();

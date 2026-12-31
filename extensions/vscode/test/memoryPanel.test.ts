@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import Module from "node:module";
-import * as older from "./baselinePanel";
 import { panelView, parseFilePayload, renderPanelHtml } from "../src/panel/compassModel";
 import type { ServerManager } from "../src/server";
 
@@ -51,16 +50,4 @@ test("panel shows memories only as cairn memory", () => {
   assert.doesNotMatch(listed, /compass|demo core|entry points/i);
 
   assert.match(render(EMPTY_ANSWER), /No memory content for <code>src\/demo\/core\.py<\/code>\./);
-});
-
-test("older panel reads the new answer", () => {
-  for (const answer of [ANSWER, EMPTY_ANSWER]) {
-    const payload = older.parseFilePayload(answer);
-    assert.equal(payload.compass.found, false);
-    const view = older.panelView(payload, null);
-    assert.equal(view.kind, answer.memories.length ? "content" : "empty");
-    const html = older.renderPanelHtml(view);
-    assert.doesNotMatch(html, /<h2>Compass/);
-    assert.equal(html.includes(MEMORY.title), answer.memories.length > 0);
-  }
 });

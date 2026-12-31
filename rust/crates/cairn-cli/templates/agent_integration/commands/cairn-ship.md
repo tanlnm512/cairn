@@ -5,7 +5,7 @@ description: Capture what this session learned as cairn memories (decisions, pat
 # Post-Work Knowledge Capture
 
 Hooks already re-index edited files. If files changed another way this
-session (a pull, a branch switch, codegen), run `cairn update` first.
+session (a pull, a branch switch, codegen), run `cairn sync` first.
 
 1. Look at what was done: files changed, decisions made, errors and gotchas
    hit.

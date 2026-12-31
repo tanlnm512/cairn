@@ -67,7 +67,7 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build (staged swap)"
+        "cairn index (staged swap)"
       ],
       "writes": [],
       "may_import": [
@@ -130,8 +130,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update"
+        "cairn index",
+        "cairn sync"
       ],
       "writes": [],
       "may_import": [],
@@ -149,8 +149,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update"
+        "cairn index",
+        "cairn sync"
       ],
       "writes": [],
       "may_import": [
@@ -168,8 +168,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update"
+        "cairn index",
+        "cairn sync"
       ],
       "writes": [],
       "may_import": [
@@ -187,8 +187,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update"
+        "cairn index",
+        "cairn sync"
       ],
       "writes": [],
       "may_import": [
@@ -206,8 +206,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update"
+        "cairn index",
+        "cairn sync"
       ],
       "writes": [],
       "may_import": [
@@ -227,8 +227,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update"
+        "cairn index",
+        "cairn sync"
       ],
       "writes": [],
       "may_import": [
@@ -249,8 +249,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update"
+        "cairn index",
+        "cairn sync"
       ],
       "writes": [],
       "may_import": [
@@ -272,8 +272,8 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update",
+        "cairn index",
+        "cairn sync",
         "cairn import-scip"
       ],
       "writes": [
@@ -290,6 +290,7 @@
         "symbols"
       ],
       "may_import": [
+        "build.derived",
         "build.links",
         "build.resolver",
         "build.scan",
@@ -315,7 +316,7 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build"
+        "cairn index"
       ],
       "writes": [],
       "may_import": [
@@ -338,8 +339,7 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update",
+        "cairn index",
         "cairn sync"
       ],
       "writes": [],
@@ -361,8 +361,7 @@
         "F1"
       ],
       "surfaces": [
-        "cairn build",
-        "cairn update",
+        "cairn index",
         "cairn sync"
       ],
       "writes": [
@@ -388,7 +387,6 @@
         "F1"
       ],
       "surfaces": [
-        "cairn update",
         "cairn sync"
       ],
       "writes": [],
@@ -422,7 +420,7 @@
       ],
       "surfaces": [
         "cairn import-scip",
-        "cairn build (SCIP overlay)"
+        "cairn index (SCIP overlay)"
       ],
       "writes": [],
       "may_import": [
@@ -453,7 +451,6 @@
         "transitive_edges"
       ],
       "may_import": [
-        "build.graph",
         "build.scan",
         "build.state",
         "build.util",
@@ -721,7 +718,7 @@
       ],
       "surfaces": [
         "MCP blast_radius",
-        "cairn blast"
+        "cairn impact --diff"
       ],
       "writes": [],
       "may_import": [
@@ -854,7 +851,7 @@
         "F4"
       ],
       "surfaces": [
-        "cairn knowledge ingest"
+        "cairn knowledge import --staged"
       ],
       "writes": [],
       "may_import": [
@@ -881,7 +878,7 @@
         "F4"
       ],
       "surfaces": [
-        "cairn wiki import/show/remove",
+        "cairn knowledge import/show/list/remove",
         "MCP wiki_read",
         "dashboard Documents page and reading view"
       ],
@@ -1039,9 +1036,9 @@
       ],
       "tests": [
         "rust/crates/cairn-cli/tests/config_display.rs",
-        "rust/crates/cairn-cli/tests/kept_behaviour.rs",
+        "rust/crates/cairn-cli/tests/merge_speed.rs",
+        "rust/crates/cairn-cli/tests/merges_once.rs",
         "rust/crates/cairn-cli/tests/removals_repository.rs",
-        "rust/crates/cairn-cli/tests/removals_upgrade.rs",
         "rust/crates/cairn-cli/tests/removed_names.rs"
       ]
     },
@@ -1096,7 +1093,7 @@
     },
     {
       "id": "cli.core",
-      "title": "Core commands: build, search, status, report, metrics, viz",
+      "title": "Core commands: index, search, graph reads, import-scip, init, viz",
       "paths": [
         "rust/crates/cairn-cli/src/cmds_core.rs",
         "rust/crates/cairn-cli/src/cmds_core/args.rs",
@@ -1120,7 +1117,7 @@
         "F2"
       ],
       "surfaces": [
-        "cairn build/search/status/report/metrics/viz"
+        "cairn index/search/impact/import-scip/init/viz"
       ],
       "writes": [],
       "may_import": [
@@ -1143,7 +1140,7 @@
     },
     {
       "id": "cli.lifecycle",
-      "title": "Lifecycle commands: update, sync, init, hooks",
+      "title": "Lifecycle commands: status, sync, metrics, report, upgrade, uninstall",
       "paths": [
         "rust/crates/cairn-cli/src/cmds_lifecycle.rs",
         "rust/crates/cairn-cli/src/cmds_lifecycle/metrics.rs",
@@ -1159,7 +1156,7 @@
         "F1"
       ],
       "surfaces": [
-        "cairn update/sync/init/hooks"
+        "cairn status/sync/metrics/report/upgrade/uninstall/version"
       ],
       "writes": [
         "build_runs"
@@ -1176,12 +1173,14 @@
         "rust/crates/cairn-cli/tests/init_hooks.rs",
         "rust/crates/cairn-cli/tests/leftover_files.rs",
         "rust/crates/cairn-cli/tests/review_lifecycle_doctor.rs",
+        "rust/crates/cairn-cli/tests/status_details.rs",
+        "rust/crates/cairn-cli/tests/sync_forms.rs",
         "rust/crates/cairn-cli/tests/update_file.rs"
       ]
     },
     {
       "id": "cli.knowledge",
-      "title": "Knowledge, memory, wiki-document and skill commands",
+      "title": "Knowledge, memory, document-page and skill commands",
       "paths": [
         "rust/crates/cairn-cli/src/cmds_knowledge.rs",
         "rust/crates/cairn-cli/src/cmds_knowledge/args.rs",
@@ -1202,7 +1201,7 @@
         "F6"
       ],
       "surfaces": [
-        "cairn knowledge/memory/term/wiki/skill"
+        "cairn knowledge/memory/term/skill"
       ],
       "writes": [
         "memory_failure_signatures"

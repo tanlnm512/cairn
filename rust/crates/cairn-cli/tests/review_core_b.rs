@@ -1,6 +1,6 @@
 // F2
 //! Core-B review contracts at the CLI boundary: lookup caps and labels, wildcard search,
-//! update argument handling, and writer open discipline.
+//! sync argument handling, and writer open discipline.
 
 mod common;
 use common::*;
@@ -15,7 +15,7 @@ fn run_in(home: &Path, cwd: Option<&Path>, args: &[&str]) -> Run {
     run_cairn(home, cwd, &no_env, args, None)
 }
 
-/// The store of a workspace built into `CAIRN_HOME` (`cairn build` with no `--db`).
+/// The store of a workspace built into `CAIRN_HOME` (`cairn index` with no `--db`).
 fn central_store(home: &Path, ws: &Path) -> PathBuf {
     home.join(cairn_cli::store_paths::store_key(ws)).join(".kg")
 }
@@ -193,8 +193,8 @@ fn path_rejects_a_limit_below_one_as_a_usage_error() {
 }
 
 #[test]
-fn update_decays_the_memories_of_the_bundle_next_to_the_db() {
-    let fx = Fixture::new("coreb-update-knowledge");
+fn sync_decays_the_memories_of_the_bundle_next_to_the_db() {
+    let fx = Fixture::new("coreb-sync-knowledge");
     fx.build();
     let recorded = run(
         &fx,
@@ -239,11 +239,11 @@ fn update_decays_the_memories_of_the_bundle_next_to_the_db() {
     )
     .expect("backdate");
 
-    let updated = run(
+    let synced = run(
         &fx,
         &[],
         &[
-            "update",
+            "sync",
             "--workspace",
             fx.ws.to_str().expect("utf8 ws"),
             "--db",
@@ -251,11 +251,11 @@ fn update_decays_the_memories_of_the_bundle_next_to_the_db() {
         ],
     );
     assert!(
-        updated
+        synced
             .stdout
             .contains("Memory decay: archived 1 stale raw memories"),
         "{}",
-        updated.report()
+        synced.report()
     );
     assert!(
         !memory.exists(),
@@ -354,8 +354,8 @@ fn import_scip_rejects_an_empty_index_and_names_an_unreadable_one() {
 }
 
 #[test]
-fn update_file_rejects_the_range_flags_and_reports_a_removal() {
-    let fx = Fixture::new("coreb-update-args");
+fn sync_file_rejects_the_range_flags_and_reports_a_removal() {
+    let fx = Fixture::new("coreb-sync-args");
     fx.build();
     let ws = fx.ws.to_str().expect("utf8 ws");
     let source = fx.repo.join("mod.py");
@@ -365,7 +365,7 @@ fn update_file_rejects_the_range_flags_and_reports_a_removal() {
         &fx,
         &[],
         &[
-            "update",
+            "sync",
             "--file",
             source,
             "--diff-ref",
@@ -386,12 +386,12 @@ fn update_file_rejects_the_range_flags_and_reports_a_removal() {
 }
 
 #[test]
-fn update_refuses_a_workspace_without_repositories_and_an_unresolvable_range() {
-    let fx = Fixture::new("coreb-update-norepo");
+fn sync_refuses_a_workspace_without_repositories_and_an_unresolvable_range() {
+    let fx = Fixture::new("coreb-sync-norepo");
     let bare = fx.home.join("bare");
     std::fs::create_dir_all(&bare).expect("bare dir");
 
-    let no_repo = run_in(&fx.home, Some(&bare), &["update", "--db", db(&fx)]);
+    let no_repo = run_in(&fx.home, Some(&bare), &["sync", "--db", db(&fx)]);
     assert_eq!(no_repo.code, Some(1), "{}", no_repo.report());
     assert!(
         no_repo.stderr.contains("no repositories discovered under"),
@@ -400,7 +400,7 @@ fn update_refuses_a_workspace_without_repositories_and_an_unresolvable_range() {
     );
     assert!(
         !Path::new(db(&fx)).exists(),
-        "a refused update created the store"
+        "a refused sync created the store"
     );
 
     fx.build();
@@ -408,7 +408,7 @@ fn update_refuses_a_workspace_without_repositories_and_an_unresolvable_range() {
         &fx,
         &[],
         &[
-            "update",
+            "sync",
             "--diff-ref",
             "nope..nada",
             "--workspace",
@@ -436,7 +436,7 @@ fn context_resolves_an_absolute_path_against_the_index_and_reports_an_empty_resu
     let built = run_in(
         &fx.home,
         Some(&fx.ws),
-        &["build", "--workspace", fx.ws.to_str().expect("utf8 ws")],
+        &["index", "--workspace", fx.ws.to_str().expect("utf8 ws")],
     );
     assert!(built.ok(), "{}", built.report());
     assert!(central_store(&fx.home, &fx.ws).is_file());

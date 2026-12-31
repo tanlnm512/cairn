@@ -56,7 +56,7 @@
       #graph-data data-store seam /graph uses. -#}
   <script id="knowledge-graph-data" type="application/json"{% if store_key %} data-store="{{ store_key }}"{% endif %}>{{ graph | tojson }}</script>
   {% else %}
-  <p class="empty-state">No knowledge documents — ingest some first: <code>cairn knowledge ingest</code>.</p>
+  <p class="empty-state">No knowledge documents — ingest some first: <code>cairn knowledge import --type spec PATH</code>.</p>
   {% endif %}
 </section>
 {% endblock %}

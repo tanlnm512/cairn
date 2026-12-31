@@ -410,7 +410,7 @@ fn require_release() {
 
 #[test]
 #[ignore = "builds the Baseline version and measures wall time on a quiet machine"]
-fn build_and_index_stay_within_baseline_limits() {
+fn index_stays_within_the_limits_of_the_full_build_it_replaced() {
     require_release();
     let _quiet = quiet_machine();
     let fixture = Fixture::new("index-performance");
@@ -440,9 +440,8 @@ fn build_and_index_stay_within_baseline_limits() {
             )),
         },
     ];
-    let commands: [(&str, &Path, &str); 3] = [
+    let commands: [(&str, &Path, &str); 2] = [
         ("baseline build", &baseline, "build"),
-        ("new build", new, "build"),
         ("new index", new, "index"),
     ];
     let broken: Vec<String> = workloads

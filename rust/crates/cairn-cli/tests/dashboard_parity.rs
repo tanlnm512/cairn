@@ -923,7 +923,7 @@ fn dashboard_shows_embeddings_of_the_knowledge_side_only() {
     let docs_arg = workspace.docs.to_str().unwrap();
     for args in [
         &["index", "--workspace", dir_arg][..],
-        &["wiki", "import", docs_arg],
+        &["knowledge", "import", docs_arg],
         &["knowledge", "embed"],
         &["memory", "embed"],
     ] {

@@ -24,11 +24,6 @@ pub enum KnowledgeCommand {
         #[command(subcommand)]
         command: MemoryGroup,
     },
-    /// Imported documents.
-    Wiki {
-        #[command(subcommand)]
-        command: WikiGroup,
-    },
     /// Generated codebase skills.
     Skill {
         #[command(subcommand)]
@@ -108,27 +103,6 @@ pub enum KnowledgeGroup {
     },
     /// Import documents: markdown, PDF and DOCX.
     Import(ImportArgs),
-    /// Ingest sources into the knowledge bundle.
-    Ingest {
-        /// Fed markdown file (repeatable).
-        #[arg(long = "file", value_name = "FILE")]
-        files: Vec<String>,
-        /// Fed markdown directory (repeatable).
-        #[arg(long = "dir", value_name = "DIRECTORY")]
-        dirs: Vec<String>,
-        /// Repository root to scan for docs (repeatable).
-        #[arg(long = "repo", value_name = "PATH")]
-        repos: Vec<String>,
-        /// Approve: write staged manifest rows into the store, then embed.
-        #[arg(long = "ingest")]
-        do_ingest: bool,
-        /// Ingest drafts tagged 'draft' instead of skipping.
-        #[arg(long = "include-drafts")]
-        include_drafts: bool,
-        /// Staging directory (default: <workspace>/.cairn/ingest-outbox).
-        #[arg(long)]
-        outbox: Option<String>,
-    },
     /// Rebuild the knowledge index tables.
     Rebuild {
         #[arg(long)]
@@ -204,9 +178,9 @@ pub enum KnowledgeGroup {
         #[arg(long = "db")]
         db: Option<String>,
     },
-    /// List knowledge documents.
+    /// List knowledge documents and imported pages.
     List {
-        /// Filter by doc type.
+        /// Filter by doc type; `page` lists imported pages.
         #[arg(long = "type")]
         doc_type: Option<String>,
         /// Filter by doc status.
@@ -218,6 +192,23 @@ pub enum KnowledgeGroup {
         /// Emit JSON rows (concept_id, title, doc_type, doc_status).
         #[arg(long = "json")]
         as_json: bool,
+        /// Store database path (default: the workspace's store).
+        #[arg(long)]
+        db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
+    },
+    /// Show a knowledge document or an imported page.
+    Show {
+        /// Knowledge document or page id.
+        doc_id: String,
+        /// Store database path (default: the workspace's store).
+        #[arg(long)]
+        db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
     },
     /// Embed knowledge docs into the per-model vector tables.
     Embed {
@@ -236,12 +227,16 @@ pub enum KnowledgeGroup {
         #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(i64).range(1..))]
         limit: i64,
     },
-    /// Remove a knowledge document.
+    /// Remove a knowledge document or an imported page.
     Remove {
-        /// Knowledge document id.
+        /// Knowledge document or page id.
         doc_id: String,
+        /// Store database path (default: the workspace's store).
         #[arg(long)]
         db: Option<String>,
+        /// Knowledge bundle (default: CAIRN_KNOWLEDGE or the store-adjacent .knowledge).
+        #[arg(long)]
+        knowledge: Option<String>,
     },
     /// Update a document's lifecycle status.
     Status {
@@ -600,47 +595,6 @@ pub enum MemoryGroup {
     Consolidate {
         #[arg(long, default_value = None)]
         db: Option<String>,
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
-}
-
-#[derive(Subcommand)]
-pub enum WikiGroup {
-    /// Import documents as wiki pages: markdown, PDF and DOCX.
-    Import {
-        /// File or directory to import; a directory includes its subfolders.
-        path: String,
-        /// Show what would be imported and write nothing.
-        #[arg(long = "dry-run")]
-        dry_run: bool,
-        /// Import documents exactly as written, without redacting private blocks and credential-shaped strings.
-        #[arg(long = "no-redact")]
-        no_redact: bool,
-        /// Store database path (default: the workspace's store).
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        /// Knowledge bundle override.
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
-    /// Print an imported document page.
-    Show {
-        /// Page id, as printed by import and search.
-        page_id: String,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        /// Knowledge bundle override.
-        #[arg(long, default_value = None)]
-        knowledge: Option<String>,
-    },
-    /// Remove an imported document page with its passages.
-    Remove {
-        /// Page id, as printed by import and search.
-        page_id: String,
-        #[arg(long, default_value = None)]
-        db: Option<String>,
-        /// Knowledge bundle override.
         #[arg(long, default_value = None)]
         knowledge: Option<String>,
     },

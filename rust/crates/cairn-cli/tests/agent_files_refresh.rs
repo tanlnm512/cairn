@@ -1,4 +1,4 @@
-//! Refreshing the agent files of the Baseline release leaves no removed name behind.
+//! Refreshing the agent files of an older release leaves no removed name behind.
 
 mod common;
 
@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use common::{Fixture, cairn_command};
+use common::{Fixture, cairn_command, run_cairn};
 use regex::Regex;
+use serde_json::Value;
+use sha2::Digest as _;
 
 const BASELINE: &str = "74209c94af58875e8e65ee475c63b6b7eb4dca69";
 
@@ -92,6 +94,8 @@ impl Install {
             ("APPDATA", home.join("appdata")),
             ("XDG_CONFIG_HOME", home.join(".config")),
             ("CAIRN_KNOWLEDGE", home.join("knowledge")),
+            ("CAIRN_WORKSPACE", self.fixture.ws.clone()),
+            ("CAIRN_DB", PathBuf::from(&self.fixture.db)),
         ];
         let mut command = cairn_command(home, Some(&self.fixture.ws), &env, args);
         if let Some(binary) = release {
@@ -166,15 +170,14 @@ impl Install {
     }
 }
 
-/// The removed names `text` holds; the wiki commands that stay are not among them.
+/// The removed names `text` holds.
 fn removed_names(text: &str) -> Vec<String> {
-    let kept = Regex::new(r"cairn wiki (import|show|remove)").expect("kept");
     let removed = Regex::new(
-        r"(?i)compass|dataflow|fuzzy|\bwiki\b|task[- ]queue|cairn (task|pack|review)\b|--(guard|polish|all-stores)|all_stores|skill-polish|metrics --tasks",
+        r"(?i)compass|dataflow|fuzzy|\bwiki\b|task[- ]queue|cairn (task|pack|review|build|update|stats|blast)\b|`(build|update|stats|blast)\b|knowledge ingest|--(guard|polish|all-stores)|all_stores|skill-polish|metrics --tasks",
     )
     .expect("removed");
     removed
-        .find_iter(&kept.replace_all(text, ""))
+        .find_iter(text)
         .map(|found| found.as_str().to_string())
         .collect()
 }
@@ -236,4 +239,113 @@ fn refresh_of_a_baseline_install_removes_old_names_from_agent_files() {
     assert!(report.contains("hand-edited"), "{report}");
     assert!(edited.path(FUZZY_EVAL).symlink_metadata().is_err());
     assert_no_removed_name(&edited, &[TASK_QUEUE, AUDIT]);
+}
+
+const FLOW_SKILL: &str = ".agents/skills/cairn-flow-delete-an-item/SKILL.md";
+const SHIP: &str = ".agents/commands/cairn-ship.md";
+const FLOW_SOURCE: &str = "class Forbidden(Exception):\n    pass\n\n\n\
+def delete_item(item_id, user):\n    item = find_item(item_id)\n    if item.owner != user:\n        \
+raise Forbidden(\"only the owner may delete an item\")\n    remove_item(item)\n\n\n\
+def find_item(item_id):\n    return None\n\n\n\
+def remove_item(item):\n    return item\n";
+
+impl Install {
+    /// Put the installed files into the wording of the 0.29.0 release, recorded as cairn wrote
+    /// them.
+    fn reword_as_0_29(&self) {
+        let record = self.path(".agents/.cairn-manifest.json");
+        let mut manifest: Value =
+            serde_json::from_str(&std::fs::read_to_string(&record).expect("manifest"))
+                .expect("manifest json");
+        for (file, text) in self.agent_files() {
+            if file == Path::new(FLOW_SKILL) {
+                continue;
+            }
+            let old = text
+                .replace("cairn sync", "cairn update")
+                .replace("cairn index", "cairn build")
+                .replace("cairn status --details", "cairn stats");
+            if old == text {
+                continue;
+            }
+            std::fs::write(self.fixture.ws.join(&file), &old).expect("older file");
+            let key = file.to_string_lossy().replace('\\', "/");
+            let sha: String = sha2::Sha256::digest(old.as_bytes())
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            let entry = manifest["files"].get_mut(&key).expect("recorded file");
+            entry["sha256"] = Value::from(sha);
+        }
+        std::fs::write(&record, manifest.to_string()).expect("manifest");
+    }
+}
+
+#[test]
+fn installed_agent_files_and_hooks_name_only_new_forms() {
+    let project = Install::new("new-forms");
+    let fresh = Install::new("new-forms-fresh");
+    let source = project.fixture.repo.join("mod.py");
+    std::fs::write(&source, FLOW_SOURCE).expect("source");
+    project.run(None, &["index"]);
+    project.install(None);
+    project.run(
+        None,
+        &[
+            "story",
+            "# Delete an item\n\nAC1: Only the owner may delete an item.\n",
+            "--entry",
+            "delete_item",
+            "--confirm",
+        ],
+    );
+
+    project.reword_as_0_29();
+    for file in ["AGENTS.md", SHIP] {
+        assert!(project.read(file).contains("cairn update"), "{file}");
+    }
+    let mine = format!("{}\nmy own line\n", project.read(SHIP));
+    std::fs::write(project.path(SHIP), &mine).expect("hand edit");
+
+    let report = project.run(None, &["install-agents", "--refresh"]);
+    fresh.install(None);
+
+    assert_eq!(project.read(SHIP), mine, "{report}");
+    assert_no_removed_name(&project, &[SHIP]);
+    assert_no_removed_name(&fresh, &[]);
+    assert!(fresh.read("AGENTS.md").contains("cairn sync"));
+
+    let settings: Value =
+        serde_json::from_str(&project.read(".claude/settings.json")).expect("settings json");
+    let commands = settings["hooks"].to_string();
+    assert!(commands.contains("hooks run post_edit"), "{commands}");
+
+    let edited = format!("{FLOW_SOURCE}\n\ndef added_by_the_agent():\n    return 1\n");
+    std::fs::write(&source, edited).expect("edit");
+    let payload = serde_json::json!({"tool_input": {"file_path": &source}}).to_string();
+    // Build runs are recorded only with telemetry on.
+    let knowledge = project.fixture.home.join("knowledge");
+    let env = [
+        ("CAIRN_TELEMETRY", "on".as_ref()),
+        ("CAIRN_KNOWLEDGE", knowledge.as_os_str()),
+        ("CAIRN_WORKSPACE", project.fixture.ws.as_os_str()),
+        ("CAIRN_DB", project.fixture.db.as_ref()),
+    ];
+    let hook = run_cairn(
+        &project.fixture.home,
+        Some(&project.fixture.ws),
+        &env,
+        &["hooks", "run", "post_edit"],
+        Some(&payload),
+    );
+    assert!(hook.ok(), "{}", hook.report());
+    assert_eq!(
+        project.fixture.build_runs()[0].0,
+        "sync",
+        "{}",
+        hook.report()
+    );
+    let found = project.run(None, &["def", "added_by_the_agent", "--no-refresh"]);
+    assert!(found.contains("mod.py"), "{found}");
+    assert!(project.read(FLOW_SKILL).contains("`cairn sync`"));
 }

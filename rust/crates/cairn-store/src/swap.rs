@@ -58,7 +58,7 @@ const STATE_TABLE_COLUMNS: &[(&str, &str)] = &[
 /// Symbol-id keyed indexes a full build cannot carry, each with the command
 /// that rebuilds it.
 const DROPPED_INDEXES: &[(&str, &[&str])] =
-    &[("cairn build --with-closure", &["transitive_edges"])];
+    &[("cairn index --with-closure", &["transitive_edges"])];
 
 /// Longest a swap waits for the live store's checkpoint to stop reporting busy,
 /// and the pause between two attempts.
@@ -567,14 +567,14 @@ mod tests {
         );
         assert_eq!(dropped, [("transitive_edges", 1)]);
         let notice = dropped_notice(&dropped);
-        for expected in ["transitive_edges (1 row)", "`cairn build --with-closure`"] {
+        for expected in ["transitive_edges (1 row)", "`cairn index --with-closure`"] {
             assert!(notice.contains(expected), "{notice} must name {expected:?}");
         }
         assert_eq!(dropped_notice(&[]), "");
         assert_eq!(
             dropped_notice(&[("transitive_edges", 120)]),
             "cairn: the full build replaced the symbol ids, so these indexes were not carried: \
-             transitive_edges (120 rows); rebuild with `cairn build --with-closure`"
+             transitive_edges (120 rows); rebuild with `cairn index --with-closure`"
         );
         drop(dest);
         let _ = std::fs::remove_dir_all(&dir);

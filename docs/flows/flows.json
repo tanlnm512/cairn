@@ -6,10 +6,10 @@
       "patterns": [
         "builder", "incremental", "scip_import", "import_scip", "resolver_semantics",
         "closure_semantics", "update_file", "init_hooks", "dataflow_removed",
-        "scan_workspace", "reindex_paths", "detect_changed", "install_staged", "build_graph_with",
+        "scan_workspace", "reindex_paths", "detect_changed", "install_staged",
         "cairn_parse", "ParsedFile",
         "index_equivalence", "index_performance", "index_safety", "nest_routes",
-        "typed_receivers", "inferred_links.rs"
+        "typed_receivers", "inferred_links.rs", "status_details", "merges_once"
       ]
     },
     {

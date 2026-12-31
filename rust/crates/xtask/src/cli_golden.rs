@@ -99,6 +99,7 @@ const COMMANDS: &[&[&str]] = &[
     &["search", "zzzqqqxyzzy"],
     &["search", "--mode", "fuzzy", "resolve_store"],
     &["impact", "--json", "search_symbols"],
+    &["impact"],
     &["deps", "--json", "cairn"],
     &["tree", "cairn"],
     &["knowledge", "list", "--json"],
@@ -122,6 +123,7 @@ const COMMANDS: &[&[&str]] = &[
     ],
     &["search", "--scope", "docs", "golden capture"],
     &["status"],
+    &["status", "--details"],
     &["version"],
     &["metrics"],
     &["metrics", "--json"],
@@ -129,7 +131,7 @@ const COMMANDS: &[&[&str]] = &[
     &["metrics", "--quality"],
     &["metrics", "--contention"],
     &["metrics", "--tasks"],
-    &["sync"],
+    &["sync", "--no-decay"],
     // The mutating embed leg runs late so the earlier reads keep pinned rows.
     &["grep", "--json", "DEFAULT_DB_PATH"],
     &["grep", "def resolve_store"],
@@ -167,11 +169,11 @@ const COMMANDS: &[&[&str]] = &[
         "--format",
         "json",
     ],
-    &["blast"],
-    &["blast", "--format", "markdown"],
-    &["blast", "--format", "mermaid"],
-    &["blast", "--format", "json"],
-    &["blast", "--base", "origin/main"],
+    &["impact", "--diff"],
+    &["impact", "--diff", "--format", "markdown"],
+    &["impact", "--diff", "--format", "mermaid"],
+    &["impact", "--diff", "--format", "json"],
+    &["impact", "--diff", "--base", "origin/main"],
     &["embed", "--limit", "5"],
     &["validate"],
     &["validate-paths"],
@@ -248,6 +250,14 @@ const REMOVED_NAMES: &[&[&str]] = &[
     &["impact", "--guard"],
     &["impact", "--threshold"],
     &["skill", "generate", "--polish"],
+    &["build"],
+    &["stats"],
+    &["blast"],
+    &["wiki"],
+    &["wiki", "import"],
+    &["wiki", "show"],
+    &["wiki", "remove"],
+    &["knowledge", "ingest"],
 ];
 
 static ANSI_RE: LazyLock<Regex> =
@@ -644,7 +654,7 @@ fn git(workspace: &Path, args: &[&str]) -> Result<(), Halt> {
     .into())
 }
 
-/// Blast legs' corpus: a fresh pinned store and a git repo carrying one deletion and one rename.
+/// Corpus of the `impact --diff` legs: a fresh pinned store and a git repo carrying one deletion and one rename.
 fn seed_blast_drift(scratch: &Path) -> Result<(), Halt> {
     let workspace = scratch.join("corpus");
     remove_tree(&workspace);
@@ -717,10 +727,10 @@ impl Reseed {
             ["hooks", "install", "--workspace"] => Self::HooksFresh,
             ["hooks", "uninstall", "--workspace"] => Self::HooksInstalled,
             ["sync", "--workspace"] => Self::SyncDrift,
-            ["blast"] | ["blast", "--format"] | ["blast", "--base"] => Self::BlastDrift,
+            ["impact", "--diff"] => Self::BlastDrift,
             ["validate"] => Self::BrokenConcept,
             ["knowledge", "embed"] => Self::KnowledgeExtras,
-            ["knowledge", "rebuild"] | ["knowledge", "ingest"] => Self::RestorePinned,
+            ["knowledge", "rebuild"] | ["knowledge", "import"] => Self::RestorePinned,
             ["knowledge", "workflow", "sync"] => Self::WorkflowSync,
             [
                 "memory",
@@ -810,17 +820,20 @@ fn golden_commands(scratch: &Path) -> Result<Vec<Vec<String>>, Halt> {
             "sync".into(),
             "--workspace".into(),
             path(scratch.join("corpus")),
+            "--no-decay".into(),
         ],
-        // The ingest legs' reseed restores the pinned store, dropping every seed above.
+        // The import legs' reseed restores the pinned store, dropping every seed above.
         vec![
             "knowledge".into(),
-            "ingest".into(),
+            "import".into(),
+            "--staged".into(),
             "--dir".into(),
             fed.clone(),
         ],
         vec![
             "knowledge".into(),
-            "ingest".into(),
+            "import".into(),
+            "--staged".into(),
             "--dir".into(),
             fed,
             "--ingest".into(),
@@ -854,10 +867,6 @@ fn help_commands() -> Vec<Vec<String>> {
         if let Some(first) = cmd.first().filter(|word| !word.starts_with('-'))
             && !subs.contains(first)
         {
-            // No `wiki` form has a behaviour case; its help is listed ahead of `status`.
-            if *first == "status" {
-                subs.push("wiki");
-            }
             subs.push(*first);
         }
     }

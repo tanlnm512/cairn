@@ -66,7 +66,7 @@ impl Ws {
 
     fn build(&self) {
         let root = self.root.to_str().expect("utf8 root");
-        self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);
+        self.ok(HASH, &["index", "--workspace", root, "--db", &self.db]);
     }
 
     /// Build the store, then run `cairn embed` through `env`'s backend.
@@ -82,7 +82,7 @@ impl Ws {
         self.ok(
             env,
             &[
-                "wiki",
+                "knowledge",
                 "import",
                 docs,
                 "--db",
@@ -828,7 +828,7 @@ fn an_unchanged_item_keeps_its_id_across_runs_and_reindexing() {
     ws.ok(
         HASH,
         &[
-            "update",
+            "sync",
             "--file",
             extra.to_str().expect("utf8 file"),
             "--workspace",
@@ -1030,12 +1030,12 @@ fn json_document_holds_the_documented_keys_in_order() {
         "repo/mod.py",
         "def post_ledger():\n    ledger_helper()\n\n\ndef ledger_helper():\n    return 1\n",
     );
-    ws.ok(HASH, &["build", "--workspace", &root]);
+    ws.ok(HASH, &["index", "--workspace", &root]);
     ws.write(
         "docs/guide.md",
         "# Guide\n\n## Posting\n\nEvery ledger entry balances.\n",
     );
-    ws.ok(HASH, &["wiki", "import", "docs"]);
+    ws.ok(HASH, &["knowledge", "import", "docs"]);
     let config = json(&ws.ok(HASH, &["config", "--json"]));
     let bundle = PathBuf::from(config["knowledge"].as_str().expect("knowledge"));
     for (rel, text) in [

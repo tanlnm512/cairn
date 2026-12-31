@@ -6,7 +6,7 @@ description: Rebuild the cairn graph and process pending memory drafts. Use afte
 
 These are bulk mutations, so they run on the CLI (Golden Rule 10).
 
-1. `cairn build` -- full graph rebuild (all repos)
+1. `cairn index` -- full graph rebuild (all repos)
 2. `cairn memory batch-critic` -- score pending memory drafts
 3. `cairn memory decay` -- expire stale raw memories
 

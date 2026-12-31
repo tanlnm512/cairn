@@ -425,7 +425,7 @@ fn registered_store_home(workspace: &Path) -> Result<PathBuf, String> {
         .map(|(home, key)| home.join(key))
         .ok_or_else(|| {
             format!(
-                "{} is not a registered workspace; run `cairn build` there first",
+                "{} is not a registered workspace; run `cairn index` there first",
                 workspace.display()
             )
         })

@@ -3,8 +3,9 @@
 
 mod common;
 
-use common::cairn;
+use common::{Fixture, Run, cairn, run_cairn};
 use serde_json::Value;
+use std::path::Path;
 
 fn parse_json(out: &str) -> Value {
     serde_json::from_str(out.trim()).expect("json output")
@@ -28,7 +29,7 @@ fn callers_and_impact_share_the_query_layer_row_path() {
         None,
         None,
         &[
-            "build",
+            "index",
             "--workspace",
             ws.to_str().expect("utf8"),
             "--db",
@@ -108,7 +109,7 @@ fn impact_hides_tests_and_caps_rows_for_common_names() {
         None,
         None,
         &[
-            "build",
+            "index",
             "--workspace",
             ws.to_str().expect("utf8"),
             "--db",
@@ -152,4 +153,145 @@ fn impact_hides_tests_and_caps_rows_for_common_names() {
     );
 
     let _ = std::fs::remove_dir_all(&home);
+}
+
+fn run_in(fx: &Fixture, cwd: &Path, args: &[&str]) -> Run {
+    let no_env: &[(&str, &str)] = &[];
+    run_cairn(&fx.home, Some(cwd), no_env, args, None)
+}
+
+/// `impact ARGS` over the fixture store, from its workspace.
+fn impact_in(fx: &Fixture, args: &[&str]) -> Run {
+    let mut all = vec!["impact", "--db", &fx.db];
+    all.extend_from_slice(args);
+    run_in(fx, &fx.ws, &all)
+}
+
+/// The call chain, indexed.
+fn indexed_chain(tag: &str) -> Fixture {
+    let fx = Fixture::new(tag);
+    fx.commit_call_chain();
+    let workspace = fx.ws.to_str().expect("utf8 ws");
+    let run = run_in(
+        &fx,
+        &fx.ws,
+        &["index", "--workspace", workspace, "--db", &fx.db],
+    );
+    assert!(run.ok(), "{}", run.report());
+    fx
+}
+
+fn change_base(fx: &Fixture) {
+    let path = fx.repo.join("mod.py");
+    let source = std::fs::read_to_string(&path).expect("source");
+    std::fs::write(&path, source.replace("return 1", "return 2")).expect("change");
+}
+
+#[test]
+fn impact_diff_takes_the_options_of_blast_and_refuses_the_rest() {
+    let changed = indexed_chain("impact-diff");
+    change_base(&changed);
+    let unchanged = indexed_chain("impact-diff-clean");
+    let written = changed.home.join("written");
+    let output = written.to_str().expect("utf8 output");
+
+    let answered: [&[&str]; 10] = [
+        &[],
+        &["--base", "HEAD"],
+        &["--format", "text"],
+        &["--format", "markdown"],
+        &["--format", "mermaid"],
+        &["--format", "json"],
+        &["--json"],
+        &["--refresh"],
+        &["--no-refresh"],
+        &["--output", output],
+    ];
+    for options in answered {
+        let args = [&["--diff"], options].concat();
+        for fx in [&changed, &unchanged] {
+            let run = impact_in(fx, &args);
+            assert!(run.ok(), "{args:?}: {}", run.report());
+        }
+    }
+    assert!(written.is_file(), "--output writes the file");
+    std::fs::remove_file(&written).expect("remove output");
+
+    let as_format = impact_in(&changed, &["--diff", "--format", "json", "--no-refresh"]);
+    let as_flag = impact_in(&changed, &["--diff", "--json", "--no-refresh"]);
+    assert!(as_format.stdout.contains("mid"), "{}", as_format.report());
+    assert_eq!(as_flag.stdout, as_format.stdout);
+
+    let refused: [&[&str]; 11] = [
+        &["--diff", "--json", "--format", "json"],
+        &["--diff", "base"],
+        &["--diff", "--depth", "10"],
+        &["--diff", "--strict"],
+        &["--diff", "--include-tests"],
+        &["--base", "HEAD"],
+        &["--format", "json"],
+        &[],
+        &["base", "--base", "HEAD"],
+        &["base", "--format", "json"],
+        &["--depth", "2", "--base", "HEAD"],
+    ];
+    for options in refused {
+        // Also asked for a file, so that a run that goes on would write it.
+        let asking = [options, &["--output", output]].concat();
+        for args in [options, &asking] {
+            let run = impact_in(&changed, args);
+            assert_eq!(run.code, Some(2), "{args:?}: {}", run.report());
+            assert!(run.stdout.is_empty(), "{args:?}: {}", run.report());
+            assert!(!written.exists(), "{args:?} wrote a file");
+        }
+    }
+
+    let unknown_base = impact_in(&changed, &["--diff", "--base", "no-such-ref"]);
+    assert_eq!(unknown_base.code, Some(1), "{}", unknown_base.report());
+
+    let missing = changed.home.join("no-store.kg");
+    let no_store = run_in(
+        &changed,
+        &changed.ws,
+        &[
+            "impact",
+            "--diff",
+            "--db",
+            missing.to_str().expect("utf8 db"),
+        ],
+    );
+    assert_eq!(no_store.code, Some(1), "{}", no_store.report());
+    assert!(!missing.exists(), "a read creates no store");
+
+    std::fs::rename(unchanged.repo.join(".git"), unchanged.home.join("git-dir"))
+        .expect("move the git directory away");
+    let with_base: [&[&str]; 2] = [&["--diff"], &["--diff", "--base", "main"]];
+    for args in with_base {
+        let run = impact_in(&unchanged, args);
+        assert_eq!(run.code, Some(1), "{args:?}: {}", run.report());
+        assert!(
+            run.stderr.contains("re-index with 'cairn sync'"),
+            "{}",
+            run.report()
+        );
+    }
+}
+
+#[test]
+fn impact_without_symbol_or_diff_says_which_to_use() {
+    let fx = indexed_chain("impact-no-target");
+    let line = "Error: 'cairn impact' needs a SYMBOL or --diff: 'cairn impact SYMBOL' shows what \
+                breaks if it changes, 'cairn impact --diff' what your git changes reach.";
+    let without_target: [&[&str]; 3] = [&[], &["--json"], &["--depth", "2"]];
+    for args in without_target {
+        let run = impact_in(&fx, args);
+        assert_eq!(run.code, Some(2), "{args:?}: {}", run.report());
+        assert!(run.stdout.is_empty(), "{args:?}: {}", run.report());
+        assert_eq!(run.stderr.trim_end(), line, "{args:?}");
+    }
+
+    let symbol = impact_in(&fx, &["base", "--json"]);
+    assert!(symbol.ok(), "{}", symbol.report());
+    let total = &parse_json(&symbol.stdout)["total"];
+    assert_eq!(*total, 2, "{}", symbol.report());
 }

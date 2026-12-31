@@ -1,4 +1,4 @@
-//! `sync`, `update`, the refresh before a query and `build` leave the graph a fresh `index` gives.
+//! `sync`, the refresh before a query and `index` leave the graph a fresh `index` gives.
 
 mod common;
 // The comparison is the one `cargo xtask kg-normalize` and `kg-diff` run.
@@ -743,8 +743,8 @@ fn document(path: &str, source: &str, (name, symbol): (&str, &str), roles: i32) 
 }
 
 #[test]
-fn update_and_auto_refresh_equal_fresh_index() {
-    for command in [&["update"][..], &["callers", "save"]] {
+fn sync_and_auto_refresh_equal_fresh_index() {
+    for command in [&["sync"][..], &["callers", "save"]] {
         let project = Project::shop_with_home_store(&format!("equal-{}", command[0]));
         for change in [
             Edit(
@@ -781,7 +781,7 @@ const GO_ON: &str = "
 
 #[test]
 fn a_stopped_sync_is_finished_by_the_next_one() {
-    for command in [&["sync"][..], &["update"], &["callers", "save"]] {
+    for command in [&["sync"][..], &["callers", "save"]] {
         let project = Project::shop_with_home_store(&format!("equal-stopped-{}", command[0]));
         for change in [
             Edit(
@@ -1024,16 +1024,16 @@ fn unchanged_files_that_are_parsed_again_lose_their_code_vectors() {
 }
 
 #[test]
-fn build_and_index_give_the_same_graph() {
-    let project = Project::shop("equal-build");
+fn index_of_a_mixed_project_equals_a_fresh_index() {
+    let project = Project::shop("equal-mixed");
     copy_dir(
         &fixtures().join("nestjs-baseline/links/project/python"),
         &project.fixture.repo.join("python"),
     );
 
-    project.run_on("build", &project.db);
+    project.run_on("index", &project.db);
 
-    project.assert_equals_fresh_index("build");
+    project.assert_equals_fresh_index("index");
     for table in ["routes", "inferred_links"] {
         assert!(count(&project.db, &format!("SELECT COUNT(*) FROM {table}")) > 0);
     }

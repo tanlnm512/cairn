@@ -199,7 +199,7 @@ fn version_0_28_0_can_still_use_the_store() {
     let released_db = utf8(&project.fixture.ws.join("released.kg")).to_string();
     project.succeed(release, &released_db, &["build", "--workspace", &workspace]);
 
-    project.cairn(&["build", "--workspace", &workspace]);
+    project.cairn(&["index", "--workspace", &workspace]);
     for (a, b) in [
         (&refunds, &cards),
         (&refunds, &chargebacks),
@@ -449,15 +449,15 @@ fn shape(parameter: &Value) -> Value {
     shape
 }
 
-/// A recorded command line that the removals took away, answered now by its removal line.
+/// A recorded command line whose command is gone, answered now by its removal line.
 fn removed_command(line: &str) -> bool {
     let mut words = line.split_whitespace();
     match words.next() {
-        Some("compass" | "task" | "dataflow" | "pack" | "review") => true,
-        Some("wiki") => matches!(
-            words.next(),
-            Some("generate" | "status" | "retry" | "export" | "enrich")
-        ),
+        Some(
+            "compass" | "task" | "dataflow" | "pack" | "review" | "wiki" | "build" | "stats"
+            | "blast",
+        ) => true,
+        Some("knowledge") => words.next() == Some("ingest"),
         _ => false,
     }
 }
@@ -465,7 +465,7 @@ fn removed_command(line: &str) -> bool {
 fn removed_option(command: &str, long: &str) -> bool {
     matches!(
         (command, long),
-        ("callers" | "callees" | "impact" | "path" | "blast", "fuzzy")
+        ("callers" | "callees" | "impact" | "path", "fuzzy")
             | ("search", "all-stores")
             | ("impact", "guard" | "threshold")
             | ("skill generate", "polish")

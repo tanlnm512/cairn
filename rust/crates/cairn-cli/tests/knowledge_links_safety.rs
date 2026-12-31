@@ -78,7 +78,7 @@ fn entry(fx: &DocFixture, id: &str, fields: &str, body: &str) {
         false => format!("title: T {name}\n"),
     };
     let text =
-        format!("---\n{kind}{title}timestamp: 2026-01-01T00:00:00Z\n{fields}---\n\n{body}\n");
+        format!("---\n{kind}{title}timestamp: 2099-01-01T00:00:00Z\n{fields}---\n\n{body}\n");
     fx.write_ws(&format!("knowledge/{id}.md"), text.as_bytes());
 }
 

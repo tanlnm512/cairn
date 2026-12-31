@@ -46,8 +46,6 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "init",
             "index",
             "census",
-            "build",
-            "update",
             "sync",
             "import-scip",
             "checkpoint",
@@ -57,8 +55,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     (
         "Query the graph",
         &[
-            "def", "callers", "callees", "search", "grep", "path", "impact", "blast", "deps",
-            "map", "tree", "stats",
+            "def", "callers", "callees", "search", "grep", "path", "impact", "deps", "map", "tree",
         ],
     ),
     (
@@ -70,7 +67,6 @@ const SECTIONS: &[(&str, &[&str])] = &[
         &[
             "knowledge",
             "memory",
-            "wiki",
             "skill",
             "term",
             "validate",
@@ -110,12 +106,8 @@ const EXAMPLES: &[(&str, &str)] = &[
         "Examples:\n  cairn census\n  cairn census --workspace ../shop --yes",
     ),
     (
-        "build",
-        "Examples:\n  cairn build\n  cairn build --repo cairn",
-    ),
-    (
-        "update",
-        "Examples:\n  cairn update\n  cairn update --repo cairn --diff-ref HEAD~1..HEAD",
+        "sync",
+        "Examples:\n  cairn sync\n  cairn sync --repo cairn --diff-ref HEAD~1..HEAD",
     ),
     (
         "search",

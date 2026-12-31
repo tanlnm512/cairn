@@ -270,7 +270,7 @@ fn dashboard_shows_documents_and_no_removed_page() {
     let empty = Dashboard::spawn(&bare).page("/wiki");
     assert!(
         empty.contains(
-            "No documents imported yet — import some with <code>cairn wiki import PATH</code>."
+            "No documents imported yet — import some with <code>cairn knowledge import PATH</code>."
         ),
         "{empty}"
     );

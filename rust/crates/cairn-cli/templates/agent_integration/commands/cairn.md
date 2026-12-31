@@ -16,5 +16,5 @@ tribal memories; over MCP, `search("<area>", scope="memory", tier="tribal")`
 for one area's tribal memories.
 
 If any layer looks stale, suggest remediation commands (all CLI — bulk mutations):
-- `cairn build` if graph is empty/corrupt
+- `cairn index` if graph is empty/corrupt
 - `cairn memory batch-critic` if drafts are piling up

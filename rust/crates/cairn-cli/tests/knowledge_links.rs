@@ -27,7 +27,7 @@ impl Project {
         let knowledge = fixture.ws.join("knowledge");
         let project = Project { fixture, knowledge };
         let workspace = project.fixture.ws.to_str().expect("utf8");
-        project.cairn(&["build", "--workspace", workspace]);
+        project.cairn(&["index", "--workspace", workspace]);
         project
     }
 

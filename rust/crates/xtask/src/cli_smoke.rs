@@ -208,8 +208,8 @@ mod tests {
     #[test]
     fn command_list_skips_blanks_and_comments() {
         assert_eq!(
-            load_commands("# c\n\n  cairn stats \n  # x\ncairn def X\n"),
-            ["cairn stats", "cairn def X"]
+            load_commands("# c\n\n  cairn status --details \n  # x\ncairn def X\n"),
+            ["cairn status --details", "cairn def X"]
         );
     }
 

@@ -167,7 +167,7 @@ pub(super) fn check_environment(db: &str) -> CheckResult {
 
     if !Path::new(db).exists() {
         findings.push((WARN, format!("store not found at {db}")));
-        hints.push("run `cairn init` + `cairn build` first".to_string());
+        hints.push("run `cairn init` + `cairn index` first".to_string());
     } else {
         findings.push((PASS, "resolved store present".to_string()));
     }

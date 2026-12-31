@@ -89,11 +89,11 @@ pub(super) fn build(
     };
     copy_tree(&corpus.join("seed"), &cairn.bundle)?;
     let (db, bundle) = (arg(&scratch.join(STORE)), arg(&cairn.bundle));
-    cairn.run(&repo, &["build", "--workspace", &arg(&repo), "--db", &db])?;
+    cairn.run(&repo, &["index", "--workspace", &arg(&repo), "--db", &db])?;
     cairn.run(&repo, &["embed", "--db", &db])?;
     let documents = arg(&corpus.join("documents"));
     let import = [
-        "wiki",
+        "knowledge",
         "import",
         &documents,
         "--db",

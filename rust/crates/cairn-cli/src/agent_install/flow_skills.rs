@@ -8,6 +8,8 @@ use cairn_query::tools_flow::{self, ConfirmedFlow};
 use cairn_query::tools_km::Bundle;
 use rusqlite::Connection;
 
+use crate::env_vars::env_flag;
+
 use super::fs_merge::{link_or_write_file, write_file};
 use super::manifest::{self, FLOW_SKILL_PREFIX};
 use super::templates::stamped;
@@ -184,6 +186,26 @@ pub fn sync_flow_skills(
     manifest::commit_as(&version, workspace, &ctx.prior, &[], &mut [&mut res], false);
     sync.failed = res.failed;
     sync
+}
+
+/// Re-render the skills of confirmed flows whose code changed; a skill write never
+/// fails the command that triggered it.
+pub fn refresh_flow_skills(
+    workspace: &Path,
+    db: &str,
+    knowledge: &Path,
+    changed: Option<&[String]>,
+) {
+    if env_flag("CAIRN_READ_ONLY") {
+        return;
+    }
+    let Ok(conn) = cairn_store::conn::open_read_only(Path::new(db)) else {
+        return;
+    };
+    let bundle = Bundle::new(knowledge);
+    for line in sync_flow_skills(workspace, &conn, &bundle, changed).lines() {
+        println!("{line}");
+    }
 }
 
 /// Flow skills under `workspace` marked stale: their flow can no longer be re-derived.

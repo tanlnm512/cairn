@@ -63,8 +63,8 @@ The `flow-analyst` subagent runs this loop read-only.
   qualified name, cap `depth<=2`, or pass `strict=true`.
 - **Freshness:** MCP answers come from the graph as last indexed, with no drift
   check. Hooks re-index edited files; after a pull or branch switch, run
-  `cairn update`. CLI reads reindex drifted files themselves.
-- **Mutations are CLI-only:** `cairn update`, `cairn build`,
+  `cairn sync`. CLI reads reindex drifted files themselves.
+- **Mutations are CLI-only:** `cairn sync`, `cairn index`,
   `cairn memory purge`, `cairn knowledge remove`.
 - **No MCP?** `cairn search "<question>"`, `cairn impact <X>`,
   `cairn story --file <story.md>`.

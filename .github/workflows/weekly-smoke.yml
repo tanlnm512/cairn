@@ -40,7 +40,7 @@ jobs:
           cp -R rust/golden/stores/yarl/corpus "$SMOKE_ROOT/yarl"
           # The scanner needs a repo marker; the pinned corpus ships without one.
           mkdir "$SMOKE_ROOT/yarl/.git"
-          cairn build \
+          cairn index \
             --workspace "$SMOKE_ROOT" \
             --db "$SMOKE_ROOT/cairn.kg"
       - name: Replay CLI commands

@@ -202,7 +202,7 @@ fn serve_cmdline_classifier_matrix() {
             "subcommand {sub} must not be classified as a server"
         );
     }
-    assert!(!is_cairn_serve_cmdline("cairn build"));
+    assert!(!is_cairn_serve_cmdline("cairn index"));
     assert!(!is_cairn_serve_cmdline("vim cairn serve run"));
     assert!(!is_cairn_serve_cmdline("cairn"));
     assert!(!is_cairn_serve_cmdline("serve run"));

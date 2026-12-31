@@ -1,4 +1,4 @@
-//! `cairn grep`, `map`, `rationale` and `blast`.
+//! `cairn grep`, `map`, `rationale` and `impact --diff`.
 
 use super::args::{BlastArgs, BlastFormat, GrepArgs, MapArgs, RationaleArgs};
 use super::shared::{
@@ -322,7 +322,7 @@ fn rationale_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RationaleRecord> {
     })
 }
 
-/// blast handler.
+/// `impact --diff` handler.
 pub(super) fn blast(args: BlastArgs) -> ExitCode {
     let db = db_arg(&args.db);
     let refresh = refresh_flag(args.refresh, args.no_refresh);

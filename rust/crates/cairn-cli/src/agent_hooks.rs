@@ -125,7 +125,7 @@ fn post_edit(data: &Map<String, Value>) {
     let Some(path) = edited_file_path(data) else {
         return;
     };
-    let out = run_cairn(&["update", "--file", &path], Duration::from_secs(30), None);
+    let out = run_cairn(&["sync", "--file", &path], Duration::from_secs(30), None);
     if out.starts_with("error: ") {
         log_human(&out);
     }

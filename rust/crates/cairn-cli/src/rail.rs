@@ -366,7 +366,7 @@ mod tests {
         rail.finish("10 found");
         rail.start("Parsing code");
         rail.finish("done");
-        rail.warn("Graph already present. Use `cairn build` to rebuild.");
+        rail.warn("Graph already present. Use `cairn index` to rebuild.");
         rail.stat("1,234 nodes, 5,678 edges in 3.2s");
         rail.close("Done");
         assert_eq!(
@@ -380,7 +380,7 @@ mod tests {
                 "│  ◆ Scanning files — 10 found",
                 "│  ◆ Parsing code — done",
                 "│",
-                "! Graph already present. Use `cairn build` to rebuild.",
+                "! Graph already present. Use `cairn index` to rebuild.",
                 "│",
                 "● 1,234 nodes, 5,678 edges in 3.2s",
                 "│",

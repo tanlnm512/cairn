@@ -25,7 +25,7 @@ fn build_repo(fx: &DocFixture) {
     std::fs::create_dir_all(&lib).expect("lib dir");
     std::fs::write(lib.join("mod.py"), REPO_SOURCE).expect("source");
     let ws = fx.ws.to_str().expect("utf8 ws");
-    let run = fx.run(&[], &["build", "--workspace", ws, "--db", &fx.db]);
+    let run = fx.run(&[], &["index", "--workspace", ws, "--db", &fx.db]);
     assert!(run.ok(), "build failed: {}", run.report());
 }
 
@@ -70,7 +70,7 @@ fn import_again_beside_a_leftover_wiki_page_leaves_document_pages_unchanged() {
     fx.write("alpha.md", b"# Alpha\n\nalpha document body\n");
     fx.write("beta.md", b"# Beta\n\nbeta document body\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let alpha = fx.page_file("wiki/documents/alpha");
     let beta = fx.page_file("wiki/documents/beta");
@@ -82,7 +82,7 @@ fn import_again_beside_a_leftover_wiki_page_leaves_document_pages_unchanged() {
 
     assert_eq!(std::fs::read(&alpha).expect("alpha page"), alpha_before);
     assert_eq!(std::fs::read(&beta).expect("beta page"), beta_before);
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -99,11 +99,11 @@ fn import_again_beside_a_leftover_wiki_page_leaves_document_pages_unchanged() {
 }
 
 #[test]
-fn knowledge_commands_neither_list_nor_change_document_pages() {
+fn knowledge_commands_keep_document_pages_apart_from_knowledge_documents() {
     let fx = DocFixture::new("compat-knowledge-cmds");
     fx.write("doc.md", b"# Doc\n\nzephyrword lives here\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     seed_concept(
         &fx.knowledge_path(),
@@ -113,11 +113,12 @@ fn knowledge_commands_neither_list_nor_change_document_pages() {
     );
     let env = [("CAIRN_KNOWLEDGE", fx.knowledge.as_str())];
 
-    let run = fx.run(&env, &["knowledge", "list"]);
+    let run = fx.run(&env, &["knowledge", "list", "--db", &fx.db]);
     assert!(run.ok(), "{}", run.report());
-    assert!(run.stdout.contains("Widget notes"), "{}", run.stdout);
-    assert!(!run.stdout.contains("wiki/documents"), "{}", run.stdout);
-    assert!(!run.stdout.contains("Doc"), "{}", run.stdout);
+    assert_eq!(
+        run.stdout,
+        "  [active] Widget notes  (knowledge/notes/note)\n  [page] Doc  (wiki/documents/doc)\n"
+    );
 
     let hits = docs_hits(&fx, &env, "zephyrword");
     assert!(!hits.is_empty(), "the document's passage is found");
@@ -126,24 +127,118 @@ fn knowledge_commands_neither_list_nor_change_document_pages() {
         "a document page is never a knowledge document: {hits:?}"
     );
 
-    let run = fx.run(
-        &env,
-        &["knowledge", "remove", "wiki/documents/doc", "--db", &fx.db],
-    );
-    assert_eq!(run.code, Some(1), "{}", run.report());
-    assert!(
-        run.stderr.contains("Refused: 'wiki/documents/doc'"),
-        "{}",
-        run.stderr
-    );
-
-    let run = fx.wiki(&[], &["wiki", "show", "wiki/documents/doc"]);
+    let run = fx.wiki(&[], &["knowledge", "show", "wiki/documents/doc"]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains("zephyrword lives here"),
         "{}",
         run.stdout
     );
+    let pages = fx.document_pages();
+    assert_eq!((pages.pages, pages.passages), (1, 1));
+}
+
+#[test]
+fn knowledge_refuses_wrong_ids_with_one_line() {
+    let fx = DocFixture::new("compat-wrong-ids");
+    fx.write("doc.md", b"# Doc\n\nzephyrword lives here\n");
+    let docs = fx.docs.to_str().expect("docs");
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
+    assert!(run.ok(), "{}", run.report());
+    let knowledge = fx.knowledge_path();
+    seed_concept(
+        &knowledge,
+        "knowledge/notes/note.md",
+        "type: Knowledge-note\ntitle: Widget notes\ndoc_status: active\n",
+        "widget notes\n",
+    );
+    seed_concept(
+        &knowledge,
+        "memory/tribal/secret.md",
+        "type: TribalMemory\ntitle: Tribal secret\n",
+        "hiddenword prose\n",
+    );
+    seed_concept(
+        &knowledge,
+        "compass/alpha.md",
+        "type: Compass\ntitle: Compass secret\n",
+        "hiddenword prose\n",
+    );
+    seed_concept(
+        &knowledge,
+        "_tasks/task-1.md",
+        "type: Task\ntitle: Task secret\n",
+        "hiddenword prose\n",
+    );
+    let files = || {
+        let bundle = cairn_query::tools_km::Bundle::new(&knowledge);
+        bundle
+            .list_concepts(None)
+            .into_iter()
+            .map(|id| {
+                let bytes = std::fs::read(knowledge.join(format!("{id}.md"))).expect("concept");
+                (id, bytes)
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = files();
+    let env = [("CAIRN_KNOWLEDGE", fx.knowledge.as_str())];
+    let refused = |args: &[&str], line: &str| {
+        let run = fx.run(&env, args);
+        assert_eq!(run.code, Some(1), "{args:?}: {}", run.report());
+        assert!(run.stdout.is_empty(), "{args:?}: {}", run.stdout);
+        assert_eq!(run.stderr.trim_end(), format!("Error: {line}"), "{args:?}");
+    };
+    let show = |id: &str, line: &str| refused(&["knowledge", "show", id, "--db", &fx.db], line);
+    let remove = |id: &str, line: &str| refused(&["knowledge", "remove", id, "--db", &fx.db], line);
+
+    for id in [
+        "wiki/documents/ghost",
+        "wiki/documents/../../memory/tribal/secret",
+        "wiki/documents/../../compass/alpha",
+    ] {
+        let line = format!("no document page with id '{id}'.");
+        show(id, &line);
+        remove(id, &line);
+    }
+    for id in ["ghost", "doc", "note", "knowledge/notes/ghost"] {
+        show(
+            id,
+            &format!(
+                "Unknown knowledge document: '{id}'. Run `cairn knowledge list` for stored doc ids."
+            ),
+        );
+        remove(id, &format!("Not found: '{id}'."));
+    }
+    let no_folder = fx.run(
+        &[("CAIRN_KNOWLEDGE", "no-such-folder")],
+        &["knowledge", "show", "ghost", "--db", &fx.db],
+    );
+    assert_eq!(no_folder.code, Some(1), "{}", no_folder.report());
+    assert_eq!(
+        no_folder.stderr.trim_end(),
+        "Error: Unknown knowledge document: 'ghost'. Run `cairn knowledge list` for stored doc ids."
+    );
+    for (id, resolved) in [
+        ("memory/tribal/secret", "memory/tribal/secret"),
+        ("compass/alpha", "compass/alpha"),
+        ("_tasks/task-1", "_tasks/task-1"),
+        ("knowledge/../memory/tribal/secret", "memory/tribal/secret"),
+    ] {
+        let line = format!(
+            "Refused: '{id}' resolves to '{resolved}', outside the knowledge/ namespace. The knowledge store only manages knowledge/ concepts (compass/wiki/memory documents cannot be modified or deleted through it)."
+        );
+        show(id, &line);
+        remove(id, &line);
+    }
+    let page = "wiki/documents/doc";
+    let line = format!(
+        "Refused: '{page}' resolves to '{page}', outside the knowledge/ namespace. The knowledge store only manages knowledge/ concepts (compass/wiki/memory documents cannot be modified or deleted through it)."
+    );
+    refused(&["knowledge", "status", page, "archived"], &line);
+    refused(&["knowledge", "chain", page, "--db", &fx.db], &line);
+
+    assert_eq!(files(), before, "nothing may change");
     let pages = fx.document_pages();
     assert_eq!((pages.pages, pages.passages), (1, 1));
 }
@@ -161,7 +256,7 @@ fn document_pages_pass_validate_are_never_stale_and_are_counted_by_status() {
         b"# Plain\n\n`also_missing_symbol()` appears here too\n",
     );
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
 
     let run = fx.run(&[], &["validate", "--knowledge", &fx.knowledge]);
@@ -207,7 +302,11 @@ fn references_document_the_commands_tools_and_change_log() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let cli_reference =
         std::fs::read_to_string(root.join("docs/cli-reference.md")).expect("cli reference");
-    for command in ["cairn wiki import", "cairn wiki show", "cairn wiki remove"] {
+    for command in [
+        "cairn knowledge import",
+        "cairn knowledge show",
+        "cairn knowledge remove",
+    ] {
         assert!(cli_reference.contains(command), "{command} missing");
     }
     let mcp_tools =
@@ -228,7 +327,7 @@ async fn reading_requests_answer_only_pages_inside_the_document_area() {
     let fx = DocFixture::new("compat-read-area");
     fx.write("doc.md", b"# Doc\n\ncaldera prose marker\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let knowledge = fx.knowledge_path();
     seed_concept(
@@ -262,18 +361,18 @@ async fn reading_requests_answer_only_pages_inside_the_document_area() {
         "task hidden prose",
     ];
 
-    for id in outside.iter().chain(climbing.iter()) {
-        let run = fx.wiki(&[], &["wiki", "show", id]);
+    let unknown_pages = climbing.map(|id| (id, format!("no document page with id '{id}'")));
+    let refused_entries = outside.map(|id| (id, format!("Refused: '{id}' resolves to '{id}'")));
+    for (id, line) in unknown_pages.into_iter().chain(refused_entries) {
+        let run = fx.wiki(&[], &["knowledge", "show", id]);
         assert_eq!(run.code, Some(1), "{id}: {}", run.report());
-        assert!(
-            run.stderr
-                .contains(&format!("no document page with id '{id}'")),
-            "{id}: {}",
-            run.report()
-        );
+        assert!(run.stderr.contains(&line), "{id}: {}", run.report());
         assert!(run.stdout.is_empty(), "{id}: {}", run.stdout);
+        for secret in secrets {
+            assert!(!run.stderr.contains(secret), "{id}: {}", run.stderr);
+        }
     }
-    let run = fx.wiki(&[], &["wiki", "show", absolute]);
+    let run = fx.wiki(&[], &["knowledge", "show", absolute]);
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(run.stdout.is_empty(), "{}", run.stdout);
 

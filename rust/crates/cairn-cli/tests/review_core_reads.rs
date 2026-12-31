@@ -27,13 +27,13 @@ fn build_central(fx: &Fixture, source: &str) -> String {
         &fx.home,
         Some(&fx.ws),
         &[],
-        &["build", "--workspace", fx.ws.to_str().expect("utf8")],
+        &["index", "--workspace", fx.ws.to_str().expect("utf8")],
     );
     assert!(run.ok(), "build failed: {}{}", run.stdout, run.stderr);
     central_store(&fx.home, &fx.ws)
 }
 
-/// Run `cairn build` over the fixture workspace into its custom `--db` store.
+/// Run `cairn index` over the fixture workspace into its custom `--db` store.
 fn build(fx: &Fixture, source: &str) {
     std::fs::write(fx.repo.join("mod.py"), source).expect("source");
     let run = cli(
@@ -41,7 +41,7 @@ fn build(fx: &Fixture, source: &str) {
         Some(&fx.ws),
         &[],
         &[
-            "build",
+            "index",
             "--workspace",
             fx.ws.to_str().expect("utf8"),
             "--db",
@@ -201,7 +201,7 @@ fn nested_workspace(tag: &str) -> (Fixture, PathBuf, String) {
         &fx.home,
         Some(&fx.ws),
         &[],
-        &["build", "--workspace", fx.ws.to_str().expect("utf8")],
+        &["index", "--workspace", fx.ws.to_str().expect("utf8")],
     );
     assert!(whole.ok(), "{}{}", whole.stdout, whole.stderr);
     assert_eq!(
@@ -213,11 +213,11 @@ fn nested_workspace(tag: &str) -> (Fixture, PathBuf, String) {
 }
 
 #[test]
-fn build_from_a_nested_repo_keeps_the_whole_workspace_store() {
-    let (fx, sub, store) = nested_workspace("x18-build");
+fn index_from_a_nested_repo_keeps_the_whole_workspace_store() {
+    let (fx, sub, store) = nested_workspace("x18-index");
 
     // No --workspace from the nested repo: still the whole workspace.
-    let nested = cli(&fx.home, Some(&sub), &[], &["build"]);
+    let nested = cli(&fx.home, Some(&sub), &[], &["index"]);
     assert!(nested.ok(), "{}{}", nested.stdout, nested.stderr);
     let kept = cli(
         &fx.home,
@@ -227,31 +227,31 @@ fn build_from_a_nested_repo_keeps_the_whole_workspace_store() {
     );
     assert!(
         kept.ok(),
-        "a build from a nested repo replaced the workspace store: {}{}",
+        "an index from a nested repo replaced the workspace store: {}{}",
         kept.stdout,
         kept.stderr
     );
 }
 
 #[test]
-fn update_from_inside_a_repo_covers_the_whole_workspace() {
-    let (fx, sub, _store) = nested_workspace("x18-update");
+fn sync_from_inside_a_repo_covers_the_whole_workspace() {
+    let (fx, sub, _store) = nested_workspace("x18-sync");
 
     // A size-visible edit in the sibling repo: stat drift does not depend on
     // the clock resolution.
     std::fs::write(sub.join("mod.py"), "def sub_fn():\n    return 30\n").expect("edit");
-    let update = cli(&fx.home, Some(&fx.repo), &[], &["update"]);
+    let sync = cli(&fx.home, Some(&fx.repo), &[], &["sync"]);
     assert!(
-        update.stdout.contains("reindexed 1 files") && update.stdout.contains("2 repos"),
-        "update scoped the cwd repo only: {}{}",
-        update.stdout,
-        update.stderr
+        sync.stdout.contains("Synced: 1 reindexed, 0 deleted"),
+        "sync scoped the cwd repo only: {}{}",
+        sync.stdout,
+        sync.stderr
     );
 }
 
-// --- update --file workspace resolution ------------------------------------------
+// --- sync --file workspace resolution --------------------------------------------
 
-fn update_file(fx: &Fixture, workspace: &str, cwd: Option<&Path>) -> Run {
+fn sync_file(fx: &Fixture, workspace: &str, cwd: Option<&Path>) -> Run {
     let file = fx.repo.join("mod.py");
     let file = file.to_str().expect("utf8 file");
     cli(
@@ -259,7 +259,7 @@ fn update_file(fx: &Fixture, workspace: &str, cwd: Option<&Path>) -> Run {
         cwd,
         &[],
         &[
-            "update",
+            "sync",
             "--file",
             file,
             "--workspace",
@@ -271,11 +271,11 @@ fn update_file(fx: &Fixture, workspace: &str, cwd: Option<&Path>) -> Run {
 }
 
 #[test]
-fn update_file_resolves_a_workspace_given_as_dot() {
-    let fx = Fixture::new("update-dot");
+fn sync_file_resolves_a_workspace_given_as_dot() {
+    let fx = Fixture::new("sync-dot");
     build(&fx, CALLER);
     std::fs::write(fx.repo.join("mod.py"), DRIFTED).expect("edit");
-    let run = update_file(&fx, ".", Some(&fx.ws));
+    let run = sync_file(&fx, ".", Some(&fx.ws));
     assert!(run.ok(), "{}{}", run.stdout, run.stderr);
     assert!(run.stdout.contains("Reindexed mod.py"), "{}", run.stdout);
     let found = cli(
@@ -289,13 +289,13 @@ fn update_file_resolves_a_workspace_given_as_dot() {
 
 #[cfg(unix)]
 #[test]
-fn update_file_resolves_a_workspace_reached_through_a_symlink() {
-    let fx = Fixture::new("update-link");
+fn sync_file_resolves_a_workspace_reached_through_a_symlink() {
+    let fx = Fixture::new("sync-link");
     build(&fx, CALLER);
     std::fs::write(fx.repo.join("mod.py"), DRIFTED).expect("edit");
     let link = fx.home.join("link");
     std::os::unix::fs::symlink(&fx.ws, &link).expect("symlink");
-    let run = update_file(&fx, link.to_str().expect("utf8 link"), None);
+    let run = sync_file(&fx, link.to_str().expect("utf8 link"), None);
     assert!(run.ok(), "{}{}", run.stdout, run.stderr);
     assert!(run.stdout.contains("Reindexed mod.py"), "{}", run.stdout);
 }
@@ -318,12 +318,12 @@ fn read_commands_never_create_the_store() {
         &["deps", "repo"],
         &["grep", "one"],
         &["map"],
-        &["blast"],
+        &["impact", "--diff"],
         &["tree", "repo"],
         &["path", "--from", "one", "--to", "two"],
         &["search", "where is one", "--mode", "semantic"],
         &["search", "one", "--scope", "docs"],
-        &["stats"],
+        &["status", "--details"],
         &["viz", "--symbol", "one"],
         &["rationale"],
     ];
@@ -332,8 +332,12 @@ fn read_commands_never_create_the_store() {
         args.extend(["--db", &db]);
         let run = cli(&fx.home, Some(&fx.ws), &[], &args);
         assert!(!missing.exists(), "{base:?}: the read created the store");
+        let refusal = match base[0] {
+            "status" => format!("store not found at {db}"),
+            _ => format!("no graph DB at {db}"),
+        };
         assert!(
-            run.stderr.contains(&format!("no graph DB at {db}")),
+            run.stderr.contains(&refusal),
             "{base:?}: {}{}",
             run.stdout,
             run.stderr
@@ -614,12 +618,12 @@ fn path_reports_negatives_on_stderr_with_exit_1() {
 // --- Build registration and retired flags ----------------------------------------
 
 #[test]
-fn build_registers_only_default_store_builds() {
-    let fx = Fixture::new("build-reg");
+fn index_registers_only_default_store_runs() {
+    let fx = Fixture::new("index-reg");
     build(&fx, CALLER);
     assert!(
         !fx.home.join("workspaces.json").exists(),
-        "a custom --db build must not register the workspace"
+        "a custom --db index must not register the workspace"
     );
 
     let _db = build_central(&fx, CALLER);
@@ -627,7 +631,7 @@ fn build_registers_only_default_store_builds() {
     assert!(list.ok(), "{}{}", list.stdout, list.stderr);
     assert!(
         list.stdout.contains(fx.ws.to_str().expect("utf8")),
-        "default-store build left the workspace unregistered: {}",
+        "default-store index left the workspace unregistered: {}",
         list.stdout
     );
 }
@@ -640,7 +644,7 @@ fn verbose_is_not_a_flag() {
         Some(&fx.ws),
         &[],
         &[
-            "build",
+            "index",
             "-v",
             "--workspace",
             fx.ws.to_str().expect("utf8"),
@@ -826,8 +830,8 @@ fn read_only_accepts_the_on_spelling() {
 }
 
 #[test]
-fn blast_under_read_only_does_not_repair_drift() {
-    let fx = Fixture::new("blast-ro");
+fn impact_diff_under_read_only_does_not_repair_drift() {
+    let fx = Fixture::new("impact-diff-ro");
     let db = build_central(&fx, CALLER);
     git(&fx.repo, &["init", "-q"]);
     git(&fx.repo, &["add", "-A"]);
@@ -835,7 +839,12 @@ fn blast_under_read_only_does_not_repair_drift() {
     std::fs::write(fx.repo.join("mod.py"), DRIFTED).expect("drift");
 
     let env = [("CAIRN_READ_ONLY", "1")];
-    let run = cli(&fx.home, Some(&fx.ws), &env, &["blast", "--db", &db]);
+    let run = cli(
+        &fx.home,
+        Some(&fx.ws),
+        &env,
+        &["impact", "--diff", "--db", &db],
+    );
     assert!(
         run.stderr.contains("Stale graph:") || run.stdout.contains("Stale graph:"),
         "no stale banner under CAIRN_READ_ONLY: {}{}",
@@ -850,7 +859,7 @@ fn blast_under_read_only_does_not_repair_drift() {
     );
     assert!(
         !still_stale.ok(),
-        "blast repaired the store under CAIRN_READ_ONLY: {}",
+        "impact --diff repaired the store under CAIRN_READ_ONLY: {}",
         still_stale.stdout
     );
 }
@@ -918,18 +927,18 @@ fn a_closed_pipe_ends_the_process_by_signal_not_a_panic() {
     );
 }
 
-// --- Empty build refusal, update --file filters, import-scip, and graph notes ---
+// --- Empty index refusal, sync --file filters, import-scip, and graph notes ---
 
 #[test]
-fn empty_workspace_build_fails_without_writing_a_store() {
-    let fx = Fixture::new("empty-build");
+fn empty_workspace_index_fails_without_writing_a_store() {
+    let fx = Fixture::new("empty-index");
     std::fs::remove_file(fx.repo.join("mod.py")).expect("clear fixture source");
     let run = cli(
         &fx.home,
         Some(&fx.ws),
         &[],
         &[
-            "build",
+            "index",
             "--workspace",
             fx.ws.to_str().expect("utf8"),
             "--db",
@@ -944,13 +953,13 @@ fn empty_workspace_build_fails_without_writing_a_store() {
     );
     assert!(
         !Path::new(&fx.db).exists(),
-        "empty build must not write a store file"
+        "an empty index run must not write a store file"
     );
 }
 
 #[test]
-fn update_file_reports_excluded_and_ignores_foreign_paths() {
-    let fx = Fixture::new("update-filters");
+fn sync_file_reports_excluded_and_ignores_foreign_paths() {
+    let fx = Fixture::new("sync-filters");
     std::fs::write(fx.repo.join("cairn.json"), r#"{"exclude": ["ignored/"]}"#).expect("config");
     build(&fx, CALLER);
 
@@ -962,7 +971,7 @@ fn update_file_reports_excluded_and_ignores_foreign_paths() {
         Some(&fx.ws),
         &[],
         &[
-            "update",
+            "sync",
             "--file",
             ignored.to_str().expect("utf8"),
             "--workspace",
@@ -985,7 +994,7 @@ fn update_file_reports_excluded_and_ignores_foreign_paths() {
         Some(&fx.ws),
         &[],
         &[
-            "update",
+            "sync",
             "--file",
             foreign.to_str().expect("utf8"),
             "--workspace",

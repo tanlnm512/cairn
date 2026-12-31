@@ -117,7 +117,7 @@ pub(crate) fn build_cairn(debug: bool) -> Result<PathBuf, Halt> {
     Ok(target_dir().join(profile).join("cairn"))
 }
 
-/// `cairn build` indexes repositories only; a bare `git init` makes the copy one.
+/// `cairn index` indexes repositories only; a bare `git init` makes the copy one.
 pub(crate) fn git_init(repo: &Path) -> Result<(), String> {
     let status = Command::new("git")
         .args(["init", "-q"])
@@ -151,7 +151,7 @@ fn build_store(
     git_init(&repo)?;
     let db = dir.join("store.kg").to_string_lossy().into_owned();
     let workspace = repo.to_string_lossy().into_owned();
-    cairn.run(&repo, &["build", "--workspace", &workspace, "--db", &db])?;
+    cairn.run(&repo, &["index", "--workspace", &workspace, "--db", &db])?;
     Ok(Store {
         repo,
         db,

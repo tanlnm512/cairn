@@ -130,7 +130,7 @@ fn post_edit_hook_reindexes_the_named_file_and_skips_pathless_payloads() {
     assert_eq!(
         fx.build_runs(),
         baseline,
-        "a pathless payload must not run a workspace-wide update"
+        "a pathless payload must not run a workspace-wide sync"
     );
 
     let payload = serde_json::json!({
@@ -142,13 +142,9 @@ fn post_edit_hook_reindexes_the_named_file_and_skips_pathless_payloads() {
     assert_eq!(code, Some(0), "{out}");
     assert!(
         out.is_empty(),
-        "post_edit prints nothing when update exits 0: {out}"
+        "post_edit prints nothing when sync exits 0: {out}"
     );
-    assert_eq!(
-        fx.build_runs()[0],
-        ("incremental".to_string(), Some(1)),
-        "{out}"
-    );
+    assert_eq!(fx.build_runs()[0], ("sync".to_string(), Some(1)), "{out}");
 }
 
 #[test]

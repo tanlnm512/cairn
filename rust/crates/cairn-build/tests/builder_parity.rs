@@ -415,8 +415,13 @@ fn legacy_store_keeps_nested_repositories_under_their_own_ids() {
     ];
     assert_eq!(filed_rows(&db), filed, "the legacy layout");
 
-    let idle =
-        cairn_build::incremental::incremental_update(ws, db_str, None, None).expect("update");
+    let repos: Vec<String> = cairn_build::scanner::discover_repo_records(ws)
+        .expect("repositories")
+        .into_iter()
+        .map(|record| record.repo_id)
+        .collect();
+    let idle = cairn_build::incremental::incremental_update_repos(ws, db_str, &repos, None)
+        .expect("update");
     assert_eq!(
         (idle.files_reindexed, idle.files_deleted),
         (0, 0),

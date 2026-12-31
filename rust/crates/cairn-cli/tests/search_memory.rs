@@ -65,7 +65,7 @@ impl Ws {
 
     fn build(&self) {
         let root = self.root.to_str().expect("utf8 root");
-        self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);
+        self.ok(HASH, &["index", "--workspace", root, "--db", &self.db]);
     }
 
     fn search(&self, env: &Env, args: &[&str]) -> Run {
@@ -543,7 +543,7 @@ fn memory_votes_apply_only_to_code() {
     ws.write("repo/open.py", &functions(&["ledger_open"]));
     ws.write("repo/shut.py", &functions(&["ledger_shut"]));
     let root = ws.root.to_str().expect("utf8 root").to_string();
-    ws.ok(HASH, &["build", "--workspace", &root]);
+    ws.ok(HASH, &["index", "--workspace", &root]);
     let config: Value =
         serde_json::from_str(&ws.ok(HASH, &["config", "--json"]).stdout).expect("config json");
     let bundle = PathBuf::from(config["knowledge"].as_str().expect("knowledge"));

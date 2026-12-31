@@ -1,12 +1,18 @@
-//! Change-detection contract of `incremental_update` over a real git repo.
+//! Change-detection contract of `incremental_update_repos` over a real git repo.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use cairn_build::builder::build_graph;
-use cairn_build::incremental::incremental_update;
+use cairn_build::incremental::{UpdateSummary, incremental_update_repos};
 use rusqlite::Connection;
+
+fn update(repo: &Path, db: &str, diff_ref: Option<&str>) -> UpdateSummary {
+    let name = repo.file_name().and_then(|n| n.to_str()).expect("dir name");
+    let repos = [name.to_string()];
+    incremental_update_repos(repo.to_str().expect("ws"), db, &repos, diff_ref).expect("update")
+}
 
 fn git(repo: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -55,7 +61,7 @@ fn update_detects_changes_committed_since_last_index() {
     fs::write(repo.join("a.py"), "def alpha_two():\n    return 2\n").expect("edit");
     git(&repo, &["commit", "-qam", "second"]);
 
-    let summary = incremental_update(repo.to_str().expect("ws"), &db, None, None).expect("update");
+    let summary = update(&repo, &db, None);
 
     assert!(summary.errors.is_empty(), "{:?}", summary.errors);
     assert_eq!(summary.files_reindexed, 1);
@@ -69,8 +75,7 @@ fn range_update_reindexes_non_ascii_paths() {
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "unicode"]);
 
-    let summary = incremental_update(repo.to_str().expect("ws"), &db, None, Some("HEAD~1..HEAD"))
-        .expect("update");
+    let summary = update(&repo, &db, Some("HEAD~1..HEAD"));
 
     assert!(summary.errors.is_empty(), "{:?}", summary.errors);
     assert_eq!(summary.files_reindexed, 1);
@@ -82,13 +87,7 @@ fn range_git_failure_surfaces_an_error_and_reindexes_nothing() {
     let (_root, repo, db) = committed_repo("badrange");
     fs::write(repo.join("a.py"), "def alpha():\n    return 33\n").expect("edit");
 
-    let summary = incremental_update(
-        repo.to_str().expect("ws"),
-        &db,
-        None,
-        Some("no-such-ref..HEAD"),
-    )
-    .expect("update");
+    let summary = update(&repo, &db, Some("no-such-ref..HEAD"));
 
     assert_eq!(summary.files_reindexed, 0);
     assert!(
@@ -110,7 +109,7 @@ fn mtime_only_drift_skips_reindex_when_hash_matches() {
     let (_root, repo, db) = committed_repo("touchonly");
     age_stored_mtimes(&db);
 
-    let summary = incremental_update(repo.to_str().expect("ws"), &db, None, None).expect("update");
+    let summary = update(&repo, &db, None);
 
     assert!(summary.errors.is_empty(), "{:?}", summary.errors);
     assert_eq!(summary.files_reindexed, 0);
@@ -179,7 +178,7 @@ fn a_repo_with_no_commits_still_scans_untracked_files() {
     build_graph(repo.to_str().expect("ws"), &db, None, Some(1)).expect("build");
     std::fs::write(repo.join("brand_new.py"), "def fresh():\n    return 2\n")
         .expect("edit untracked");
-    let summary = incremental_update(repo.to_str().expect("ws"), &db, None, None).expect("update");
+    let summary = update(&repo, &db, None);
     assert!(
         summary.errors.iter().any(|e| e.contains("git diff HEAD")),
         "the git failure must be reported: {:?}",

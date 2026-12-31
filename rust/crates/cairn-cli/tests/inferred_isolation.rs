@@ -47,7 +47,7 @@ export class Receipt {
 
 /// Each answer would change if the inferred links were ordinary links.
 const QUESTIONS: [&[&str]; 12] = [
-    &["stats"],
+    &["status", "--details"],
     &["callees", "create"],
     &["callees", "header", "--json"],
     &[
@@ -57,8 +57,8 @@ const QUESTIONS: [&[&str]; 12] = [
         "--to",
         "SqlOrderRepo.save",
     ],
-    &["blast", "--base", "HEAD~1"],
-    &["blast", "--base", "HEAD~1", "--format", "json"],
+    &["impact", "--diff", "--base", "HEAD~1"],
+    &["impact", "--diff", "--base", "HEAD~1", "--format", "json"],
     &["report"],
     &["map", "--json"],
     &["viz", "--symbol", "save"],
