@@ -1,6 +1,10 @@
 //! Graph read commands: def, callers, callees, impact, deps, tree, path.
 
-use super::args::{CalleesArgs, CallersArgs, DefArgs, DepsArgs, ImpactArgs, PathArgs, TreeArgs};
+use super::args::{
+    BlastArgs, BlastFormat, CalleesArgs, CallersArgs, DefArgs, DepsArgs, ImpactArgs, PathArgs,
+    TreeArgs,
+};
+use super::grep_map_rationale_blast::blast;
 use super::shared::{
     TRAVERSAL_MAX_DEPTH, command_error, conn_store_workspace, fmt_int, fresh_or_exit,
     namespace_table, negative_answer, refresh_flag, shorten, usage_error,
@@ -280,7 +284,7 @@ fn precision_or_exit(conn: &rusqlite::Connection, strict: bool) -> Result<Precis
         return Ok(Precision::Strict);
     }
     Err(command_error(
-        "--strict needs a graph that records how each exact edge was resolved; run `cairn build` first.",
+        "--strict needs a graph that records how each exact edge was resolved; run `cairn index` first.",
     ))
 }
 
@@ -360,6 +364,27 @@ pub(super) fn callees(args: CalleesArgs) -> ExitCode {
 
 /// impact handler.
 pub(super) fn impact(args: ImpactArgs) -> ExitCode {
+    if args.diff {
+        let implied = if args.as_json {
+            BlastFormat::Json
+        } else {
+            BlastFormat::Text
+        };
+        return blast(BlastArgs {
+            db: args.db,
+            base: args.base,
+            output_format: args.output_format.unwrap_or(implied),
+            refresh: args.refresh,
+            no_refresh: args.no_refresh,
+            output: args.output,
+        });
+    }
+    let Some(symbol) = args.symbol else {
+        return usage_error(
+            "'cairn impact' needs a SYMBOL or --diff: 'cairn impact SYMBOL' shows what breaks if \
+             it changes, 'cairn impact --diff' what your git changes reach.",
+        );
+    };
     if args.depth < 1 || args.depth > TRAVERSAL_MAX_DEPTH {
         return usage_error(&format!(
             "--depth must be between 1 and {TRAVERSAL_MAX_DEPTH}."
@@ -377,7 +402,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
     };
     let result = match cairn_query::tools_nav::impact_analysis(
         &conn,
-        &args.symbol,
+        &symbol,
         args.depth,
         precision,
         IMPACT_SYMBOL_CAP,
@@ -388,7 +413,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
     };
     let inferred = match cairn_query::tools_nav::impact_inferred(
         &conn,
-        &args.symbol,
+        &symbol,
         args.depth,
         precision,
         IMPACT_SYMBOL_CAP,
@@ -398,7 +423,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         Ok(inferred) => inferred,
         Err(e) => return command_error(&e.to_string()),
     };
-    print_older_index_note(&conn, &args.symbol);
+    print_older_index_note(&conn, &symbol);
     let workspace = conn_store_workspace(&db);
     let knowledge = crate::cmds_knowledge::knowledge_default_for(args.db.as_deref());
     // Only a store without link state needs `ready`, which opens the store a second time.
@@ -426,7 +451,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         .iter()
         .map(|(a, b)| (a.as_str(), b.as_str()))
         .collect();
-    let dependents = match cairn_query::tools_nav::cross_repo_xref(&conn, &args.symbol, &ns_refs) {
+    let dependents = match cairn_query::tools_nav::cross_repo_xref(&conn, &symbol, &ns_refs) {
         Ok(d) => d,
         Err(e) => return command_error(&e.to_string()),
     };
@@ -490,7 +515,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    if let Some(note) = substring_seed_note(&args.symbol, &result.substring_seeds) {
+    if let Some(note) = substring_seed_note(&symbol, &result.substring_seeds) {
         eprintln!("{note}");
     }
     if !result.cycles.is_empty() {
@@ -511,7 +536,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         }
     }
     if empty {
-        eprintln!("No impacted symbols for '{}'.", args.symbol);
+        eprintln!("No impacted symbols for '{symbol}'.");
         if !entries.is_empty() {
             println!("{}", knowledge_section(&entries, true));
         }
@@ -542,7 +567,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         );
     }
     if result.truncated {
-        let caps = impact_caps(&conn, &args.symbol, total);
+        let caps = impact_caps(&conn, &symbol, total);
         eprintln!(
             "Truncated: hit the {}; narrow the query for full coverage.",
             caps.join(" and the ")

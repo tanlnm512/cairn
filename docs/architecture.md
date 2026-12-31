@@ -149,14 +149,13 @@ The `.kg` SQLite database (`rust/crates/cairn-store/src/schema.rs`) holds:
   (`--read-only`) cannot land writes.
 - One writer at a time: builds, incremental writers and `sync` repair take
   the `build_lock` (flock, non-blocking); a full build writes to a fresh
-  `<db>.tmp` and atomically swaps it in under that lock (`--staging` adds
-  the before-swap hook: empty-build refusal, closure, checkpoint), carrying
-  the telemetry tables and the vectors of documents, knowledge and memories
+  `<db>.tmp` and atomically swaps it in under that lock (`cairn
+  index --with-closure` builds the closure into that staging store first),
+  carrying the telemetry tables and the vectors of documents, knowledge and memories
   across; code vectors of an older index are not carried.
 - Freshness: CLI read commands refresh drifted files before answering and
   defer with a stale-graph banner while a build holds the lock; `cairn
-  update` (git-diff driven, also run by the git and agent hooks) is the
-  incremental path. The banner names the files left unrefreshed, and the
+  sync` (also run by the git and agent hooks) is the incremental path. The banner names the files left unrefreshed, and the
   next read retries the repair.
 - Links of entries are updated after the command or tool that changed entries
   or code, once its own locks are released: the update takes the knowledge

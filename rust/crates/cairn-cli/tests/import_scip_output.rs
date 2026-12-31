@@ -62,9 +62,9 @@ fn import_scip_labels_join_anomalies_separately_from_disagreements() {
         &home,
         None,
         None,
-        &["build", "--workspace", &ws_arg, "--db", &db],
+        &["index", "--workspace", &ws_arg, "--db", &db],
     );
-    assert!(built, "build failed: {out}");
+    assert!(built, "index failed: {out}");
 
     let index_path = ws.join("ghost.scip");
     let bytes = proto::Index {

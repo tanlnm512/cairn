@@ -61,7 +61,7 @@ impl Ws {
     /// Index `ws/repo` into the store, then run `cairn embed`.
     fn build(&self) {
         let root = self.root.to_str().expect("utf8 root");
-        self.ok(&["build", "--workspace", root, "--db", &self.db]);
+        self.ok(&["index", "--workspace", root, "--db", &self.db]);
         self.ok(&["embed", "--db", &self.db]);
     }
 
@@ -70,7 +70,7 @@ impl Ws {
         let docs = self.root.join("docs");
         let docs = docs.to_str().expect("utf8 docs");
         self.ok(&[
-            "wiki",
+            "knowledge",
             "import",
             docs,
             "--db",
@@ -158,7 +158,7 @@ fn plain_search_spans_every_layer_in_hybrid_mode() {
     let ws = Ws::new("search-plain");
     let root = ws.root.to_str().expect("utf8 root").to_string();
     ws.write("repo/mod.py", "def post_ledger():\n    return 1\n");
-    ws.ok(&["build", "--workspace", &root]);
+    ws.ok(&["index", "--workspace", &root]);
     ws.ok(&["embed"]);
     let config = json(&ws.ok(&["config", "--json"]));
     let bundle = config["knowledge"].as_str().expect("knowledge path");
@@ -172,7 +172,7 @@ fn plain_search_spans_every_layer_in_hybrid_mode() {
         "docs/guide.md",
         "# Guide\n\n## Posting\n\nEvery ledger entry balances.\n",
     );
-    ws.ok(&["wiki", "import", "docs"]);
+    ws.ok(&["knowledge", "import", "docs"]);
     place(
         "knowledge/decision/policy.md",
         "---\ntype: Decision\ntitle: Policy\n---\nClose the ledger monthly.\n",
@@ -219,7 +219,7 @@ fn limit_defaults_to_twenty_and_holds_at_one_and_one_thousand() {
         .collect();
     ws.write("repo/mod.py", &source);
     let root = ws.root.to_str().expect("utf8 root").to_string();
-    ws.ok(&["build", "--workspace", &root, "--db", &ws.db]);
+    ws.ok(&["index", "--workspace", &root, "--db", &ws.db]);
     for (limit, expected) in [(None, 20), (Some("1"), 1), (Some("1000"), 1000)] {
         let mut args = vec!["widget", "--mode", "keyword", "--scope", "code"];
         if let Some(limit) = limit {
@@ -401,7 +401,7 @@ fn missing_store_exits_one_and_creates_nothing() {
         assert!(
             search
                 .stderr
-                .contains(&format!("no graph DB at {db} — run `cairn build` first")),
+                .contains(&format!("no graph DB at {db} — run `cairn index` first")),
             "{db}: {}",
             search.report()
         );

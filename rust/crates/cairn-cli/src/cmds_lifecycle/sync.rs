@@ -1,64 +1,200 @@
-//! Workspace sync and build-run recording.
+//! `cairn sync` and build-run recording.
 
+use std::ffi::OsStr;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
+use cairn_build::incremental::{
+    ReindexResult, detect_changed_result, incremental_update_repos, reindex_paths,
+};
+use cairn_build::scanner;
 use cairn_query::graph::inferred::older_index_note;
+use cairn_query::tools_km::{self, Bundle};
+use cairn_store::swap::{BuildLock, open_locked};
 use rusqlite::Connection;
 use serde_json::Value;
 
+use crate::agent_install::refresh_flow_skills;
 use crate::cli_paths::db_arg;
+use crate::cmds_core::command_error;
 use crate::display;
 use crate::link_update::{self, Event};
 use crate::store_paths;
 
+#[derive(clap::Args)]
 pub struct SyncArgs {
+    /// Specific repo to sync.
+    #[arg(long = "repo")]
+    pub repo: Option<String>,
+    /// Specific file changed (for PostToolUse hooks); excludes --diff-ref, --no-decay and --knowledge.
+    #[arg(
+        long = "file",
+        conflicts_with_all = ["diff_ref", "no_decay", "knowledge"]
+    )]
+    pub file_path: Option<String>,
+    /// Git ref range A..B or A...B to scope changed-file detection to.
+    #[arg(long = "diff-ref")]
+    pub diff_ref: Option<String>,
+    /// Workspace root.
+    #[arg(long = "workspace")]
     pub workspace: Option<String>,
+    /// SQLite DB path.
+    #[arg(long = "db")]
     pub db: Option<String>,
+    /// Knowledge bundle path (for memory decay, flow skills and entry links).
+    #[arg(long = "knowledge")]
+    pub knowledge: Option<String>,
+    /// Skip the memory decay pass that follows the sync.
+    #[arg(long = "no-decay")]
+    pub no_decay: bool,
+}
+
+/// What one run works on.
+struct Target {
+    db: String,
+    workspace: String,
+    knowledge: PathBuf,
+    started: Instant,
 }
 
 pub fn run_sync(args: SyncArgs) -> ExitCode {
-    let started = std::time::SystemTime::now();
-    let total_timer = Instant::now();
-    let db = db_arg(&args.db);
-    let workspace = args.workspace.clone().unwrap_or_else(|| {
-        store_paths::resolve_workspace(None)
-            .to_string_lossy()
-            .into_owned()
-    });
-    let (lock, mut conn) = match cairn_store::swap::open_locked(Path::new(&db)) {
-        Ok(opened) => opened,
-        Err(e) => return crate::cmds_core::command_error(&e),
-    };
-    let changed = match cairn_build::incremental::detect_changed_result(&conn, &workspace) {
-        Ok(changed) => changed,
-        Err(e) => return crate::cmds_core::command_error(&e),
-    };
-    if changed.is_empty() {
-        display::success("No changes detected. Graph is up to date.");
-        if let Some(note) = older_index_note(&conn) {
-            eprintln!("{note}");
-        }
-        drop(conn);
-        drop(lock);
-        update_links(&args, &db);
-        return ExitCode::SUCCESS;
-    }
-    let closure_built = table_has_rows(&conn, "transitive_edges");
-    let progress_timer = Instant::now();
-    let description = format!("Syncing {} files", changed.len());
-    plain_progress_draw(&description, 0, changed.len(), 0.0, "files");
-    let result = cairn_build::incremental::reindex_paths(&mut conn, &workspace, &changed);
-    plain_progress_draw(
-        &description,
-        changed.len(),
-        changed.len(),
-        progress_timer.elapsed().as_secs_f64(),
-        "files",
+    let started = Instant::now();
+    let workspace = store_paths::resolve_workspace(args.workspace.as_deref().map(Path::new));
+    let knowledge = args.knowledge.as_ref().map_or_else(
+        || store_paths::knowledge_default_for(args.db.as_deref()),
+        PathBuf::from,
     );
-    println!();
+    let target = Target {
+        db: db_arg(&args.db),
+        workspace: workspace.to_string_lossy().into_owned(),
+        knowledge,
+        started,
+    };
+    let repo = args.repo.as_deref();
+    match &args.file_path {
+        Some(file) => sync_file(&target, file, repo),
+        None => sync_repos(&target, repo, args.diff_ref.as_deref(), args.no_decay),
+    }
+}
+
+fn sync_file(target: &Target, file: &str, repo: Option<&str>) -> ExitCode {
+    let workspace = &target.workspace;
+    if let Some(repo) = repo
+        && !holds_git(workspace, repo)
+        && let Err(message) = scanner::check_repo_known(workspace, repo)
+    {
+        return command_error(&message);
+    }
+    let named = repo;
+    // The same resolution as the workspace, which the path is compared with.
+    let abs = store_paths::resolve_path(Path::new(file));
+    if let Err(message) = scanner::discover_repo_records(workspace) {
+        display::error(&message);
+        return ExitCode::FAILURE;
+    }
+    // Outside the workspace: no output, exit 0.
+    let Some(repo) = repo
+        .map(str::to_string)
+        .or_else(|| scanner::infer_repo_for_path(workspace, &abs))
+    else {
+        return ExitCode::SUCCESS;
+    };
+    let indexed_root = match scanner::resolve_repo_path(workspace, &repo) {
+        Ok(path) => path,
+        Err(message) => {
+            display::error(&message);
+            return ExitCode::FAILURE;
+        }
+    };
+    let repo_path = named
+        .and_then(|name| submodule_root(workspace, name))
+        .unwrap_or_else(|| indexed_root.clone());
+    let below = |root: &Path| {
+        abs.strip_prefix(root)
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
+    };
+    let Some(rel_path) = below(&repo_path) else {
+        display::error(&format!(
+            "File {file} is not under repository path {}",
+            repo_path.display()
+        ));
+        return ExitCode::FAILURE;
+    };
+    let (lock, mut conn) = match open_locked(Path::new(&target.db)) {
+        Ok(opened) => opened,
+        Err(e) => return command_error(&e),
+    };
+    let result = reindex_paths(&mut conn, workspace, &[abs.to_string_lossy().into_owned()]);
+    drop(conn);
+    drop(lock);
+    if !result.fatal.is_empty() {
+        for err in &result.fatal {
+            display::error(err);
+        }
+        return ExitCode::FAILURE;
+    }
+    if !result.skipped_excluded.is_empty() {
+        display::warning(&format!("Skipped (excluded) {rel_path} in repo {repo}"));
+    } else if result.reindexed == 0 && result.deleted > 0 {
+        display::success(&format!("Removed {rel_path} from repo {repo}"));
+    } else if result.reindexed + result.deleted == 0 {
+        display::warning(&format!(
+            "no reindexable change for {rel_path} in repo {repo}"
+        ));
+    } else {
+        display::success(&format!("Reindexed {rel_path} in repo {repo}"));
+    }
+    if let Some(note) = result.links.missing_links_note() {
+        eprintln!("{note}");
+    }
+    for err in &result.errors {
+        display::error(err);
+    }
+    target.record_run(&result);
+    // Flow steps name files as the index does, which can be from above `repo_path`.
+    let indexed_path = below(&indexed_root).unwrap_or_else(|| rel_path.clone());
+    target.refresh_flow_skills(Some(std::slice::from_ref(&indexed_path)));
+    target.update_links();
+    exit_code(&result)
+}
+
+/// A finished reindex whose store is still locked.
+struct Pass {
+    result: ReindexResult,
+    /// Whether there was anything to re-index.
+    found: bool,
+    closure_built: bool,
+    conn: Connection,
+    lock: BuildLock,
+}
+
+fn sync_repos(
+    target: &Target,
+    repo: Option<&str>,
+    diff_ref: Option<&str>,
+    no_decay: bool,
+) -> ExitCode {
+    let repos = match repos_in_scope(&target.workspace, repo, diff_ref.is_some()) {
+        Ok(repos) => repos,
+        Err(message) => return command_error(&message),
+    };
+    let pass = match diff_ref {
+        Some(diff_ref) => reindex_range(target, &repos, diff_ref),
+        None => reindex_drifted(target, repo),
+    };
+    let Pass {
+        mut result,
+        found,
+        closure_built,
+        mut conn,
+        lock,
+    } = match pass {
+        Ok(pass) => pass,
+        Err(message) => return command_error(&message),
+    };
     if !result.fatal.is_empty() {
         drop(conn);
         drop(lock);
@@ -67,19 +203,256 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
         }
         return ExitCode::FAILURE;
     }
-    let mut errors = result.errors.clone();
-    if result.reindexed > 0 || result.deleted > 0 {
-        // An absent closure stays absent (prestate rule), and the scip overlay keeps its own.
-        if closure_built
-            && let Err(e) = cairn_build::closure::build_transitive_closure(&mut conn, 4)
-        {
-            errors.push(format!("transitive_closure: {e}"));
-        }
+    // An absent closure stays absent (prestate rule), and the scip overlay keeps its own.
+    if closure_built
+        && result.reindexed + result.deleted > 0
+        && let Err(e) = cairn_build::closure::build_transitive_closure(&mut conn, 4)
+    {
+        result.errors.push(format!("transitive_closure: {e}"));
     }
     let note = older_index_note(&conn);
     drop(conn);
     drop(lock);
-    if errors.is_empty() {
+    print_outcome(found, &result);
+    if let Some(note) = note {
+        eprintln!("{note}");
+    }
+    if let Some(note) = result.links.missing_links_note() {
+        eprintln!("{note}");
+    }
+    target.record_run(&result);
+    target.refresh_flow_skills(None);
+    if !no_decay {
+        target.decay_memories();
+    }
+    // After the decay, which moves entries.
+    target.update_links();
+    exit_code(&result)
+}
+
+/// `hooks install` also names submodules and linked worktrees, which discovery does not list.
+fn holds_git(workspace: &str, repo: &str) -> bool {
+    let mut folder = PathBuf::from(workspace);
+    for part in Path::new(repo).components() {
+        // Anything but plain folder names could reach a repository outside the workspace.
+        let Component::Normal(name) = part else {
+            return false;
+        };
+        if !has_entry(&folder, name) {
+            return false;
+        }
+        folder.push(name);
+    }
+    !repo.is_empty() && folder.join(".git").exists()
+}
+
+/// A lookup by path would also take another spelling on a case-insensitive filesystem.
+fn has_entry(folder: &Path, name: &OsStr) -> bool {
+    std::fs::read_dir(folder)
+        .is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name() == name))
+}
+
+/// The folder of a repository that `resolve_repo_path` can answer with the workspace root.
+fn submodule_root(workspace: &str, repo: &str) -> Option<PathBuf> {
+    // A discovered repository keeps its name over a submodule folder spelled like it.
+    let discovered = scanner::check_repo_known(workspace, repo).is_ok();
+    (!discovered && holds_git(workspace, repo)).then(|| Path::new(workspace).join(repo))
+}
+
+/// The repositories a run without `--file` covers.
+fn repos_in_scope(
+    workspace: &str,
+    repo: Option<&str>,
+    by_range: bool,
+) -> Result<Vec<String>, String> {
+    if let Some(repo) = repo
+        && holds_git(workspace, repo)
+    {
+        return Ok(vec![repo.to_string()]);
+    }
+    let records = scanner::discover_repo_records(workspace)?;
+    if records.is_empty() {
+        return Err(format!("no repositories discovered under {workspace}"));
+    }
+    let Some(repo) = repo else {
+        return Ok(records.into_iter().map(|r| r.repo_id).collect());
+    };
+    // An installed git hook keeps the folder name of its install, so a range run on a workspace
+    // that is one repository, renamed or a linked worktree, takes any name.
+    if !(by_range && scanner::is_single_repo_workspace(workspace)) {
+        scanner::check_repo_known(workspace, repo)?;
+    }
+    Ok(vec![repo.to_string()])
+}
+
+/// Re-index every file that differs from the index, in `repo` only when one is named.
+fn reindex_drifted(target: &Target, repo: Option<&str>) -> Result<Pass, String> {
+    let (lock, mut conn) = open_locked(Path::new(&target.db))?;
+    let mut changed = detect_changed_result(&conn, &target.workspace)?;
+    if let Some(repo) = repo {
+        changed = within_repo(&target.workspace, repo, changed)?;
+    }
+    let closure_built = table_has_rows(&conn, "transitive_edges");
+    let mut result = ReindexResult::default();
+    if !changed.is_empty() {
+        let timer = Instant::now();
+        sync_progress_draw(0, changed.len(), 0.0);
+        result = reindex_paths(&mut conn, &target.workspace, &changed);
+        sync_progress_draw(changed.len(), changed.len(), timer.elapsed().as_secs_f64());
+        println!();
+    }
+    Ok(Pass {
+        result,
+        found: !changed.is_empty(),
+        closure_built,
+        conn,
+        lock,
+    })
+}
+
+/// The paths of `paths` in `repo` and in no repository nested below it.
+fn within_repo(workspace: &str, repo: &str, paths: Vec<String>) -> Result<Vec<String>, String> {
+    let root = match submodule_root(workspace, repo) {
+        Some(root) => root,
+        None => scanner::resolve_repo_path(workspace, repo)?,
+    };
+    let nested: Vec<PathBuf> = scanner::discover_repo_records(workspace)?
+        .into_iter()
+        .map(|record| record.path)
+        .filter(|path| *path != root && path.starts_with(&root))
+        .collect();
+    Ok(paths
+        .into_iter()
+        .filter(|path| {
+            let path = Path::new(path);
+            path.starts_with(&root) && !nested.iter().any(|inner| path.starts_with(inner))
+        })
+        .collect())
+}
+
+/// Re-index the files git names for `diff_ref`.
+fn reindex_range(target: &Target, repos: &[String], diff_ref: &str) -> Result<Pass, String> {
+    let repos = repos_in_range(&target.workspace, repos, diff_ref)?;
+    let db = Path::new(&target.db);
+    // Read ahead of the reindex, which takes the store lock itself.
+    let closure_built = {
+        let (_lock, conn) = open_locked(db)?;
+        table_has_rows(&conn, "transitive_edges")
+    };
+    let timer = Instant::now();
+    let summary = incremental_update_repos(&target.workspace, &target.db, &repos, Some(diff_ref))?;
+    let files = summary.files_reindexed + summary.files_deleted;
+    if files > 0 {
+        sync_progress_draw(files, files, timer.elapsed().as_secs_f64());
+        println!();
+    }
+    let found = files > 0 || !summary.errors.is_empty() || !summary.skipped_excluded.is_empty();
+    let result = ReindexResult {
+        reindexed: summary.files_reindexed,
+        deleted: summary.files_deleted,
+        errors: summary.errors,
+        fatal: summary.fatal,
+        skipped_excluded: summary.skipped_excluded,
+        links: summary.links,
+    };
+    let (lock, conn) = open_locked(db)?;
+    Ok(Pass {
+        result,
+        found,
+        closure_built,
+        conn,
+        lock,
+    })
+}
+
+/// The repositories that resolve every end of `diff_ref`; each one that lacks an end is named.
+fn repos_in_range(
+    workspace: &str,
+    repos: &[String],
+    diff_ref: &str,
+) -> Result<Vec<String>, String> {
+    let (resolved, unresolved) = repos_resolving(workspace, repos, &diff_ref_endpoints(diff_ref))?;
+    for missed in &unresolved {
+        let note = format!(
+            "--diff-ref endpoint '{}' does not resolve in {}",
+            missed.endpoint,
+            missed.repo_path.display()
+        );
+        if resolved.is_empty() {
+            display::error(&note);
+        } else {
+            display::warning(&format!("skipping repo {}: {note}", missed.repo));
+        }
+    }
+    if resolved.is_empty() {
+        return Err(format!(
+            "--diff-ref '{diff_ref}' resolves in no repository under {workspace}"
+        ));
+    }
+    Ok(resolved)
+}
+
+/// Endpoints of an `A..B` or `A...B` range, else the single ref.
+fn diff_ref_endpoints(diff_ref: &str) -> Vec<&str> {
+    let separator = if diff_ref.contains("...") {
+        "..."
+    } else {
+        ".."
+    };
+    diff_ref
+        .split(separator)
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// A repository whose checkout lacks one endpoint of a `--diff-ref` range.
+struct UnresolvedRange<'a> {
+    repo: String,
+    endpoint: &'a str,
+    repo_path: PathBuf,
+}
+
+/// Split `repos` into those whose checkout resolves every endpoint and those
+/// that miss one; a git launch failure is Err.
+fn repos_resolving<'a>(
+    workspace: &str,
+    repos: &[String],
+    endpoints: &[&'a str],
+) -> Result<(Vec<String>, Vec<UnresolvedRange<'a>>), String> {
+    let mut resolved = Vec::new();
+    let mut unresolved = Vec::new();
+    for repo in repos {
+        let Ok(repo_path) = scanner::resolve_repo_path(workspace, repo) else {
+            continue;
+        };
+        let mut missed: Option<&'a str> = None;
+        for endpoint in endpoints {
+            let output = std::process::Command::new("git")
+                .args(["rev-parse", "-q", "--verify", endpoint])
+                .current_dir(&repo_path)
+                .output()
+                .map_err(|e| format!("git failed in {}: {e}", repo_path.display()))?;
+            if !output.status.success() {
+                missed = Some(endpoint);
+                break;
+            }
+        }
+        match missed {
+            Some(endpoint) => unresolved.push(UnresolvedRange {
+                repo: repo.clone(),
+                endpoint,
+                repo_path,
+            }),
+            None => resolved.push(repo.clone()),
+        }
+    }
+    Ok((resolved, unresolved))
+}
+
+fn print_outcome(found: bool, result: &ReindexResult) {
+    if !found {
+        display::success("No changes detected. Graph is up to date.");
+    } else if result.errors.is_empty() {
         display::success(&format!(
             "Synced: {} reindexed, {} deleted",
             result.reindexed, result.deleted
@@ -87,49 +460,94 @@ pub fn run_sync(args: SyncArgs) -> ExitCode {
     } else {
         display::warning(&format!(
             "Synced with {} error(s): {} reindexed, {} deleted",
-            errors.len(),
+            result.errors.len(),
             result.reindexed,
             result.deleted
         ));
-        for error in errors.iter().take(5) {
+        for error in result.errors.iter().take(5) {
             display::dim(&format!("  {error}"));
         }
-        if errors.len() > 5 {
-            display::dim(&format!("  ... and {} more", errors.len() - 5));
+        if result.errors.len() > 5 {
+            display::dim(&format!("  ... and {} more", result.errors.len() - 5));
         }
     }
-    if let Some(note) = note {
-        eprintln!("{note}");
-    }
-    if let Some(note) = result.links.missing_links_note() {
-        eprintln!("{note}");
-    }
-    record_build_run(
-        &db,
-        "sync",
-        started,
-        total_timer.elapsed().as_secs_f64(),
-        BuildRun {
-            files: Some(result.reindexed as i64),
-            parse_errors: Some(errors.len() as i64),
-            skipped: result.skipped_excluded.len(),
-            ..Default::default()
-        },
-    );
-    update_links(&args, &db);
-    if errors.is_empty() {
+}
+
+fn exit_code(result: &ReindexResult) -> ExitCode {
+    if result.errors.is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     }
 }
 
-fn update_links(args: &SyncArgs, db: &str) {
-    link_update::after(
-        Event::CodeChanged,
-        Path::new(db),
-        &crate::store_paths::knowledge_default_for(args.db.as_deref()),
-        Path::new(&store_paths::conn_store_workspace(db)),
+impl Target {
+    /// Record a run that re-indexed or deleted something.
+    fn record_run(&self, result: &ReindexResult) {
+        if result.reindexed + result.deleted == 0 {
+            return;
+        }
+        let elapsed = self.started.elapsed();
+        record_build_run(
+            &self.db,
+            "sync",
+            SystemTime::now() - elapsed,
+            elapsed.as_secs_f64(),
+            BuildRun {
+                files: Some(result.reindexed as i64),
+                parse_errors: Some(result.errors.len() as i64),
+                skipped: result.skipped_excluded.len(),
+                ..Default::default()
+            },
+        );
+    }
+
+    fn refresh_flow_skills(&self, changed: Option<&[String]>) {
+        refresh_flow_skills(
+            Path::new(&self.workspace),
+            &self.db,
+            &self.knowledge,
+            changed,
+        );
+    }
+
+    fn decay_memories(&self) {
+        let bundle = Bundle::new(&self.knowledge);
+        match cairn_store::schema::open_existing(Path::new(&self.db)) {
+            Ok(reap_conn) => match tools_km::decay(&bundle, 7, 90, Some(&reap_conn)) {
+                Ok((expired_raw, archived_tribal)) => {
+                    if expired_raw > 0 || archived_tribal > 0 {
+                        display::success(&format!(
+                            "Memory decay: archived {expired_raw} stale raw memories, \
+                             {archived_tribal} stale tribal memories"
+                        ));
+                    }
+                }
+                Err(e) => {
+                    display::warning(&format!("Memory decay failed (non-critical): {}", e.0));
+                }
+            },
+            Err(e) => display::warning(&format!("Memory decay failed (non-critical): {e}")),
+        }
+    }
+
+    fn update_links(&self) {
+        link_update::after(
+            Event::CodeChanged,
+            Path::new(&self.db),
+            &self.knowledge,
+            Path::new(&store_paths::conn_store_workspace(&self.db)),
+        );
+    }
+}
+
+fn sync_progress_draw(completed: usize, total: usize, elapsed_s: f64) {
+    plain_progress_draw(
+        &format!("Syncing {total} files"),
+        completed,
+        total,
+        elapsed_s,
+        "files",
     );
 }
 

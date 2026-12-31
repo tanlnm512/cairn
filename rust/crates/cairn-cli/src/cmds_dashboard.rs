@@ -60,7 +60,7 @@ fn banner_lines(host: &str, port: u16, db: &Path, read_only: bool) -> Vec<String
     if !db.exists() {
         lines.push(format!(
             "  note: db not found at {} — views show the empty state; run \
-             `cairn build` to index this workspace",
+             `cairn index` to index this workspace",
             db.display()
         ));
     }

@@ -114,7 +114,7 @@ impl Project {
 
     fn import(&self, env: &Env) {
         let docs = utf8(&self.fx.ws.join("docs"));
-        self.ok(env, &["wiki", "import", &docs, "--db", &self.db]);
+        self.ok(env, &["knowledge", "import", &docs, "--db", &self.db]);
     }
 
     fn index(&self, env: &Env) {
@@ -385,7 +385,7 @@ fn indexing_keeps_knowledge_side_vectors() {
     let server = FakeServer::with_responder(word_vector);
     let up = server_env(&server);
     let project = Project::embedded("semantic-keep", &borrowed(&up));
-    // `update` and `sync` take the changed files from git.
+    // The range form of `sync` takes the changed files from git.
     git(&project.fx.repo, &["init", "-q"]);
     git(&project.fx.repo, &["add", "-A"]);
     git(&project.fx.repo, &["commit", "-qm", "recorded"]);
@@ -418,16 +418,19 @@ fn indexing_keeps_knowledge_side_vectors() {
 
     let workspace = utf8(&project.fx.ws);
     let source = project.fx.repo.join("shop/store.py");
-    for command in ["update", "sync", "index", "build"] {
+    let commands: [(&str, &[&str]); 3] = [
+        ("range", &["sync", "--no-decay", "--diff-ref", "HEAD"]),
+        ("sync", &["sync", "--no-decay"]),
+        ("index", &["index"]),
+    ];
+    for (command, args) in commands {
         let symbol = format!("added_before_{command}");
         let mut code = std::fs::read_to_string(&source).expect("source");
         code.push_str(&format!("\n\ndef {symbol}():\n    return 1\n"));
         std::fs::write(&source, code).expect("edit");
 
-        project.ok(
-            &down,
-            &[command, "--workspace", &workspace, "--db", &project.db],
-        );
+        let store: &[&str] = &["--workspace", &workspace, "--db", &project.db];
+        project.ok(&down, &[args, store].concat());
 
         let found = project.answer(&down, &["--scope", "code"], &symbol);
         assert_eq!(
@@ -445,14 +448,16 @@ fn separate_embedding_commands_match_recorded_baseline() {
     let project = Project::with_texts("semantic-separate");
     let cases = recorded_cases("embed.json");
     let vectors = read_json(&recorded().join("answers/vectors.json"));
-    let [import, knowledge, memory, record, evolve, search] = &cases[..] else {
+    let [_, knowledge, memory, record, evolve, search] = &cases[..] else {
         panic!("six recorded commands, got {}", cases.len());
     };
     let replay = |case: &Value, args: Vec<String>| {
         assert_eq!(&project.case(&[], &args), case, "{}", case["args"]);
     };
 
-    for case in [import, knowledge, memory] {
+    // The recorded import ran under a name that is now refused.
+    project.import(&[]);
+    for case in [knowledge, memory] {
         replay(case, project.case_args(case));
     }
     assert_eq!(project.vectors(), vectors["after_import_and_embed"]);

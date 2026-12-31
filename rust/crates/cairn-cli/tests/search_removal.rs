@@ -17,12 +17,11 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 /// Kept CLI golden cases whose recorded output lists removed subcommands or the old telemetry key.
-const RE_RECORDED: [&str; 7] = [
+const RE_RECORDED: [&str; 6] = [
     "--help",
     "search --help",
     "knowledge --help",
     "memory --help",
-    "wiki --help",
     "metrics",
     "metrics --quality",
 ];
@@ -72,6 +71,10 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "e2d31050c904ea247afa1258654d0b6b752a8100faadfb595ba69a1bfa76148a",
     ),
     (
+        "impact",
+        "c499fe53bb0ce4794b215e0371803c07fb84b8a2d283b33c7c73a2959f833fa5",
+    ),
+    (
         "deps --json cairn",
         "2c5fcf859851cdbe3cf4f32b296d89e0be988d0efa0a4c4c966fec29065422c4",
     ),
@@ -97,7 +100,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "status",
-        "e99baeb336d25ec230d9667d325d4f482b3ca0bedf73e534db8d724faa0a8b2e",
+        "9cbf2d3076d4abf1a13f4cfc7772202a416c30bae1982a60ac2259a77bfa545d",
+    ),
+    (
+        "status --details",
+        "2bd4b2236e2d1ca40cab0128a8e330306a65735b76d86c69f178422a93f93b60",
     ),
     (
         "version",
@@ -120,7 +127,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "3b0f6db837c5a716e803e76fcd5bb1967e112c8fb9e48d6f617cc814facbc462",
     ),
     (
-        "sync",
+        "sync --no-decay",
         "efb32da1348a1b4cfc937c6eefadc4c5c972f1b9d180c1aa48d1ad71c3b70f18",
     ),
     (
@@ -196,23 +203,23 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
         "f03516a3e47481f5023a2a42e2628ca75abe3e8b76aa43e784ced964e581503f",
     ),
     (
-        "blast",
+        "impact --diff",
         "236dd4d0310fb9be73afe7f0d026203179e39910ed006f4f8c8c491ed4a9fad9",
     ),
     (
-        "blast --format markdown",
+        "impact --diff --format markdown",
         "3d85d9e2d767854aa7e892ac9ce6f7dae902d6073d1e5c034fe59b76423c2a79",
     ),
     (
-        "blast --format mermaid",
+        "impact --diff --format mermaid",
         "65173f498a3cfe73d7feeb7a8365c1b01cc8a6fe0acb7f8dd49997ecbc61a242",
     ),
     (
-        "blast --format json",
+        "impact --diff --format json",
         "b360ba1f21789f14dfdd11ec8c56cdd7df27308be35c247cf4a0c7a7b4c26c08",
     ),
     (
-        "blast --base origin/main",
+        "impact --diff --base origin/main",
         "e57fa0f3db90574a45556dd336fc2d2e252f010d97f73f94201124a461281bcb",
     ),
     (
@@ -345,26 +352,26 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "status --knowledge <STORE_HOME>/empty-knowledge",
-        "39f9a70cb25caf5dd975ac9b5f2af782c405b2388df0a6d90e0ed5a0e5a486c6",
+        "09679a7caf5f704f1cbab5ff02d7b569956d3f61586aa27ec4ace1ede54e2a13",
     ),
     (
         "report --db <STORE_HOME>/missing.kg",
-        "fb9c078c2279b25a596073b7c699303015675197b93e4f9619c93e8a0e58d395",
+        "e7f16274a8484714c4eb170ed2028aae09e2187ffbcbf3c0420cd7d9195c4e27",
     ),
     (
         "uninstall --dry-run --graph-only",
         "75d7abe7be8328dcb3099c00600e4ca05ef274650c5c268acaaaaa5385b453f8",
     ),
     (
-        "sync --workspace <WORKSPACE>",
+        "sync --workspace <WORKSPACE> --no-decay",
         "262111ca0ca0eaf0e2290b8549ee86786715d367b10920696d2f826f64e54666",
     ),
     (
-        "knowledge ingest --dir <STORE_HOME>/fed",
+        "knowledge import --staged --dir <STORE_HOME>/fed",
         "b8ebd69340392a61d6c6b9483169170b343e15a10c1a2786372321362e336297",
     ),
     (
-        "knowledge ingest --dir <STORE_HOME>/fed --ingest",
+        "knowledge import --staged --dir <STORE_HOME>/fed --ingest",
         "4bb5016081aac6f0e2933507024760574d8d6a8a15960247c645881fe62427fb",
     ),
     (
@@ -389,7 +396,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "impact --help",
-        "f6db539cdd69873843fe87cf2bbe901dbc338476b83e9226c60c2a7b96c81fed",
+        "af424c7f58eeb60b5e1c90cd53679026ac26b4a6f19b9d4e23318e2d0e1e4722",
     ),
     (
         "deps --help",
@@ -401,7 +408,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "status --help",
-        "7ac5a2dfa34dabe9c79dca262a1beff3c934dd585bb477b673082fc6f2596981",
+        "b9d69a9d4ce88d43059bcb54f87e2bf5dbf887ef237937d3daccf9162cff28b3",
     ),
     (
         "version --help",
@@ -413,7 +420,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "sync --help",
-        "c00558b13f4e8e973dd3066044ad228b5eb1bd35f2a701b37505adaba009f425",
+        "74d0cebce369252115d7ac8d0c18c99871c698e0e46ae10903b9538316632348",
     ),
     (
         "grep --help",
@@ -430,10 +437,6 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     (
         "viz --help",
         "20f16f2534c68a1e87d01ca3ebf2ff73ff999c79c733e19b74e0180c6980954b",
-    ),
-    (
-        "blast --help",
-        "293096db5f90e9c38b2011f4239feb1c089a8b557eb8d57d8812081985727df0",
     ),
     (
         "embed --help",
@@ -501,7 +504,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "review --pre-submit --help",
-        "872412a501ee32d707f0958a7801c860debb30d811afb74d581c75a1ad6d16c1",
+        "2e834d5224386183ceb60fd9c534abd202d43c6faabbe26cd627951a5d229279",
     ),
     (
         "callers --fuzzy",
@@ -521,7 +524,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "blast --fuzzy",
-        "fe20943c79cdb0ce32a59fc9fe06b23b8ed3cd401b38bed1d580858e63ce5d51",
+        "3809bb3a48504a29c4ad25d9cced75e073a6ab8ed4cd333c58ff9fd74e711e52",
     ),
     (
         "impact --guard",
@@ -534,6 +537,38 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     (
         "skill generate --polish",
         "87e70063c2bf89c47e653c5bfa040d056f87a0a1ccdd5498fc6ae9d5565a91b2",
+    ),
+    (
+        "build",
+        "dbe1d99dec6ec7d1f2e0bd44e5ecfcdd6af3b7af401434c2e8b4617006c104ed",
+    ),
+    (
+        "stats",
+        "be79b85e705ae85af08faf16be12b3fdc7504106bcb1c994bf1a7dd7fc444dd0",
+    ),
+    (
+        "blast",
+        "3809bb3a48504a29c4ad25d9cced75e073a6ab8ed4cd333c58ff9fd74e711e52",
+    ),
+    (
+        "wiki",
+        "ff5068ca2cb72288944f5638268ee0463edfdf952f30bf3b4afd23e075190646",
+    ),
+    (
+        "wiki import",
+        "d065602282eb37f0ba50ab07e1260ae1ea2bf34338e21eb016c2e28dd9ca61ea",
+    ),
+    (
+        "wiki show",
+        "609adfab974e8cdd107fcd8a1380689dd030e3e738ef59cb8661c2fada9bf305",
+    ),
+    (
+        "wiki remove",
+        "806b6f7f7f047ee6a1860c4671b2d85b42f6bf102e093d83903fc7ff2bbbe14d",
+    ),
+    (
+        "knowledge ingest",
+        "43bc09a999e43791f5cf3cb1089d7a2530c5a84abc5da6040e04caf1cf8ad9c0",
     ),
 ];
 
@@ -570,13 +605,13 @@ fn runs_removed_command(label: &str) -> bool {
 fn removed_listings(label: &str) -> &'static [&'static str] {
     match label {
         "--help" => &["semantic", "federated-search", "ask"],
-        "knowledge --help" | "memory --help" | "wiki --help" => &["search"],
+        "knowledge --help" | "memory --help" => &["search"],
         _ => &[],
     }
 }
 
 #[test]
-fn only_the_seven_named_cli_replay_cases_were_re_recorded() {
+fn only_the_named_cli_replay_cases_were_re_recorded() {
     let cases = recorded_cases();
     let recorded: BTreeMap<&str, &Value> = cases
         .iter()
@@ -865,9 +900,14 @@ fn removed_commands_no_longer_exist() {
             "cairn {command} printed a result: {}",
             run.report()
         );
+        // Every form of `wiki` answers with the line of the old name.
+        let refusal = if command.starts_with("wiki ") {
+            "'cairn wiki' was removed; use 'cairn knowledge'.".to_string()
+        } else {
+            format!("unrecognized subcommand '{unknown}'")
+        };
         assert!(
-            run.stderr
-                .contains(&format!("unrecognized subcommand '{unknown}'")),
+            run.stderr.contains(&refusal),
             "cairn {command}: {}",
             run.report()
         );

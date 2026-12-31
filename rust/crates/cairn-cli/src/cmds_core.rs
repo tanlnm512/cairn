@@ -1,4 +1,4 @@
-//! Core commands: init/build/update/import-scip/stats/checkpoint/config plus
+//! Core commands: init/index/import-scip/checkpoint/config plus
 //! the graph-read surface (def/callers/callees/impact/deps/tree/path)
 //! and the unified `search`.
 
@@ -21,10 +21,10 @@ mod tests;
 mod viz;
 
 pub use args::{
-    BlastArgs, BlastFormat, BuildArgs, CalleesArgs, CallersArgs, CheckpointArgs, ConfigArgs,
-    ContextArgs, CoreCommand, DefArgs, DepsArgs, EmbedArgs, GrepArgs, ImpactArgs, ImportScipArgs,
-    InitArgs, MapArgs, PathArgs, RationaleArgs, SearchArgs, StatsArgs, StoryArgs, TreeArgs,
-    UpdateArgs, VizArgs, VizFormat, VizScope,
+    BlastArgs, BlastFormat, CalleesArgs, CallersArgs, CheckpointArgs, ConfigArgs, ContextArgs,
+    CoreCommand, DefArgs, DepsArgs, EmbedArgs, GrepArgs, ImpactArgs, ImportScipArgs, InitArgs,
+    MapArgs, PathArgs, RationaleArgs, SearchArgs, StoryArgs, TreeArgs, VizArgs, VizFormat,
+    VizScope,
 };
 pub(crate) use build_update::human_bytes;
 pub use dispatch::run;

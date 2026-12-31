@@ -202,7 +202,7 @@ if [ -n "$prev" ]; then
 else
   range="$(git hash-object -t tree /dev/null)..HEAD"
 fi
-{cairn} update --repo "{repo}" --diff-ref "$range" > /dev/null 2>&1 &
+{cairn} sync --repo "{repo}" --diff-ref "$range" > /dev/null 2>&1 &
 "#;
 
 const POST_CHECKOUT_TEMPLATE: &str = r#"#!/bin/bash
@@ -212,7 +212,7 @@ const POST_CHECKOUT_TEMPLATE: &str = r#"#!/bin/bash
 # (ancestor walk); when the store home is not the default, the export line
 # above pins it for this script.
 if [ "$3" = "1" ]; then
-  {cairn} update --repo "{repo}" --diff-ref "$1..$2" > /dev/null 2>&1 &
+  {cairn} sync --repo "{repo}" --diff-ref "$1..$2" > /dev/null 2>&1 &
 fi
 "#;
 

@@ -86,7 +86,7 @@ pub(super) fn init(args: InitArgs) -> ExitCode {
             }
         }
     } else if holds_graph {
-        rail.warn("Graph already present. Use `cairn build` to rebuild.");
+        rail.warn("Graph already present. Use `cairn index` to rebuild.");
     }
 
     if args.with_hooks

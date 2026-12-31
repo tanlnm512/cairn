@@ -16,12 +16,12 @@ fn import_reports_each_file_and_the_five_counts() {
     fx.write("a.md", b"# A\n\nfirst a\n");
     fx.write("b.md", b"# B\n\nfirst b\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     fx.write("a.md", b"# A\n\nsecond a\n");
     fx.write("c.md", b"# C\n\nnew c\n");
     fx.write("d.txt", b"not a document\n");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let a = run
         .stdout
@@ -59,7 +59,7 @@ fn dry_run_previews_without_writing_a_store() {
     fx.write("s.md", SECRET_NOTE);
     fx.write("t.md", b"# T\n\nnothing to redact\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs, "--dry-run"]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs, "--dry-run"]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -89,7 +89,7 @@ fn dry_run_previews_without_writing_a_store() {
         run.stdout
     );
     assert!(!Path::new(&fx.db).exists(), "no store may be created");
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/s"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/s"]);
     assert_eq!(show.code, Some(1), "{}", show.report());
     assert_eq!(fx.document_pages().pages, 0);
 }
@@ -100,11 +100,11 @@ fn dry_run_previews_update_unchanged_and_skip() {
     fx.write("a.md", b"# A\n\nold a\n");
     fx.write("b.md", b"# B\n\nb stays\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     fx.write("a.md", b"# A edited\n\nnew a\n");
     fx.write("bad.pdf", b"%PDF-1.4 garbage");
-    let run = fx.wiki(&[], &["wiki", "import", docs, "--dry-run"]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs, "--dry-run"]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -124,7 +124,7 @@ fn dry_run_previews_update_unchanged_and_skip() {
         "{}",
         run.stdout
     );
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/a"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/a"]);
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("old a"), "{}", show.stdout);
     assert!(!show.stdout.contains("new a"), "{}", show.stdout);
@@ -135,7 +135,7 @@ fn dry_run_previews_update_unchanged_and_skip() {
     let run = fx.wiki(
         &[],
         &[
-            "wiki",
+            "knowledge",
             "import",
             bad_folder.parent().expect("folder").to_str().expect("path"),
             "--dry-run",
@@ -157,7 +157,10 @@ fn dry_run_follows_the_as_written_setting() {
     fx.write("s.md", SECRET_NOTE);
     fx.write("p.md", b"# P\n\npassword = \"supersecretvalue12345\"\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs, "--dry-run", "--no-redact"]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", docs, "--dry-run", "--no-redact"],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -193,15 +196,15 @@ fn import_again_leaves_an_unchanged_document_as_it_is() {
         b"# R2\n\n<private>\nother plan\n</private>\n\nbody\n",
     );
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
-    let first_show = fx.wiki(&[], &["wiki", "show", "wiki/documents/r1"]);
+    let first_show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/r1"]);
     let page = fx.page_file("wiki/documents/r1");
     let mtime_before = std::fs::metadata(&page)
         .expect("page meta")
         .modified()
         .expect("mtime");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -223,7 +226,7 @@ fn import_again_leaves_an_unchanged_document_as_it_is() {
         mtime_before, mtime_after,
         "an unchanged page is not rewritten"
     );
-    let second_show = fx.wiki(&[], &["wiki", "show", "wiki/documents/r1"]);
+    let second_show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/r1"]);
     assert_eq!(first_show.stdout, second_show.stdout);
     assert!(
         first_show.stdout.contains("[REDACTED]"),
@@ -240,9 +243,9 @@ fn import_again_leaves_an_unchanged_document_as_it_is() {
         b"# W2\n\n<private>\nw other\n</private>\n\nbody\n",
     );
     let written = w1.parent().expect("written folder").to_str().expect("path");
-    let run = fx.wiki(&[], &["wiki", "import", written, "--no-redact"]);
+    let run = fx.wiki(&[], &["knowledge", "import", written, "--no-redact"]);
     assert!(run.ok(), "{}", run.report());
-    let run = fx.wiki(&[], &["wiki", "import", written, "--no-redact"]);
+    let run = fx.wiki(&[], &["knowledge", "import", written, "--no-redact"]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -263,16 +266,26 @@ fn import_again_keeps_an_unchanged_page_record_under_another_setting() {
     let fx = DocFixture::new("docrei-record");
     let r1 = fx.write("r1.md", b"# R1\n\nplain text only\n");
     let r2 = fx.write("r2.md", b"# R2\n\nplain text too\n");
-    let run = fx.wiki(&[], &["wiki", "import", r1.to_str().expect("r1")]);
+    let run = fx.wiki(&[], &["knowledge", "import", r1.to_str().expect("r1")]);
     assert!(run.ok(), "{}", run.report());
     let run = fx.wiki(
         &[],
-        &["wiki", "import", r2.to_str().expect("r2"), "--no-redact"],
+        &[
+            "knowledge",
+            "import",
+            r2.to_str().expect("r2"),
+            "--no-redact",
+        ],
     );
     assert!(run.ok(), "{}", run.report());
     let run = fx.wiki(
         &[],
-        &["wiki", "import", r1.to_str().expect("r1"), "--no-redact"],
+        &[
+            "knowledge",
+            "import",
+            r1.to_str().expect("r1"),
+            "--no-redact",
+        ],
     );
     assert!(run.ok(), "{}", run.report());
     assert!(
@@ -281,13 +294,13 @@ fn import_again_keeps_an_unchanged_page_record_under_another_setting() {
         "{}",
         run.stdout
     );
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/r1"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/r1"]);
     assert!(
         !show.stdout.contains("Imported as written"),
         "{}",
         show.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "import", r2.to_str().expect("r2")]);
+    let run = fx.wiki(&[], &["knowledge", "import", r2.to_str().expect("r2")]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -295,7 +308,7 @@ fn import_again_keeps_an_unchanged_page_record_under_another_setting() {
         "{}",
         run.stdout
     );
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/r2"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/r2"]);
     assert!(
         show.stdout.contains("Imported as written (--no-redact): private blocks and credential-shaped strings are not redacted."),
         "{}",
@@ -310,12 +323,12 @@ fn import_again_recognises_a_moved_folder() {
     fx.write("note.md", b"# Note\n\nbody\n");
     fx.write("sub/inner.md", b"# Inner\n\nbody\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let moved = fx.ws.join("docs-moved");
     std::fs::rename(&fx.docs, &moved).expect("move folder");
     let moved_str = moved.to_str().expect("moved path");
-    let run = fx.wiki(&[], &["wiki", "import", moved_str]);
+    let run = fx.wiki(&[], &["knowledge", "import", moved_str]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -331,7 +344,7 @@ fn import_again_recognises_a_moved_folder() {
     );
     let pages = fx.document_pages();
     assert_eq!((pages.pages, pages.passages), (2, 2));
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/note"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/note"]);
     assert!(show.ok(), "{}", show.report());
     let source = show
         .stdout
@@ -345,11 +358,16 @@ fn import_again_recognises_a_moved_folder() {
 fn import_again_gives_a_changed_page_the_text_and_record_of_the_new_setting() {
     let fx = DocFixture::new("docrei-switch");
     let p1 = fx.write("p1.md", SECRET_NOTE);
-    let run = fx.wiki(&[], &["wiki", "import", p1.to_str().expect("p1")]);
+    let run = fx.wiki(&[], &["knowledge", "import", p1.to_str().expect("p1")]);
     assert!(run.ok(), "{}", run.report());
     let run = fx.wiki(
         &[],
-        &["wiki", "import", p1.to_str().expect("p1"), "--no-redact"],
+        &[
+            "knowledge",
+            "import",
+            p1.to_str().expect("p1"),
+            "--no-redact",
+        ],
     );
     assert!(run.ok(), "{}", run.report());
     assert!(
@@ -359,7 +377,7 @@ fn import_again_gives_a_changed_page_the_text_and_record_of_the_new_setting() {
         "{}",
         run.stdout
     );
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/p1"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/p1"]);
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("topsecretplan"), "{}", show.stdout);
     assert!(
@@ -372,10 +390,15 @@ fn import_again_gives_a_changed_page_the_text_and_record_of_the_new_setting() {
     let p2 = fx.write("p2.md", b"# P2\n\n<private>\np2 plan\n</private>\n\nbody\n");
     let run = fx.wiki(
         &[],
-        &["wiki", "import", p2.to_str().expect("p2"), "--no-redact"],
+        &[
+            "knowledge",
+            "import",
+            p2.to_str().expect("p2"),
+            "--no-redact",
+        ],
     );
     assert!(run.ok(), "{}", run.report());
-    let run = fx.wiki(&[], &["wiki", "import", p2.to_str().expect("p2")]);
+    let run = fx.wiki(&[], &["knowledge", "import", p2.to_str().expect("p2")]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -384,7 +407,7 @@ fn import_again_gives_a_changed_page_the_text_and_record_of_the_new_setting() {
         "{}",
         run.stdout
     );
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/p2"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/p2"]);
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("[REDACTED]"), "{}", show.stdout);
     assert!(!show.stdout.contains("p2 plan"), "{}", show.stdout);
@@ -406,13 +429,16 @@ fn import_skips_a_file_colliding_with_a_page_from_another_location() {
     fx.write("keep.md", b"# Keep\n\nstays\n");
     fx.write("edit.md", b"# Edit\n\noriginal\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let moved = fx.ws.join("docs-elsewhere");
     std::fs::rename(&fx.docs, &moved).expect("move folder");
     let edit_path = moved.join("edit.md");
     std::fs::write(&edit_path, b"# Edit\n\nchanged elsewhere\n").expect("edit moved file");
-    let run = fx.wiki(&[], &["wiki", "import", moved.to_str().expect("moved")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", moved.to_str().expect("moved")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -428,16 +454,19 @@ fn import_skips_a_file_colliding_with_a_page_from_another_location() {
     );
     assert!(
         run.stdout
-            .contains("remove it first with cairn wiki remove wiki/documents/edit"),
+            .contains("remove it first with cairn knowledge remove wiki/documents/edit"),
         "{}",
         run.stdout
     );
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/edit"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/edit"]);
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("original"), "{}", show.stdout);
-    let remove = fx.wiki(&[], &["wiki", "remove", "wiki/documents/edit"]);
+    let remove = fx.wiki(&[], &["knowledge", "remove", "wiki/documents/edit"]);
     assert!(remove.ok(), "{}", remove.report());
-    let run = fx.wiki(&[], &["wiki", "import", moved.to_str().expect("moved")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", moved.to_str().expect("moved")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -453,14 +482,14 @@ fn import_under_another_setting_skips_only_where_the_text_differs() {
     fx.write("a.md", b"# A\n\nnothing to redact\n");
     fx.write("b.md", b"# B\n\nalso plain\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let moved = fx.ws.join("docs-plain");
     std::fs::rename(&fx.docs, &moved).expect("move folder");
     let run = fx.wiki(
         &[],
         &[
-            "wiki",
+            "knowledge",
             "import",
             moved.to_str().expect("moved"),
             "--no-redact",
@@ -489,14 +518,17 @@ fn import_as_written_page_is_redacted_by_a_later_plain_import() {
     let run = fx.wiki(
         &[],
         &[
-            "wiki",
+            "knowledge",
             "import",
             secret.to_str().expect("secret"),
             "--no-redact",
         ],
     );
     assert!(run.ok(), "{}", run.report());
-    let run = fx.wiki(&[], &["wiki", "import", secret.to_str().expect("secret")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", secret.to_str().expect("secret")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -505,7 +537,7 @@ fn import_as_written_page_is_redacted_by_a_later_plain_import() {
         "{}",
         run.stdout
     );
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/secret"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/secret"]);
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("[REDACTED]"), "{}", show.stdout);
     assert!(!show.stdout.contains("topsecretplan"), "{}", show.stdout);
@@ -524,7 +556,7 @@ fn import_again_embeds_passages_that_lack_vectors() {
     fx.write("b.md", b"# B\n\ntwo a\n");
     let docs = fx.docs.to_str().expect("docs");
     let env = no_backend_env();
-    let run = fx.wiki(&env, &["wiki", "import", docs]);
+    let run = fx.wiki(&env, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -532,7 +564,7 @@ fn import_again_embeds_passages_that_lack_vectors() {
         "{}",
         run.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -561,7 +593,7 @@ fn import_again_updates_a_changed_document_in_place() {
         "note.md",
         b"# Old Title\n\nintro line\n\n## Keep\n\nkept body\n\n## Drop\n\ndroppedbody here\n",
     );
-    let run = fx.wiki(&[], &["wiki", "import", note.to_str().expect("note")]);
+    let run = fx.wiki(&[], &["knowledge", "import", note.to_str().expect("note")]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -574,7 +606,7 @@ fn import_again_updates_a_changed_document_in_place() {
         b"# New Title\n\nintro line\n\n## Keep\n\nkept body\n\n## Added\n\nfreshbody here\n",
     )
     .expect("rewrite note");
-    let run = fx.wiki(&[], &["wiki", "import", note.to_str().expect("note")]);
+    let run = fx.wiki(&[], &["knowledge", "import", note.to_str().expect("note")]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -582,7 +614,7 @@ fn import_again_updates_a_changed_document_in_place() {
         "{}",
         run.stdout
     );
-    let run = fx.wiki(&[], &["wiki", "show", "wiki/documents/note"]);
+    let run = fx.wiki(&[], &["knowledge", "show", "wiki/documents/note"]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.starts_with("New Title\nSource: "),
@@ -615,11 +647,11 @@ fn import_never_deletes_the_page_of_a_file_that_is_gone() {
     fx.write("first.md", b"# First\n\nfirstmarker body\n");
     fx.write("second.md", b"# Second\n\nsecondmarker body\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     std::fs::remove_file(fx.docs.join("first.md")).expect("remove first");
     std::fs::remove_file(fx.docs.join("second.md")).expect("remove second");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
@@ -637,7 +669,7 @@ fn import_never_deletes_the_page_of_a_file_that_is_gone() {
         ("wiki/documents/first", "firstmarker"),
         ("wiki/documents/second", "secondmarker"),
     ] {
-        let run = fx.wiki(&[], &["wiki", "show", id]);
+        let run = fx.wiki(&[], &["knowledge", "show", id]);
         assert!(run.ok(), "{}", run.report());
         let answer = fx.search_docs(&[], marker, &[]);
         assert_eq!(
@@ -667,7 +699,7 @@ fn import_again_embeds_passages_left_awaiting_by_a_new_model() {
         ("CAIRN_DB", fx.db.clone()),
         ("CAIRN_KNOWLEDGE", fx.knowledge.clone()),
     ]);
-    let import_args = ["wiki", "import", docs];
+    let import_args = ["knowledge", "import", docs];
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     assert!(
@@ -739,7 +771,7 @@ fn import_repeated_never_duplicates_a_page_or_a_vector() {
         } else {
             Vec::new()
         };
-        let run = fx.wiki(&env, &["wiki", "import", docs]);
+        let run = fx.wiki(&env, &["knowledge", "import", docs]);
         assert!(run.ok(), "{round}: {}", run.report());
         let pages = fx.document_pages();
         assert_eq!((pages.pages, pages.passages), (2, 5), "{round}");
@@ -784,7 +816,7 @@ fn import_twice_at_once_never_duplicates_a_page_or_a_vector() {
             Some(&ws),
             &[] as &[(&str, &str)],
             &[
-                "wiki",
+                "knowledge",
                 "import",
                 &docs,
                 "--db",
@@ -806,7 +838,7 @@ fn import_twice_at_once_never_duplicates_a_page_or_a_vector() {
             Some(&ws),
             &[] as &[(&str, &str)],
             &[
-                "wiki",
+                "knowledge",
                 "import",
                 &docs,
                 "--db",
@@ -834,7 +866,7 @@ fn import_twice_at_once_never_duplicates_a_page_or_a_vector() {
     assert_eq!(rows, 2, "one vector per passage, got {rows}");
     assert_eq!(rows, pairs, "duplicated vector rows");
     for (id, marker) in [("wiki/documents/a", "alpha"), ("wiki/documents/b", "beta")] {
-        let show = fx.wiki(&[], &["wiki", "show", id]);
+        let show = fx.wiki(&[], &["knowledge", "show", id]);
         assert!(show.ok(), "{}", show.report());
         assert!(show.stdout.contains(marker), "{}", show.stdout);
         let answer = fx.search_docs(&[], marker, &[]);
@@ -845,4 +877,88 @@ fn import_twice_at_once_never_duplicates_a_page_or_a_vector() {
             answer.run.stdout
         );
     }
+}
+
+#[test]
+fn knowledge_import_is_the_one_page_import() {
+    let fx = DocFixture::new("docrei-one-import");
+    fx.write("rule.md", b"# Payment rule\n\nfirst wording\n");
+    let docs = fx.docs.to_str().expect("docs");
+    let succeeds = |args: &[&str]| {
+        let run = fx.wiki(&[], args);
+        assert!(run.ok(), "{args:?}: {}", run.report());
+        run.stdout
+    };
+    let show = |id: &str| succeeds(&["knowledge", "show", id]);
+    let list = || succeeds(&["knowledge", "list"]);
+    succeeds(&["knowledge", "import", docs, "--type", "spec"]);
+    fx.write(
+        "rule.md",
+        b"# Payment rule\n\nsecond wording, see wiki/documents/secret\n",
+    );
+    fx.write("secret.md", SECRET_NOTE);
+
+    let preview = succeeds(&["knowledge", "import", docs, "--dry-run"]);
+    assert!(preview.contains("nothing was written."), "{preview}");
+    assert_eq!(list(), "  [active] Rule  (knowledge/spec/rule-docs)\n");
+    assert!(show("knowledge/spec/rule-docs").contains("first wording"));
+
+    let imported = succeeds(&["knowledge", "import", docs]);
+    assert!(imported.contains("\nLinks: "), "{imported}");
+    assert!(
+        imported.contains("updated  rule.md  document knowledge/spec/rule-docs"),
+        "{imported}"
+    );
+    assert!(show("knowledge/spec/rule-docs").contains("second wording"));
+    let secret = show("wiki/documents/secret");
+    assert!(secret.contains("[REDACTED]"), "{secret}");
+    assert!(!secret.contains("topsecretplan"), "{secret}");
+    let entries = list();
+    assert_eq!(entries.lines().count(), 2, "{entries}");
+
+    let again = succeeds(&["knowledge", "import", docs]);
+    assert!(
+        again.contains("unchanged  secret.md  page wiki/documents/secret"),
+        "{again}"
+    );
+    assert_eq!(list(), entries);
+
+    succeeds(&["knowledge", "import", docs, "--no-redact"]);
+    assert!(show("wiki/documents/secret").contains("topsecretplan"));
+
+    fx.write_ws("drafts/ledger.md", b"# Ledger spec\n\nposting rules\n");
+    fx.write_ws(
+        "notes/pending.md",
+        b"---\nstatus: draft\n---\n# Pending spec\n\nstill open\n",
+    );
+    fx.write_ws("one.md", b"# Single spec\n\none file\n");
+    let outbox = fx.ws.join("outbox");
+    let staged = [
+        "knowledge",
+        "import",
+        "--staged",
+        "--dir",
+        "drafts",
+        "--dir",
+        "notes",
+        "--file",
+        "one.md",
+        "--include-drafts",
+        "--outbox",
+        outbox.to_str().expect("outbox"),
+    ];
+    let preview = succeeds(&staged);
+    assert!(
+        preview.contains("Staged 3 document(s), skipped 0."),
+        "{preview}"
+    );
+    assert!(preview.contains("Outbox: "), "{preview}");
+    assert!(outbox.is_dir());
+    assert_eq!(list().lines().count(), 2);
+    let written = succeeds(&[&staged[..], &["--ingest"]].concat());
+    assert!(
+        written.contains("Wrote 3 document(s) to the store"),
+        "{written}"
+    );
+    assert_eq!(list().lines().count(), 5, "{}", list());
 }

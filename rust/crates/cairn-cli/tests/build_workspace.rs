@@ -1,5 +1,5 @@
 // F1
-//! `cairn build` run from inside a repository names the repository by its directory.
+//! `cairn index` run from inside a repository names the repository by its directory.
 
 mod common;
 

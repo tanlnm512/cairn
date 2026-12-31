@@ -1,11 +1,9 @@
 //! Knowledge-layer command dispatch.
 
-use super::args::{
-    KnowledgeCommand, KnowledgeGroup, MemoryGroup, SkillGroup, WikiGroup, WorkflowGroup,
-};
+use super::args::{KnowledgeCommand, KnowledgeGroup, MemoryGroup, SkillGroup, WorkflowGroup};
 use super::docs::{
     knowledge_add, knowledge_chain, knowledge_embed, knowledge_export, knowledge_impact,
-    knowledge_ingest, knowledge_islands, knowledge_list, knowledge_remove, knowledge_status,
+    knowledge_islands, knowledge_list, knowledge_remove, knowledge_show, knowledge_status,
     validate_cmd, validate_paths_cmd, verify_cmd,
 };
 use super::helpers::{MEMORY_TYPES, knowledge_path_arg, usage_error};
@@ -18,7 +16,6 @@ use super::memory::{
 };
 use super::skill::skill_generate;
 use super::term::run_term;
-use super::wiki_documents::{wiki_import, wiki_remove, wiki_show};
 use super::workflow::{workflow_add, workflow_sync, workflow_trace};
 use crate::cli_paths::db_path;
 use crate::link_update::{self, Event};
@@ -51,7 +48,6 @@ fn entries_target(command: &KnowledgeCommand) -> Target<'_> {
     match command {
         KnowledgeCommand::Knowledge { command } => knowledge_target(command),
         KnowledgeCommand::Memory { command } => memory_target(command),
-        KnowledgeCommand::Wiki { command } => wiki_target(command),
         KnowledgeCommand::Skill { .. }
         | KnowledgeCommand::Term { .. }
         | KnowledgeCommand::Validate { .. }
@@ -66,7 +62,7 @@ fn knowledge_target(group: &KnowledgeGroup) -> Target<'_> {
         // The page form updates the links itself to report them; the staged form is ingest.
         KnowledgeGroup::Import(args) => matches!(import_form(args), Ok(Form::Typed(_)))
             .then_some((args.db.as_deref(), args.knowledge.as_deref())),
-        KnowledgeGroup::Remove { db, .. } => Some((db.as_deref(), None)),
+        KnowledgeGroup::Remove { db, knowledge, .. } => Some((db.as_deref(), knowledge.as_deref())),
         KnowledgeGroup::Workflow { command } => match command {
             WorkflowGroup::Add { .. } => Some((None, None)),
             WorkflowGroup::Sync {
@@ -83,15 +79,15 @@ fn knowledge_target(group: &KnowledgeGroup) -> Target<'_> {
             knowledge,
             ..
         } => (!accept.is_empty()).then_some((db.as_deref(), knowledge.as_deref())),
-        // Ingest and rebuild update the links themselves, to report their counts.
-        KnowledgeGroup::Ingest { .. }
-        | KnowledgeGroup::Rebuild { .. }
+        // Rebuild updates the links itself, to report its counts.
+        KnowledgeGroup::Rebuild { .. }
         | KnowledgeGroup::Embed { .. }
         | KnowledgeGroup::Islands { .. }
         | KnowledgeGroup::Related { .. }
         | KnowledgeGroup::Suggest { .. }
         | KnowledgeGroup::Chain { .. }
         | KnowledgeGroup::List { .. }
+        | KnowledgeGroup::Show { .. }
         | KnowledgeGroup::Impact { .. }
         | KnowledgeGroup::Export { .. } => None,
     }
@@ -131,24 +127,10 @@ fn memory_target(group: &MemoryGroup) -> Target<'_> {
     }
 }
 
-fn wiki_target(group: &WikiGroup) -> Target<'_> {
-    match group {
-        WikiGroup::Import {
-            dry_run,
-            db,
-            knowledge,
-            ..
-        } => (!dry_run).then_some((db.as_deref(), knowledge.as_deref())),
-        WikiGroup::Remove { db, knowledge, .. } => Some((db.as_deref(), knowledge.as_deref())),
-        WikiGroup::Show { .. } => None,
-    }
-}
-
 fn dispatch(command: KnowledgeCommand) -> ExitCode {
     match command {
         KnowledgeCommand::Knowledge { command } => run_knowledge(command),
         KnowledgeCommand::Memory { command } => run_memory(command),
-        KnowledgeCommand::Wiki { command } => run_wiki(command),
         KnowledgeCommand::Skill { command } => match command {
             SkillGroup::Generate {
                 selectors,
@@ -209,24 +191,6 @@ fn run_knowledge(group: KnowledgeGroup) -> ExitCode {
             description.as_deref(),
         ),
         KnowledgeGroup::Import(args) => knowledge_import(&args),
-        KnowledgeGroup::Ingest {
-            files,
-            dirs,
-            repos,
-            do_ingest,
-            include_drafts,
-            outbox,
-        } => knowledge_ingest(
-            "knowledge ingest [OPTIONS]",
-            &files,
-            &dirs,
-            &repos,
-            do_ingest,
-            include_drafts,
-            outbox.as_deref(),
-            None,
-            None,
-        ),
         KnowledgeGroup::Rebuild { db, knowledge } => {
             knowledge_rebuild(db.as_deref(), knowledge.as_deref())
         }
@@ -268,16 +232,29 @@ fn run_knowledge(group: KnowledgeGroup) -> ExitCode {
             status,
             tag,
             as_json,
+            db,
+            knowledge,
         } => knowledge_list(
             doc_type.as_deref(),
             status.as_deref(),
             tag.as_deref(),
             as_json,
+            db.as_deref(),
+            knowledge.as_deref(),
         ),
+        KnowledgeGroup::Show {
+            doc_id,
+            db,
+            knowledge,
+        } => knowledge_show(&doc_id, db.as_deref(), knowledge.as_deref()),
         KnowledgeGroup::Impact { query, db, limit } => {
             knowledge_impact(&query, db.as_deref(), limit)
         }
-        KnowledgeGroup::Remove { doc_id, db } => knowledge_remove(&doc_id, db.as_deref()),
+        KnowledgeGroup::Remove {
+            doc_id,
+            db,
+            knowledge,
+        } => knowledge_remove(&doc_id, db.as_deref(), knowledge.as_deref()),
         KnowledgeGroup::Status { doc_id, new_status } => knowledge_status(&doc_id, &new_status),
         KnowledgeGroup::Export { out } => knowledge_export(&out),
         KnowledgeGroup::Workflow { command } => run_workflow(command),
@@ -450,33 +427,5 @@ fn run_memory(group: MemoryGroup) -> ExitCode {
         MemoryGroup::Consolidate { db, knowledge } => {
             memory_consolidate(db.as_deref(), knowledge.as_deref())
         }
-    }
-}
-
-fn run_wiki(group: WikiGroup) -> ExitCode {
-    match group {
-        WikiGroup::Import {
-            path,
-            dry_run,
-            no_redact,
-            db,
-            knowledge,
-        } => wiki_import(
-            &path,
-            dry_run,
-            no_redact,
-            db.as_deref(),
-            knowledge.as_deref(),
-        ),
-        WikiGroup::Show {
-            page_id,
-            db,
-            knowledge,
-        } => wiki_show(&page_id, db.as_deref(), knowledge.as_deref()),
-        WikiGroup::Remove {
-            page_id,
-            db,
-            knowledge,
-        } => wiki_remove(&page_id, db.as_deref(), knowledge.as_deref()),
     }
 }

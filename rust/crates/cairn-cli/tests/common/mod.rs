@@ -6,7 +6,7 @@ use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use cairn_query::tools_documents::import::passage_backlog;
 use cairn_query::tools_km::{Bundle, DOCUMENT_PAGES_PREFIX};
@@ -58,7 +58,19 @@ pub fn cairn_command<K: AsRef<OsStr>, V: AsRef<OsStr>>(
     env: &[(K, V)],
     args: &[&str],
 ) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cairn"));
+    let built = Path::new(env!("CARGO_BIN_EXE_cairn"));
+    binary_command(built, home, cwd, env, args)
+}
+
+/// `cairn_command` for any `cairn` binary.
+pub fn binary_command<K: AsRef<OsStr>, V: AsRef<OsStr>>(
+    binary: &Path,
+    home: &Path,
+    cwd: Option<&Path>,
+    env: &[(K, V)],
+    args: &[&str],
+) -> Command {
+    let mut cmd = Command::new(binary);
     cmd.args(args)
         .env("HOME", home)
         .env("CAIRN_HOME", home)
@@ -190,6 +202,72 @@ fn unique_home(tag: &str) -> PathBuf {
     ))
 }
 
+/// Run `git` in `dir` under a fixed identity; asserts success.
+pub fn git(dir: &Path, args: &[&str]) {
+    let fixed = [
+        "user.email=cairn@example.com",
+        "user.name=cairn",
+        "commit.gpgsign=false",
+        "core.autocrlf=false",
+    ];
+    let status = Command::new("git")
+        .args(fixed.iter().flat_map(|setting| ["-c", setting]))
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("git");
+    assert!(status.success(), "git {args:?} failed");
+}
+
+/// The commit the command merges are compared with.
+pub const BASELINE: &str = "d0c38788a1b332d43dadbb24d17c70da8e0528d1";
+
+/// The release binary of `commit`, built from git once and then kept under the target folder.
+pub fn baseline_binary(commit: &str) -> PathBuf {
+    static BUILDING: Mutex<()> = Mutex::new(());
+    let _one_at_a_time = BUILDING.lock().unwrap_or_else(PoisonError::into_inner);
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let kept = tmp.join(format!("cairn-{commit}{}", std::env::consts::EXE_SUFFIX));
+    if kept.is_file() {
+        return kept;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let target = tmp.parent().expect("target folder");
+    let scratch = unique_home("baseline");
+    let source = scratch.join("source");
+    std::fs::create_dir_all(&source).expect("source folder");
+    // A separate index, so that the export leaves the checkout alone.
+    let export = |args: &[&str]| {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .env("GIT_INDEX_FILE", scratch.join("index"))
+            .status()
+            .expect("git");
+        assert!(status.success(), "git {args:?} failed");
+    };
+    export(&["read-tree", commit]);
+    let prefix = source.display().to_string().replace('\\', "/");
+    export(&["checkout-index", "--all", &format!("--prefix={prefix}/")]);
+    // A profile of its own, because "release" would replace the binary of this tree.
+    let status = Command::new(env!("CARGO"))
+        .args(["build", "--locked", "--package", "cairn-cli"])
+        .args(["--config", "profile.baseline.inherits='release'"])
+        .args(["--profile", "baseline"])
+        .current_dir(&source)
+        .env("CARGO_TARGET_DIR", target)
+        .status()
+        .expect("cargo");
+    assert!(status.success(), "the build of {commit} failed");
+    let built = target
+        .join("baseline")
+        .join(format!("cairn{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(built, &kept).expect("keep the binary");
+    let _ = std::fs::remove_dir_all(target.join("baseline"));
+    let _ = std::fs::remove_dir_all(&scratch);
+    kept
+}
+
 /// A temp home with a one-file python repo at `ws/repo` and its store at `ws/store.kg`.
 pub struct Fixture {
     pub home: PathBuf,
@@ -215,14 +293,24 @@ impl Fixture {
         }
     }
 
-    /// Run `cairn build` over the fixture workspace; asserts success.
+    /// Make the repository a git one, `mod.py` holding the committed calls `top` → `mid` → `base`.
+    pub fn commit_call_chain(&self) {
+        let chain = "def base():\n    return 1\n\n\ndef mid():\n    return base()\n\n\n\
+                     def top():\n    return mid()\n";
+        std::fs::write(self.repo.join("mod.py"), chain).expect("source");
+        git(&self.repo, &["init", "-q", "-b", "main"]);
+        git(&self.repo, &["add", "mod.py"]);
+        git(&self.repo, &["commit", "-q", "-m", "chain"]);
+    }
+
+    /// Run `cairn index` over the fixture workspace; asserts success.
     pub fn build(&self) {
         let (ok, out) = cairn(
             &self.home,
             None,
             None,
             &[
-                "build",
+                "index",
                 "--workspace",
                 self.ws.to_str().expect("utf8 ws"),
                 "--db",
@@ -232,13 +320,13 @@ impl Fixture {
         assert!(ok, "build failed: {out}");
     }
 
-    /// Run `cairn build` from inside the repository with no workspace given; returns (exit ok, output).
+    /// Run `cairn index` from inside the repository with no workspace given; returns (exit ok, output).
     pub fn build_from_repo(&self) -> (bool, String) {
         cairn(
             &self.home,
             None,
             Some(&self.repo),
-            &["build", "--db", &self.db],
+            &["index", "--db", &self.db],
         )
     }
 
@@ -254,14 +342,14 @@ impl Fixture {
             .collect()
     }
 
-    /// Run `cairn update --file <path>` against the fixture store.
+    /// Run `cairn sync --file <path>` against the fixture store.
     pub fn update_file(&self, file: &Path) -> (bool, String) {
         cairn(
             &self.home,
             Some(&self.ws),
             None,
             &[
-                "update",
+                "sync",
                 "--file",
                 file.to_str().expect("utf8 file"),
                 "--workspace",

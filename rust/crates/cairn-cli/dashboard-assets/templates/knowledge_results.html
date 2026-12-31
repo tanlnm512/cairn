@@ -24,7 +24,7 @@
       {% endfor %}
   {% endcall %}
   {% elif total == 0 %}
-  {{ tables.empty_state('No knowledge documents in this workspace yet — ingest some with', code='cairn knowledge ingest') }}
+  {{ tables.empty_state('No knowledge documents in this workspace yet — ingest some with', code='cairn knowledge import --type spec PATH') }}
   {% else %}
   {{ tables.empty_state('No documents match the current filters') }}
   {% endif %}

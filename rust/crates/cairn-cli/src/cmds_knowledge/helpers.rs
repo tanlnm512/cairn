@@ -80,7 +80,7 @@ pub(super) fn require_db_dir(db: Option<&str>) -> Result<PathBuf, ExitCode> {
         true => Ok(path),
         false => Err(cli_err(&format!(
             "store directory does not exist: {}. \
-             Run `cairn init && cairn build` first.",
+             Run `cairn init && cairn index` first.",
             db_dir(&path).display()
         ))),
     }
@@ -100,7 +100,7 @@ pub(super) fn open_db_reader(db: Option<&str>) -> Result<Connection, ExitCode> {
     let path = db_path(db);
     if !path.exists() {
         return Err(cli_err(&format!(
-            "no graph DB at {} — run `cairn build` first",
+            "no graph DB at {} — run `cairn index` first",
             path.display()
         )));
     }
@@ -117,7 +117,7 @@ pub(super) fn open_failed(path: &Path, e: rusqlite::Error) -> ExitCode {
 pub(super) fn open_db_existing(path: &Path) -> Result<Connection, ExitCode> {
     if !path.exists() {
         return Err(cli_err(&format!(
-            "no graph DB at {} — run `cairn build` first",
+            "no graph DB at {} — run `cairn index` first",
             path.display()
         )));
     }

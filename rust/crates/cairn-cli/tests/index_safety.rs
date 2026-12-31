@@ -241,7 +241,6 @@ fn hostile_project_runs_nothing_and_sends_nothing() {
         project.cairn(&[], &["index"]);
         // A generated index has a place on disk only after the first run registered the project.
         project.cairn(&[], &["index"]);
-        project.cairn(&[], &["build"]);
         let service = project.fixture.repo.join(SERVICE);
         let edited = std::fs::read_to_string(&service).expect("service").replace(
             "this.repo.save();",

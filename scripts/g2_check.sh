@@ -18,8 +18,8 @@
 #
 # G2_LEGS selects comma-separated legs (default "base"):
 #   base     - the rust-vs-frozen-reference comparison above
-#   rebuild  - rust `cairn build` twice into one store; dump must equal a fresh build
-#   staging  - rust `cairn build --staging`; live db must exist, no .tmp left, dump must equal a fresh build
+#   rebuild  - rust `cairn index` twice into one store; dump must equal a fresh build
+#   staging  - rust `cairn index` into a new store; live db must exist, no .tmp left, dump must equal a fresh build
 # CORPUS (arg 1, default: the repo root) feeds only the rebuild/staging legs.
 set -uo pipefail
 
@@ -125,7 +125,7 @@ leg_base() {
 # --- legs rebuild / staging: rust-only, compared against a fresh rust build --
 fresh_baseline() {
   [ -f "$WORK/fresh.norm" ] && return 0
-  "$RS_CAIRN" build --workspace "$CORPUS" --db "$WORK/fresh.kg" \
+  "$RS_CAIRN" index --workspace "$CORPUS" --db "$WORK/fresh.kg" \
     > "$WORK/fresh.build.log" 2>&1 \
     || { tail -20 "$WORK/fresh.build.log"; echo "G2 fresh baseline: FAIL — build failed"; return 1; }
   dump_normalized "$WORK/fresh.kg" fresh || { echo "G2 fresh baseline: FAIL — dump/normalization"; return 1; }
@@ -136,11 +136,11 @@ compare_to_fresh() {
 }
 
 leg_rebuild() {
-  echo "== leg rebuild: rust cairn build twice into one store =="
+  echo "== leg rebuild: rust cairn index twice into one store =="
   fresh_baseline || return 1
   local db="$WORK/rebuild.kg" pass
   for pass in 1 2; do
-    "$RS_CAIRN" build --workspace "$CORPUS" --db "$db" \
+    "$RS_CAIRN" index --workspace "$CORPUS" --db "$db" \
       > "$WORK/rebuild.$pass.log" 2>&1 \
       || { tail -20 "$WORK/rebuild.$pass.log"; echo "G2 rebuild: FAIL — build pass $pass exited non-zero"; return 1; }
   done
@@ -154,12 +154,12 @@ leg_rebuild() {
 }
 
 leg_staging() {
-  echo "== leg staging: rust cairn build --staging =="
+  echo "== leg staging: rust cairn index into a new store =="
   fresh_baseline || return 1
   local db="$WORK/staged.kg" problems=0
-  "$RS_CAIRN" build --staging --workspace "$CORPUS" --db "$db" \
+  "$RS_CAIRN" index --workspace "$CORPUS" --db "$db" \
     > "$WORK/staged.build.log" 2>&1 \
-    || { tail -20 "$WORK/staged.build.log"; echo "G2 staging: FAIL — build --staging exited non-zero"; return 1; }
+    || { tail -20 "$WORK/staged.build.log"; echo "G2 staging: FAIL — index exited non-zero"; return 1; }
   if [ -e "$db.tmp" ]; then
     echo "G2 staging: FAIL — staging file left behind: $db.tmp"
     problems=1

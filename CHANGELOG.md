@@ -16,7 +16,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Cairn loses compass guides, generated wiki pages, the task queue, the dataflow
 index, search over all workspaces, fuzzy mode, the context pack and the review
 command. Imported documents, memories, workflows, confirmed flows, terms and the
-code graph keep working.
+code graph keep working. Commands that did nearly the same work are now one.
+
+### Merged commands
+
+- **Breaking**: each old form below prints one line to stderr that names the new
+  one, and exits 2. It reads no store and writes nothing.
+
+  | Old form | New form |
+  |---|---|
+  | `cairn build` | `cairn index`, same options (`--repo`, `--with-closure`, `--workspace`, `--db`) |
+  | `cairn build --staging` | `cairn index`, which always does it |
+  | `cairn stats` | `cairn status --details` |
+  | `cairn blast` | `cairn impact --diff`, same options |
+  | `cairn wiki import PATH` | `cairn knowledge import PATH`, same options |
+  | `cairn wiki show ID` | `cairn knowledge show ID` |
+  | `cairn wiki remove ID` | `cairn knowledge remove ID` |
+  | `cairn wiki`, bare or with any other word | `cairn knowledge` |
+  | `cairn knowledge ingest` | `cairn knowledge import --staged`, same options |
+
+- `cairn update` is now `cairn sync`, and takes the same options.
 
 ### Removed
 
@@ -37,9 +56,9 @@ code graph keep working.
   | `cairn task` | command; with `list`, `show`, `claim`, `complete`, `drop` | nothing replaces it |
   | `cairn dataflow` | command; with `build`, `lookup` | `cairn impact SYMBOL` or `cairn callers SYMBOL` |
   | `cairn pack` | command | `cairn search`, or the MCP tool `explore` |
-  | `cairn review` | command, in every form | `cairn blast --base REF`, and `cairn memory record` for what a review taught |
+  | `cairn review` | command, in every form | `cairn impact --diff --base REF`, and `cairn memory record` for what a review taught |
   | `--fuzzy` | `callers`, `callees` | nothing to pass: name matches already show when nothing precise is found |
-  | `--fuzzy` | `impact`, `path`, `blast` | nothing replaces it |
+  | `--fuzzy` | `impact`, `path` | nothing replaces it |
   | `--all-stores` | `search` | `cairn search` in each workspace |
   | `--guard` | `impact` | a qualified name, or `--strict` |
   | `--threshold` | `impact` (`search --threshold` stays) | a qualified name, or `--strict` |
@@ -97,12 +116,42 @@ code graph keep working.
 - `/editor/file` has no `compass` key. The panel of the VS Code extension is
   named "cairn memory" and shows memories only; an older extension reads the new
   answer without an error.
+- `cairn sync` takes `--file`, `--diff-ref`, `--repo`, `--knowledge` and
+  `--no-decay`.
+  After re-indexing it archives stale memories, renders the skills of confirmed
+  flows again and updates the links of entries. With `--file` it does not
+  archive or rebuild the closure.
+- **Breaking**: `cairn sync` in a workspace without a repository exits 1, except
+  with `--file`. An unknown `--repo` exits 1 too, in `cairn index` and `cairn sync`;
+  only `cairn sync --diff-ref` takes any name in a workspace that is one
+  repository, for the installed git hooks.
+- `cairn index` takes `--repo` and `--with-closure`, and counts the whole store
+  in its summary.
+- `cairn status` also shows files, imports and resolution. `--details` adds the
+  edge figures and the tables by repository, kind and skip reason.
+- `cairn knowledge list` shows imported pages after the knowledge documents,
+  `cairn knowledge show` prints either kind, and `cairn knowledge remove`
+  removes either kind.
+- `cairn knowledge import PATH` of a page prints the `Links:` line and updates
+  a knowledge document that `import --type` made from the file, which
+  `wiki import` did not.
+- `cairn impact` without a symbol or `--diff` says which of the two to use.
+- Git hooks written by this version call `cairn sync`, and the edit hook of
+  agents runs `cairn sync --file`.
+- `cairn metrics --builds` records an incremental run as `sync`.
 
 ### Upgrade notes
 
 - No migration and no new index is needed. Going back to the version before still
   works on the same store and knowledge folder; a promoted memory stays a
-  knowledge document.
+  knowledge document. Git hooks written by this version need this version.
+- **`cairn update` still works** and will be removed in a later version. It does
+  what `cairn sync` does, after one line on stderr that names it.
+- **Installed git hooks keep working.** `cairn hooks install` rewrites them to
+  call `cairn sync`; an upgrade leaves them as they are.
+- **`cairn sync` now archives stale memories**: `raw` ones after 7 days and
+  `tribal` ones after 90, also when no file changed. They are archived, not
+  deleted, and `--no-decay` skips it.
 - **Leftover files stay.** The upgrade deletes and rewrites nothing in a
   knowledge folder. Cairn no longer reads for an answer or counts generated
   compass guides (`compass/`, except `compass/promoted-…`), generated wiki pages
@@ -117,10 +166,11 @@ code graph keep working.
   `search` does not find them.
 - A superseded or expired memory stays marked so when it is promoted: `search`
   finds the document, and `impact` and `context` do not list it.
-- **Refresh installed agent files** with `cairn install-agents --refresh`. Until
-  then agents still read the old files. An edited file is kept and named.
-- **Breaking**: update scripts and CI jobs that call a removed command or option;
-  they now exit 2. A review job can run `cairn blast --base REF`.
+- **Refresh installed agent files.** `cairn install-agents --refresh` updates
+  them to the new forms. Until then agents still read the old files. An edited
+  file is kept and named.
+- **Breaking**: update scripts and CI jobs that call a removed command, option or
+  old form; they now exit 2. A review job can run `cairn impact --diff --base REF`.
 
 ## [0.29.0] - 2026-12-29
 

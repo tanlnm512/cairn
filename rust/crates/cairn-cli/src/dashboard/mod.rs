@@ -267,7 +267,7 @@ fn missing_db_response(db_path: &str) -> Response {
     Html(format!(
         "<html><head><title>cairn dashboard</title></head><body>\n<h1>cairn dashboard</h1>\n\
          <p>No graph database found at <code>{}</code>.</p>\n\
-         <p>Run <code>cairn build</code> to index this workspace, then refresh.</p>\n\
+         <p>Run <code>cairn index</code> to index this workspace, then refresh.</p>\n\
          <p><a href=\"/workspaces\">Open the workspaces overview</a> to pick an \
          available store.</p>\n</body></html>\n",
         markdown::html_escape(db_path, false)
@@ -283,7 +283,7 @@ fn unreadable_db_response(db_path: &str, reason: &str) -> Response {
     Html(format!(
         "<html><head><title>cairn dashboard</title></head><body>\n<h1>cairn dashboard</h1>\n\
          <p>Graph database at <code>{}</code> is unreadable: <code>{}</code>.</p>\n\
-         <p>Run <code>cairn build</code> to rebuild this store, or \
+         <p>Run <code>cairn index</code> to rebuild this store, or \
          <a href=\"/workspaces\">open the workspaces overview</a> to pick an \
          available store.</p>\n</body></html>\n",
         markdown::html_escape(db_path, false),

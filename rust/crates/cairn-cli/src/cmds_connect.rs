@@ -90,7 +90,7 @@ fn reuse_decision(
     if !status_ok || store_unreachable {
         eprintln!(
             "ERROR: the daemon at {daemon_url} is unhealthy (store unreachable); \
-             run `cairn build` or restart with `cairn serve restart`."
+             run `cairn index` or restart with `cairn serve restart`."
         );
         return ReuseDecision::Unhealthy;
     }

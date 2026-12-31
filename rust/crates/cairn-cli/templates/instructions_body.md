@@ -21,6 +21,6 @@ cited line. The `cairn` skill has the full workflow.
   `record_memory(type="flow", title="<story title>", body="<the story text>")`.
   The `flow-analyst` agent runs the whole check-and-correct loop.
 - MCP answers come from the graph as last indexed. Hooks re-index the files
-  you edit; after a pull, branch switch or codegen, run `cairn update`.
+  you edit; after a pull, branch switch or codegen, run `cairn sync`.
 - No MCP? The CLI answers the same: `cairn search "<question>"`,
   `cairn impact <X>`, `cairn story --file <story.md>`.

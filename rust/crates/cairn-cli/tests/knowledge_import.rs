@@ -210,20 +210,19 @@ fn one_import_equals_the_old_document_import() {
         assert_eq!(pages, left["files"], "{after}");
         assert_eq!(project.passages(), left["document_embeddings"], "{after}");
     };
-    for command in [["knowledge", "import"], ["wiki", "import"]] {
-        let project = Project::new("import-pages");
-        for (case, after) in ["dry-run", "first", "again"].into_iter().enumerate() {
-            project.assert_replay(&cases[case], &command, &[]);
-            assert_left(&project, after);
-        }
-        std::fs::create_dir(project.fx.ws.join("nothing")).expect("empty folder");
-        project.assert_replay(&cases[3], &command, &[]);
-        project.assert_replay(&cases[4], &command, &[]);
-
-        let project = Project::new("import-unredacted");
-        project.assert_replay(&cases[5], &command, &[]);
-        assert_left(&project, "no-redact");
+    let command = ["knowledge", "import"];
+    let project = Project::new("import-pages");
+    for (case, after) in ["dry-run", "first", "again"].into_iter().enumerate() {
+        project.assert_replay(&cases[case], &command, &[]);
+        assert_left(&project, after);
     }
+    std::fs::create_dir(project.fx.ws.join("nothing")).expect("empty folder");
+    project.assert_replay(&cases[3], &command, &[]);
+    project.assert_replay(&cases[4], &command, &[]);
+
+    let project = Project::new("import-unredacted");
+    project.assert_replay(&cases[5], &command, &[]);
+    assert_left(&project, "no-redact");
 }
 
 fn typed_import_keeps_its_results() {
@@ -266,45 +265,37 @@ fn staged_import_keeps_its_results() {
     for name in names {
         let runs = if name == "ingest" { 2 } else { 1 };
         let group: Vec<&Value> = cases.by_ref().take(runs).collect();
-        for command in [
-            &["knowledge", "import", "--staged"][..],
-            &["knowledge", "ingest"],
-        ] {
-            let project = Project::new("import-staged");
-            let typed = project.fx.docs.join("typed");
-            copy_tree(&typed, &project.fx.ws.join("shelf/docs"));
-            for (run_number, case) in group.iter().enumerate() {
-                let (run, stdout, stderr) = project.replay(case, command, &[]);
-                let mask = |text: &str| counts.replace_all(text, "$1: N").into_owned();
-                assert_eq!(mask(&project.masked(&run.stdout)), mask(&stdout), "{name}");
-                let stderr = if command.len() == 3 {
-                    stderr.replace(
-                        "knowledge ingest [OPTIONS]",
-                        "knowledge import [OPTIONS] [PATH]",
-                    )
-                } else {
-                    stderr
-                };
-                assert_eq!(project.masked(&run.stderr), stderr, "{name}");
+        let project = Project::new("import-staged");
+        let typed = project.fx.docs.join("typed");
+        copy_tree(&typed, &project.fx.ws.join("shelf/docs"));
+        for (run_number, case) in group.iter().enumerate() {
+            let command = ["knowledge", "import", "--staged"];
+            let (run, stdout, stderr) = project.replay(case, &command, &[]);
+            let mask = |text: &str| counts.replace_all(text, "$1: N").into_owned();
+            assert_eq!(mask(&project.masked(&run.stdout)), mask(&stdout), "{name}");
+            let stderr = stderr.replace(
+                "knowledge ingest [OPTIONS]",
+                "knowledge import [OPTIONS] [PATH]",
+            );
+            assert_eq!(project.masked(&run.stderr), stderr, "{name}");
 
-                let after = if run_number == 0 {
-                    name
-                } else {
-                    "ingest-again"
-                };
-                let written = project.snapshot(&project.knowledge());
-                assert_eq!(written, state(&recorded, after)["files"], "{after}");
-                if run_number == 0 {
-                    let outboxes = state(&recorded, &format!("{name} outbox"));
-                    let default = project.fx.ws.join(".cairn/ingest-outbox");
-                    let named = project.fx.ws.join("outbox");
-                    assert_eq!(
-                        project.snapshot(&default),
-                        outboxes["default_outbox"],
-                        "{name}"
-                    );
-                    assert_eq!(project.snapshot(&named), outboxes["named_outbox"], "{name}");
-                }
+            let after = if run_number == 0 {
+                name
+            } else {
+                "ingest-again"
+            };
+            let written = project.snapshot(&project.knowledge());
+            assert_eq!(written, state(&recorded, after)["files"], "{after}");
+            if run_number == 0 {
+                let outboxes = state(&recorded, &format!("{name} outbox"));
+                let default = project.fx.ws.join(".cairn/ingest-outbox");
+                let named = project.fx.ws.join("outbox");
+                assert_eq!(
+                    project.snapshot(&default),
+                    outboxes["default_outbox"],
+                    "{name}"
+                );
+                assert_eq!(project.snapshot(&named), outboxes["named_outbox"], "{name}");
             }
         }
     }
@@ -916,7 +907,7 @@ fn steps() -> Vec<Step> {
         reads(true, "memory digest", "{m}"),
         reads(true, "memory review", "{m}-pending"),
         reads(true, "memory purge --dry-run", "{m}-expired"),
-        reads(true, "wiki show wiki/documents/{m}-page", "{m} page"),
+        reads(true, "knowledge show wiki/documents/{m}-page", "{m} page"),
         reads(true, "term list", "{m}-word"),
         reads(true, "validate-paths", "{m}"),
         reads(true, "verify knowledge/spec/{m}-spec", "{m}-spec"),
@@ -926,9 +917,7 @@ fn steps() -> Vec<Step> {
         served("dashboard"),
         served("serve run"),
         links(false, "index --workspace ."),
-        links(false, "build --workspace ."),
-        links(false, "sync --workspace ."),
-        links(true, "update --workspace ."),
+        links(true, "sync --workspace ."),
         vectors(true, "embed", "memory_embeddings"),
         vectors(false, "knowledge embed", "knowledge_embeddings"),
         vectors(true, "memory embed", "memory_embeddings"),
@@ -946,8 +935,8 @@ fn steps() -> Vec<Step> {
         option("memory capture --session-id s --session-transcript decided:cancel-twice"),
         option("story --entry cancel_order --confirm parcel-{m}"),
         reads(true, "story --recheck --all", "{m}"),
-        option("wiki import src"),
-        option("wiki remove wiki/documents/{m}-page"),
+        option("knowledge import src"),
+        option("knowledge remove wiki/documents/{m}-page"),
         option("knowledge import pages"),
         option("knowledge import src --type spec"),
         option("knowledge import --staged --file src/one.md --ingest"),

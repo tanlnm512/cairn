@@ -189,7 +189,7 @@ mod tests {
             Some(ColorMode::Always)
         );
         assert_eq!(
-            scan_color(&args(&["build", "--color", "never"])),
+            scan_color(&args(&["index", "--color", "never"])),
             Some(ColorMode::Never)
         );
         assert_eq!(
@@ -217,7 +217,7 @@ mod tests {
         assert!(is_server_command(&args(&["serve", "status"])));
         assert!(is_server_command(&args(&["dashboard", "--port", "1"])));
         assert!(is_server_command(&args(&["--color", "never", "dashboard"])));
-        assert!(!is_server_command(&args(&["stats"])));
+        assert!(!is_server_command(&args(&["status"])));
         assert!(!is_server_command(&args(&[
             "--color", "always", "def", "x"
         ])));
@@ -244,7 +244,7 @@ mod tests {
         assert!(!server(&["serve", "status"]));
         assert!(!server(&["serve", "restart"]));
         assert!(!server(&["serve", "--port", "1", "status"]));
-        assert!(!server(&["stats"]));
+        assert!(!server(&["status"]));
         assert!(!server(&["connect"]));
     }
 

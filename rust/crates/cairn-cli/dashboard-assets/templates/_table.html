@@ -20,7 +20,7 @@
 </table>
 {%- endmacro %}
 
-{#- `code` appends a command chip ("run `cairn build`") to the notice. -#}
+{#- `code` appends a command chip ("run `cairn index`") to the notice. -#}
 {% macro empty_state(message, code='') -%}
 <p class="empty-state">{{ message }}{%- if code %} <code>{{ code }}</code>{%- endif %}.</p>
 {%- endmacro %}

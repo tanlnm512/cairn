@@ -119,7 +119,9 @@ impl Install {
         std::fs::copy(fixture().join("baseline.kg"), &db).expect("store");
         install.db = db.display().to_string();
         // The copies have new modification times.
-        install.succeed(&["sync", "--workspace", &dir]);
+        install.succeed(&["sync", "--no-decay", "--workspace", &dir]);
+        // The sync rendered the skills of the bundle's flows; the cases start without agent files.
+        std::fs::remove_dir_all(install.fx.ws.join(".agents")).expect("flow skills");
         install
     }
 
@@ -324,9 +326,8 @@ fn graph_commands(install: &Install, seen: &mut Transcript) {
     let scip = install.fx.write_ws("one.scip", index).display().to_string();
     for args in [
         &["index", "--workspace", &dir][..],
-        &["sync", "--workspace", &dir],
-        &["build", "--workspace", &dir],
-        &["update", "--file", "repo/shop/payments.py"],
+        &["sync", "--no-decay", "--workspace", &dir],
+        &["sync", "--file", "repo/shop/payments.py"],
         &["census", "--workspace", &dir],
         &["import-scip", &scip],
         &["checkpoint"],
@@ -357,20 +358,27 @@ fn graph_commands(install: &Install, seen: &mut Transcript) {
         &["impact", "refund_card", "--json"],
         &["map"],
         &["tree", "repo"],
-        &["stats"],
+        &["status", "--details"],
         &["rationale"],
         &["viz", "--symbol", "cancel_order"],
         &["context", "shop/payments.py"],
         &["context", "shop/orders.py"],
         &["story", "As a user I want to cancel an order"],
-        &["blast"],
+        &["impact", "--diff"],
         &["config"],
         &["version"],
         &["skill", "generate", "shop"],
         &["term", "add", "Reimbursement", "--code", "refund_card"],
         &["term", "list"],
         &["term", "remove", "Reimbursement"],
-        &["knowledge", "ingest", "--dir", &docs, "--ingest"],
+        &[
+            "knowledge",
+            "import",
+            "--staged",
+            "--dir",
+            &docs,
+            "--ingest",
+        ],
     ] {
         seen.run(install, args);
     }
@@ -421,10 +429,10 @@ fn knowledge_commands(install: &Install, seen: &mut Transcript) {
         &["knowledge", "workflow", "sync", "--all"],
         // A waiting doc-link task names this document.
         &["knowledge", "remove", "knowledge/spec/order-view"],
-        &["wiki", "import", &linked],
-        &["wiki", "show", "wiki/documents/returns"],
-        &["wiki", "remove", "wiki/documents/returns"],
-        &["wiki", "import", &linked],
+        &["knowledge", "import", &linked],
+        &["knowledge", "show", "wiki/documents/returns"],
+        &["knowledge", "remove", "wiki/documents/returns"],
+        &["knowledge", "import", &linked],
         &["memory", "list"],
         &["memory", "stats"],
         &["memory", "timeline", "refund_card"],
@@ -554,7 +562,7 @@ fn installed_hooks(install: &Install, seen: &mut Transcript) {
         ("post-checkout", &["HEAD", "HEAD", "1"]),
     ] {
         let mut command = install.pinned(Command::new("bash"));
-        // `wait` keeps the test until the update the hook starts in the background ends.
+        // `wait` keeps the test until the sync the hook starts in the background ends.
         command
             .args(["-c", ". \"$0\" \"$@\"; wait", &format!(".git/hooks/{hook}")])
             .args(arguments)

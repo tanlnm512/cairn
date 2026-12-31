@@ -492,11 +492,11 @@ fn changed_files(
             Some(base) => format!(
                 "Base ref '{base}' could not be validated: no registered \
                  repository with a .git directory exists under the workspace; run from the \
-                 workspace root or re-index with 'cairn update'."
+                 workspace root or re-index with 'cairn sync'."
             ),
             None => "No registered repository with a .git directory exists under \
                      the workspace; run from the workspace root or re-index with \
-                     'cairn update'."
+                     'cairn sync'."
                 .to_string(),
         });
     }

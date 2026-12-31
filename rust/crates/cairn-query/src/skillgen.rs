@@ -617,7 +617,7 @@ pub fn render_flow_skill(doc: &FlowDoc) -> String {
     sections.push((
         "Keeping it current",
         format!(
-            "Rendered by cairn from the confirmed flow {}. `cairn update` re-renders it when \
+            "Rendered by cairn from the confirmed flow {}. `cairn sync` re-renders it when \
              the code changes; `{recheck}` reports drift and new gaps against the story.",
             doc.memory
         ),

@@ -24,7 +24,7 @@ use crate::concept_source::BundleConcepts;
 use crate::link_update::{self, Event};
 use crate::store_paths::conn_store_workspace;
 
-const USAGE: &str = "knowledge import [OPTIONS] [PATH]";
+pub(super) const USAGE: &str = "knowledge import [OPTIONS] [PATH]";
 const IMPORT_MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
 const KNOWLEDGE_PREFIX: &str = "knowledge/";
 /// Bounds the walk behind a link to a large tree, or behind links that lead back to their folder.
@@ -100,7 +100,6 @@ pub(super) fn knowledge_import(args: &ImportArgs) -> ExitCode {
         Ok(Form::Pages(path)) => import_as_pages(path, args),
         Ok(Form::Typed(path)) => import_typed(path, args),
         Ok(Form::Staged) => knowledge_ingest(
-            USAGE,
             &args.files,
             &args.dirs,
             &args.repos,
@@ -136,7 +135,7 @@ fn import_as_pages(path: &str, args: &ImportArgs) -> ExitCode {
     let bundle = Bundle::new(&request.knowledge);
     let existing = stored_documents(&bundle, &request.path);
     let mut written = BTreeSet::new();
-    let code = import_pages(&request, &existing, "knowledge import", &mut |outcome| {
+    let code = import_pages(&request, &existing, &mut |outcome| {
         if matches!(outcome.kind, OutcomeKind::Created | OutcomeKind::Updated)
             && let Some(id) = &outcome.page_id
         {

@@ -107,7 +107,7 @@ pub struct ResolutionCounts {
     pub external: i64,
 }
 
-/// Aggregate counts behind the `stats` command (`get_stats`).
+/// Aggregate counts behind `status` (`get_stats`).
 #[derive(Debug, Default)]
 pub struct GraphStats {
     pub repos: i64,

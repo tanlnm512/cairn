@@ -91,7 +91,7 @@ fn help_texts(fx: &Fixture, problems: &mut Vec<String>) -> Vec<Text> {
         problems.extend(missing("knowledge --help", &texts[0].1, &[&listed]));
         texts.push((name, text));
     }
-    for command in ["rebuild", "islands", "ingest"] {
+    for command in ["rebuild", "islands"] {
         texts.push(help(&[command]));
     }
     texts

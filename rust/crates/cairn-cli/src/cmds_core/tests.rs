@@ -1,6 +1,6 @@
-use super::args::BuildArgs;
-use super::build_update::build;
+use super::args::IndexArgs;
 use super::dispatch::record_cli_metric;
+use super::index::index;
 use super::shared::{command_error, home_default_store, refresh_conn, take_error};
 use rusqlite::Connection;
 use std::path::Path;
@@ -140,13 +140,13 @@ mod cli_metrics_tests {
 }
 
 #[test]
-fn staging_build_swaps_the_temp_db_over_the_store() {
-    let _env = crate::test_env::EnvScope::new("staging-build");
+fn full_index_swaps_the_temp_db_over_the_store() {
+    let _env = crate::test_env::EnvScope::new("staged-index");
     let saved_telemetry = std::env::var_os("CAIRN_TELEMETRY");
     // SAFETY: EnvScope holds the env lock for the rest of this test.
     unsafe { std::env::remove_var("CAIRN_TELEMETRY") };
     let dir = std::env::temp_dir().join(format!(
-        "cairn-staging-{}-{}",
+        "cairn-staged-index-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -166,11 +166,10 @@ fn staging_build_swaps_the_temp_db_over_the_store() {
         .expect("seed telemetry");
     }
 
-    let code = build(BuildArgs {
+    let code = index(IndexArgs {
         repo: None,
         workspace: Some(dir.to_string_lossy().to_string()),
         db: Some(db_str.clone()),
-        staging: true,
         with_closure: false,
     });
 

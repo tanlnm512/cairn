@@ -98,7 +98,7 @@ fn boot_guard(db_path: &Path) -> Result<(), String> {
         return report(format!(
             "cairn: error: failed to check database: cannot open {}. \
              Fix: set CAIRN_HOME to the parent of the populated store \
-             (default ~/.cairn), then run 'cairn init && cairn build' first.",
+             (default ~/.cairn), then run 'cairn init && cairn index' first.",
             db_path.display()
         ));
     };
@@ -112,7 +112,7 @@ fn boot_guard(db_path: &Path) -> Result<(), String> {
     if !has_symbols {
         return report(
             "cairn: error: database is missing the 'symbols' table. \
-             Run 'cairn init && cairn build' first."
+             Run 'cairn init && cairn index' first."
                 .to_string(),
         );
     }
@@ -803,7 +803,7 @@ mod tests {
         let garbage = dir.join("garbage.kg");
         std::fs::write(&garbage, b"not sqlite").expect("garbage");
         let error = boot_guard(&garbage).expect_err("garbage store must fail");
-        assert!(error.contains("cairn init && cairn build"), "{error}");
+        assert!(error.contains("cairn init && cairn index"), "{error}");
         // A store without the symbols table is refused.
         let empty = dir.join("empty.kg");
         let conn = cairn_store::conn::open_writable(&empty).expect("open");
@@ -813,7 +813,7 @@ mod tests {
         let error = boot_guard(&empty).expect_err("no symbols table");
         assert_eq!(
             error,
-            "cairn: error: database is missing the 'symbols' table. Run 'cairn init && cairn build' first."
+            "cairn: error: database is missing the 'symbols' table. Run 'cairn init && cairn index' first."
         );
         // The spike fixture store passes the guard.
         let spike = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))

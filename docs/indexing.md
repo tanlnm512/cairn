@@ -3,7 +3,7 @@
 ← [README](../README.md)
 
 Read this when you're touching the build path, the resolver, or wondering
-what `cairn build` / `cairn update` actually do. The engine lives in the
+what `cairn index` / `cairn sync` actually do. The engine lives in the
 `cairn-build` crate (scanner, builder, resolver, incremental) with
 per-language extraction in `cairn-parse`.
 
@@ -16,11 +16,9 @@ what would be indexed: files per language, skipped files, tests, fixtures,
 generated files and SCIP state. It can add excludes for generated and fixture
 paths to `cairn.json`. See [cli-reference.md](cli-reference.md#cairn-census).
 
-## Full build (`cairn index` / `cairn build` / `cairn init`)
+## Full build (`cairn index` / `cairn init`)
 
-`cairn index` and `cairn build` run the same pipeline and give the same graph.
-`index` prints each step and ends with route and link counts; `build` keeps its
-own options and output.
+`cairn index` prints each step and ends with route and link counts.
 
 Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
 `build_lock`. Ordered stages:
@@ -114,18 +112,17 @@ Entry: `cairn-build` `builder.rs::build_graph`, run under the store's
    [cli-reference.md](cli-reference.md#cairn-index). Then `links.rs::rebuild`
    fills `inferred_links`, at most 200,000 rows.
 
-8. **Derived indexes** — `cairn build --with-closure` materializes
+8. **Derived indexes** — `cairn index --with-closure` materializes
    `transitive_edges` (multi-hop calls at O(1), keyed
-   `(source_id, target_id, distance)`).
+   `(source_id, target_id, distance)`), before the swap of a full build.
 
 9. **Persist** — a full build always writes into a fresh staged store
    (`<db>.tmp`) and atomically swaps it in under the build lock, carrying
    the telemetry tables and the vectors of documents, knowledge and memories
    across (the [links of entries](#links-of-entries) are updated after the
-   swap); `--staging` only adds the before-swap hook
-   (empty-build refusal, closure with `--with-closure`, checkpoint) and
-   cannot be combined with `--repo`. A `build_runs` row records timings
-   and resolution stats.
+   swap). A scan that finds nothing to index never replaces a store that
+   holds a graph. `index --repo` writes the live store instead. A
+   `build_runs` row records timings and resolution stats.
 
 No stage creates vectors. Code is found by
 [word search](cli-reference.md#word-search), which reads the symbol and file
@@ -188,7 +185,7 @@ A global prefix or version is not added.
 - An index holds at most 200,000 inferred links. Calls are taken in order of
   repository, file path and line, so calls after the cut have none, and
   `callers`, `impact` and `story` can miss their implementations. `index`,
-  `build`, `init`, `sync`, `update` and `import-scip` then print a line on
+  `init`, `sync` and `import-scip` then print a line on
   stderr. The refresh before a query does not, and a `sync` without changes
   does not repeat it.
 - A story traces at most 200 NestJS routes, see
@@ -207,13 +204,13 @@ older index: it works as before, and `cairn index` adds them.
 | `routes` | HTTP method, path, decorator line and handler |
 | `inferred_links` | call site, method that may run, declared type and implementing class |
 
-## Incremental update (`cairn update`)
+## Incremental update (`cairn sync`)
 
-Entry: `cairn-build` `incremental.rs::incremental_update`, which takes the
-build lock before opening its connection. `cairn update --file` opens the
-store the same way (`cairn-store` `swap.rs::open_locked`): while any build or
-update holds the lock it refuses with the "Cannot acquire build lock" error
-instead of racing the swap. `cairn embed` opens a pinned store and re-takes
+Entry: `cairn-build` `incremental.rs::reindex_paths`, and
+`incremental_update_repos` for `--diff-ref`. `cairn sync` takes the build lock
+before opening its connection (`cairn-store` `swap.rs::open_locked`): while any
+build or sync holds the lock it refuses with the "Cannot acquire build lock"
+error instead of racing the swap. `cairn embed` opens a pinned store and re-takes
 the lock per batch, so a long embedding run interleaves with builds rather
 than blocking them for its whole duration.
 
@@ -236,14 +233,11 @@ answers from the graph behind `Stale graph: refresh failed: …` (exit 0); a
 store-level fault (a failed transaction, commit, or resolver pass) is an
 error instead (exit 1).
 
-- **Change detection**, per repo: `--diff-ref A..B` runs
-  `git diff -z --name-only A..B`, filtered to indexed extensions like the
-  flag-less mode; otherwise `git diff -z --name-only HEAD`
-  plus `git ls-files -z --others --exclude-standard` (new untracked files),
-  filtered to indexed extensions. Without git, size/mtime drift (0.5 s
-  tolerance) is compared, and a drifted mtime whose content hash is
-  unchanged only refreshes the stored stat. `--file <path>` reindexes one
-  file.
+- **Change detection**: `sync` compares the indexed files with the ones on
+  disk, as the [freshness probe](#freshness-probe-read-path-drift-detection)
+  does, and takes new, deleted and unfinished files too. `--diff-ref A..B`
+  instead takes, per repo, the files of `git diff -z --name-only A..B` with
+  indexed extensions. `--file <path>` reindexes one file.
 - **Reindex** (`reindex_paths`): per changed file, in one transaction —
   snapshot old symbol names, delete the file's rows (edges, imports, symbols,
   rationale, and any code vectors of those symbols), re-parse and re-insert if
@@ -253,10 +247,10 @@ error instead (exit 1).
   symbols — unique to the incremental path — and cross-repo `imports` edges
   nulled by the delete leg are re-materialized. Files that import an added or
   deleted file are parsed again. Calls with a declared type and all inferred
-  links are recomputed for the whole store, so `sync` and `update` give the
+  links are recomputed for the whole store, so `sync` gives the
   graph a fresh `cairn index` would give, also for a store whose workspace
   folder was moved (pass it with `--db`; the default store is chosen by path).
-  When a run is stopped halfway, the next `sync`, `update` or refresh that
+  When a run is stopped halfway, the next `sync` or refresh that
   covers the same repositories finishes it. A file that had to be parsed again
   but could not be read is reported once and then waits: until a run can read
   it, its links can be out of date although `sync` finds no changes. A `sync`
@@ -269,7 +263,7 @@ error instead (exit 1).
   parsed again, regenerate an index under `scip.generated`, or add the three
   link tables to an older index. Run
   `cairn index` for these, with `CAIRN_SCIP_COMMANDS` set for the SCIP index.
-- **Vectors**: `update`, `sync` and the refresh before a query create none and
+- **Vectors**: `sync` and the refresh before a query create none and
   contact no embedding server.
 - **What survives a full build**: the staged swap carries the telemetry
   tables and the vectors of documents, knowledge and memories. Code vectors of
@@ -281,7 +275,7 @@ error instead (exit 1).
 Documents, knowledge documents and memories are
 [linked](cli-reference.md#the-knowledge-graph) to the files and symbols their
 text names, so a change of the code can change the links. `init` (when it
-builds), `index`, `build` (also `--repo`), `update` (also `--file`), `sync` and
+builds), `index` (also `--repo`), `sync` (also `--file`) and
 the refresh before a query therefore update them after the graph, when the
 build lock is released. `sync` does so also when no file changed, which picks up
 entry files edited by hand.

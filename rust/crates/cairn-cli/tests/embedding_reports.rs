@@ -50,7 +50,7 @@ impl Project {
     fn bare(tag: &str) -> Project {
         let project = Project::empty(tag);
         let ws = utf8(&project.fx.ws);
-        project.ok(&[], &["build", "--workspace", &ws, "--db", &project.fx.db]);
+        project.ok(&[], &["index", "--workspace", &ws, "--db", &project.fx.db]);
         project
     }
 

@@ -152,7 +152,7 @@ Roughly 108 000 lines of Rust; `cairn-cli` (35 k), `cairn-query` (31 k) and `cai
 
 | ID | Flow | Entry surface | Core modules | Store |
 |---|---|---|---|---|
-| F1 | Graph indexing / build | CLI `index` `census` `build` `update` `import-scip` `sync` | `cairn-build` (scanner, builder, resolver, incremental, closure, scip), `cairn-parse` | `.kg` core tables, staged swap |
+| F1 | Graph indexing / build | CLI `index` `census` `import-scip` `sync` | `cairn-build` (scanner, builder, resolver, incremental, closure, scip), `cairn-parse` | `.kg` core tables, staged swap |
 | F2 | Graph query & navigation | MCP nav/flow tools + ~19 CLI commands | `cairn-query` (`tools_nav`, `tools_flow`, `graph`, `blast`) | `symbols`, `edges`, `transitive_edges` |
 | F3 | Search & embeddings | MCP `search` + CLI `search` `embed` | `search` (one ranking path over every layer), `word_search`, `tools_documents`, `cairn-build::embed_pass` | `symbols` (code, by words); `document_embeddings`, `knowledge_embeddings`, `memory_embeddings` |
 | F4 | Knowledge base | MCP `knowledge_*` + CLI `knowledge` `skill` | `tools_km`, `entry_links`, `ingest`, `skillgen` | `.knowledge/` + `knowledge_*` tables |
@@ -218,11 +218,11 @@ Parsers emit `calls` (every language), `extends` / `implements`, `with` (dart), 
 
 Source: `rust/crates/cairn-parse/src/*`, `rust/crates/cairn-build/src/parse_dispatch.rs`, `docs/indexing.md`.
 
-### 2.2 Full build pipeline — `cairn index`, `cairn build`
+### 2.2 Full build pipeline — `cairn index`
 
 ```mermaid
 flowchart TD
-    A["cairn index · cairn build · cairn init"] --> B["Take the build lock<br/>flock on the .kg.build.lock file · non-blocking"]
+    A["cairn index · cairn init"] --> B["Take the build lock<br/>flock on the .kg.build.lock file · non-blocking"]
     B --> C{"Full build discovers zero repos<br/>while the store already holds a graph?"}
     C -- yes --> X["Refuse — keep serving the old store"]
     C -- no --> D["Scan — scanner.rs<br/>discover repos by .git dirs · 4-layer file filter · sha256 each file"]
@@ -233,14 +233,14 @@ flowchart TD
     G --> H["Pass 3 · insert (one transaction)<br/>files · symbols · imports · contains + reference edges · rationale<br/>type_facts · routes"]
     H --> I["Pass 4 · resolve<br/>resolver.rs per repo → exact · ambiguous · unresolved<br/>then calls with a declared type"]
     I --> J["Pass 5 · derive (one transaction)<br/>imports edges → SCIP overlay (best-effort) → inferred_links (at most 200,000)"]
-    J --> K["--staging only: before-swap hook<br/>closure with --with-closure · checkpoint · refuse an empty build"]
+    J --> K["closure with --with-closure, into the staging store<br/>then the before-swap hook"]
     K --> L["install_staged — swap.rs<br/>carry telemetry + document, knowledge and memory vectors<br/>checkpoint the old store · atomic rename  .kg.tmp → .kg"]
     L --> M["Record a build_runs row"]
 ```
 
 The 4-layer file filter, first match wins: default skip-dirs → nested gitignore → `cairn.json` `exclude` globs → the 1 MB size cap. `include` overrides the first three, never the cap. Every skip is audited into `skipped_files` with a reason. `cairn census` runs only the scan and prints what a build would cover.
 
-Source: `rust/crates/cairn-build/src/{builder,scanner,census,gitignore,config,resolver,links}.rs`, `rust/crates/cairn-store/src/swap.rs`, `rust/crates/cairn-cli/src/cmds_core/build_update.rs` (`build`).
+Source: `rust/crates/cairn-build/src/{builder,scanner,census,gitignore,config,resolver,links}.rs`, `rust/crates/cairn-store/src/swap.rs`, `rust/crates/cairn-cli/src/cmds_core/index.rs` (`index`).
 
 ### 2.3 Resolver tiers — how a reference gets its target
 
@@ -292,19 +292,19 @@ Source: `docs/indexing.md`, `docs/flows/business-flows.md` (F2), `rust/crates/ca
 
 ```mermaid
 flowchart TD
-    T1["cairn update<br/>run by the git post-commit / post-checkout hooks<br/>and the agent post_edit hook"]
-    T2["cairn update --file P<br/>cairn sync (mtime drift)"]
+    T1["cairn sync --diff-ref · cairn sync --file<br/>run by the git post-commit / post-checkout hooks<br/>and the agent post_edit hook"]
+    T2["cairn sync<br/>(mtime drift)"]
     T3["Every CLI read: freshness probe<br/>the .kg.probe stamp skips the walk for 2 s<br/>a probe blocked by the build lock never stamps"]
     T1 & T2 & T3 --> L["Open the store under the build lock<br/>swap::open_locked"]
     L --> D["Detect changed files — incremental.rs"]
-    D --> D1["git diff --name-only HEAD<br/>+ git ls-files --others --exclude-standard<br/>(or --diff-ref A..B)"]
-    D --> D2["stat drift: size or mtime (0.5 s tolerance),<br/>then confirm with a content hash<br/>(hash unchanged → only refresh the stored stat)"]
+    D --> D1["sync --diff-ref A..B<br/>only the files git diff --name-only names for the range"]
+    D --> D2["sync, sync --repo and reads compare the index with the disk<br/>(sync --file only that file):<br/>new and deleted files, size or mtime (0.5 s tolerance),<br/>then confirm with a content hash<br/>(hash unchanged → only refresh the stored stat)"]
     D1 & D2 --> G["Graft each changed file in one transaction"]
     G --> G1["snapshot the old symbol names, then delete<br/>edges · imports · rationale · any code vectors · symbols · files row"]
     G1 --> G2["re-parse and re-insert if the file still exists<br/>a parse failure becomes a parse_errors row, never an abort"]
     G2 --> R["After all files<br/>re-run the resolver per repo<br/>repair incoming edges in other files that pointed at removed symbols<br/>re-materialize cross-repo imports edges<br/>recompute calls with a declared type and inferred_links"]
     R --> S["closure_state.stale = 1"]
-    S --> M["cairn update only: memory decay pass<br/>skip with --no-decay"]
+    S --> M["cairn sync without --file: memory decay pass<br/>skip with --no-decay"]
 ```
 
 Freshness is **pull-style**: nothing watches the filesystem. Reads repair drift before answering; a repair deferred because a build holds the lock leaves the read on a staleness banner, and the next read retries. A run that was stopped leaves the unfinished files in `closure_state`; the next run that covers the same repositories finishes them. None of these paths creates a vector or contacts an embedding server.
@@ -332,7 +332,7 @@ flowchart LR
     KEEP & INS --> OUT["Edges-only overlay<br/>symbols stay tree-sitter's"]
 ```
 
-An indexer can run code of the repository, so `cairn index`, `build` and `init` start one only while `CAIRN_SCIP_COMMANDS` is set. `sync` and `update` use existing index files and never start one.
+An indexer can run code of the repository, so `cairn index` and `init` start one only while `CAIRN_SCIP_COMMANDS` is set. `sync` uses existing index files and never starts one.
 
 Any failure along the way (missing index, generation error, corrupt protobuf, join anomaly) is recorded as a `skipped_files` reason and the build keeps the tree-sitter edges — SCIP can improve a graph, never break one. Occurrence attribution falls back to the file's `module` symbol when no declared symbol contains the position, and reference occurrences on callable-kind symbols become `calls` edges; the rest are `references`.
 
@@ -350,9 +350,9 @@ flowchart LR
     CL -- "Knowledge part" --> IMP
 ```
 
-A plain build does not produce the closure. It lands only through the `--staging` before-swap hook (with `--with-closure`) or `cairn closure`. It keeps its staleness in `closure_state`, and its readers refuse the fast path while the marker reads stale.
+A plain build does not produce the closure. It lands only through `index --with-closure`, `import-scip --with-closure` or `cairn closure`. It keeps its staleness in `closure_state`, and its readers refuse the fast path while the marker reads stale.
 
-The links from knowledge entries to code are the second derived index, and it needs no extra command: `index`, `build`, `update` and `sync` recompute `knowledge_code_links` when the entry files or the code index changed, and the `entry_links` row in `schema_meta` tells whether they did. `impact_analysis` and `explore` read it for their Knowledge part.
+The links from knowledge entries to code are the second derived index, and it needs no extra command: `index` and `sync` recompute `knowledge_code_links` when the entry files or the code index changed, and the `entry_links` row in `schema_meta` tells whether they did. `impact_analysis` and `explore` read it for their Knowledge part.
 
 Source: `rust/crates/cairn-build/src/closure.rs`, `rust/crates/cairn-query/src/entry_links/update.rs`, `docs/indexing.md`.
 
@@ -567,16 +567,16 @@ Source: `docs/architecture.md`, `rust/crates/cairn-cli/src/store_paths.rs`, `rus
 ```mermaid
 sequenceDiagram
     autonumber
-    participant CLI as cairn build (CLI)
+    participant CLI as cairn index (CLI)
     participant B as cairn-build
     participant S as cairn-store swap.rs
     participant T as .kg.tmp (staged)
     participant L as .kg (live)
 
     CLI->>S: build_lock — flock, non-blocking
-    CLI->>B: build_graph_with(before_swap)
-    B->>T: scan → parse → insert → resolve → derive
-    CLI->>T: before_swap — closure rebuild + WAL checkpoint (--staging)
+    CLI->>B: build_graph_observed(with_closure, before_swap)
+    B->>T: scan → parse → insert → resolve → derive → closure (--with-closure)
+    CLI->>T: before_swap — read the counts for the summary
     S->>L: ATTACH the old store as srcdb
     S->>T: copy build_runs, events, tool_metrics
     S->>T: carry document, knowledge and memory vectors (code vectors stay behind)
@@ -656,7 +656,7 @@ flowchart LR
     GREP --> T
 ```
 
-`impact_analysis` is the one that changes shape with the store: with precise, structural-only traversal whose depth is under the closure's *recorded* built depth (a closure recording no depth counts as built to the default) and a fresh `closure_state` marker it answers from `transitive_edges` in O(1) per hop; otherwise it walks callers depth-first with memoization, marking cycles, then appends cross-repo dependents. `cairn blast` seeds the same radius from a `git diff` (deleted files → all their symbols; hunks → the smallest enclosing symbol) at depth 10.
+`impact_analysis` is the one that changes shape with the store: with precise, structural-only traversal whose depth is under the closure's *recorded* built depth (a closure recording no depth counts as built to the default) and a fresh `closure_state` marker it answers from `transitive_edges` in O(1) per hop; otherwise it walks callers depth-first with memoization, marking cycles, then appends cross-repo dependents. `cairn impact --diff` seeds the same radius from a `git diff` (deleted files → all their symbols; hunks → the smallest enclosing symbol) at depth 10.
 
 `cross_repo_deps` reads the same graph across repositories: an `imports` row whose path resolves to another repo's namespace is a dependency; the reverse direction gives dependents. `CAIRN_REPO_NAMESPACES` overrides the namespace table wherever one is resolved: the CLI, the MCP `impact_analysis` and `cross_repo_deps` tools and the knowledge tools.
 
@@ -743,7 +743,7 @@ flowchart LR
     UPS --> SUM["per corpus: embedded · up to date · failed · removed"]
 ```
 
-Only missing or outdated texts are sent, so a second run embeds nothing. A text that the backend rejects counts as failed and the run goes on; a backend that stops ends the run with exit 1, keeps the finished vectors and says how many texts are left. Imported documents are read from their stored pages. `cairn knowledge import` (and its alias `wiki import`), `knowledge embed` and `memory embed` store the same vectors for their own corpus.
+Only missing or outdated texts are sent, so a second run embeds nothing. A text that the backend rejects counts as failed and the run goes on; a backend that stops ends the run with exit 1, keeps the finished vectors and says how many texts are left. Imported documents are read from their stored pages. `cairn knowledge import`, `knowledge embed` and `memory embed` store the same vectors for their own corpus.
 
 Source: `rust/crates/cairn-build/src/{embed_pass,embeddings}.rs`, `rust/crates/cairn-query/src/tools_documents/import.rs`, `rust/crates/cairn-cli/src/cmds_core/semantic_embed.rs`.
 
@@ -893,10 +893,10 @@ Three families are flattened into one top level (`cli.rs` → `Command::{Core, K
 
 | Help section | Commands |
 |---|---|
-| **Graph store** | `init` `index` `census` `build` `update` `sync` `import-scip` `checkpoint` `embed` |
-| **Query the graph** | `def` `callers` `callees` `search` `grep` `path` `impact` `blast` `deps` `map` `tree` `stats` |
+| **Graph store** | `init` `index` `census` `sync` `import-scip` `checkpoint` `embed` |
+| **Query the graph** | `def` `callers` `callees` `search` `grep` `path` `impact` `deps` `map` `tree` |
 | **Understand & review** | `context` `story` `rationale` `viz` |
-| **Knowledge & memory** | `knowledge` `memory` `wiki` `skill` `term` `validate` `validate-paths` `verify` |
+| **Knowledge & memory** | `knowledge` `memory` `skill` `term` `validate` `validate-paths` `verify` |
 | **System** | `config` `doctor` `status` `metrics` `report` `connect` `dashboard` `serve` `hooks` `install-agents` `uninstall-agents` `uninstall` `upgrade` `version` |
 
 Global flags: `--color auto|always|never`. A bare `cairn` prints help and exits 2.
@@ -907,9 +907,8 @@ Subcommand families:
 |---|---|
 | `serve` | `run` (foreground) · `start` · `stop` · `status` · `restart` |
 | `hooks` | `install` · `uninstall` · `run <entrypoint>` |
-| `knowledge` | `add` `import` `ingest` `rebuild` `islands` `related` `suggest` `review` `chain` `list` `embed` `impact` `remove` `status` `export` · `workflow add\|trace\|sync` |
+| `knowledge` | `add` `import` `rebuild` `islands` `related` `suggest` `review` `chain` `list` `show` `embed` `impact` `remove` `status` `export` · `workflow add\|trace\|sync` |
 | `memory` | `record` `reflect` `evolve` `timeline` `capture` `list` `stats` `digest` `promote` `decay` `embed` `batch-critic` `forget` `demote` `purge` `consolidate` `share` `check` |
-| `wiki` | `import` `show` `remove` |
 | `skill` | `generate` |
 
 Source: `rust/crates/cairn-cli/src/{cli,help}.rs`, `rust/crates/cairn-cli/src/cmds_{core,knowledge,system}.rs`.
@@ -928,7 +927,7 @@ flowchart TD
     C --> C6["OpenCode · Kilo · omp<br/>opencode.json · kilo.json · .omp/mcp.json"]
     C --> C7["Claude Desktop<br/>never written — a documented no-op"]
     C1 & C2 & C3 & C4 & C5 & C6 & C7 --> V["Verify — re-read each JSON,<br/>find the cairn entry, probe /healthz"]
-    V --> G["Git hooks: post-commit · post-checkout →<br/>cairn update --repo R --diff-ref RANGE"]
+    V --> G["Git hooks: post-commit · post-checkout →<br/>cairn sync --repo R --diff-ref RANGE"]
 ```
 
 Skill files and agents live once in the hub; clients that can symlink into it do, the rest get copies. `.agents/.cairn-manifest.json` records every file an install wrote, its kind (`file`, `link` or `copy`), the cairn version and a SHA-256, so `cairn install-agents --refresh` updates unchanged files, keeps hand-edited ones and removes the ones a release stopped shipping. `cairn doctor --fix` repoints registrations that still point at the removed stdio or SSE transports.
@@ -937,7 +936,7 @@ Agent hook entrypoints (`cairn hooks run <entrypoint>`):
 
 | Entrypoint | Runs | Purpose |
 |---|---|---|
-| `post_edit` | `cairn update [--file P]` | keep the graph fresh while the agent edits |
+| `post_edit` | `cairn sync --file P` | keep the graph fresh while the agent edits |
 | `session_start` | install manifests read for drift, then `cairn memory digest --limit 5` → printed as context | ask the user to refresh agent files older than the binary; recall recent memory and list pending drafts at the start of a session |
 | `session_end` | transcript → `cairn memory capture --session-transcript-stdin --session-id S` | save what the session learned as pending drafts for `memory review` |
 | `post_tool_failure` | `cairn memory record mistake … --confidence 0.3 --recurrence-key K` | record a mistake, gated against repeats |
@@ -1008,7 +1007,7 @@ flowchart LR
 
 Everything durable in the knowledge layer is a markdown file you can read, diff and edit by hand, except `link-review.json`, which holds the suggested links that wait or were dropped. The SQLite tables beside it are indexes: delete them and `cairn knowledge rebuild` plus `cairn embed` bring the links and vectors back. Concept files are written atomically (temp file, then rename), every mutation takes an advisory flock on `.okf.lock`, and each one appends a line to `log.md`.
 
-Imported documents, knowledge documents and memories are the **entries** of one graph; promoted memories count, pending and draft memories do not. `entry_links` links an entry to what its text and fields name, other entries and indexed code alike, and records the origin of each link. The links follow every command that writes an entry, and `index`, `build`, `update` and `sync` pick up hand edits and changed code. An agent can propose more with `cairn knowledge suggest`; they wait in `link-review.json` until the user accepts or drops them with `cairn knowledge review`.
+Imported documents, knowledge documents and memories are the **entries** of one graph; promoted memories count, pending and draft memories do not. `entry_links` links an entry to what its text and fields name, other entries and indexed code alike, and records the origin of each link. The links follow every command that writes an entry, and `index` and `sync` pick up hand edits and changed code. An agent can propose more with `cairn knowledge suggest`; they wait in `link-review.json` until the user accepts or drops them with `cairn knowledge review`.
 
 Source: `rust/crates/cairn-query/src/tools_km/{bundle,concept,entries,link_review}.rs` (`Bundle`, `Concept`, `BundleLockGuard`), `rust/crates/cairn-query/src/entry_links/`, `docs/mcp-tools.md`.
 
@@ -1099,7 +1098,7 @@ flowchart TD
         K5 -- "no" --> K7["rejected, naming the unresolved references"]
     end
 
-    subgraph ingest["cairn knowledge ingest (ingest/)"]
+    subgraph ingest["cairn knowledge import --staged (ingest/)"]
         direction TB
         G1["load the ingest config"] --> G2["source adapters — parse each document"]
         G2 --> G3["classify · build a stable identity"]
@@ -1167,7 +1166,7 @@ flowchart TD
 
     subgraph L2["Layer 2 · review gate — human or agent"]
         direction TB
-        C1["PR template checklist<br/>blast radius · layering · cairn update · record_memory · doctor · flows"]
+        C1["PR template checklist<br/>blast radius · layering · cairn sync · record_memory · doctor · flows"]
         C3["CODEOWNERS approval"]
     end
 
@@ -1176,7 +1175,7 @@ flowchart TD
     B0 & B1 & B2 & B3 & B4 & B5 --> C1
     C1 --> C3
     C3 --> M["Merge to main — PR only, behind the required checks"]
-    M --> P["After the task: cairn update · record_memory<br/>cairn doctor on performance or fallback paths"]
+    M --> P["After the task: cairn sync · record_memory<br/>cairn doctor on performance or fallback paths"]
 ```
 
 Never push to `main` directly (it skips the title, dependency-review and review gates), never `--no-verify` past a failed hook, and commit and PR titles must be conventional (`type(scope): subject`).
@@ -1237,7 +1236,7 @@ flowchart LR
 | `CAIRN_EMBED_API_KEY` · `CAIRN_EMBED_TIMEOUT` · `CAIRN_EMBED_SERVER_BATCH` | none · 30 s · 32 | server auth, timeout, batch size |
 | `CAIRN_EMBED_ALLOW_REMOTE_HTTP` | unset | `=1` permits cleartext HTTP off loopback |
 | `CAIRN_EMBED_MODEL_STAMP` | `server/<host>/<model>` | model stamp of new and searched vectors from the embeddings server |
-| `CAIRN_SCIP_COMMANDS` | unset | non-empty lets `index`, `build` and `init` start SCIP indexers: the known ones and repo-committed `scip.commands` argv; unset, only existing index files are used |
+| `CAIRN_SCIP_COMMANDS` | unset | non-empty lets `index` and `init` start SCIP indexers: the known ones and repo-committed `scip.commands` argv; unset, only existing index files are used |
 | `CAIRN_REPO_NAMESPACES` | `cairn.json`, then a default table | namespace map for cross-repo resolution on every path |
 | `CAIRN_LLM_BACKEND` | unset | `droid`, `opencode` or `claude`: the agent CLI that `cairn memory capture` drives; with any other value extraction is skipped |
 | `CAIRN_MCP_API_KEY` | none | bearer key; mandatory on non-loopback binds |

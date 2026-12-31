@@ -89,7 +89,7 @@ impl Project {
         run
     }
 
-    /// Makes the repository a git repository with one commit, which `update` compares with.
+    /// Makes the repository a git repository with one commit, for the commands that compare with git.
     fn commit_sources(&self) {
         for args in [
             &["init", "-q"][..],
@@ -385,20 +385,19 @@ fn no_command_creates_code_vectors() {
         check("init");
         step(&["init", "--workspace", ws], 0);
         step(&["index", "--workspace", ws], 0);
-        step(&["build", "--workspace", ws], 0);
         // Without a backend, so that only `embed` can give the passages vectors.
-        project.ok(&no_backend_env(), &["wiki", "import", &project.docs]);
+        project.ok(&no_backend_env(), &["knowledge", "import", &project.docs]);
         step(&["embed"], 0);
         assert_eq!(project.embedded_texts(), TEXTS, "{env:?}");
 
         project.add_function("shop/store.py", "added_for_update");
-        step(&["update", "--workspace", ws], 0);
+        step(&["sync", "--workspace", ws], 0);
         assert!(project.holds_symbol("added_for_update"));
 
         project.add_function("shop/store.py", "added_for_update_file");
         let file = project.fx.repo.join("shop/store.py");
         let file = file.to_str().expect("utf8 path");
-        step(&["update", "--file", file, "--workspace", ws], 0);
+        step(&["sync", "--file", file, "--workspace", ws], 0);
         assert!(project.holds_symbol("added_for_update_file"));
 
         project.add_function("shop/articles.py", "added_for_sync");
@@ -431,7 +430,7 @@ fn no_command_creates_code_vectors() {
 }
 
 #[test]
-fn update_and_sync_report_no_embedding_debt() {
+fn sync_reports_no_embedding_debt() {
     const DEBTS: &str = "SELECT COUNT(*) FROM events WHERE name = 'embed_debt'";
     let server = Server::start();
     for env in [server.env(), no_backend_env()] {
@@ -439,17 +438,17 @@ fn update_and_sync_report_no_embedding_debt() {
         project.commit_sources();
         let recorded_debts = project.count(DEBTS);
         let asked = server.requests();
-        for (command, deleted) in [
-            ("update", "shop/cleanup.py"),
-            ("sync", "web/article-client.ts"),
+        for (round, deleted) in [
+            ("first", "shop/cleanup.py"),
+            ("second", "web/article-client.ts"),
         ] {
-            let added = format!("added_before_{command}");
-            project.add_function("shop/store.py", &format!("edited_before_{command}"));
-            project.add_function("shop/articles.py", &format!("changed_before_{command}"));
+            let added = format!("added_before_{round}");
+            project.add_function("shop/store.py", &format!("edited_before_{round}"));
+            project.add_function("shop/articles.py", &format!("changed_before_{round}"));
             project.add_function(&format!("shop/{added}.py"), &added);
             std::fs::remove_file(project.fx.repo.join(deleted)).expect("delete");
 
-            let run = project.ok(&env, &[command, "--workspace", &project.ws]);
+            let run = project.ok(&env, &["sync", "--workspace", &project.ws]);
 
             let said = run.combined();
             assert!(!said.contains("awaiting embed"), "{env:?} {said}");
@@ -581,7 +580,7 @@ fn readings(project: &Project) -> Vec<(String, String)> {
         cli(&["search", query]);
     }
     for args in [
-        &["stats"][..],
+        &["status", "--details"][..],
         &["status"],
         &["metrics", "--quality", "--json"],
         &["metrics", "--builds", "--json"],
@@ -685,7 +684,7 @@ fn stored_code_vectors_change_no_answer() {
 
 #[test]
 fn full_index_drops_code_vectors_and_says_so_once() {
-    for command in ["index", "build", "init"] {
+    for command in ["index", "init"] {
         let project = Project::recorded(&format!("drop-by-{command}"));
         assert!(!project.code_vectors().is_empty());
         let kept = project.knowledge_vectors();
@@ -719,7 +718,7 @@ fn full_index_drops_code_vectors_and_says_so_once() {
     let project = Project::recorded("keep-on-incremental");
     project.commit_sources();
     project.add_function("shop/store.py", "added_for_update");
-    project.ok(&[], &["update", "--workspace", &project.ws]);
+    project.ok(&[], &["sync", "--workspace", &project.ws]);
     assert!(project.holds_symbol("added_for_update"));
     project.add_function("shop/articles.py", "added_for_sync");
     project.ok(&[], &["sync", "--workspace", &project.ws]);
@@ -727,7 +726,7 @@ fn full_index_drops_code_vectors_and_says_so_once() {
     project.add_function("shop/cleanup.py", "added_for_build");
     project.ok(
         &[],
-        &["build", "--repo", "repo", "--workspace", &project.ws],
+        &["index", "--repo", "repo", "--workspace", &project.ws],
     );
     assert!(project.holds_symbol("added_for_build"));
 }
@@ -798,9 +797,8 @@ fn code_never_reaches_the_embedding_server() {
         }
 
         project.ok(&env, &["index", "--workspace", &project.ws]);
-        project.ok(&env, &["build", "--workspace", &project.ws]);
         project.add_function("shop/zqname_module.py", "zqname_updated");
-        project.ok(&env, &["update", "--workspace", &project.ws]);
+        project.ok(&env, &["sync", "--workspace", &project.ws]);
         assert!(project.holds_symbol("zqname_updated"));
         project.add_function("shop/zqname_module.py", "zqname_synced");
         project.ok(&env, &["sync", "--workspace", &project.ws]);
@@ -820,7 +818,7 @@ fn code_never_reaches_the_embedding_server() {
         assert_eq!(server.requests(), [""; 0], "{backend}");
 
         // `native` has no embedder in a default build, so these may refuse.
-        project.run(&env, &["wiki", "import", &project.docs]);
+        project.run(&env, &["knowledge", "import", &project.docs]);
         project.run(&env, &["embed"]);
         project.run(&env, &["search", "delete article"]);
         explore(&project, &env, "delete article");

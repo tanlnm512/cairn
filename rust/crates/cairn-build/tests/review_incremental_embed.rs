@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use cairn_build::builder::build_graph;
 use cairn_build::embeddings::{embed_knowledge, embed_memory, reap_orphaned_memory_embeddings};
 use cairn_build::incremental::{
-    detect_changed, detect_changed_result, incremental_update, probe_changed, reindex_paths,
+    detect_changed, detect_changed_result, incremental_update_repos, probe_changed, reindex_paths,
     repair_changed,
 };
 use cairn_query::tools_km::{Bundle, Concept};
@@ -273,8 +273,14 @@ fn reindexing_drops_code_vectors_without_contacting_a_server() {
     assert!(code_vectors_of(&db, "a.py") > 0 && kept > 0, "fixture");
 
     write(&dir.join("a.py"), A_PY_EDITED);
-    let summary =
-        incremental_update(&ws(&dir), db.to_str().expect("db"), None, None).expect("update");
+    let repo = dir.file_name().and_then(|n| n.to_str()).expect("dir name");
+    let summary = incremental_update_repos(
+        &ws(&dir),
+        db.to_str().expect("db"),
+        &[repo.to_string()],
+        None,
+    )
+    .expect("update");
     assert_eq!(summary.files_reindexed, 1, "{:?}", summary.errors);
     assert!(summary.fatal.is_empty(), "{:?}", summary.fatal);
     assert_eq!(
@@ -576,7 +582,7 @@ fn scip_overlay_is_reapplied_after_a_reindex() {
 
 // --- build outcomes -------------------------------------------------------------
 
-/// `build --repo` names the repository when the filter matches nothing.
+/// `index --repo` names the repository when the filter matches nothing.
 #[test]
 fn build_repo_that_matches_no_repository_is_an_error() {
     let dir = temp_root("unknown-repo");
@@ -594,17 +600,7 @@ fn build_repo_that_matches_no_repository_is_an_error() {
     .expect_err("unknown repo");
     assert!(err.contains("no-such-repo"), "{err}");
 
-    // A single-repo workspace still resolves any filter to its root repository.
-    let (single, single_db) = built_workspace("unknown-repo-single");
-    build_graph(
-        &ws(&single),
-        single_db.to_str().expect("db"),
-        Some("anything"),
-        Some(1),
-    )
-    .expect("single-repo filter");
     let _ = fs::remove_dir_all(&dir);
-    let _ = fs::remove_dir_all(&single);
 }
 
 /// A full build with nothing to index builds nothing over a storeless

@@ -704,6 +704,24 @@ pub fn scan_workspace(
     Ok((all_files, all_skips))
 }
 
+/// Refuse a repository filter that is not the id of a repository under `workspace`.
+pub fn check_repo_known(workspace: &str, repo: &str) -> Result<(), String> {
+    let records = discover_repo_records(workspace)?;
+    if records.iter().any(|record| record.repo_id == repo) {
+        return Ok(());
+    }
+    let known: Vec<&str> = records.iter().map(|r| r.repo_id.as_str()).collect();
+    let known = if known.is_empty() {
+        "none".to_string()
+    } else {
+        known.join(", ")
+    };
+    Err(format!(
+        "repository '{repo}' was not discovered under {workspace}; \
+         known repositories: {known}"
+    ))
+}
+
 /// Map a repository name to its workspace path.
 pub fn resolve_repo_path(workspace: &str, repo_name: &str) -> Result<PathBuf, String> {
     for record in discover_repo_records(workspace)? {

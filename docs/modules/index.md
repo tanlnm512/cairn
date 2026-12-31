@@ -29,8 +29,9 @@ registry drift. The debt still tolerated lives in
   `query.documents` and `query.flow`, and only the CLI and the daemon import
   it.
 - `cairn-build` flows parse → scan → graph → (resolver, scip, incremental,
-  derived, embed). Scan and util sit at the bottom; nothing below imports
-  anything above.
+  embed). Scan and util sit at the bottom; nothing below imports anything
+  above. `build.derived` reads only the stored graph, so `build.graph` may
+  call it.
 - Each table has exactly one writing module (see the ownership table in
   [module-map.md](module-map.md)). Schema DDL in `store.schema` is exempt;
   the staged swap's database-to-database copies are not table writes.

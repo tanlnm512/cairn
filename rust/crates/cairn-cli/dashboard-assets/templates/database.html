@@ -31,7 +31,7 @@
   </div>
   <script id="db-graph-data" type="application/json"{% if store_key %} data-store="{{ store_key }}"{% endif %}>{{ schema | tojson }}</script>
   {% else %}
-  <p class="empty-state">No tables in this store yet — run <code>cairn build</code> first.</p>
+  <p class="empty-state">No tables in this store yet — run <code>cairn index</code> first.</p>
   {% endif %}
 </section>
 {% endblock %}

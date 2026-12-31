@@ -6,19 +6,22 @@ use std::process::ExitCode;
 use rusqlite::Connection;
 
 use crate::cli_paths::db_arg;
-use crate::cli_rows;
+use crate::cli_rows::{self, GraphStats};
+use crate::cmds_core::fmt_int;
 use crate::display;
+use crate::rail;
 
 pub struct StatusArgs {
     pub db: Option<String>,
     pub knowledge: Option<String>,
+    pub details: bool,
 }
 
 /// Open an existing cairn store read-only without creating or migrating it.
 pub(super) fn open_readonly_store(db: &str) -> Result<Connection, String> {
     let path = Path::new(db);
     if !path.exists() {
-        return Err(format!("store not found at {db} — run `cairn build` first"));
+        return Err(format!("store not found at {db} — run `cairn index` first"));
     }
     let conn =
         cairn_store::conn::open_read_only(path).map_err(|e| format!("cannot open {db}: {e}"))?;
@@ -55,10 +58,13 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         &format!(
             "{} repos · {} symbols · {} edges",
             stats.repos,
-            crate::cmds_core::fmt_int(stats.symbols),
-            crate::cmds_core::fmt_int(stats.edges),
+            fmt_int(stats.symbols),
+            fmt_int(stats.edges),
         ),
     );
+    display::kv("files", &fmt_int(stats.files));
+    display::kv("imports", &fmt_int(stats.imports));
+    print_resolution(&stats);
     display::kv("documents", &format!("{document_n} pages"));
     for tier in cairn_query::tools_km::TIERS {
         let mems = cairn_query::tools_km::list_memories(&bundle, Some(tier), None);
@@ -76,6 +82,13 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
             &format!("  {tier}"),
             &format!("{:>4} (avg {avg:.2})", mems.len()),
         );
+    }
+
+    if args.details {
+        print_edges(&stats);
+        print_edge_sources(&stats);
+        print_skipped(&stats);
+        print_tables(&stats);
     }
 
     let (total, rows) = parse_errors(&conn);
@@ -96,6 +109,100 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+fn print_edges(stats: &GraphStats) {
+    display::kv(
+        "edges",
+        &format!(
+            "{} ({} resolved)",
+            fmt_int(stats.edges),
+            fmt_int(stats.edges_resolved)
+        ),
+    );
+}
+
+fn print_resolution(stats: &GraphStats) {
+    let resolution = &stats.resolution;
+    let external_note = if resolution.external > 0 {
+        format!(" / {} external", fmt_int(resolution.external))
+    } else {
+        String::new()
+    };
+    display::kv(
+        "resolution",
+        &format!(
+            "{} exact / {} ambiguous / {} unresolved{} ({} / {} of resolved)",
+            fmt_int(resolution.exact),
+            fmt_int(resolution.ambiguous),
+            fmt_int(resolution.unresolved),
+            external_note,
+            fmt_pct(stats.exact_share),
+            fmt_pct(stats.ambiguous_share)
+        ),
+    );
+}
+
+/// Printed only for a store that holds compiler-index edges.
+fn print_edge_sources(stats: &GraphStats) {
+    let edges_from = |source: &str| {
+        stats
+            .edge_sources
+            .iter()
+            .find(|(name, _)| name == source)
+            .map_or(0, |(_, count)| *count)
+    };
+    let scip_edges = edges_from("scip");
+    if scip_edges == 0 {
+        return;
+    }
+    display::kv(
+        "edge sources",
+        &format!(
+            "{} tree-sitter / {} scip",
+            fmt_int(edges_from("tree_sitter")),
+            fmt_int(scip_edges)
+        ),
+    );
+    if !stats.exact_share_by_language.is_empty() {
+        let shares = stats
+            .exact_share_by_language
+            .iter()
+            .map(|(lang, share)| format!("{lang} {}", fmt_pct(*share)))
+            .collect::<Vec<_>>()
+            .join("  ");
+        display::kv("exact share", &shares);
+    }
+}
+
+fn print_skipped(stats: &GraphStats) {
+    if stats.skipped_total > 0 {
+        display::kv(
+            "skipped",
+            &format!("{} (not indexed)", fmt_int(stats.skipped_total)),
+        );
+    }
+}
+
+fn print_tables(stats: &GraphStats) {
+    for (title, column, counts) in [
+        ("By repo", "repo", &stats.by_repo),
+        ("By kind", "kind", &stats.by_kind),
+        ("Skipped by reason", "reason", &stats.skipped_by_reason),
+    ] {
+        if counts.is_empty() {
+            continue;
+        }
+        let rows = counts
+            .iter()
+            .map(|(name, count)| [name.clone(), count.to_string()])
+            .collect::<Vec<_>>();
+        rail::print_table(title, [column, "count"], &rows);
+    }
+}
+
+fn fmt_pct(share: f64) -> String {
+    format!("{:.0}%", share * 100.0)
 }
 
 type ParseErrorRow = (String, Option<String>);

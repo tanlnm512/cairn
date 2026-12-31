@@ -1,4 +1,4 @@
-//! `cairn wiki` document-page commands: import, show and remove.
+//! Imported document pages: the page import's report, `show` and `remove`.
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -88,23 +88,11 @@ pub(super) fn import_request(
     }
 }
 
-pub(super) fn wiki_import(
-    path: &str,
-    dry_run: bool,
-    no_redact: bool,
-    db: Option<&str>,
-    knowledge: Option<&str>,
-) -> ExitCode {
-    let request = import_request(path, dry_run, no_redact, db, knowledge);
-    import_pages(&request, &HashMap::new(), "wiki import", &mut |_| {})
-}
-
 /// One outcome line per file as it is handled, then the closing count,
 /// redaction and embedding lines (FR-001, FR-003, FR-004, FR-023).
 pub(super) fn import_pages(
     request: &ImportRequest,
     existing: &HashMap<PathBuf, Result<String, String>>,
-    command: &str,
     handled: &mut dyn FnMut(&FileOutcome),
 ) -> ExitCode {
     let dry_run = request.dry_run;
@@ -170,7 +158,7 @@ pub(super) fn import_pages(
     }
     if report.awaiting > 0 {
         println!(
-            "Embedded {} passage(s); {} awaiting embedding -- run `cairn {command} PATH` \
+            "Embedded {} passage(s); {} awaiting embedding -- run `cairn knowledge import PATH` \
              again once an embedding backend is available.",
             report.embedded, report.awaiting
         );
@@ -213,7 +201,7 @@ fn as_written_line() -> &'static str {
     "Imported as written (--no-redact): private blocks and credential-shaped strings are not redacted."
 }
 
-/// `cairn wiki show PAGE-ID`: title, source, the as-written line where it
+/// `cairn knowledge show PAGE-ID`: title, source, the as-written line where it
 /// applies, the contents and the document text (FR-026).
 pub(super) fn wiki_show(page_id: &str, db: Option<&str>, knowledge: Option<&str>) -> ExitCode {
     let bundle = knowledge_bundle(knowledge, db);
@@ -235,15 +223,19 @@ pub(super) fn wiki_show(page_id: &str, db: Option<&str>, knowledge: Option<&str>
         println!("{contents}");
         println!();
     }
-    if page.text.ends_with('\n') {
-        print!("{}", page.text);
-    } else {
-        println!("{}", page.text);
-    }
+    print_text(&page.text);
     ExitCode::SUCCESS
 }
 
-/// `cairn wiki remove PAGE-ID`: the page's vectors, then its file, confirmed on
+pub(super) fn print_text(text: &str) {
+    if text.ends_with('\n') {
+        print!("{text}");
+    } else {
+        println!("{text}");
+    }
+}
+
+/// `cairn knowledge remove PAGE-ID`: the page's vectors, then its file, confirmed on
 /// one line; an unknown id removes nothing and needs no store (FR-007).
 pub(super) fn wiki_remove(page_id: &str, db: Option<&str>, knowledge: Option<&str>) -> ExitCode {
     let bundle = knowledge_bundle(knowledge, db);

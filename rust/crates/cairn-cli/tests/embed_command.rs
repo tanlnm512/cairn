@@ -36,7 +36,7 @@ impl Project {
             fx,
         };
         let ws = text(&project.fx.ws);
-        project.ok(&[], &["build", "--workspace", &ws, "--db", &project.fx.db]);
+        project.ok(&[], &["index", "--workspace", &ws, "--db", &project.fx.db]);
         project
     }
 
@@ -75,7 +75,7 @@ impl Project {
 
     fn import(&self, env: &Env) {
         let (docs, knowledge) = (text(&self.docs), text(&self.knowledge));
-        let args = ["wiki", "import", &docs, "--db", &self.fx.db];
+        let args = ["knowledge", "import", &docs, "--db", &self.fx.db];
         self.ok(env, &[&args[..], &["--knowledge", &knowledge]].concat());
     }
 
@@ -355,7 +355,7 @@ fn embed_never_stores_the_vector_of_a_page_that_changed_meanwhile() {
     let server = FakeServer::with_responder(move |_| {
         std::fs::write(Path::new(&docs).join("page.md"), "The new passage.\n").expect("write");
         let args = [
-            "wiki",
+            "knowledge",
             "import",
             &docs,
             "--db",

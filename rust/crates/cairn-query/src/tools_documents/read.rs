@@ -173,7 +173,7 @@ pub fn cap_read(page_id: &str, text: &str) -> (String, Option<String>) {
     let notice = if after.is_empty() {
         format!(
             "[Cut at {READ_MAX_CHARS} characters. No further section begins after the cut — \
-             read the whole page with: cairn wiki show {page_id}.]"
+             read the whole page with: cairn knowledge show {page_id}.]"
         )
     } else {
         let sections: Vec<String> = after
@@ -275,7 +275,7 @@ mod tests {
         assert_eq!(cut.chars().count(), READ_MAX_CHARS);
         assert_eq!(
             notice.expect("notice"),
-            "[Cut at 16000 characters. No further section begins after the cut — read the whole page with: cairn wiki show wiki/documents/p.]"
+            "[Cut at 16000 characters. No further section begins after the cut — read the whole page with: cairn knowledge show wiki/documents/p.]"
         );
     }
 }

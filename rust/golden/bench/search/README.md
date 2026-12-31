@@ -19,7 +19,7 @@ the defaults and with scope code: one warm-up round and five timed rounds
 each. In a release build the median of the rounds' p95 must stay within
 50 ms. With `--repo` the figures and timings are only reported.
 
-- `documents/` — markdown imported with `cairn wiki import`; each file
+- `documents/` — markdown imported with `cairn knowledge import`; each file
   becomes the document page `wiki/documents/<file stem>`.
 - `seed/` — concept files copied verbatim into the fixture bundle; the
   path under `seed/` is the bundle-relative concept id.

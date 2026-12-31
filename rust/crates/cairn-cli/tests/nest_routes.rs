@@ -183,7 +183,7 @@ fn shop_with_worker(tag: &str) -> Fixture {
 
 fn build(project: &Fixture, db: &str, options: &[&str]) {
     let ws = project.ws.to_str().expect("utf8 ws");
-    let args = [&["build", "--workspace", ws, "--db", db], options].concat();
+    let args = [&["index", "--workspace", ws, "--db", db], options].concat();
     let (ok, out) = cairn(&project.home, None, None, &args);
     assert!(ok, "{options:?}: {out}");
 }
@@ -231,10 +231,6 @@ fn every_kind_of_build_gives_the_same_routes_and_links() {
         3,
         "one per implementation: {worker_links:?}"
     );
-
-    let staged = store("staged.kg");
-    build(&project, &staged, &["--staging"]);
-    assert_eq!(graph(&staged), expected, "staged build");
 
     let by_repo = store("by-repo.kg");
     build(&project, &by_repo, &["--repo", "repo"]);

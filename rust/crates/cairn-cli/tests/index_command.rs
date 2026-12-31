@@ -96,7 +96,7 @@ fn answers(project: &Fixture) -> String {
         &["callers", "create"][..],
         &["callers", "save", "--json"],
         &["impact", "save"],
-        &["stats"],
+        &["status", "--details"],
     ]
     .map(|args| {
         let run = cairn(project, &[("CAIRN_NO_REFRESH", "1")], args);
@@ -253,12 +253,44 @@ fn refused_index_registers_nothing_and_keeps_old_index() {
     assert_eq!(wrong_option.code, Some(2), "{}", wrong_option.report());
 }
 
+/// A panel title is padded to the panel width, so its fill gets back what the time took.
+fn mask_times(output: &str) -> String {
+    let time = regex::Regex::new(r"(?<time>\d+\.\ds)(?:(?<fill> [─\n]+)╮)?").expect("pattern");
+    time.replace_all(output, |found: &regex::Captures| match found.name("fill") {
+        Some(fill) => {
+            let taken = "─".repeat(found["time"].len() - "0.0s".len());
+            format!("0.0s{}{taken}╮", fill.as_str())
+        }
+        None => "0.0s".to_string(),
+    })
+    .into_owned()
+}
+
+#[test]
+fn durations_of_ten_seconds_or_more_are_masked_whole() {
+    let output = |time: &str, fill: usize| {
+        let line = "─".repeat(40);
+        let rest = "─".repeat(fill - 40);
+        let step = format!("│  ◆ Saving index — {time}\n");
+        let wide = format!("╭─ Indexed in {time} {line}{rest}╮\n");
+        let narrow = format!("╭─ Indexed in {time} \n{line}\n{rest}╮\n");
+        step + &wide + &narrow
+    };
+
+    for (time, fill) in [("1.2s", 60), ("12.3s", 59), ("100.0s", 58)] {
+        assert_eq!(
+            mask_times(&output(time, fill)),
+            output("0.0s", 60),
+            "{time}"
+        );
+    }
+}
+
 #[test]
 fn colour_does_not_move_the_index_output() {
     const LINK_STEP: &str =
         "│  ◆ Linking routes and implementations — 2 routes, 4 inferred links, 0.0s";
     let codes = regex::Regex::new(r"\x1b\[[0-9;]*m").expect("pattern");
-    let time = regex::Regex::new(r"\d\.\ds").expect("pattern");
     let project = shop("index-colour");
 
     for columns in ["80", "40"] {
@@ -266,7 +298,7 @@ fn colour_does_not_move_the_index_output() {
             let env = [("COLUMNS", columns)];
             let run = cairn(&project, &env, &["--color", mode, "index"]);
             assert!(run.ok(), "{}", run.report());
-            time.replace_all(&run.stdout, "0.0s").into_owned()
+            mask_times(&run.stdout)
         });
 
         assert!(coloured.contains("\x1b[1;32m└ Done\x1b[0m"), "{coloured}");
@@ -559,4 +591,325 @@ fn import_scip_drops_inferred_links_of_settled_calls() {
 
     assert!(run.ok(), "{}", run.report());
     assert_eq!((count(&project, from_orders), count(&project, all)), (0, 2));
+}
+
+/// Run `cairn` above the repositories, where the workspace holds them all.
+fn above(project: &Fixture, args: &[&str]) -> Run {
+    run_cairn(
+        &project.home,
+        Some(&project.ws),
+        &[("COLUMNS", "1000")],
+        args,
+        None,
+    )
+}
+
+fn passed(run: Run) -> Run {
+    assert!(run.ok(), "{}", run.report());
+    run
+}
+
+/// A second repository beside the shop's: it has the routes and inferred links, and calls
+/// `formatOrder` of the first.
+fn two_repositories(tag: &str) -> Fixture {
+    let project = repository(tag);
+    write_source(
+        &project,
+        "src/format.ts",
+        "export function formatOrder() {}\n",
+    );
+    write_source(
+        &project,
+        "src/status.controller.ts",
+        &status_controller("status"),
+    );
+    std::fs::create_dir_all(project.ws.join("web/.git")).expect("repo marker");
+    for (path, source) in SHOP {
+        write_web(&project, path, source);
+    }
+    write_web(&project, "src/receipt.ts", RECEIPT);
+    project
+}
+
+const RECEIPT: &str = "import { formatOrder } from '../../repo/src/format';\n\
+    export function receipt() { formatOrder(); }\n";
+
+fn status_controller(route: &str) -> String {
+    format!(
+        "import {{ Controller, Get }} from '@nestjs/common';\n\
+         @Controller()\n\
+         export class StatusController {{\n\
+         \x20 @Get('{route}')\n\
+         \x20 status() {{ return 'ok'; }}\n\
+         }}\n"
+    )
+}
+
+fn write_web(project: &Fixture, path: &str, source: &str) {
+    write_source(project, &format!("../web/{path}"), source);
+}
+
+fn edit_first(project: &Fixture) {
+    write_source(
+        project,
+        "src/format.ts",
+        "export function formatOrder() {}\nexport function added() {}\n",
+    );
+    write_source(
+        project,
+        "src/status.controller.ts",
+        &status_controller("health"),
+    );
+}
+
+fn texts(project: &Fixture, sql: &str) -> Vec<String> {
+    let conn = Connection::open(store(project)).expect("open store");
+    let mut statement = conn.prepare(sql).expect("prepare");
+    statement
+        .query_map([], |row| row.get(0))
+        .expect("query")
+        .collect::<rusqlite::Result<_>>()
+        .expect("rows")
+}
+
+fn web_rows(project: &Fixture) -> Vec<String> {
+    texts(
+        project,
+        "SELECT f.id || ' ' || f.path || ' ' || f.hash || ' ' || s.id || ' ' || s.name
+         FROM files f JOIN symbols s ON s.file_id = f.id
+         WHERE f.repo_id = 'web' ORDER BY f.path, s.id",
+    )
+}
+
+/// Every route and inferred link, by names that do not depend on row ids.
+fn links(project: &Fixture) -> Vec<String> {
+    texts(
+        project,
+        "SELECT f.repo_id || '/' || f.path || ' ' || s.name || ' ' || r.method || ' ' || r.path
+         FROM routes r JOIN symbols s ON s.id = r.handler_id JOIN files f ON f.id = s.file_id
+         UNION ALL
+         SELECT f.repo_id || '/' || f.path || ' ' || s.name || ':' || l.line || ' -> ' ||
+                tf.repo_id || '/' || tf.path || ' ' || t.name
+         FROM inferred_links l
+         JOIN symbols s ON s.id = l.source_id JOIN files f ON f.id = s.file_id
+         JOIN symbols t ON t.id = l.target_id JOIN files tf ON tf.id = t.file_id
+         ORDER BY 1",
+    )
+}
+
+fn calls_into_first(project: &Fixture) -> i64 {
+    count(
+        project,
+        "SELECT COUNT(*) FROM edges e
+         JOIN symbols caller ON caller.id = e.source_id
+         JOIN symbols t ON t.id = e.target_id JOIN files f ON f.id = t.file_id
+         WHERE caller.name = 'receipt' AND t.name = 'formatOrder' AND f.repo_id = 'repo'",
+    )
+}
+
+fn assert_summary_counts_the_store(project: &Fixture, run: &Run) {
+    for (label, table) in [
+        ("repos", "repos"),
+        ("files", "files"),
+        ("symbols", "symbols"),
+        ("edges", "edges"),
+        ("imports", "imports"),
+        ("routes", "routes"),
+        ("skipped", "skipped_files"),
+        ("not parsed", "parse_errors"),
+    ] {
+        let stored = count(project, &format!("SELECT COUNT(*) FROM {table}"));
+        assert_eq!(summary(run, label), stored.to_string(), "{label}");
+    }
+    let inferred = count(project, "SELECT COUNT(*) FROM inferred_links");
+    let shown = format!("{inferred} links, not counted as exact");
+    assert_eq!(summary(run, "inferred"), shown);
+}
+
+/// Skipped and unparsed files of the second repository, which only a count of the whole store shows.
+fn mark_web_files(project: &Fixture) {
+    let size = usize::try_from(cairn_build::scanner::MAX_FILE_SIZE).expect("size");
+    write_web(project, "src/big.ts", &"/".repeat(size + 1));
+}
+
+fn record_parse_error(project: &Fixture) {
+    Connection::open(store(project))
+        .expect("open store")
+        .execute(
+            "INSERT INTO parse_errors (id, file_path, repo_id, error_message)
+             VALUES ('unreadable', 'src/unreadable.ts', 'web', 'unreadable')",
+            [],
+        )
+        .expect("parse error");
+}
+
+#[test]
+fn index_repo_rebuilds_only_that_repository() {
+    let project = two_repositories("index-repo");
+    mark_web_files(&project);
+    passed(above(&project, &["index"]));
+    record_parse_error(&project);
+    assert_eq!(calls_into_first(&project), 1);
+    std::fs::remove_file(project.home.join("workspaces.json")).expect("registry");
+
+    let only_first = two_repositories("index-repo-copy");
+    mark_web_files(&only_first);
+    edit_first(&only_first);
+    passed(above(&only_first, &["index"]));
+
+    edit_first(&project);
+    write_web(
+        &project,
+        "src/receipt.ts",
+        &format!("{RECEIPT}export function pending() {{}}\n"),
+    );
+    let before = web_rows(&project);
+
+    let run = passed(above(&project, &["index", "--repo", "repo"]));
+
+    let added = "SELECT COUNT(*) FROM symbols WHERE name = 'added'";
+    assert_eq!(count(&project, added), 1, "{}", run.report());
+    assert_eq!(web_rows(&project), before);
+    assert_eq!(calls_into_first(&project), 1);
+    assert_eq!(links(&project), links(&only_first));
+    assert!(
+        links(&project)
+            .iter()
+            .any(|link| link.ends_with("GET /health")),
+        "{:?}",
+        links(&project)
+    );
+    assert_summary_counts_the_store(&project, &run);
+    assert_eq!(registry(&project), None);
+
+    let unknown = above(&project, &["index", "--repo", "nosuch"]);
+    let line = format!(
+        "repository 'nosuch' was not discovered under {}; known repositories: repo, web",
+        project.ws.display()
+    );
+    assert_one_error(&unknown, &line);
+    let spelled_as_path = above(&project, &["index", "--repo", "./repo"]);
+    assert_one_error(&spelled_as_path, "repository './repo' was not discovered");
+    assert_eq!(web_rows(&project), before);
+
+    let web_files = "SELECT COUNT(*) FROM files WHERE repo_id = 'web'";
+    let held = count(&project, web_files);
+    std::fs::remove_dir_all(project.ws.join("web/src")).expect("remove sources");
+    let emptied = passed(above(&project, &["index", "--repo", "web"]));
+    assert_eq!(count(&project, web_files), held);
+    assert_summary_counts_the_store(&project, &emptied);
+    passed(above(&project, &["sync"]));
+    assert_eq!(count(&project, web_files), 0);
+
+    Connection::open(store(&project))
+        .expect("open store")
+        .execute(
+            "INSERT INTO repo_build_state (repo_id, state, started_at)
+             VALUES ('web', 'building', '2000-01-01T00:00:00Z')",
+            [],
+        )
+        .expect("mark");
+    let doctor = above(&project, &["doctor"]);
+    assert!(
+        doctor.stdout.contains("cairn index --repo web"),
+        "{}",
+        doctor.report()
+    );
+}
+
+#[test]
+fn a_single_repository_workspace_takes_another_name_for_a_range_only() {
+    let project = shop("index-one-repo");
+    project.commit_call_chain();
+    index(&project);
+
+    let unknown = cairn(&project, &[], &["index", "--repo", "renamed"]);
+
+    assert_one_error(&unknown, "known repositories: repo");
+    assert_eq!(count(&project, "SELECT COUNT(*) FROM parse_errors"), 0);
+    passed(cairn(&project, &[], &["index", "--repo", "repo"]));
+    for form in [&[][..], &["--file", "src/csv.ts"]] {
+        let args = [&["sync", "--repo", "renamed"][..], form].concat();
+        let refused = cairn(&project, &[], &args);
+        assert_eq!(refused.code, Some(1), "{}", refused.report());
+        assert!(
+            refused.stderr.contains("known repositories: repo"),
+            "{}",
+            refused.report()
+        );
+    }
+    // An installed git hook keeps the folder name of its install, also in a linked worktree.
+    let range = ["sync", "--repo", "renamed", "--diff-ref", "HEAD"];
+    passed(cairn(&project, &[], &range));
+}
+
+#[test]
+fn index_with_closure_builds_it_before_the_swap() {
+    let project = repository("index-closure");
+    write_source(
+        &project,
+        "src/chain.ts",
+        "export function top() { middle(); }\n\
+         function middle() { leaf(); }\n\
+         function leaf() {}\n",
+    );
+    std::fs::create_dir_all(project.ws.join("web/.git")).expect("repo marker");
+    write_web(
+        &project,
+        "src/pair.ts",
+        "export function outer() { inner(); }\nfunction inner() {}\n",
+    );
+    let ws = project.ws.to_str().expect("utf8 workspace").to_string();
+    let index = |options: &[&str]| {
+        let at = ["index", "--workspace", &ws, "--db", &project.db];
+        passed(above(&project, &[&at[..], options].concat()))
+    };
+    let closure = |sql: &str| -> i64 {
+        Connection::open(&project.db)
+            .expect("open store")
+            .query_row(sql, [], |row| row.get(0))
+            .expect("closure")
+    };
+    let rows = "SELECT COUNT(*) FROM transitive_edges";
+    let from = |name: &str| {
+        closure(&format!(
+            "SELECT COUNT(*) FROM transitive_edges t JOIN symbols s ON s.id = t.source_id
+             WHERE s.name = '{name}'"
+        ))
+    };
+    index(&["--with-closure"]);
+    write_source(
+        &project,
+        "src/added.ts",
+        "import { top } from './chain';\nexport function added() { top(); }\n",
+    );
+
+    let run = index(&["--with-closure"]);
+
+    let steps = timed_results(&run);
+    let labels: Vec<&str> = steps.iter().map(|(label, _)| *label).collect();
+    assert_eq!(
+        labels[labels.len() - 2..],
+        ["Transitive closure", "Saving index"],
+        "{}",
+        run.report()
+    );
+    let shown = format!("{} edges", closure(rows));
+    assert_eq!(steps[steps.len() - 2].1, shown, "{}", run.report());
+    assert!(from("added") > 0, "{}", run.report());
+
+    let plain = index(&[]);
+    assert_eq!(closure(rows), 0);
+    assert!(
+        plain.stderr.contains("cairn index --with-closure"),
+        "{}",
+        plain.report()
+    );
+
+    let one = index(&["--repo", "repo", "--with-closure"]);
+    assert!(from("added") > 0 && from("outer") > 0, "{}", one.report());
+    let shown = ("Transitive closure", format!("{} edges", closure(rows)));
+    let steps = timed_results(&one);
+    let last = steps.last().expect("steps");
+    assert_eq!((last.0, last.1.to_string()), shown, "{}", one.report());
 }

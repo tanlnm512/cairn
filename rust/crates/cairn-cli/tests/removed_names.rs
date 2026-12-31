@@ -262,21 +262,21 @@ fn group_commands(help: &str) -> Vec<&str> {
 }
 
 #[test]
-fn help_lists_no_removed_command() {
-    let fx = project();
+fn help_offers_only_the_new_names() {
+    let fx = DocFixture::new("removed-help");
     let kept = [
         (
             "Graph store",
-            "init index census build update sync import-scip checkpoint embed",
+            "init index census sync import-scip checkpoint embed",
         ),
         (
             "Query the graph",
-            "def callers callees search grep path impact blast deps map tree stats",
+            "def callers callees search grep path impact deps map tree",
         ),
         ("Understand & review", "context story rationale viz"),
         (
             "Knowledge & memory",
-            "knowledge memory wiki skill term validate validate-paths verify",
+            "knowledge memory skill term validate validate-paths verify",
         ),
         (
             "System",
@@ -290,43 +290,25 @@ fn help_lists_no_removed_command() {
         .collect();
     assert_eq!(help_sections(&stdout_of(&fx, &["--help"])), kept);
 
-    let wiki = stdout_of(&fx, &["wiki", "--help"]);
-    assert_eq!(
-        group_commands(&wiki),
-        ["import", "show", "remove"],
-        "{wiki}"
-    );
-    assert!(wiki.contains("Imported documents"), "{wiki}");
-    assert!(!wiki.contains("Architectural wiki"), "{wiki}");
-
-    let document = fx.write(
-        "plan.md",
-        b"# Plan\n\nOrders release stock when cancelled.\n",
-    );
-    let document = document.to_str().expect("utf8 document");
-    stdout_of(&fx, &["wiki", "import", document]);
-    let shown = stdout_of(&fx, &["wiki", "show", "wiki/documents/plan"]);
-    assert!(shown.contains("Orders release stock"), "{shown}");
-    stdout_of(&fx, &["wiki", "remove", "wiki/documents/plan"]);
-    commit_all(&fx);
-    stdout_of(&fx, &["blast", "--base", "HEAD"]);
-}
-
-fn commit_all(fx: &DocFixture) {
-    for args in [
-        &["init", "--quiet"][..],
-        &["add", "--all"],
-        &["commit", "--quiet", "--message", "base"],
-    ] {
-        let status = std::process::Command::new("git")
-            .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
-            .args(args)
-            .env("HOME", &fx.home)
-            .current_dir(fx.ws.join("repo"))
-            .status()
-            .expect("git");
-        assert!(status.success(), "git {args:?}");
+    let offered: [(&str, &[&str]); 4] = [
+        ("index", &["--repo", "--with-closure"]),
+        ("sync", &["--repo", "--diff-ref", "--file"]),
+        ("status", &["--details"]),
+        ("impact", &["--diff"]),
+    ];
+    for (command, options) in offered {
+        let help = stdout_of(&fx, &[command, "--help"]);
+        for option in options {
+            assert!(help.contains(option), "{command} lacks {option}: {help}");
+        }
     }
+
+    let knowledge = stdout_of(&fx, &["knowledge", "--help"]);
+    let commands = group_commands(&knowledge);
+    for name in ["import", "show", "list", "remove"] {
+        assert!(commands.contains(&name), "no {name}: {knowledge}");
+    }
+    assert!(!commands.contains(&"ingest"), "{knowledge}");
 }
 
 const NOTHING_FOR_FUZZY: &str = "'--fuzzy' was removed; nothing replaces it.";
@@ -337,10 +319,27 @@ const TASK: &str = "'cairn task' was removed; nothing replaces it.";
 const DATAFLOW: &str =
     "'cairn dataflow' was removed; use 'cairn impact SYMBOL' or 'cairn callers SYMBOL'.";
 const PACK: &str = "'cairn pack' was removed; use 'cairn search', or the MCP tool explore.";
-const REVIEW: &str = "'cairn review' was removed; use 'cairn blast --base REF', and \
+const REVIEW: &str = "'cairn review' was removed; use 'cairn impact --diff --base REF', and \
                       'cairn memory record' for what a review taught.";
+const BUILD: &str = "'cairn build' was removed; use 'cairn index'.";
+const STATS: &str = "'cairn stats' was removed; use 'cairn status --details'.";
+const BLAST: &str = "'cairn blast' was removed; use 'cairn impact --diff'.";
+const WIKI: &str = "'cairn wiki' was removed; use 'cairn knowledge'.";
+const WIKI_IMPORT: &str = "'cairn wiki import' was removed; use 'cairn knowledge import PATH'.";
+const WIKI_SHOW: &str = "'cairn wiki show' was removed; use 'cairn knowledge show ID'.";
+const WIKI_REMOVE: &str = "'cairn wiki remove' was removed; use 'cairn knowledge remove ID'.";
+const INGEST: &str = "'cairn knowledge ingest' was removed; use 'cairn knowledge import --staged'.";
 
 const REMOVED_COMMANDS: &[(&str, &str)] = &[
+    ("build", BUILD),
+    ("stats", STATS),
+    ("blast", BLAST),
+    ("wiki", WIKI),
+    ("wiki nosuch", WIKI),
+    ("wiki import", WIKI_IMPORT),
+    ("wiki show", WIKI_SHOW),
+    ("wiki remove", WIKI_REMOVE),
+    ("knowledge ingest", INGEST),
     ("compass", COMPASS),
     ("compass generate", COMPASS),
     ("compass list", COMPASS),
@@ -381,6 +380,30 @@ const REMOVED_COMMANDS: &[(&str, &str)] = &[
     ("review", REVIEW),
 ];
 
+/// Old names with the arguments and options they took.
+const OLD_FORMS: &[(&str, &str)] = &[
+    (
+        "build --repo repo --with-closure --workspace . --db store.kg",
+        BUILD,
+    ),
+    ("build --staging", BUILD),
+    ("stats --db store.kg", STATS),
+    (
+        "blast --base HEAD --format json --output out.json --refresh --db store.kg",
+        BLAST,
+    ),
+    ("blast --no-refresh --format=mermaid", BLAST),
+    ("blast --fuzzy", BLAST),
+    ("blast --base HEAD --fuzzy", BLAST),
+    ("wiki import docs --dry-run --no-redact", WIKI_IMPORT),
+    ("wiki show wiki/documents/plan", WIKI_SHOW),
+    ("wiki remove wiki/documents/plan", WIKI_REMOVE),
+    (
+        "knowledge ingest --file notes.md --dir docs --repo . --ingest --include-drafts --outbox out",
+        INGEST,
+    ),
+];
+
 fn assert_every_form_is_refused(fx: &DocFixture) {
     let event = fx.write_ws(
         "event.json",
@@ -415,16 +438,30 @@ fn assert_every_form_is_refused(fx: &DocFixture) {
             assert_refused(fx, &[("CAIRN_READ_ONLY", "1")], &args, line);
         }
     }
+    for (form, line) in OLD_FORMS {
+        let args: Vec<&str> = form.split(' ').collect();
+        assert_refused(fx, &[], &args, line);
+        assert_refused(fx, &[("CAIRN_READ_ONLY", "1")], &args, line);
+    }
     assert_eq!(snapshot(&fx.home), before);
 }
 
 #[test]
-fn removed_commands_answer_one_line_and_touch_nothing() {
+fn old_names_answer_one_line_and_touch_nothing() {
     let unreadable = DocFixture::new("removed-unreadable");
     std::fs::write(&unreadable.db, b"not a database").expect("store");
-    std::fs::create_dir_all(unreadable.knowledge_path()).expect("knowledge folder");
-    assert_every_form_is_refused(&unreadable);
-    assert_every_form_is_refused(&DocFixture::new("removed-no-store"));
+    let no_store = DocFixture::new("removed-no-store");
+    for fx in [&unreadable, &no_store] {
+        std::fs::create_dir_all(fx.knowledge_path()).expect("knowledge folder");
+        assert_every_form_is_refused(fx);
+    }
+    let hidden = cli(&no_store, &[], &["build-graph"]);
+    assert_eq!(
+        hidden.stderr,
+        "error: --workspace is required\n",
+        "{}",
+        hidden.report()
+    );
 
     let fx = DocFixture::new("removed-unknown");
     let recorded =
@@ -435,6 +472,10 @@ fn removed_commands_answer_one_line_and_touch_nothing() {
     for case in &cases {
         let args = case["args"].as_array().expect("args");
         let args: Vec<&str> = args.iter().map(|arg| arg.as_str().expect("word")).collect();
+        // Recorded while these were still commands.
+        if ["blast", "wiki"].contains(&args[0]) {
+            continue;
+        }
         let run = cli(&fx, &[], &args);
         let report = format!("{args:?}: {}", run.report());
         assert_eq!(run.code.map(i64::from), case["exit"].as_i64(), "{report}");
@@ -461,12 +502,6 @@ fn removed_options_answer_one_line_and_leave_the_help() {
         (
             "path",
             &["cancel_order", "release_stock"],
-            &["--fuzzy"],
-            NOTHING_FOR_FUZZY,
-        ),
-        (
-            "blast",
-            &["--base", "HEAD"],
             &["--fuzzy"],
             NOTHING_FOR_FUZZY,
         ),

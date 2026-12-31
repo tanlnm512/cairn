@@ -12,6 +12,7 @@ use rayon::prelude::*;
 use rusqlite::Connection;
 use serde_json::Value;
 
+use crate::closure;
 use crate::links::{self, FactSource, LinkCounts};
 use crate::parse_dispatch::parse_language_file;
 use crate::resolver::EdgeSignal;
@@ -96,10 +97,14 @@ pub enum BuildStep {
     /// None when no SCIP index is configured.
     Scip(Option<ScipReport>),
     Link(LinkCounts),
+    Closure {
+        rows: u64,
+    },
     Save,
 }
 
-/// Progress of a build, reported in step order: census, parse, resolve, scip, link, save.
+/// Progress of a build, reported in step order: census, parse, resolve, scip, link, save. A closure
+/// is built before save on a full build and after it on a filtered one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StepEvent {
     Started(&'static str),
@@ -126,7 +131,7 @@ impl Progress<'_> {
             BuildStep::Scip(_) => self.timings.scip_ms = ms,
             BuildStep::Link(_) => self.timings.link_ms = ms,
             BuildStep::Save => self.timings.save_ms = ms,
-            BuildStep::Parse { .. } | BuildStep::Resolve => {}
+            BuildStep::Parse { .. } | BuildStep::Resolve | BuildStep::Closure { .. } => {}
         }
         (self.observe)(StepEvent::Finished(step, ms))
     }
@@ -209,35 +214,26 @@ pub fn build_graph(
     repo_filter: Option<&str>,
     workers: Option<usize>,
 ) -> Result<(BuildSummary, StageTimings), String> {
-    build_graph_with(workspace, db_path, repo_filter, workers, |_, _| Ok(()))
-}
-
-/// `build_graph` that runs `before_swap` on a full build's staged store, under
-/// the build lock and ahead of the swap; an Err aborts the swap.
-pub fn build_graph_with(
-    workspace: &str,
-    db_path: &str,
-    repo_filter: Option<&str>,
-    workers: Option<usize>,
-    before_swap: impl FnOnce(&Path, &BuildSummary) -> Result<(), String>,
-) -> Result<(BuildSummary, StageTimings), String> {
     build_graph_observed(
         workspace,
         db_path,
         repo_filter,
         workers,
+        false,
         &mut |_| Ok(()),
-        before_swap,
+        |_, _| Ok(()),
     )
 }
 
-/// `build_graph_with` that reports each step to `observe`; an Err from it
-/// stops the build, and a full build then leaves the store as it was.
+/// `build_graph` reporting each step to `observe`, plus the whole store's closure if `with_closure`.
+/// `before_swap` runs on a full build's staged store, under the build lock and ahead of the swap.
+/// An Err from either callback stops the build, and a full build then keeps the old store.
 pub fn build_graph_observed(
     workspace: &str,
     db_path: &str,
     repo_filter: Option<&str>,
     workers: Option<usize>,
+    with_closure: bool,
     observe: &mut dyn FnMut(StepEvent) -> Result<(), String>,
     before_swap: impl FnOnce(&Path, &BuildSummary) -> Result<(), String>,
 ) -> Result<(BuildSummary, StageTimings), String> {
@@ -262,26 +258,8 @@ pub fn build_graph_observed(
             db.display()
         ));
     }
-    // A single-repo workspace resolves any filter to its root repository.
-    if let Some(repo) = repo_filter
-        && !scanner::is_single_repo_workspace(workspace)
-    {
-        let records = scanner::discover_repo_records(workspace)?;
-        let wanted = scanner::normalize_lexical(&Path::new(workspace).join(repo));
-        if !records.iter().any(|record| {
-            record.repo_id == repo || scanner::normalize_lexical(&record.path) == wanted
-        }) {
-            let known: Vec<&str> = records.iter().map(|r| r.repo_id.as_str()).collect();
-            let known = if known.is_empty() {
-                "none".to_string()
-            } else {
-                known.join(", ")
-            };
-            return Err(format!(
-                "repository '{repo}' was not discovered under {workspace}; \
-                 known repositories: {known}"
-            ));
-        }
+    if let Some(repo) = repo_filter {
+        scanner::check_repo_known(workspace, repo)?;
     }
 
     progress.start("census")?;
@@ -305,7 +283,7 @@ pub fn build_graph_observed(
     let summary = match repo_filter {
         Some(_) => {
             let mut conn = open_store(db)?;
-            populate(
+            let summary = populate(
                 &mut conn,
                 workspace,
                 &files,
@@ -313,7 +291,11 @@ pub fn build_graph_observed(
                 repo_filter,
                 workers,
                 &mut progress,
-            )?
+            )?;
+            if with_closure {
+                build_closure(&mut conn, &mut progress)?;
+            }
+            summary
         }
         None => {
             let staged = swap::staging_path(db);
@@ -323,7 +305,14 @@ pub fn build_graph_observed(
                 db,
                 files.is_empty(),
                 &mut progress,
-                |conn, progress| populate(conn, workspace, &files, &skips, None, workers, progress),
+                |conn, progress| {
+                    let summary =
+                        populate(conn, workspace, &files, &skips, None, workers, progress)?;
+                    if with_closure {
+                        build_closure(conn, progress)?;
+                    }
+                    Ok(summary)
+                },
                 before_swap,
             );
             swap::discard(&staged);
@@ -369,6 +358,13 @@ fn build_staged(
     swap::install_staged(staged, db)?;
     progress.finish_save();
     Ok(summary)
+}
+
+fn build_closure(conn: &mut Connection, progress: &mut Progress<'_>) -> Result<(), String> {
+    progress.start("closure")?;
+    let outcome = closure::build_transitive_closure(conn, closure::CLOSURE_MAX_DEPTH)
+        .map_err(|message| format!("closure build failed: {message}"))?;
+    progress.finish(BuildStep::Closure { rows: outcome.rows })
 }
 
 fn open_store(db: &Path) -> Result<Connection, String> {
@@ -1516,20 +1512,25 @@ mod tests {
                 }
                 StepEvent::Finished(..) => Ok(()),
             };
-            let result = build_graph_observed(&ws, &db, None, Some(1), &mut observe, |_, _| Ok(()));
+            let result =
+                build_graph_observed(&ws, &db, None, Some(1), true, &mut observe, |_, _| Ok(()));
             (result.map(|_| ()), started)
         };
         let function = "SELECT name FROM symbols WHERE kind = 'function'";
 
-        let (stopped, _) = build_until("save");
-        assert_eq!(stopped, Err("stopped at save".to_string()));
-        assert_eq!(scalar(Path::new(&db), function), "f");
+        for step in ["closure", "save"] {
+            let (stopped, _) = build_until(step);
+            assert_eq!(stopped, Err(format!("stopped at {step}")));
+            assert_eq!(scalar(Path::new(&db), function), "f");
+        }
 
         let (finished, started) = build_until("none");
         assert_eq!(finished, Ok(()));
         assert_eq!(
             started,
-            ["census", "parse", "resolve", "scip", "link", "save"]
+            [
+                "census", "parse", "resolve", "scip", "link", "closure", "save"
+            ]
         );
         assert_eq!(scalar(Path::new(&db), function), "g");
         let _ = std::fs::remove_dir_all(&dir);

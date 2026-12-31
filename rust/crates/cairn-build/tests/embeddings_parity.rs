@@ -128,7 +128,7 @@ fn full_build_drops_code_vectors_and_keeps_the_knowledge_side() {
             .and_then(|conn| conn.query_row(sql, [], |r| r.get(0)))
             .expect("count")
     };
-    cairn_build::builder::build_graph_with(&ws, &dbp, None, None, |_, _| Ok(())).expect("build 1");
+    cairn_build::builder::build_graph(&ws, &dbp, None, None).expect("build 1");
     Connection::open(&db)
         .expect("conn")
         .execute_batch(
@@ -146,7 +146,7 @@ fn full_build_drops_code_vectors_and_keeps_the_knowledge_side() {
         .expect("seed vectors");
     assert!(count(CODE_ROWS) > 0, "fixture");
 
-    cairn_build::builder::build_graph_with(&ws, &dbp, None, None, |_, _| Ok(())).expect("build 2");
+    cairn_build::builder::build_graph(&ws, &dbp, None, None).expect("build 2");
 
     assert_eq!(count(CODE_ROWS), 0);
     assert_eq!(count(KNOWLEDGE_ROWS), 3);

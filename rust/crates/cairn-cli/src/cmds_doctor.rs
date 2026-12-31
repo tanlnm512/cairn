@@ -138,7 +138,7 @@ pub(crate) fn run_doctor(db: &str) -> Vec<CheckResult> {
     let path = Path::new(db);
     if !path.exists() {
         let mut degraded = db_unavailable_results(&format!(
-            "store not found at {db} -- run `cairn init` + `cairn build` first"
+            "store not found at {db} -- run `cairn init` + `cairn index` first"
         ));
         degraded.push(check_environment(db));
         degraded.push(check_agent_files());

@@ -16,6 +16,10 @@ const COMMANDS: &[(&[&str], &str)] = &[
     (&["wiki", "retry"], NOTHING),
     (&["wiki", "export"], NOTHING),
     (&["wiki", "enrich"], NOTHING),
+    (&["wiki", "import"], "use 'cairn knowledge import PATH'"),
+    (&["wiki", "show"], "use 'cairn knowledge show ID'"),
+    (&["wiki", "remove"], "use 'cairn knowledge remove ID'"),
+    (&["wiki"], "use 'cairn knowledge'"),
     (&["task"], NOTHING),
     (
         &["dataflow"],
@@ -24,7 +28,14 @@ const COMMANDS: &[(&[&str], &str)] = &[
     (&["pack"], "use 'cairn search', or the MCP tool explore"),
     (
         &["review"],
-        "use 'cairn blast --base REF', and 'cairn memory record' for what a review taught",
+        "use 'cairn impact --diff --base REF', and 'cairn memory record' for what a review taught",
+    ),
+    (&["build"], "use 'cairn index'"),
+    (&["stats"], "use 'cairn status --details'"),
+    (&["blast"], "use 'cairn impact --diff'"),
+    (
+        &["knowledge", "ingest"],
+        "use 'cairn knowledge import --staged'",
     ),
 ];
 
@@ -33,7 +44,6 @@ const OPTIONS: &[(&[&str], &str, &str)] = &[
     (&["callees"], "--fuzzy", NAME_MATCHES),
     (&["impact"], "--fuzzy", NOTHING),
     (&["path"], "--fuzzy", NOTHING),
-    (&["blast"], "--fuzzy", NOTHING),
     (
         &["search"],
         "--all-stores",
@@ -72,7 +82,7 @@ fn command_path<'a>(typed: &[&'a str]) -> Option<[&'a str; 2]> {
     });
     let command = words.find(|&word| word != "help")?;
     let subcommand = match command {
-        "compass" | "wiki" => words.find(|&word| word != "help"),
+        "compass" | "wiki" | "knowledge" => words.find(|&word| word != "help"),
         _ => words.next(),
     };
     Some([command, subcommand.unwrap_or_default()])
@@ -114,9 +124,10 @@ mod tests {
             &["search", "pack"],
             &["callers", "--", "--fuzzy"],
             &["--", "pack"],
-            &["wiki"],
-            &["wiki", "import", "status"],
-            &["wiki", "help", "show"],
+            &["search", "stats"],
+            &["knowledge", "show", "ingest"],
+            &["update"],
+            &["build-graph"],
             &["skill", "install", "--polish"],
         ] {
             assert_eq!(line(args), None, "{args:?}");

@@ -33,15 +33,12 @@ pub enum SystemCommand {
         /// Knowledge directory path.
         #[arg(long)]
         knowledge: Option<String>,
-    },
-    /// Manually re-index size/mtime-drifted files.
-    Sync {
+        /// Add the edge figures and the per-repository, per-kind and skip tables.
         #[arg(long)]
-        workspace: Option<String>,
-        /// SQLite DB path.
-        #[arg(long)]
-        db: Option<String>,
+        details: bool,
     },
+    /// Re-index changed files.
+    Sync(cmds_lifecycle::SyncArgs),
     /// Report tool metrics by default; --builds/--quality/--contention/--tokens/--unused render telemetry sections (combinable).
     Metrics {
         /// SQLite DB path.
@@ -372,12 +369,16 @@ pub fn run(command: SystemCommand) -> ExitCode {
             as_json: json,
             fix,
         }),
-        SystemCommand::Status { db, knowledge } => {
-            cmds_lifecycle::run_status(cmds_lifecycle::StatusArgs { db, knowledge })
-        }
-        SystemCommand::Sync { workspace, db } => {
-            cmds_lifecycle::run_sync(cmds_lifecycle::SyncArgs { workspace, db })
-        }
+        SystemCommand::Status {
+            db,
+            knowledge,
+            details,
+        } => cmds_lifecycle::run_status(cmds_lifecycle::StatusArgs {
+            db,
+            knowledge,
+            details,
+        }),
+        SystemCommand::Sync(args) => cmds_lifecycle::run_sync(args),
         SystemCommand::Metrics {
             db,
             tool_name,

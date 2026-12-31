@@ -4,7 +4,9 @@
 
 mod common;
 
+use cairn_query::tools_km::Bundle;
 use common::{DocFixture, FakeServer, borrowed, no_backend_env, run_cairn};
+use serde_json::json;
 
 /// A note holding every redaction shape TC-030 names; the never-closed private
 /// block comes last so the other shapes survive to be redacted individually.
@@ -15,10 +17,13 @@ fn remove_an_unknown_id_deletes_nothing() {
     let fx = DocFixture::new("docpg-remove-miss");
     fx.write("a.md", b"# A\n\nbody a\n");
     fx.write("b.md", b"# B\n\nbody b\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
     let before = fx.document_pages();
-    let run = fx.wiki(&[], &["wiki", "remove", "wiki/documents/ghost"]);
+    let run = fx.wiki(&[], &["knowledge", "remove", "wiki/documents/ghost"]);
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
         run.stderr
@@ -28,7 +33,7 @@ fn remove_an_unknown_id_deletes_nothing() {
     );
     assert!(run.stdout.is_empty(), "{}", run.stdout);
     assert_eq!(fx.document_pages(), before, "nothing may change");
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/a"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/a"]);
     assert!(show.ok(), "{}", show.report());
 }
 
@@ -36,9 +41,12 @@ fn remove_an_unknown_id_deletes_nothing() {
 fn import_redacts_before_storing_title_text_contents_and_passages() {
     let fx = DocFixture::new("docpg-redact-store");
     fx.write("plan.md", REDACTION_NOTE.as_bytes());
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/plan"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/plan"]);
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("[REDACTED]"), "{}", show.stdout);
     assert!(show.stdout.contains("[REDACTED_SECRET]"), "{}", show.stdout);
@@ -71,9 +79,12 @@ fn import_redacts_before_storing_title_text_contents_and_passages() {
 fn import_redacts_a_title_read_from_the_format_properties() {
     let fx = DocFixture::new("docpg-redact-title");
     fx.copy_fixture("secret-title.docx", "secret-title.docx");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/secret-title"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/secret-title"]);
     assert!(show.ok(), "{}", show.report());
     assert!(show.stdout.contains("[REDACTED_SECRET]"), "{}", show.stdout);
     assert!(
@@ -95,7 +106,7 @@ fn import_as_written_holds_the_text_and_records_it() {
     let run = fx.wiki(
         &[],
         &[
-            "wiki",
+            "knowledge",
             "import",
             secret.to_str().expect("secret"),
             "--no-redact",
@@ -110,7 +121,7 @@ fn import_as_written_holds_the_text_and_records_it() {
         run.stdout
     );
     assert!(!run.stdout.contains("redacted"), "{}", run.stdout);
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/secret"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/secret"]);
     assert!(show.ok(), "{}", show.report());
     assert!(
         show.stdout.contains("plan: topsecretplan"),
@@ -143,9 +154,12 @@ fn show_prints_title_source_contents_and_text() {
         "redacted.md",
         b"# Redacted\n\npassword = \"supersecretvalue12345\"\n",
     );
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/nested"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/nested"]);
     assert!(show.ok(), "{}", show.report());
     assert!(
         show.stdout.starts_with("Outer Title\nSource: "),
@@ -159,7 +173,7 @@ fn show_prints_title_source_contents_and_text() {
         show.stdout
     );
     assert!(show.stdout.ends_with("deep body\n"), "{}", show.stdout);
-    let plain = fx.wiki(&[], &["wiki", "show", "wiki/documents/plain"]);
+    let plain = fx.wiki(&[], &["knowledge", "show", "wiki/documents/plain"]);
     assert!(plain.ok(), "{}", plain.report());
     assert!(
         plain.stdout.starts_with("plain\nSource: "),
@@ -167,7 +181,7 @@ fn show_prints_title_source_contents_and_text() {
         plain.stdout
     );
     assert!(!plain.stdout.contains("Contents:"), "{}", plain.stdout);
-    let redacted = fx.wiki(&[], &["wiki", "show", "wiki/documents/redacted"]);
+    let redacted = fx.wiki(&[], &["knowledge", "show", "wiki/documents/redacted"]);
     assert!(redacted.ok(), "{}", redacted.report());
     assert!(
         !redacted.stdout.contains("Imported as written"),
@@ -180,9 +194,12 @@ fn show_prints_title_source_contents_and_text() {
 fn show_an_unknown_id_fails() {
     let fx = DocFixture::new("docpg-show-miss");
     fx.write("a.md", b"# A\n\nbody\n");
-    let run = fx.wiki(&[], &["wiki", "import", fx.docs.to_str().expect("docs")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", fx.docs.to_str().expect("docs")],
+    );
     assert!(run.ok(), "{}", run.report());
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/ghost"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/ghost"]);
     assert_eq!(show.code, Some(1), "{}", show.report());
     assert!(
         show.stderr
@@ -201,11 +218,11 @@ fn import_counts_pages_passages_awaiting_and_as_written() {
     fx.write("d3.md", b"# D3\n\none\n");
     let docs = fx.docs.to_str().expect("docs");
     let env = no_backend_env();
-    let run = fx.wiki(&env, &["wiki", "import", docs]);
+    let run = fx.wiki(&env, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 5 awaiting embedding -- run `cairn wiki import PATH` again once an embedding backend is available."
+            "Embedded 0 passage(s); 5 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
         ),
         "{}",
         run.stdout
@@ -217,7 +234,7 @@ fn import_counts_pages_passages_awaiting_and_as_written() {
     let run = fx.wiki(
         &[],
         &[
-            "wiki",
+            "knowledge",
             "import",
             as_written.to_str().expect("d4"),
             "--no-redact",
@@ -238,11 +255,11 @@ fn import_counts_pages_passages_awaiting_and_as_written() {
         "d5.md",
         b"# D5\n\none\n\n## S\none two\n\n## T\none two three\n",
     );
-    let run = fx.wiki(&env, &["wiki", "import", fifth.to_str().expect("d5")]);
+    let run = fx.wiki(&env, &["knowledge", "import", fifth.to_str().expect("d5")]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 3 awaiting embedding -- run `cairn wiki import PATH` again once an embedding backend is available."
+            "Embedded 0 passage(s); 3 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
         ),
         "{}",
         run.stdout
@@ -272,7 +289,7 @@ fn import_as_written_is_sent_to_the_embedding_backend_as_written() {
         Some(&fx.ws),
         &server.env(),
         &[
-            "wiki",
+            "knowledge",
             "import",
             secret.to_str().expect("secret"),
             "--no-redact",
@@ -313,7 +330,7 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
         b"# Last\n\nlastone body\n\n## End\n\nlasttwo body\n",
     );
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let pages = fx.document_pages();
     assert_eq!((pages.pages, pages.passages, pages.awaiting), (3, 7, 0));
@@ -327,7 +344,7 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
         .expect("count")
     };
     assert_eq!(vector_count("wiki/documents/mid"), 2);
-    let run = fx.wiki(&[], &["wiki", "remove", "wiki/documents/mid"]);
+    let run = fx.wiki(&[], &["knowledge", "remove", "wiki/documents/mid"]);
     assert!(run.ok(), "{}", run.report());
     assert_eq!(
         run.stdout,
@@ -341,13 +358,13 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
     let no_backend = no_backend_env();
     let answer = fx.search_docs(&no_backend, "midone", &[]);
     assert!(answer.passages("id").is_empty(), "{}", answer.run.stdout);
-    let show = fx.wiki(&[], &["wiki", "show", "wiki/documents/mid"]);
+    let show = fx.wiki(&[], &["knowledge", "show", "wiki/documents/mid"]);
     assert_eq!(show.code, Some(1), "{}", show.report());
     for (id, marker) in [
         ("wiki/documents/first", "firsttwo"),
         ("wiki/documents/last", "lasttwo"),
     ] {
-        let show = fx.wiki(&[], &["wiki", "show", id]);
+        let show = fx.wiki(&[], &["knowledge", "show", id]);
         assert!(show.ok(), "{}", show.report());
         let answer = fx.search_docs(&no_backend, marker, &[]);
         assert_eq!(
@@ -372,7 +389,7 @@ fn import_sends_only_redacted_text_to_the_embedding_backend() {
         Some(&fx.ws),
         &server.env(),
         &[
-            "wiki",
+            "knowledge",
             "import",
             note.to_str().expect("note"),
             "--db",
@@ -442,7 +459,7 @@ fn import_and_search_call_no_language_model() {
         ("CAIRN_FAKE_LLM_LOG", probe_str.to_string()),
     ]);
     let import_args = [
-        "wiki",
+        "knowledge",
         "import",
         docs,
         "--db",
@@ -477,7 +494,7 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
     fx.write("broken.docx", b"not really a docx file");
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains("skipped  broken.docx"),
@@ -506,7 +523,7 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
     );
     assert!(answer.run.stderr.is_empty(), "{}", answer.run.stderr);
     for command in ["show", "remove"] {
-        let run = fx.wiki(&[], &["wiki", command, "wiki/documents/ghost"]);
+        let run = fx.wiki(&[], &["knowledge", command, "wiki/documents/ghost"]);
         assert_eq!(run.code, Some(1), "{}", run.report());
         assert!(run.stdout.is_empty(), "{}", run.stdout);
         assert!(
@@ -520,4 +537,204 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
     assert!(run.ok(), "{}", run.report());
     assert!(run.has_documents_row(1), "{}", run.stdout);
     assert!(run.stderr.is_empty(), "{}", run.stderr);
+}
+
+/// Every concept file of the bundle, by id, with its bytes.
+fn concept_files(knowledge: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    Bundle::new(knowledge)
+        .list_concepts(None)
+        .into_iter()
+        .map(|id| {
+            let bytes = std::fs::read(knowledge.join(format!("{id}.md"))).expect("concept file");
+            (id, bytes)
+        })
+        .collect()
+}
+
+fn link_rows(db: &str, id: &str) -> i64 {
+    rusqlite::Connection::open(db)
+        .expect("open store")
+        .query_row(
+            "SELECT COUNT(*) FROM knowledge_edges WHERE doc_id = ?1 OR related_id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .expect("link rows")
+}
+
+fn seed(knowledge: &std::path::Path, id: &str, text: &str) {
+    let path = knowledge.join(format!("{id}.md"));
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("concept dir");
+    std::fs::write(path, text).expect("concept file");
+}
+
+#[test]
+fn knowledge_shows_lists_and_removes_both_kinds() {
+    let fx = DocFixture::new("docpg-both");
+    let knowledge = fx.knowledge_path();
+    seed(
+        &knowledge,
+        "knowledge/business-rule/refund-rule",
+        "---\ntype: Knowledge-business-rule\ntitle: Refund rule\ndoc_status: active\ntags: [pay, refunds]\nresource: https://example.test/PAY-1\n---\n\nRefunds follow wiki/documents/other.\n",
+    );
+    seed(
+        &knowledge,
+        "knowledge/spec/plain",
+        "---\ntype: Knowledge-spec\ntitle: Plain spec\ndoc_status: superseded\n---\n\nSee knowledge/business-rule/refund-rule.\n",
+    );
+    fx.write(
+        "guide.md",
+        b"# Guide\n\nintro\n\n## Section\n\nsee knowledge/business-rule/refund-rule\n",
+    );
+    fx.write("other.md", b"# Other\n\nother body\n");
+    let docs = fx.docs.to_str().expect("docs");
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
+    assert!(run.ok(), "{}", run.report());
+    let succeeds = |args: &[&str]| {
+        let run = fx.wiki(&[], args);
+        assert!(run.ok(), "{args:?}: {}", run.report());
+        run.stdout
+    };
+
+    let documents = "  [active] Refund rule  (knowledge/business-rule/refund-rule)\n  [superseded] Plain spec  (knowledge/spec/plain)\n";
+    let pages = "  [page] Guide  (wiki/documents/guide)\n  [page] Other  (wiki/documents/other)\n";
+    assert_eq!(
+        succeeds(&["knowledge", "list"]),
+        format!("{documents}{pages}")
+    );
+    assert_eq!(succeeds(&["knowledge", "list", "--type", "page"]), pages);
+    for (filter, value, listed) in [
+        (
+            "--type",
+            "spec",
+            "  [superseded] Plain spec  (knowledge/spec/plain)\n",
+        ),
+        (
+            "--status",
+            "active",
+            "  [active] Refund rule  (knowledge/business-rule/refund-rule)\n",
+        ),
+        (
+            "--tag",
+            "pay",
+            "  [active] Refund rule  (knowledge/business-rule/refund-rule)\n",
+        ),
+    ] {
+        assert_eq!(
+            succeeds(&["knowledge", "list", filter, value]),
+            listed,
+            "{filter}"
+        );
+        if filter != "--type" {
+            assert_eq!(
+                succeeds(&["knowledge", "list", "--type", "page", filter, value]),
+                "No knowledge documents found.\n"
+            );
+        }
+    }
+    let rows: serde_json::Value =
+        serde_json::from_str(&succeeds(&["knowledge", "list", "--json"])).expect("list JSON");
+    let page_rows = json!([
+        {"concept_id": "wiki/documents/guide", "title": "Guide", "doc_type": "page", "doc_status": null},
+        {"concept_id": "wiki/documents/other", "title": "Other", "doc_type": "page", "doc_status": null},
+    ]);
+    assert_eq!(
+        rows,
+        json!([
+            {"concept_id": "knowledge/business-rule/refund-rule", "title": "Refund rule", "doc_type": "business-rule", "doc_status": "active"},
+            {"concept_id": "knowledge/spec/plain", "title": "Plain spec", "doc_type": "spec", "doc_status": "superseded"},
+            page_rows[0],
+            page_rows[1],
+        ])
+    );
+    let rows: serde_json::Value = serde_json::from_str(&succeeds(&[
+        "knowledge",
+        "list",
+        "--type",
+        "page",
+        "--json",
+    ]))
+    .expect("list JSON");
+    assert_eq!(rows, page_rows);
+
+    let shown = succeeds(&["knowledge", "show", "wiki/documents/guide"]);
+    let (title, rest) = shown.split_once('\n').expect("title line");
+    let (source, rest) = rest.split_once('\n').expect("source line");
+    assert_eq!(title, "Guide", "{shown}");
+    assert!(source.starts_with("Source: "), "{shown}");
+    assert!(
+        source.replace('\\', "/").ends_with("/docs/guide.md"),
+        "{shown}"
+    );
+    assert_eq!(
+        rest,
+        "\nContents:\n- Section\n\n# Guide\n\nintro\n\n## Section\n\nsee knowledge/business-rule/refund-rule\n"
+    );
+    assert_eq!(
+        succeeds(&["knowledge", "show", "knowledge/business-rule/refund-rule"]),
+        "Refund rule\nknowledge/business-rule/refund-rule · business-rule · active\nTags: pay, refunds\nResource: https://example.test/PAY-1\n\nRefunds follow wiki/documents/other.\n"
+    );
+    assert_eq!(
+        succeeds(&["knowledge", "show", "knowledge/spec/plain"]),
+        "Plain spec\nknowledge/spec/plain · spec · superseded\n\nSee knowledge/business-rule/refund-rule.\n"
+    );
+
+    // CAIRN_KNOWLEDGE chooses the folder where --knowledge is not given.
+    let from_env = [("CAIRN_KNOWLEDGE", fx.knowledge.as_str())];
+    for args in [
+        &["knowledge", "list", "--db", fx.db.as_str()][..],
+        &[
+            "knowledge",
+            "show",
+            "wiki/documents/guide",
+            "--db",
+            fx.db.as_str(),
+        ][..],
+    ] {
+        let run = fx.run(&from_env, args);
+        assert!(run.ok(), "{}", run.report());
+        assert!(run.stdout.contains("Guide"), "{}", run.stdout);
+    }
+
+    let before = concept_files(&knowledge);
+    assert!(link_rows(&fx.db, "wiki/documents/guide") > 0);
+    assert_eq!(
+        succeeds(&["knowledge", "remove", "wiki/documents/guide"]),
+        "Removed document page 'wiki/documents/guide' and its 2 passage(s).\n"
+    );
+    assert_eq!(link_rows(&fx.db, "wiki/documents/guide"), 0);
+    assert!(link_rows(&fx.db, "knowledge/spec/plain") > 0);
+    assert_eq!(
+        succeeds(&["knowledge", "remove", "knowledge/spec/plain"]),
+        "Deleted knowledge document: knowledge/spec/plain\n"
+    );
+    assert_eq!(link_rows(&fx.db, "knowledge/spec/plain"), 0);
+    let kept: Vec<_> = before
+        .into_iter()
+        .filter(|(id, _)| id != "wiki/documents/guide" && id != "knowledge/spec/plain")
+        .collect();
+    assert_eq!(concept_files(&knowledge), kept);
+    let left = fx.document_pages();
+    assert_eq!((left.pages, left.passages, left.awaiting), (1, 1, 0));
+
+    let beside = fx.ws.join("beside/store.kg");
+    let beside = beside.to_str().expect("utf8 db path");
+    let in_store_folder = |args: &[&str]| {
+        let run = fx.run(&[], &[args, &["--db", beside]].concat());
+        assert!(run.ok(), "{args:?}: {}", run.report());
+        run.stdout
+    };
+    in_store_folder(&["knowledge", "import", docs]);
+    assert_eq!(in_store_folder(&["knowledge", "list"]), pages);
+    assert!(in_store_folder(&["knowledge", "show", "wiki/documents/other"]).starts_with("Other\n"));
+    in_store_folder(&["knowledge", "remove", "wiki/documents/other"]);
+    assert_eq!(
+        in_store_folder(&["knowledge", "list"]),
+        "  [page] Guide  (wiki/documents/guide)\n"
+    );
+    assert!(
+        fx.ws
+            .join("beside/.knowledge/wiki/documents/guide.md")
+            .is_file()
+    );
 }

@@ -181,7 +181,7 @@ fn docs_search_threshold_filters_knowledge_vector_hits_inclusively() {
     }
 }
 
-// --- knowledge ingest --------------------------------------------------------
+// --- knowledge import --staged ------------------------------------------------
 
 /// Write one markdown document under `docs/` and return the directory.
 fn ingest_docs(fx: &Fixture, name: &str, front: &str) -> PathBuf {
@@ -209,7 +209,8 @@ fn knowledge_ingest_without_accepted_rows_writes_nothing_and_needs_no_store() {
         &fx,
         &[
             "knowledge",
-            "ingest",
+            "import",
+            "--staged",
             "--ingest",
             "--dir",
             &path_text(&docs),
@@ -252,7 +253,8 @@ fn knowledge_ingest_warns_when_documents_are_stored_unembedded() {
         &fx,
         &[
             "knowledge",
-            "ingest",
+            "import",
+            "--staged",
             "--ingest",
             "--dir",
             &path_text(&docs),
@@ -297,7 +299,13 @@ fn knowledge_ingest_staging_lines_mark_a_non_active_status() {
     );
     let out = cli(
         &fx,
-        &["knowledge", "ingest", "--dir", &path_text(&docs)],
+        &[
+            "knowledge",
+            "import",
+            "--staged",
+            "--dir",
+            &path_text(&docs),
+        ],
         &[],
     );
     assert!(out.ok(), "{}", out.report());
@@ -318,15 +326,21 @@ fn knowledge_ingest_usage_errors_exit_two() {
     let (_, knowledge) = bundle(&fx);
     let env = [("CAIRN_KNOWLEDGE", knowledge.as_str())];
     for args in [
-        vec!["knowledge", "ingest"],
-        vec!["knowledge", "ingest", "--file", "no-such-file.md"],
-        vec!["knowledge", "ingest", "--dir", "no-such-dir"],
+        vec!["knowledge", "import", "--staged"],
+        vec![
+            "knowledge",
+            "import",
+            "--staged",
+            "--file",
+            "no-such-file.md",
+        ],
+        vec!["knowledge", "import", "--staged", "--dir", "no-such-dir"],
     ] {
         let out = cli(&fx, &args, &env);
         assert_eq!(out.code, Some(2), "{}: {}", args.join(" "), out.report());
         assert!(
             out.stderr
-                .contains("Usage: cairn knowledge ingest [OPTIONS]"),
+                .contains("Usage: cairn knowledge import [OPTIONS] [PATH]"),
             "{}",
             out.stderr
         );

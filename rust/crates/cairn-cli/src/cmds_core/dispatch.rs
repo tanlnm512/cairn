@@ -2,10 +2,10 @@
 
 use super::args::CoreCommand;
 use super::ask_context_review::context;
-use super::build_update::{build, checkpoint, import_scip, stats, update};
+use super::build_update::{checkpoint, import_scip};
 use super::census::census;
 use super::graph_read::{callees, callers, deps, find_def, impact, path, tree};
-use super::grep_map_rationale_blast::{blast, grep, map, rationale};
+use super::grep_map_rationale_blast::{grep, map, rationale};
 use super::index::index;
 use super::init_config::{config, init};
 use super::search::search;
@@ -14,6 +14,7 @@ use super::shared::{CLI_NEGATIVE_ANSWER, CLI_RESP_CHARS, default_db, take_error}
 use super::story::story;
 use super::viz::viz;
 use crate::cli_paths::db_arg;
+use crate::cmds_lifecycle::run_sync;
 use crate::display;
 use std::path::Path;
 use std::process::ExitCode;
@@ -56,11 +57,12 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
         CoreCommand::Config(args) => config(args),
         CoreCommand::Index(args) => index(args),
         CoreCommand::Census(args) => census(args),
-        CoreCommand::Build(args) => build(args),
         CoreCommand::ImportScip(args) => import_scip(args),
-        CoreCommand::Stats(args) => stats(args),
         CoreCommand::Checkpoint(args) => checkpoint(args),
-        CoreCommand::Update(args) => update(args),
+        CoreCommand::Update(args) => {
+            eprintln!("'cairn update' is now 'cairn sync'.");
+            run_sync(args)
+        }
         CoreCommand::Def(args) => find_def(args),
         CoreCommand::Callers(args) => callers(args),
         CoreCommand::Search(args) => search(args),
@@ -72,7 +74,6 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
         CoreCommand::Embed(args) => embed(args),
         CoreCommand::Grep(args) => grep(args),
         CoreCommand::Map(args) => map(args),
-        CoreCommand::Blast(args) => blast(args),
         CoreCommand::Rationale(args) => rationale(args),
         CoreCommand::Viz(args) => viz(args),
         CoreCommand::Context(args) => context(args),
@@ -87,7 +88,10 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
         CoreCommand::Callers(a) => (db_arg(&a.db), "callers", a.symbol.clone()),
         CoreCommand::Search(a) => (db_arg(&a.db), "search", a.query.clone()),
         CoreCommand::Callees(a) => (db_arg(&a.db), "callees", a.symbol.clone()),
-        CoreCommand::Impact(a) => (db_arg(&a.db), "impact", a.symbol.clone()),
+        CoreCommand::Impact(a) => {
+            let target = if a.diff { &a.base } else { &a.symbol };
+            (db_arg(&a.db), "impact", target.clone().unwrap_or_default())
+        }
         CoreCommand::Deps(a) => (db_arg(&a.db), "deps", a.repo.clone()),
         CoreCommand::Grep(a) => (db_arg(&a.db), "grep", a.pattern.clone()),
         CoreCommand::Map(a) => (db_arg(&a.db), "map", String::new()),
@@ -97,7 +101,6 @@ fn cli_metric_meta(command: &CoreCommand) -> Option<(String, &'static str, Strin
             "path",
             format!("{} -> {}", a.from_pattern, a.to_pattern),
         ),
-        CoreCommand::Blast(a) => (db_arg(&a.db), "blast", a.base.clone().unwrap_or_default()),
         CoreCommand::Context(a) => (default_db(), "context", a.file_path.clone()),
         CoreCommand::Story(a) => (
             db_arg(&a.db),

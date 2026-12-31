@@ -141,7 +141,7 @@ print_next_steps() {
   printf '    3. cairn embed                     # optional: search docs, knowledge, memories by meaning\n\n'
   printf '  Verify:\n'
   printf '    cairn --version\n'
-  printf '    cairn stats                        # (after cairn init)\n\n'
+  printf '    cairn status --details             # (after cairn init)\n\n'
   printf '  Upgrade:\n'
   printf '    cairn upgrade                      # auto-detects this install\n\n'
   printf '  Uninstall:\n'

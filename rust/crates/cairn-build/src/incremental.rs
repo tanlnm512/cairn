@@ -35,7 +35,7 @@ pub struct ReindexResult {
     pub links: LinkCounts,
 }
 
-/// Summary of one `incremental_update` pass.
+/// Summary of one `incremental_update_repos` pass.
 #[derive(Debug, Clone, Default)]
 pub struct UpdateSummary {
     pub repos_scanned: usize,
@@ -949,24 +949,6 @@ fn stored_repo_ids_all(conn: &Connection) -> Vec<String> {
     stmt.query_map([], |r| r.get(0))
         .map(|rows| rows.flatten().collect())
         .unwrap_or_default()
-}
-
-/// Reindex the changed files of every discovered repository, or of `repo` only;
-/// the entry the CLI update command drives.
-pub fn incremental_update(
-    workspace: &str,
-    db_path: &str,
-    repo: Option<&str>,
-    diff_ref: Option<&str>,
-) -> Result<UpdateSummary, String> {
-    let repos: Vec<String> = match repo {
-        Some(repo) => vec![repo.to_string()],
-        None => scanner::discover_repo_records(workspace)?
-            .into_iter()
-            .map(|r| r.repo_id)
-            .collect(),
-    };
-    incremental_update_repos(workspace, db_path, &repos, diff_ref)
 }
 
 /// Reindex the changed files of exactly `repos` under the store's build lock.

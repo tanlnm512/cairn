@@ -140,7 +140,7 @@ fn confirm_answer_maps_lines_and_eof() {
 }
 
 /// SCIP imports write resolution='external' rows: the report's per-language
-/// totals must count them or they contradict `cairn stats`.
+/// totals must count them or they contradict `cairn status --details`.
 #[test]
 fn report_resolution_counts_external_edges() {
     let dir = temp_dir("report-external");
@@ -177,6 +177,7 @@ fn sync_rebuilds_a_built_closure_after_reindex() {
     use cairn_build::builder::build_graph;
     use rusqlite::Connection;
 
+    let _env = crate::test_env::EnvScope::new("sync-closure");
     let root = temp_dir("sync-closure");
     let repo = root.join("gitrepo");
     std::fs::create_dir_all(&repo).expect("repo dir");
@@ -221,8 +222,13 @@ fn sync_rebuilds_a_built_closure_after_reindex() {
     .expect("edit");
 
     let code = run_sync(SyncArgs {
+        repo: None,
+        file_path: None,
+        diff_ref: None,
         workspace: Some(repo.to_string_lossy().into_owned()),
         db: Some(db.clone()),
+        knowledge: None,
+        no_decay: true,
     });
     assert_eq!(code, ExitCode::SUCCESS);
 

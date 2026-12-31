@@ -257,7 +257,7 @@ fn caller_precision(conn: &Connection, args: &Value) -> Result<nav::Precision, T
     }
     if !cairn_query::graph::strict_ready(conn) {
         return Err(ToolFailure(
-            "strict needs a graph that records how each exact edge was resolved; run `cairn build` first"
+            "strict needs a graph that records how each exact edge was resolved; run `cairn index` first"
                 .into(),
         ));
     }
@@ -1172,7 +1172,7 @@ fn tribal_memory_refs(response: &SearchResponse) -> Vec<(String, String)> {
 }
 
 const DOCUMENT_IMPORT_HINT: &str = "No document pages are imported in this workspace. \
-Documents are imported from the terminal: cairn wiki import PATH";
+Documents are imported from the terminal: cairn knowledge import PATH";
 
 const AS_WRITTEN_LINE: &str = "Imported as written (--no-redact): private blocks and \
 credential-shaped strings are not redacted.";
@@ -1340,7 +1340,7 @@ mod tests {
             Err(err) => err,
         };
         assert!(err.contains("not initialized"), "{err}");
-        assert!(err.contains("cairn build"), "{err}");
+        assert!(err.contains("cairn index"), "{err}");
         assert!(
             !dir.join("t.kg").exists(),
             "a tool call must not materialize an empty store that blocks the next boot"

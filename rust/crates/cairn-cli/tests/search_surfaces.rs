@@ -75,7 +75,7 @@ impl Ws {
 
     fn build(&self) {
         let root = self.root.to_str().expect("utf8 root");
-        self.ok(HASH, &["build", "--workspace", root, "--db", &self.db]);
+        self.ok(HASH, &["index", "--workspace", root, "--db", &self.db]);
     }
 
     /// Build, run `cairn embed`, import `ws/docs` and embed memories through `env`.
@@ -87,7 +87,7 @@ impl Ws {
         self.ok(
             env,
             &[
-                "wiki",
+                "knowledge",
                 "import",
                 docs,
                 "--db",

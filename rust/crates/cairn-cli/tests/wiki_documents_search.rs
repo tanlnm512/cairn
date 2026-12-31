@@ -34,7 +34,7 @@ fn search_lists_document_passages_and_no_generated_page() {
         .as_bytes(),
     );
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let answer = fx.search_docs(&[], "permeate", &[]);
     assert!(
@@ -89,7 +89,7 @@ fn search_honours_the_limit_and_defaults_to_twenty() {
     }
     fx.write("repeat.md", note.as_bytes());
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
@@ -135,7 +135,7 @@ fn search_applies_the_threshold_and_defaults_to_zero_point_three() {
         ("CAIRN_DB", fx.db.clone()),
         ("CAIRN_KNOWLEDGE", fx.knowledge.clone()),
     ]);
-    let import_args = ["wiki", "import", &note];
+    let import_args = ["knowledge", "import", &note];
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     assert!(
@@ -192,7 +192,7 @@ fn search_finds_a_passage_by_meaning_with_no_shared_word() {
         ("CAIRN_DB", fx.db.clone()),
         ("CAIRN_KNOWLEDGE", fx.knowledge.clone()),
     ]);
-    let import_args = ["wiki", "import", &note];
+    let import_args = ["knowledge", "import", &note];
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     let env = borrowed(&env);
@@ -253,7 +253,7 @@ fn search_fuses_meaning_and_keyword_rankings() {
         ("CAIRN_DB", fx.db.clone()),
         ("CAIRN_KNOWLEDGE", fx.knowledge.clone()),
     ]);
-    let import_args = ["wiki", "import", &note];
+    let import_args = ["knowledge", "import", &note];
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     let answer = fx.search_docs(&borrowed(&env), "alpha beta", &[]);
@@ -285,7 +285,7 @@ fn search_breaks_ties_by_page_id_and_passage_order() {
     fx.write("bb.md", b"# BB\n\n## Shared\n\nshared word here\n");
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let mut first: Option<String> = None;
     for _ in 0..3 {
@@ -313,9 +313,9 @@ fn search_never_names_a_page_that_no_longer_exists() {
     fx.write("a.md", b"# A\n\n## One\n\nrareword in a\n");
     fx.write("b.md", b"# B\n\n## One\n\nrareword in b\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
-    let run = fx.wiki(&[], &["wiki", "remove", "wiki/documents/a"]);
+    let run = fx.wiki(&[], &["knowledge", "remove", "wiki/documents/a"]);
     assert!(run.ok(), "{}", run.report());
     let answer = fx.search_docs(&[], "rareword", &[]);
     assert_eq!(
@@ -353,7 +353,7 @@ fn search_says_when_passages_await_embedding() {
     );
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let answer = fx.search_docs(&[], "awaitword", &[]);
     assert_eq!(
@@ -374,7 +374,7 @@ fn search_says_when_the_backend_is_unavailable() {
     let fx = DocFixture::new("docsearch-no-backend");
     fx.write("note.md", b"# Note\n\n## Part\n\nunavailword body\n");
     let docs = fx.docs.to_str().expect("docs");
-    let run = fx.wiki(&[], &["wiki", "import", docs]);
+    let run = fx.wiki(&[], &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let answer = fx.search_docs(&no_backend_env(), "unavailword", &[]);
     assert_eq!(
@@ -406,7 +406,7 @@ fn search_results_carry_no_as_written_mark_or_redaction_count() {
     let run = fx.wiki(
         &[],
         &[
-            "wiki",
+            "knowledge",
             "import",
             secret.to_str().expect("secret"),
             "--no-redact",
@@ -417,7 +417,10 @@ fn search_results_carry_no_as_written_mark_or_redaction_count() {
         "masked.md",
         b"# Masked\n\ntoken = \"valueredacted0123456789\"\n\nplain commonword there\n",
     );
-    let run = fx.wiki(&[], &["wiki", "import", masked.to_str().expect("masked")]);
+    let run = fx.wiki(
+        &[],
+        &["knowledge", "import", masked.to_str().expect("masked")],
+    );
     assert!(run.ok(), "{}", run.report());
     assert!(run.stdout.contains("redacted"), "{}", run.stdout);
     let answer = fx.search_docs(&[], "commonword", &[]);
@@ -448,7 +451,7 @@ fn search_finds_a_passage_by_a_two_letter_word_and_accented_words() {
     fx.write("notes.md", note.as_bytes());
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     for (query, place) in [
         ("AI", "Notes \u{203a} Machine"),
@@ -486,7 +489,7 @@ fn search_ranks_keyword_matches_by_query_words_in_heading_or_text() {
     );
     let docs = fx.docs.to_str().expect("docs");
     let no_backend = no_backend_env();
-    let run = fx.wiki(&no_backend, &["wiki", "import", docs]);
+    let run = fx.wiki(&no_backend, &["knowledge", "import", docs]);
     assert!(run.ok(), "{}", run.report());
     let answer = fx.search_docs(&[], "alpha beta", &[]);
     assert_eq!(

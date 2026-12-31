@@ -82,9 +82,9 @@ drifted ones (`--no-refresh` or `CAIRN_NO_REFRESH=1` skips it); when they
 cannot, they print a `Stale graph:` line naming the files.
 
 The `post_edit` hook re-indexes each file the agent edits. Changes that
-arrive another way (a pull, a branch switch, codegen) need `cairn update`;
+arrive another way (a pull, a branch switch, codegen) need `cairn sync`;
 the daemon sees the result without a restart. There is **no MCP tool for
-index status**: `cairn stats` from the CLI.
+index status**: `cairn status --details` from the CLI.
 
 ## Rule 5 — Inheritance edges are limited by tree-sitter parsing; don't retry
 
@@ -169,8 +169,8 @@ explicitly that no repo depends on it.
 ## Rule 10 — Mutations via CLI, reads via MCP
 
 Graph mutations and dangerous bulk operations are **CLI-only by design**:
-- `cairn update` / `cairn build` — refresh graph
-- `cairn stats` — index status
+- `cairn sync` / `cairn index` — refresh graph
+- `cairn status --details` — index status
 - `cairn memory purge --dry-run` — bulk delete
 - `cairn knowledge remove <doc_id>` — delete a knowledge document
 MCP tools are read-only for L1 (graph) and narrowly scoped for L4/L5 writes

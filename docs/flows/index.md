@@ -14,10 +14,10 @@ cairn. Stable flow IDs (F1–F4 and F6–F9; F5 is retired) join code, tests, PR
 
 | ID | Flow | Entry surface |
 | --- | --- | --- |
-| F1 | Graph indexing / build pipeline | CLI `index` `census` `build` `update` `import-scip` `sync` |
+| F1 | Graph indexing / build pipeline | CLI `index` `census` `import-scip` `sync` |
 | F2 | Graph query & navigation | MCP nav/flow tools + CLI graph commands |
 | F3 | Search & embedding index | MCP `search` + CLI `search` `embed` |
-| F4 | Knowledge base | MCP `knowledge_*` `generate_flow` `wiki_read` + CLI `knowledge` `wiki` |
+| F4 | Knowledge base | MCP `knowledge_*` `generate_flow` `wiki_read` + CLI `knowledge` |
 | F6 | Memory lifecycle | MCP `record_memory` + `search` scope memory + CLI `memory *` |
 | F7 | Cross-repo analysis | MCP `cross_repo_deps` + CLI `deps` `tree` |
 | F8 | MCP daemon serving | CLI `serve` `connect` + HTTP `/mcp` `/healthz` |

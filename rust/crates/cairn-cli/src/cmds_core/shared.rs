@@ -131,7 +131,7 @@ fn open_read_aware(db: &str) -> Result<Connection, String> {
         rusqlite::Error::SqliteFailure(err, _)
             if err.code == rusqlite::ErrorCode::CannotOpen && !path.exists() =>
         {
-            format!("no graph DB at {db} — run `cairn build` first")
+            format!("no graph DB at {db} — run `cairn index` first")
         }
         e => format!("cannot open {db}: {e}"),
     })

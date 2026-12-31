@@ -1,4 +1,4 @@
-//! Knowledge-layer commands: knowledge (+workflow), memory, wiki.
+//! Knowledge-layer commands: knowledge (+workflow), memory, skill, term and the checks.
 
 mod args;
 mod docs;
@@ -16,7 +16,7 @@ mod workflow;
 
 pub(crate) use crate::store_paths::knowledge_default_for;
 pub use args::{
-    KnowledgeCommand, KnowledgeGroup, MemoryGroup, SkillGroup, TermGroup, WikiGroup, WorkflowGroup,
+    KnowledgeCommand, KnowledgeGroup, MemoryGroup, SkillGroup, TermGroup, WorkflowGroup,
 };
 pub(crate) use memory::{EMPTY_DIGEST, NO_DRAFTS};
 pub use run::run;

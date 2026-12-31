@@ -8,17 +8,13 @@
    "CAIRN_RERANK": "0"
   },
   "refreshed": {
-   "wiki --help": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:11:43.506829+00:00"
-   },
    "callers --help": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-29T17:11:22.091954+00:00"
    },
    "impact --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:11:32.588367+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "search resolve the store path": {
     "reference": "rust/target/release/cairn",
@@ -62,11 +58,11 @@
    },
    "--help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:11:18.518388+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "knowledge --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:11:36.310246+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "memory --help": {
     "reference": "rust/target/release/cairn",
@@ -86,11 +82,7 @@
    },
    "report --db <STORE_HOME>/missing.kg": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-25T17:02:16.818577+00:00"
-   },
-   "sync --workspace <WORKSPACE>": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-25T17:02:20.606208+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "embed --help": {
     "reference": "rust/target/release/cairn",
@@ -104,21 +96,17 @@
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-28T15:04:24.375668+00:00"
    },
-   "knowledge ingest --dir <STORE_HOME>/fed --ingest": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-28T15:04:43.774069+00:00"
-   },
    "status": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:10:57.151897+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "status --knowledge <STORE_HOME>/empty-knowledge": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:10:57.151897+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "status --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:10:57.151897+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "metrics --tasks": {
     "reference": "rust/target/release/cairn",
@@ -151,10 +139,6 @@
    "metrics --help": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-29T17:11:46.863091+00:00"
-   },
-   "blast --help": {
-    "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:11:50.285485+00:00"
    },
    "context --help": {
     "reference": "rust/target/release/cairn",
@@ -202,7 +186,7 @@
    },
    "review --pre-submit --help": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:12:26.990553+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "callers --fuzzy": {
     "reference": "rust/target/release/cairn",
@@ -222,7 +206,7 @@
    },
    "blast --fuzzy": {
     "reference": "rust/target/release/cairn",
-    "captured_at": "2026-12-29T17:12:43.326838+00:00"
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    },
    "search --all-stores": {
     "reference": "rust/target/release/cairn",
@@ -239,6 +223,86 @@
    "skill generate --polish": {
     "reference": "rust/target/release/cairn",
     "captured_at": "2026-12-29T17:12:56.688287+00:00"
+   },
+   "sync --help": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "sync --no-decay": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "impact --diff": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "impact --diff --format markdown": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "impact --diff --format mermaid": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "impact --diff --format json": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "impact --diff --base origin/main": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "sync --workspace <WORKSPACE> --no-decay": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "knowledge import --staged --dir <STORE_HOME>/fed": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "knowledge import --staged --dir <STORE_HOME>/fed --ingest": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "status --details": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "impact": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "build": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "stats": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "blast": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "wiki": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "wiki import": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "wiki show": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "wiki remove": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
+   },
+   "knowledge ingest": {
+    "reference": "rust/target/release/cairn",
+    "captured_at": "2026-12-30T10:02:40.964942+00:00"
    }
   }
  },
@@ -351,6 +415,12 @@
    "stderr": ""
   },
   {
+   "label": "impact",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn impact' needs a SYMBOL or --diff: 'cairn impact SYMBOL' shows what breaks if it changes, 'cairn impact --diff' what your git changes reach.\n"
+  },
+  {
    "label": "deps --json cairn",
    "exit": 1,
    "stdout": "{\n  \"dependencies\": [],\n  \"dependents\": [],\n  \"unknown_repos\": [\n    \"cairn\"\n  ]\n}\n",
@@ -407,7 +477,13 @@
   {
    "label": "status",
    "exit": 0,
-   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ndocuments      0 pages\n  raw             4 (avg 0.60)\n  drafts          3 (avg 0.45)\n  tribal        509 (avg 0.62)\n  archived       25 (avg 0.57)\n  pending         0 (avg 0.00)\n",
+   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\nfiles          100\nimports        1,052\nresolution     2,495 exact / 433 ambiguous / 9,563 unresolved (85% / 15% of resolved)\ndocuments      0 pages\n  raw             4 (avg 0.60)\n  drafts          3 (avg 0.45)\n  tribal        509 (avg 0.62)\n  archived       25 (avg 0.57)\n  pending         0 (avg 0.00)\n",
+   "stderr": ""
+  },
+  {
+   "label": "status --details",
+   "exit": 0,
+   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\nfiles          100\nimports        1,052\nresolution     2,495 exact / 433 ambiguous / 9,563 unresolved (85% / 15% of resolved)\ndocuments      0 pages\n  raw             4 (avg 0.60)\n  drafts          3 (avg 0.45)\n  tribal        509 (avg 0.62)\n  archived       25 (avg 0.57)\n  pending         0 (avg 0.00)\nedges          14,781 (4,561 resolved)\n     By repo      \n┏━━━━━━━━┳━━━━━━━┓\n┃ repo   ┃ count ┃\n┡━━━━━━━━╇━━━━━━━┩\n│ corpus │  2034 │\n└────────┴───────┘\n         By kind          \n┏━━━━━━━━━━━━━━━━┳━━━━━━━┓\n┃ kind           ┃ count ┃\n┡━━━━━━━━━━━━━━━━╇━━━━━━━┩\n│ function       │   996 │\n│ method         │   457 │\n│ variable       │   306 │\n│ module         │   105 │\n│ class          │    91 │\n│ constant       │    56 │\n│ implementation │    12 │\n│ enum           │     6 │\n│ property       │     3 │\n│ interface      │     2 │\n└────────────────┴───────┘\n",
    "stderr": ""
   },
   {
@@ -453,7 +529,7 @@
    "stderr": "Error: '--tasks' was removed; nothing replaces it.\n"
   },
   {
-   "label": "sync",
+   "label": "sync --no-decay",
    "exit": 0,
    "stdout": "✓ No changes detected. Graph is up to date.\n",
    "stderr": ""
@@ -567,31 +643,31 @@
    "stderr": ""
   },
   {
-   "label": "blast",
+   "label": "impact --diff",
    "exit": 0,
    "stdout": "Blast radius\nBasis: worktree (HEAD)\n\nArea: corpus\nChanged symbols:\n  _omp_mcp_path (src/cairn/agent_install/clients/omp.py:10-14)\n  _omp_agents_dir (src/cairn/agent_install/clients/omp.py:17-21)\n  install_omp (src/cairn/agent_install/clients/omp.py:24-39)\n  uninstall (src/cairn/agent_install/clients/omp.py:42-50)\nDependents:\n  install_omp (depth 0) src/cairn/agent_install/clients/omp.py [exact]\n  uninstall (depth 0) src/cairn/agent_install/clients/omp.py [exact]\n\nStale graph: 3 file(s) not refreshed: <WORKSPACE>/.github/scripts/bench_compare.py, <WORKSPACE>/.github/scripts/bench_compare_renamed.py, <WORKSPACE>/src/cairn/agent_install/clients/omp.py\n\n",
    "stderr": ""
   },
   {
-   "label": "blast --format markdown",
+   "label": "impact --diff --format markdown",
    "exit": 0,
    "stdout": "# Blast radius\n\n## Area: corpus\n\n### Changed symbols\n- `_omp_mcp_path` (`src/cairn/agent_install/clients/omp.py`)\n- `_omp_agents_dir` (`src/cairn/agent_install/clients/omp.py`)\n- `install_omp` (`src/cairn/agent_install/clients/omp.py`)\n- `uninstall` (`src/cairn/agent_install/clients/omp.py`)\n\n### Dependents\n- `install_omp` — depth 0 (`src/cairn/agent_install/clients/omp.py`, exact)\n- `uninstall` — depth 0 (`src/cairn/agent_install/clients/omp.py`, exact)\n\n\n_Stale graph: 3 file(s) not refreshed: <WORKSPACE>/.github/scripts/bench_compare.py, <WORKSPACE>/.github/scripts/bench_compare_renamed.py, <WORKSPACE>/src/cairn/agent_install/clients/omp.py_\n\n",
    "stderr": ""
   },
   {
-   "label": "blast --format mermaid",
+   "label": "impact --diff --format mermaid",
    "exit": 0,
    "stdout": "flowchart TD\n    %% Stale graph: 3 file(s) not refreshed: <WORKSPACE>/.github/scripts/bench_compare.py, <WORKSPACE>/.github/scripts/bench_compare_renamed.py, <WORKSPACE>/src/cairn/agent_install/clients/omp.py\n    _omp_mcp_path[\"_omp_mcp_path (src/cairn/agent_install/clients/omp.py)\"]\n    _omp_agents_dir[\"_omp_agents_dir (src/cairn/agent_install/clients/omp.py)\"]\n    install_omp[\"install_omp (src/cairn/agent_install/clients/omp.py)\"]\n    uninstall[\"uninstall (src/cairn/agent_install/clients/omp.py)\"]\n    install_omp_2[\"install_omp (src/cairn/agent_install/clients/omp.py)\"]\n    uninstall_2[\"uninstall (src/cairn/agent_install/clients/omp.py)\"]\n    _omp_agents_dir --> install_omp_2\n    _omp_mcp_path --> install_omp_2\n    _omp_agents_dir --> uninstall_2\n    _omp_mcp_path --> uninstall_2\n\n",
    "stderr": ""
   },
   {
-   "label": "blast --format json",
+   "label": "impact --diff --format json",
    "exit": 0,
    "stdout": "{\n  \"areas\": [\n    {\n      \"name\": \"corpus\",\n      \"radius\": [\n        {\n          \"depends_on\": [\n            \"_omp_agents_dir\",\n            \"_omp_mcp_path\"\n          ],\n          \"depends_on_ids\": [\n            \"4e2246210f654cbc98982f081ca5c9e9\",\n            \"acdee9fe6bd54876b093627e41fd2b6f\"\n          ],\n          \"depth\": 0,\n          \"file\": \"src/cairn/agent_install/clients/omp.py\",\n          \"repo\": \"corpus\",\n          \"resolution\": \"exact\",\n          \"symbol\": \"install_omp\",\n          \"symbol_id\": \"d6ec3d1e19d946dda1a90c99b24c12b3\"\n        },\n        {\n          \"depends_on\": [\n            \"_omp_agents_dir\",\n            \"_omp_mcp_path\"\n          ],\n          \"depends_on_ids\": [\n            \"4e2246210f654cbc98982f081ca5c9e9\",\n            \"acdee9fe6bd54876b093627e41fd2b6f\"\n          ],\n          \"depth\": 0,\n          \"file\": \"src/cairn/agent_install/clients/omp.py\",\n          \"repo\": \"corpus\",\n          \"resolution\": \"exact\",\n          \"symbol\": \"uninstall\",\n          \"symbol_id\": \"07acc0c7d94b4f02a31a140c6602bd89\"\n        }\n      ],\n      \"seeds\": [\n        {\n          \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n          \"hunks\": [\n            {\n              \"end\": 14,\n              \"start\": 10\n            }\n          ],\n          \"id\": \"4e2246210f654cbc98982f081ca5c9e9\",\n          \"kind\": \"function\",\n          \"line_end\": 14,\n          \"line_start\": 10,\n          \"name\": \"_omp_mcp_path\",\n          \"qualified_name\": \"_omp_mcp_path\",\n          \"repo\": \"corpus\"\n        },\n        {\n          \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n          \"hunks\": [\n            {\n              \"end\": 21,\n              \"start\": 17\n            }\n          ],\n          \"id\": \"acdee9fe6bd54876b093627e41fd2b6f\",\n          \"kind\": \"function\",\n          \"line_end\": 21,\n          \"line_start\": 17,\n          \"name\": \"_omp_agents_dir\",\n          \"qualified_name\": \"_omp_agents_dir\",\n          \"repo\": \"corpus\"\n        },\n        {\n          \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n          \"hunks\": [\n            {\n              \"end\": 39,\n              \"start\": 24\n            }\n          ],\n          \"id\": \"d6ec3d1e19d946dda1a90c99b24c12b3\",\n          \"kind\": \"function\",\n          \"line_end\": 39,\n          \"line_start\": 24,\n          \"name\": \"install_omp\",\n          \"qualified_name\": \"install_omp\",\n          \"repo\": \"corpus\"\n        },\n        {\n          \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n          \"hunks\": [\n            {\n              \"end\": 50,\n              \"start\": 42\n            }\n          ],\n          \"id\": \"07acc0c7d94b4f02a31a140c6602bd89\",\n          \"kind\": \"function\",\n          \"line_end\": 50,\n          \"line_start\": 42,\n          \"name\": \"uninstall\",\n          \"qualified_name\": \"uninstall\",\n          \"repo\": \"corpus\"\n        }\n      ]\n    }\n  ],\n  \"basis\": {\n    \"base\": \"HEAD\",\n    \"kind\": \"worktree\"\n  },\n  \"changed_files\": [\n    {\n      \"deleted\": false,\n      \"hunks\": [],\n      \"old_path\": \".github/scripts/bench_compare.py\",\n      \"path\": \".github/scripts/bench_compare_renamed.py\",\n      \"renamed\": true,\n      \"repo\": \"corpus\"\n    },\n    {\n      \"deleted\": true,\n      \"hunks\": [\n        {\n          \"count\": 0,\n          \"end\": 0,\n          \"header\": \"@@ -1,50 +0,0 @@\",\n          \"start\": 0\n        }\n      ],\n      \"old_path\": \"src/cairn/agent_install/clients/omp.py\",\n      \"path\": \"src/cairn/agent_install/clients/omp.py\",\n      \"renamed\": false,\n      \"repo\": \"corpus\"\n    }\n  ],\n  \"cycles\": {},\n  \"deleted_files\": [\n    \"corpus:src/cairn/agent_install/clients/omp.py\"\n  ],\n  \"radius\": [\n    {\n      \"depends_on\": [\n        \"_omp_agents_dir\",\n        \"_omp_mcp_path\"\n      ],\n      \"depends_on_ids\": [\n        \"4e2246210f654cbc98982f081ca5c9e9\",\n        \"acdee9fe6bd54876b093627e41fd2b6f\"\n      ],\n      \"depth\": 0,\n      \"file\": \"src/cairn/agent_install/clients/omp.py\",\n      \"repo\": \"corpus\",\n      \"resolution\": \"exact\",\n      \"symbol\": \"install_omp\",\n      \"symbol_id\": \"d6ec3d1e19d946dda1a90c99b24c12b3\"\n    },\n    {\n      \"depends_on\": [\n        \"_omp_agents_dir\",\n        \"_omp_mcp_path\"\n      ],\n      \"depends_on_ids\": [\n        \"4e2246210f654cbc98982f081ca5c9e9\",\n        \"acdee9fe6bd54876b093627e41fd2b6f\"\n      ],\n      \"depth\": 0,\n      \"file\": \"src/cairn/agent_install/clients/omp.py\",\n      \"repo\": \"corpus\",\n      \"resolution\": \"exact\",\n      \"symbol\": \"uninstall\",\n      \"symbol_id\": \"07acc0c7d94b4f02a31a140c6602bd89\"\n    }\n  ],\n  \"seeds\": [\n    {\n      \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n      \"hunks\": [\n        {\n          \"end\": 14,\n          \"start\": 10\n        }\n      ],\n      \"id\": \"4e2246210f654cbc98982f081ca5c9e9\",\n      \"kind\": \"function\",\n      \"line_end\": 14,\n      \"line_start\": 10,\n      \"name\": \"_omp_mcp_path\",\n      \"qualified_name\": \"_omp_mcp_path\",\n      \"repo\": \"corpus\"\n    },\n    {\n      \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n      \"hunks\": [\n        {\n          \"end\": 21,\n          \"start\": 17\n        }\n      ],\n      \"id\": \"acdee9fe6bd54876b093627e41fd2b6f\",\n      \"kind\": \"function\",\n      \"line_end\": 21,\n      \"line_start\": 17,\n      \"name\": \"_omp_agents_dir\",\n      \"qualified_name\": \"_omp_agents_dir\",\n      \"repo\": \"corpus\"\n    },\n    {\n      \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n      \"hunks\": [\n        {\n          \"end\": 39,\n          \"start\": 24\n        }\n      ],\n      \"id\": \"d6ec3d1e19d946dda1a90c99b24c12b3\",\n      \"kind\": \"function\",\n      \"line_end\": 39,\n      \"line_start\": 24,\n      \"name\": \"install_omp\",\n      \"qualified_name\": \"install_omp\",\n      \"repo\": \"corpus\"\n    },\n    {\n      \"file_path\": \"src/cairn/agent_install/clients/omp.py\",\n      \"hunks\": [\n        {\n          \"end\": 50,\n          \"start\": 42\n        }\n      ],\n      \"id\": \"07acc0c7d94b4f02a31a140c6602bd89\",\n      \"kind\": \"function\",\n      \"line_end\": 50,\n      \"line_start\": 42,\n      \"name\": \"uninstall\",\n      \"qualified_name\": \"uninstall\",\n      \"repo\": \"corpus\"\n    }\n  ],\n  \"stale_graph\": \"Stale graph: 3 file(s) not refreshed: <WORKSPACE>/.github/scripts/bench_compare.py, <WORKSPACE>/.github/scripts/bench_compare_renamed.py, <WORKSPACE>/src/cairn/agent_install/clients/omp.py\",\n  \"truncated\": false,\n  \"unindexed_files\": [\n    \"corpus:.github/scripts/bench_compare_renamed.py\"\n  ]\n}\n",
    "stderr": ""
   },
   {
-   "label": "blast --base origin/main",
+   "label": "impact --diff --base origin/main",
    "exit": 1,
    "stdout": "",
    "stderr": "Error: Unknown base ref 'origin/main'. Fetch the ref and full history (git fetch <remote> <ref>; in CI avoid shallow clones or use fetch-depth: 0).\n"
@@ -791,13 +867,13 @@
   {
    "label": "status --knowledge <STORE_HOME>/empty-knowledge",
    "exit": 0,
-   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\ndocuments      0 pages\n  raw             0 (avg 0.00)\n  drafts          0 (avg 0.00)\n  tribal          0 (avg 0.00)\n  archived        0 (avg 0.00)\n  pending         0 (avg 0.00)\n",
+   "stdout": "graph          1 repos · 2,034 symbols · 14,781 edges\nfiles          100\nimports        1,052\nresolution     2,495 exact / 433 ambiguous / 9,563 unresolved (85% / 15% of resolved)\ndocuments      0 pages\n  raw             0 (avg 0.00)\n  drafts          0 (avg 0.00)\n  tribal          0 (avg 0.00)\n  archived        0 (avg 0.00)\n  pending         0 (avg 0.00)\n",
    "stderr": ""
   },
   {
    "label": "report --db <STORE_HOME>/missing.kg",
    "exit": 0,
-   "stdout": "cairn report — redacted diagnostic bundle\n# Secrets scrubbed via memory.privacy.strip_private_data; absolute paths collapsed to [PATH]/<basename>. Safe to paste into a GitHub issue.\ngenerated: <ISO>\n\n## Versions\ncairn: <VERSION>\nplatform: <ENV>\nsqlite: <ENV>\ndb_schema_user_version: <ENV>\n\n## Doctor\nFAIL schema: cannot open database: store not found at [PATH]/missing.kg -- run `cairn init` + `cairn build` first\nWARN embeddings: database unavailable (see schema)\nWARN embed_server: database unavailable (see schema)\nWARN freshness: database unavailable (see schema)\nWARN parse_errors: database unavailable (see schema)\nWARN edge_signals: database unavailable (see schema)\nWARN concurrency: database unavailable (see schema)\nWARN tool_health: database unavailable (see schema)\nWARN memory_staleness: database unavailable (see schema)\nPASS config: workers=<unset> (default); read_only=<unset> (default); telemetry=off (env); embed_backend=hash (env); embed_base_url=<preset> (default); embed_server_model=bge-m3 (default); embed_timeout=30 (default); embed_server_batch=32 (default); embed_model_stamp=<derived> (default); api_key=<unset>\nPASS daemon: <DAEMON>\nWARN environment: store not found at [PATH]/missing.kg\n      hint: run `cairn init` + `cairn build` first\nPASS agent_files: no cairn agent files installed\n\n## Recent error events (0)\n  none\n\n## Recent tool errors (0)\n  none\n\n## Resolution\n  none\n\n## Config\nworkers: <unset> (default)\nread_only: <unset> (default)\nembed_backend: hash (env)\ntelemetry: off (env)\n",
+   "stdout": "cairn report — redacted diagnostic bundle\n# Secrets scrubbed via memory.privacy.strip_private_data; absolute paths collapsed to [PATH]/<basename>. Safe to paste into a GitHub issue.\ngenerated: <ISO>\n\n## Versions\ncairn: <VERSION>\nplatform: <ENV>\nsqlite: <ENV>\ndb_schema_user_version: <ENV>\n\n## Doctor\nFAIL schema: cannot open database: store not found at [PATH]/missing.kg -- run `cairn init` + `cairn index` first\nWARN embeddings: database unavailable (see schema)\nWARN embed_server: database unavailable (see schema)\nWARN freshness: database unavailable (see schema)\nWARN parse_errors: database unavailable (see schema)\nWARN edge_signals: database unavailable (see schema)\nWARN concurrency: database unavailable (see schema)\nWARN tool_health: database unavailable (see schema)\nWARN memory_staleness: database unavailable (see schema)\nPASS config: workers=<unset> (default); read_only=<unset> (default); telemetry=off (env); embed_backend=hash (env); embed_base_url=<preset> (default); embed_server_model=bge-m3 (default); embed_timeout=30 (default); embed_server_batch=32 (default); embed_model_stamp=<derived> (default); api_key=<unset>\nPASS daemon: <DAEMON>\nWARN environment: store not found at [PATH]/missing.kg\n      hint: run `cairn init` + `cairn index` first\nPASS agent_files: no cairn agent files installed\n\n## Recent error events (0)\n  none\n\n## Recent tool errors (0)\n  none\n\n## Resolution\n  none\n\n## Config\nworkers: <unset> (default)\nread_only: <unset> (default)\nembed_backend: hash (env)\ntelemetry: off (env)\n",
    "stderr": ""
   },
   {
@@ -807,19 +883,19 @@
    "stderr": ""
   },
   {
-   "label": "sync --workspace <WORKSPACE>",
+   "label": "sync --workspace <WORKSPACE> --no-decay",
    "exit": 0,
    "stdout": "\nSyncing 1 files  [░░░░░░░░░░░░░░░░░░░░] 0/1 files  0% <S>\nSyncing 1 files  [████████████████████] 1/1 files  100% <S>\n✓ Synced: 1 reindexed, 0 deleted\n",
    "stderr": ""
   },
   {
-   "label": "knowledge ingest --dir <STORE_HOME>/fed",
+   "label": "knowledge import --staged --dir <STORE_HOME>/fed",
    "exit": 0,
    "stdout": "Staged 2 document(s), skipped 1.\n  staged: workspace/001-auth-design.md -> knowledge/spec/workspace-001-auth-design-md-auth-token-design\n    superseded-by: knowledge/decision/workspace-002-auth-design-md-auth-token-rotation (extracted)\n  staged: workspace/002-auth-design.md -> knowledge/decision/workspace-002-auth-design-md-auth-token-rotation\n    supersedes: knowledge/spec/workspace-001-auth-design-md-auth-token-design (extracted)\n  skipped: workspace/003-note.md (status: draft)\nOutbox: <WORKSPACE>/.cairn/ingest-outbox\n",
    "stderr": ""
   },
   {
-   "label": "knowledge ingest --dir <STORE_HOME>/fed --ingest",
+   "label": "knowledge import --staged --dir <STORE_HOME>/fed --ingest",
    "exit": 0,
    "stdout": "Wrote 2 document(s) to the store, embedded 5.\n  index_edges: 63\n  index_doc_refs: 55\n  verified_refs: 0\n  doc_link_tasks: 0\n  store_count: 5\n  expected_count: 5\n  count_ok: True\n  smoke_search_hit: True\n  validate_ok: True\n  validate_errors: 0\n  validate_message: \nStaged 2 document(s), skipped 1.\n  staged: workspace/001-auth-design.md -> knowledge/spec/workspace-001-auth-design-md-auth-token-design\n    superseded-by: knowledge/decision/workspace-002-auth-design-md-auth-token-rotation (extracted)\n  staged: workspace/002-auth-design.md -> knowledge/decision/workspace-002-auth-design-md-auth-token-rotation\n    supersedes: knowledge/spec/workspace-001-auth-design-md-auth-token-design (extracted)\n  skipped: workspace/003-note.md (status: draft)\nOutbox: <WORKSPACE>/.cairn/ingest-outbox\n",
    "stderr": ""
@@ -833,7 +909,7 @@
   {
    "label": "--help",
    "exit": 0,
-   "stdout": "cairn: local codebase intelligence system.\n\nUsage: cairn [OPTIONS] <COMMAND>\n\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n  -V, --version       Print version\n\nGraph store\n  init              Register this workspace with cairn's central store\n  index             Index the workspace step by step, ending with route and link counts\n  census            Preview what an index would cover and suggest excludes; creates no index\n  build             Build (or rebuild) the code graph\n  update            Incremental graph update from git diff (or a single changed file)\n  sync              Manually re-index size/mtime-drifted files\n  import-scip       Import a SCIP index into an already-built graph as an edges-only overlay\n  checkpoint        Checkpoint the graph DB's WAL into the main file (TRUNCATE)\n  embed             Embed documents, knowledge and memories for semantic search\n\nQuery the graph\n  def               Find where a SYMBOL is defined\n  callers           Find callers of SYMBOL; precise by default\n  callees           Find what a SYMBOL calls\n  search            Search code, documents and memories as one ranked list\n  grep              Search indexed files and group matches by enclosing symbol\n  path              Print shortest structural paths between two symbols\n  impact            Recursive impact analysis: what breaks if SYMBOL changes\n  blast             Show reverse dependents for symbols touched by a git diff\n  deps              Cross-repo dependencies for REPO\n  map               Show directory clusters, hubs, and workspace hotspots\n  tree              Directory/package structure of REPO with symbol counts\n  stats             Show graph statistics\n\nUnderstand & review\n  context           Load linked knowledge and memory for a file\n  story             Map a user story to its flow: entry candidates, numbered steps, diagram,\n                    criteria gaps\n  rationale         Print rationale comments (NOTE/WHY/HACK), ordered by file and line\n  viz               Generate visual diagrams from the graph\n\nKnowledge & memory\n  knowledge         Business knowledge document ingestion and search\n  memory            Agent memory: decisions, patterns, mistakes, workarounds\n  wiki              Imported documents\n  skill             Generated codebase skills\n  term              Business terms: words people say, read as the words the code uses in stories\n  validate          Check OKF conformance of the .knowledge/ bundle\n  validate-paths    Check all concepts for stale file/symbol references\n  verify            Run the deterministic critic on one knowledge document\n\nSystem\n  config            Show resolved store paths for this workspace (or all registered ones)\n  doctor            Run system health checks; exits 0 on PASS/WARN-only\n  status            System status and health across all layers\n  metrics           Report tool metrics by default;\n                    --builds/--quality/--contention/--tokens/--unused render telemetry sections\n                    (combinable)\n  report            Print a redacted diagnostic bundle (versions, doctor checks, recent errors,\n                    config); never uploads\n  connect           Start or reuse the shared HTTP daemon and print its URL\n  dashboard         Start the loopback-only web dashboard\n  serve             Start the HTTP MCP server daemon in the foreground, or manage the shared daemon\n  hooks             Hook management: git hooks, and the agent hook entrypoints\n  install-agents    Wire cairn into AI coding clients\n  uninstall-agents  Remove cairn entries from AI client configs\n  uninstall         Uninstall cairn: agent wiring, hooks, graph store; the binary step reports its\n                    removal\n  upgrade           Detect how this binary was installed and upgrade it to the latest release\n  version           Print the installed cairn version\n\nRun 'cairn <command> --help' for more information on a command.\n",
+   "stdout": "cairn: local codebase intelligence system.\n\nUsage: cairn [OPTIONS] <COMMAND>\n\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n  -V, --version       Print version\n\nGraph store\n  init              Register this workspace with cairn's central store\n  index             Index the workspace step by step, ending with route and link counts\n  census            Preview what an index would cover and suggest excludes; creates no index\n  sync              Re-index changed files\n  import-scip       Import a SCIP index into an already-built graph as an edges-only overlay\n  checkpoint        Checkpoint the graph DB's WAL into the main file (TRUNCATE)\n  embed             Embed documents, knowledge and memories for semantic search\n\nQuery the graph\n  def               Find where a SYMBOL is defined\n  callers           Find callers of SYMBOL; precise by default\n  callees           Find what a SYMBOL calls\n  search            Search code, documents and memories as one ranked list\n  grep              Search indexed files and group matches by enclosing symbol\n  path              Print shortest structural paths between two symbols\n  impact            What breaks if SYMBOL changes, or what your git changes reach (--diff)\n  deps              Cross-repo dependencies for REPO\n  map               Show directory clusters, hubs, and workspace hotspots\n  tree              Directory/package structure of REPO with symbol counts\n\nUnderstand & review\n  context           Load linked knowledge and memory for a file\n  story             Map a user story to its flow: entry candidates, numbered steps, diagram,\n                    criteria gaps\n  rationale         Print rationale comments (NOTE/WHY/HACK), ordered by file and line\n  viz               Generate visual diagrams from the graph\n\nKnowledge & memory\n  knowledge         Business knowledge document ingestion and search\n  memory            Agent memory: decisions, patterns, mistakes, workarounds\n  skill             Generated codebase skills\n  term              Business terms: words people say, read as the words the code uses in stories\n  validate          Check OKF conformance of the .knowledge/ bundle\n  validate-paths    Check all concepts for stale file/symbol references\n  verify            Run the deterministic critic on one knowledge document\n\nSystem\n  config            Show resolved store paths for this workspace (or all registered ones)\n  doctor            Run system health checks; exits 0 on PASS/WARN-only\n  status            System status and health across all layers\n  metrics           Report tool metrics by default;\n                    --builds/--quality/--contention/--tokens/--unused render telemetry sections\n                    (combinable)\n  report            Print a redacted diagnostic bundle (versions, doctor checks, recent errors,\n                    config); never uploads\n  connect           Start or reuse the shared HTTP daemon and print its URL\n  dashboard         Start the loopback-only web dashboard\n  serve             Start the HTTP MCP server daemon in the foreground, or manage the shared daemon\n  hooks             Hook management: git hooks, and the agent hook entrypoints\n  install-agents    Wire cairn into AI coding clients\n  uninstall-agents  Remove cairn entries from AI client configs\n  uninstall         Uninstall cairn: agent wiring, hooks, graph store; the binary step reports its\n                    removal\n  upgrade           Detect how this binary was installed and upgrade it to the latest release\n  version           Print the installed cairn version\n\nRun 'cairn <command> --help' for more information on a command.\n",
    "stderr": ""
   },
   {
@@ -869,7 +945,7 @@
   {
    "label": "impact --help",
    "exit": 0,
-   "stdout": "Recursive impact analysis: what breaks if SYMBOL changes\n\nUsage: cairn impact [OPTIONS] <SYMBOL>\n\nArguments:\n  <SYMBOL>  Symbol name to analyze\n\nOptions:\n      --color <WHEN>   Color output mode: auto, always, or never (always/never override env\n                       detection) [default: auto] [possible values: auto, always, never]\n      --depth <DEPTH>  Max traversal depth (1-100) [default: 10]\n      --db <DB>        SQLite DB path\n      --json           Emit JSON\n      --refresh        Reindex drifted files before answering\n      --no-refresh     Answer from the current graph without reindexing\n      --strict         Leave out edges pinned on name uniqueness alone\n      --include-tests  List test symbols among the impacted (hidden by default)\n  -h, --help           Print help\n",
+   "stdout": "What breaks if SYMBOL changes, or what your git changes reach (--diff)\n\nUsage: cairn impact [OPTIONS] [SYMBOL]\n\nArguments:\n  [SYMBOL]  Symbol name to analyze\n\nOptions:\n      --color <WHEN>            Color output mode: auto, always, or never (always/never override env\n                                detection) [default: auto] [possible values: auto, always, never]\n      --diff                    Show what your git changes reach, instead of a symbol's dependents\n      --base <BASE>             With --diff, compare against this ref's merge base\n      --format <OUTPUT_FORMAT>  With --diff, the output format [default: text] [possible values: \n                                text, markdown, mermaid, json]\n      --output <OUTPUT>         With --diff, write to a file instead of stdout\n      --depth <DEPTH>           Max traversal depth (1-100) [default: 10]\n      --db <DB>                 SQLite DB path\n      --json                    Emit JSON\n      --refresh                 Reindex drifted files before answering\n      --no-refresh              Answer from the current graph without reindexing\n      --strict                  Leave out edges pinned on name uniqueness alone\n      --include-tests           List test symbols among the impacted (hidden by default)\n  -h, --help                    Print help\n",
    "stderr": ""
   },
   {
@@ -887,7 +963,7 @@
   {
    "label": "knowledge --help",
    "exit": 0,
-   "stdout": "Business knowledge document ingestion and search\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nCommands:\n  add       Store a document as knowledge\n  import    Import documents: markdown, PDF and DOCX\n  ingest    Ingest sources into the knowledge bundle\n  rebuild   Rebuild the knowledge index tables\n  islands   List isolated doc components\n  related   List what an entry is linked to: entries and code\n  suggest   List likely unlinked entries for an agent, or store its suggestions\n  review    List suggested links, or accept and drop them\n  chain     Print the doc's upstream/downstream chain\n  list      List knowledge documents\n  embed     Embed knowledge docs into the per-model vector tables\n  impact    Rank docs by graph impact for a query\n  remove    Remove a knowledge document\n  status    Update a document's lifecycle status\n  export    Export the knowledge bundle as a directory copy or tarball\n  workflow  Workflow documents: ordered, editable procedural knowledge\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
+   "stdout": "Business knowledge document ingestion and search\n\nUsage: cairn knowledge [OPTIONS] <COMMAND>\n\nCommands:\n  add       Store a document as knowledge\n  import    Import documents: markdown, PDF and DOCX\n  rebuild   Rebuild the knowledge index tables\n  islands   List isolated doc components\n  related   List what an entry is linked to: entries and code\n  suggest   List likely unlinked entries for an agent, or store its suggestions\n  review    List suggested links, or accept and drop them\n  chain     Print the doc's upstream/downstream chain\n  list      List knowledge documents and imported pages\n  show      Show a knowledge document or an imported page\n  embed     Embed knowledge docs into the per-model vector tables\n  impact    Rank docs by graph impact for a query\n  remove    Remove a knowledge document or an imported page\n  status    Update a document's lifecycle status\n  export    Export the knowledge bundle as a directory copy or tarball\n  workflow  Workflow documents: ordered, editable procedural knowledge\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
    "stderr": ""
   },
   {
@@ -897,15 +973,9 @@
    "stderr": ""
   },
   {
-   "label": "wiki --help",
-   "exit": 0,
-   "stdout": "Imported documents\n\nUsage: cairn wiki [OPTIONS] <COMMAND>\n\nCommands:\n  import  Import documents as wiki pages: markdown, PDF and DOCX\n  show    Print an imported document page\n  remove  Remove an imported document page with its passages\n  help    Print this message or the help of the given subcommand(s)\n\nOptions:\n      --color <WHEN>  Color output mode: auto, always, or never (always/never override env\n                      detection) [default: auto] [possible values: auto, always, never]\n  -h, --help          Print help\n",
-   "stderr": ""
-  },
-  {
    "label": "status --help",
    "exit": 0,
-   "stdout": "System status and health across all layers\n\nUsage: cairn status [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge directory path\n  -h, --help                   Print help\n",
+   "stdout": "System status and health across all layers\n\nUsage: cairn status [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge directory path\n      --details                Add the edge figures and the per-repository, per-kind and skip tables\n  -h, --help                   Print help\n",
    "stderr": ""
   },
   {
@@ -923,7 +993,7 @@
   {
    "label": "sync --help",
    "exit": 0,
-   "stdout": "Manually re-index size/mtime-drifted files\n\nUsage: cairn sync [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --workspace <WORKSPACE>  \n      --db <DB>                SQLite DB path\n  -h, --help                   Print help\n",
+   "stdout": "Re-index changed files\n\nUsage: cairn sync [OPTIONS]\n\nOptions:\n      --color <WHEN>           Color output mode: auto, always, or never (always/never override env\n                               detection) [default: auto] [possible values: auto, always, never]\n      --repo <REPO>            Specific repo to sync\n      --file <FILE_PATH>       Specific file changed (for PostToolUse hooks); excludes --diff-ref,\n                               --no-decay and --knowledge\n      --diff-ref <DIFF_REF>    Git ref range A..B or A...B to scope changed-file detection to\n      --workspace <WORKSPACE>  Workspace root\n      --db <DB>                SQLite DB path\n      --knowledge <KNOWLEDGE>  Knowledge bundle path (for memory decay, flow skills and entry links)\n      --no-decay               Skip the memory decay pass that follows the sync\n  -h, --help                   Print help\n\nExamples:\n  cairn sync\n  cairn sync --repo cairn --diff-ref HEAD~1..HEAD\n",
    "stderr": ""
   },
   {
@@ -948,12 +1018,6 @@
    "label": "viz --help",
    "exit": 0,
    "stdout": "Generate visual diagrams from the graph\n\nUsage: cairn viz [OPTIONS]\n\nOptions:\n      --color <WHEN>          Color output mode: auto, always, or never (always/never override env\n                              detection) [default: auto] [possible values: auto, always, never]\n      --format <FORMAT>       Output format [default: mermaid] [possible values: mermaid, dot, json]\n      --scope <SCOPE>         Graph scope [default: symbol] [possible values: symbol, module, impact\n                              , repo, deps]\n      --symbol <SYMBOL>       Symbol name (scope=symbol/impact)\n      --module <MODULE>       Module path (scope=module)\n      --repo <REPO>           Repo name (scope=repo)\n      --depth <DEPTH>         Traversal depth (scope=impact, 1-100) [default: 3]\n      --output <OUTPUT>       Write to file instead of stdout\n      --embed                 Wrap in OKF markdown block (Mermaid only, not with --export)\n      --export <EXPORT_PATH>  Write one self-contained HTML file (overrides --format; not valid with\n                              --output or --embed)\n      --db <DB>               SQLite DB path\n      --refresh               Reindex drifted files before reading\n      --no-refresh            Answer from the current graph without reindexing\n  -h, --help                  Print help\n",
-   "stderr": ""
-  },
-  {
-   "label": "blast --help",
-   "exit": 0,
-   "stdout": "Show reverse dependents for symbols touched by a git diff\n\nUsage: cairn blast [OPTIONS]\n\nOptions:\n      --color <WHEN>            Color output mode: auto, always, or never (always/never override env\n                                detection) [default: auto] [possible values: auto, always, never]\n      --db <DB>                 SQLite DB path\n      --base <BASE>             Compare against this ref's merge base\n      --format <OUTPUT_FORMAT>  Output format [default: text] [possible values: text, markdown, \n                                mermaid, json]\n      --refresh                 Reindex drifted files before diffing\n      --no-refresh              Answer from the current graph without reindexing\n      --output <OUTPUT>         Write to file instead of stdout\n  -h, --help                    Print help\n",
    "stderr": ""
   },
   {
@@ -1056,7 +1120,7 @@
    "label": "review --pre-submit --help",
    "exit": 2,
    "stdout": "",
-   "stderr": "Error: 'cairn review' was removed; use 'cairn blast --base REF', and 'cairn memory record' for what a review taught.\n"
+   "stderr": "Error: 'cairn review' was removed; use 'cairn impact --diff --base REF', and 'cairn memory record' for what a review taught.\n"
   },
   {
    "label": "callers --fuzzy",
@@ -1086,7 +1150,7 @@
    "label": "blast --fuzzy",
    "exit": 2,
    "stdout": "",
-   "stderr": "Error: '--fuzzy' was removed; nothing replaces it.\n"
+   "stderr": "Error: 'cairn blast' was removed; use 'cairn impact --diff'.\n"
   },
   {
    "label": "search --all-stores",
@@ -1111,6 +1175,54 @@
    "exit": 2,
    "stdout": "",
    "stderr": "Error: '--polish' was removed; nothing replaces it.\n"
+  },
+  {
+   "label": "build",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn build' was removed; use 'cairn index'.\n"
+  },
+  {
+   "label": "stats",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn stats' was removed; use 'cairn status --details'.\n"
+  },
+  {
+   "label": "blast",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn blast' was removed; use 'cairn impact --diff'.\n"
+  },
+  {
+   "label": "wiki",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki' was removed; use 'cairn knowledge'.\n"
+  },
+  {
+   "label": "wiki import",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki import' was removed; use 'cairn knowledge import PATH'.\n"
+  },
+  {
+   "label": "wiki show",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki show' was removed; use 'cairn knowledge show ID'.\n"
+  },
+  {
+   "label": "wiki remove",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn wiki remove' was removed; use 'cairn knowledge remove ID'.\n"
+  },
+  {
+   "label": "knowledge ingest",
+   "exit": 2,
+   "stdout": "",
+   "stderr": "Error: 'cairn knowledge ingest' was removed; use 'cairn knowledge import --staged'.\n"
   }
  ]
 }
