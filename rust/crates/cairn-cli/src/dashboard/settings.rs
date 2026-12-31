@@ -160,7 +160,7 @@ pub fn set_config_values(values: &[(String, String)]) -> Result<(), String> {
         .ok_or_else(|| "no CAIRN_HOME or HOME to locate config.json".to_string())
         .and_then(|home| set_config_values_at(&home, values));
     if let Err(reason) = &result {
-        eprintln!("cairn: could not save config.json: {reason}");
+        crate::ui::error(&format!("could not save config.json: {reason}"));
     }
     result
 }

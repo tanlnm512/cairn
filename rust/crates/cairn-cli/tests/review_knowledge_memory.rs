@@ -198,7 +198,7 @@ fn validate_paths_mark_flags_stale_without_hiding_the_memory() {
         marked.stdout
     );
     assert!(
-        marked.stdout.contains("marked 1 stale concept(s)"),
+        marked.stdout.contains("marked 1 stale concept"),
         "{}",
         marked.stdout
     );
@@ -240,13 +240,13 @@ fn validate_paths_mark_holds_the_bundle_lock() {
     );
     assert_eq!(out.code, Some(1), "{}", out.report());
     assert!(
-        out.stdout
-            .contains("mark failed: Timed out after 5.0s waiting for the OKF bundle lock"),
+        out.stderr
+            .contains("error: not marked: Timed out after 5.0s waiting for the OKF bundle lock"),
         "{}",
-        out.stdout
+        out.stderr
     );
     assert!(
-        out.stdout.contains("marked 0 stale concept(s)"),
+        out.stdout.contains("marked 0 stale concepts"),
         "{}",
         out.stdout
     );
@@ -568,12 +568,12 @@ fn knowledge_import_reports_skips_and_failed_writes() {
     let out = run(&fx, &typed, &env);
     assert!(out.ok(), "{}", out.report());
     assert!(
-        out.stdout.contains("Imported 1 document(s)."),
+        out.stdout.contains("Imported 1 document."),
         "{}",
         out.stdout
     );
     assert!(
-        out.stderr.contains("Skipped 1 file(s):")
+        out.stderr.contains("warning: 1 skipped:")
             && out.stderr.contains("binary.md")
             && out.stderr.contains("not readable as text"),
         "{}",
@@ -584,12 +584,12 @@ fn knowledge_import_reports_skips_and_failed_writes() {
     let blocked = run(&fx, &typed, &env);
     assert_eq!(blocked.code, Some(1), "{}", blocked.report());
     assert!(
-        blocked.stdout.contains("Imported 0 document(s)."),
+        blocked.stdout.contains("Imported 0 documents."),
         "{}",
         blocked.stdout
     );
     assert!(
-        blocked.stderr.contains("Failed 1 file(s):")
+        blocked.stderr.contains("error: 1 failed:")
             && blocked.stderr.contains("good.md")
             && blocked.stderr.contains("OKF bundle lock"),
         "{}",
@@ -656,7 +656,7 @@ fn an_unopenable_store_reports_its_error() {
         assert_eq!(out.code, Some(1), "{}: {}", args.join(" "), out.report());
         assert!(
             out.stderr
-                .contains(&format!("Error: cannot open {}", foreign.display())),
+                .contains(&format!("error: cannot open {}", foreign.display())),
             "{}: {}",
             args.join(" "),
             out.stderr
@@ -768,7 +768,7 @@ fn a_bare_relative_db_name_resolves_against_the_working_directory() {
     assert!(
         synced
             .stdout
-            .contains("Sync preview for 1 workflow(s); nothing is written."),
+            .contains("Sync preview for 1 workflow; nothing is written."),
         "a bare store name is opened, not treated as a missing store: {}",
         synced.report()
     );
@@ -961,9 +961,7 @@ fn memory_embed_no_reap_keeps_rows_of_missing_files() {
     let reaped = run(&fx, &["memory", "embed", "--db", db], &[]);
     assert!(reaped.ok(), "{}", reaped.report());
     assert!(
-        reaped
-            .stdout
-            .contains("Reaped 1 orphaned embedding row(s)."),
+        reaped.stdout.contains("Reaped 1 orphaned embedding row."),
         "{}",
         reaped.stdout
     );
@@ -1079,7 +1077,8 @@ fn memory_purge_dry_run_ages_by_archival_like_the_purge() {
     let real = purge(false);
     assert!(real.ok(), "{}", real.report());
     assert!(
-        real.stdout.contains("Purged 1 archived memory(ies)"),
+        real.stdout
+            .contains("Purged 1 archived memory older than 30 days."),
         "{}",
         real.stdout
     );
@@ -1200,13 +1199,13 @@ fn memory_capture_records_only_candidates_meeting_the_output_spec() {
     assert!(out.ok(), "{}", out.report());
     assert!(
         out.stdout
-            .contains("Captured 1 draft memories from session s1;"),
+            .contains("Captured 1 draft memory from session s1;"),
         "{}",
         out.stdout
     );
     assert!(
         out.stderr
-            .contains("Skipped 1 unrecordable candidate(s) from session s1."),
+            .contains("warning: skipped 1 bad candidate from session s1."),
         "{}",
         out.stderr
     );
@@ -1395,8 +1394,8 @@ fn memory_capture_distinguishes_a_missing_backend_from_a_failed_one() {
     assert_eq!(failed.code, Some(1), "{}", failed.report());
     assert!(
         failed.stderr.contains(
-            "LLM backend 'droid' failed: exited with status 3: login required; \
-             memory extraction skipped."
+            "error: backend 'droid' failed: exited with status 3: login required; \
+             extraction skipped."
         ),
         "{}",
         failed.stderr

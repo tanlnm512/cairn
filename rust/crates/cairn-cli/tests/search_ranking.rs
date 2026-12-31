@@ -507,11 +507,11 @@ fn hybrid_falls_back_to_keyword_when_the_query_cannot_be_embedded() {
     let text = ws.search(&env, &["ledger"]);
     assert_eq!(text.code, Some(0), "{}", text.report());
     let note = text
-        .stdout
+        .stderr
         .lines()
-        .find_map(|line| line.strip_prefix("Note: "))
+        .find_map(|line| line.strip_prefix("warning: "))
         .filter(|note| note.starts_with(prefix) && note.ends_with(suffix))
-        .unwrap_or_else(|| panic!("fallback note missing: {}", text.stdout));
+        .unwrap_or_else(|| panic!("fallback note missing: {}", text.stderr));
     assert!(
         note.len() > prefix.len() + suffix.len(),
         "no reason: {note}"
@@ -558,7 +558,7 @@ fn semantic_mode_fails_when_the_query_cannot_be_embedded() {
         assert!(run.stdout.is_empty(), "{}", run.report());
         let message = run
             .stderr
-            .strip_prefix("Error: ")
+            .strip_prefix("error: ")
             .and_then(|rest| rest.strip_suffix('\n'))
             .filter(|message| message.starts_with(head) && message.ends_with(tail))
             .unwrap_or_else(|| panic!("{}", run.report()));
@@ -584,17 +584,15 @@ fn semantic_mode_fails_when_the_query_cannot_be_embedded() {
     assert_eq!(fallback.code, Some(0), "{}", fallback.report());
     assert!(
         fallback
-            .stdout
-            .contains("Note: vector ranking unavailable (backend server: "),
+            .stderr
+            .contains("warning: vector ranking unavailable (backend server: "),
         "{}",
-        fallback.stdout
+        fallback.stderr
     );
-    assert!(
-        !fallback.stdout.contains("via vector"),
-        "{}",
-        fallback.stdout
-    );
-    assert!(!fallback.stdout.contains("+vector"), "{}", fallback.stdout);
+    let doc = second.found(&other_model, &["ledger"]);
+    for (label, _, lists) in ranked(&doc) {
+        assert!(!lists.contains(&"vector".to_string()), "{label}: {doc}");
+    }
 }
 
 #[test]
@@ -616,12 +614,12 @@ fn hash_backend_results_carry_the_token_overlap_note() {
         let text = ws.search(HASH, &args);
         assert_eq!(text.code, Some(0), "{scope} {mode}: {}", text.report());
         assert_eq!(
-            text.stdout
+            text.stderr
                 .lines()
-                .any(|line| line == format!("Note: {note}")),
+                .any(|line| line == format!("hint: {note}")),
             noted,
             "{scope} {mode}: {}",
-            text.stdout
+            text.stderr
         );
         let doc = ws.found(HASH, &args);
         let listed = doc["notes"]
@@ -741,62 +739,45 @@ fn the_same_search_gives_the_same_list_on_every_run() {
 }
 
 #[test]
-fn every_hit_names_its_layer_and_a_prefixed_id() {
+fn every_hit_names_its_layer_and_an_id_to_open_it() {
     let ws = Ws::new("rank-ids");
     every_store(&ws);
     ws.index(HASH);
     ws.import(HASH);
     let run = ws.search(HASH, &["ledger"]);
     assert_eq!(run.code, Some(0), "{}", run.report());
-    let first = regex::Regex::new(r"^(\d+)\. \[(code|docs|memory)\] \S.*  \S.*$").expect("re");
-    let second =
-        regex::Regex::new(r"^   id (\S+) · score \d\.\d{4} · via [a-z]+(\+[a-z]+)*$").expect("re");
-    let lines: Vec<&str> = run.stdout.lines().collect();
-    let mut shown: Vec<(String, String)> = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        if let Some(head) = first.captures(line) {
-            assert_eq!(head[1].parse::<usize>().expect("rank"), shown.len() + 1);
-            let id_line = second
-                .captures(lines[index + 1])
-                .unwrap_or_else(|| panic!("bad id line: {}", lines[index + 1]));
-            shown.push((head[2].to_string(), id_line[1].to_string()));
-        }
-    }
-    assert!(!shown.is_empty(), "{}", run.stdout);
-    let prefixed = |layer: &str, prefix: &str| {
-        shown
-            .iter()
-            .any(|(shown_layer, id)| shown_layer == layer && id.starts_with(prefix))
-    };
-    assert!(prefixed("code", "sym:"), "{}", run.stdout);
-    assert!(
-        prefixed("docs", "doc:wiki/documents/guide#0"),
-        "{}",
-        run.stdout
-    );
-    assert!(!run.stdout.contains("wiki:"), "{}", run.stdout);
-    assert!(
-        prefixed("docs", "know:knowledge/decision/policy"),
-        "{}",
-        run.stdout
-    );
-    assert!(
-        prefixed("memory", "mem:memory/tribal/rule"),
-        "{}",
-        run.stdout
-    );
-
     let doc = ws.found(HASH, &["ledger"]);
-    let listed: Vec<(String, String)> = hits(&doc)
+    let listed: Vec<(&str, &str)> = hits(&doc)
         .iter()
         .map(|hit| {
             (
-                hit["layer"].as_str().expect("layer").to_string(),
-                hit["id"].as_str().expect("id").to_string(),
+                hit["layer"].as_str().expect("layer"),
+                hit["id"].as_str().expect("id"),
             )
         })
         .collect();
-    assert_eq!(listed, shown);
+    let prefixed = |layer: &str, prefix: &str| {
+        listed
+            .iter()
+            .any(|(listed_layer, id)| *listed_layer == layer && id.starts_with(prefix))
+    };
+    assert!(prefixed("code", "sym:"), "{doc}");
+    assert!(prefixed("docs", "doc:wiki/documents/guide#0"), "{doc}");
+    assert!(prefixed("docs", "know:knowledge/decision/policy"), "{doc}");
+    assert!(prefixed("memory", "mem:memory/tribal/rule"), "{doc}");
+
+    let lines: Vec<&str> = run.stdout.lines().skip(1).collect();
+    assert_eq!(lines.len(), listed.len(), "{}", run.stdout);
+    for (line, (layer, id)) in lines.iter().zip(listed) {
+        assert!(line.starts_with(layer), "{layer}: {line}");
+        if let Some((_, opened)) = id.split_once(':').filter(|_| layer != "code") {
+            let opened = opened.split('#').next().unwrap_or(opened);
+            assert!(line.contains(&format!("  {opened}")), "{id}: {line}");
+        }
+    }
+    for hidden in ["wiki:", "sym:", "doc:", "know:", "mem:"] {
+        assert!(!run.stdout.contains(hidden), "{hidden}: {}", run.stdout);
+    }
 }
 
 #[test]
@@ -870,19 +851,14 @@ fn passage_hit_names_the_page_and_heading_path_wiki_read_opens() {
 
     let run = ws.search(HASH, &["refundword"]);
     assert_eq!(run.code, Some(0), "{}", run.report());
-    let lines: Vec<&str> = run.stdout.lines().collect();
-    let at = lines
-        .iter()
-        .position(|line| {
-            line.ends_with("[docs] Handbook › Billing > Refunds  page wiki/documents/handbook")
-        })
-        .unwrap_or_else(|| panic!("passage line missing: {}", run.stdout));
-    let excerpt = lines[at + 1..]
-        .iter()
-        .find_map(|line| line.strip_prefix("   > "))
-        .expect("excerpt line");
-    assert!(excerpt.starts_with("refundword"), "{excerpt}");
-    assert!(excerpt.chars().count() <= 200, "{excerpt}");
+    assert!(
+        run.stdout.lines().any(|line| {
+            line.starts_with("docs")
+                && line.ends_with("  Handbook › Billing > Refunds  wiki/documents/handbook")
+        }),
+        "passage line missing: {}",
+        run.stdout
+    );
 
     let doc = ws.found(HASH, &["refundword"]);
     let hit = hits(&doc)
@@ -892,6 +868,9 @@ fn passage_hit_names_the_page_and_heading_path_wiki_read_opens() {
     assert_eq!(hit["source"], "passage");
     assert_eq!(hit["page_id"], "wiki/documents/handbook");
     assert_eq!(hit["heading_path"], "Billing > Refunds");
+    let excerpt = hit["excerpt"].as_str().expect("excerpt");
+    assert!(excerpt.starts_with("refundword"), "{excerpt}");
+    assert!(excerpt.chars().count() <= 200, "{excerpt}");
 
     let section = mcp(
         &ws,
@@ -947,8 +926,9 @@ fn memory_hit_shows_tier_stance_references_and_marks() {
         let mut found: Vec<(String, String)> = run
             .stdout
             .lines()
-            .filter_map(|line| line.split_once(". [memory] decision \""))
+            .filter_map(|line| line.split_once("  decision \""))
             .filter_map(|(_, rest)| rest.split_once("\"  "))
+            .filter_map(|(title, rest)| Some((title, rest.split_once("  ")?.1)))
             .map(|(title, location)| (title.to_string(), location.to_string()))
             .collect();
         found.sort();

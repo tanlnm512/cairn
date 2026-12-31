@@ -215,6 +215,18 @@ fn impact_diff_takes_the_options_of_blast_and_refuses_the_rest() {
         }
     }
     assert!(written.is_file(), "--output writes the file");
+    let coloured = impact_in(
+        &changed,
+        &["--diff", "--color", "always", "--output", output],
+    );
+    assert!(coloured.ok(), "{}", coloured.report());
+    let report = std::fs::read_to_string(&written).expect("report");
+    assert!(report.starts_with("Blast radius\n"), "{report:?}");
+    assert!(!report.contains('\x1b'), "{report:?}");
+    let shown = impact_in(&changed, &["--diff", "--color", "always"]);
+    for heading in ["\x1b[1mBlast radius\x1b[0m\n", "\x1b[1mArea: "] {
+        assert!(shown.stdout.contains(heading), "{}", shown.report());
+    }
     std::fs::remove_file(&written).expect("remove output");
 
     let as_format = impact_in(&changed, &["--diff", "--format", "json", "--no-refresh"]);
@@ -280,7 +292,7 @@ fn impact_diff_takes_the_options_of_blast_and_refuses_the_rest() {
 #[test]
 fn impact_without_symbol_or_diff_says_which_to_use() {
     let fx = indexed_chain("impact-no-target");
-    let line = "Error: 'cairn impact' needs a SYMBOL or --diff: 'cairn impact SYMBOL' shows what \
+    let line = "error: 'cairn impact' needs a SYMBOL or --diff: 'cairn impact SYMBOL' shows what \
                 breaks if it changes, 'cairn impact --diff' what your git changes reach.";
     let without_target: [&[&str]; 3] = [&[], &["--json"], &["--depth", "2"]];
     for args in without_target {

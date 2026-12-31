@@ -1,14 +1,14 @@
 //! `cairn init` and `cairn config`.
 
 use super::args::{ConfigArgs, InitArgs};
-use super::build_update::record_full_build;
+use super::build_update::{print_lines, record_full_build};
 use super::shared::{command_error, conn_store_workspace, fmt_int};
 use crate::display;
 use crate::json_compat;
 use crate::link_update::{self, Event};
-use crate::rail::Rail;
 use crate::store_paths;
 use crate::targz::{AtomicOpts, Mode, write_renamed_with};
+use crate::ui::{self, Mark};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -19,6 +19,12 @@ const SECRET: AtomicOpts = AtomicOpts {
     fsync: true,
     mode: Mode::Fixed(0o600),
 };
+
+/// The longest label of the build steps and of the store paths above them.
+const BUILD_LABEL_WIDTH: usize = "Persisting graph".len();
+const STORE_LABEL_WIDTH: usize = "knowledge".len();
+/// The longest label at the margin of `config`.
+const CONFIG_LABEL_WIDTH: usize = "workspace".len();
 
 /// init handler: register + first build.
 pub(super) fn init(args: InitArgs) -> ExitCode {
@@ -39,66 +45,85 @@ pub(super) fn init(args: InitArgs) -> ExitCode {
 
     ensure_api_key();
 
-    let mut rail = Rail::new("Initializing cairn");
-    rail.step("Initialized in", Some(&ws.to_string_lossy()));
-    rail.step("Store", Some(&store.home.to_string_lossy()));
-    rail.detail(".kg", &store.db.to_string_lossy());
-    rail.detail(".knowledge", &store.knowledge.to_string_lossy());
-
     let mut missing_links = None;
     let mut built = false;
     let holds_graph = cairn_build::builder::store_file_holds_graph(&store.db);
-    if !args.no_build && !holds_graph {
-        rail.start("Scanning files");
+    let builds = !args.no_build && !holds_graph;
+    let label_width = if builds {
+        BUILD_LABEL_WIDTH
+    } else {
+        STORE_LABEL_WIDTH
+    };
+    print_lines(vec![ui::heading(&format!("Initializing {}", ws.display()))]);
+    for (label, path) in [
+        ("store", &store.home),
+        ("graph", &store.db),
+        ("knowledge", &store.knowledge),
+    ] {
+        print_lines(ui::row(
+            label,
+            &path.to_string_lossy(),
+            label_width,
+            2,
+            None,
+        ));
+    }
+
+    if builds {
+        let width = display::layout_width();
+        let step = |label: &str, value: &str| {
+            print_lines(ui::row(label, value, label_width, 2, width));
+        };
         let started = Instant::now();
         let db = store.db.to_string_lossy().into_owned();
         let ws_str = ws.to_string_lossy().into_owned();
         match cairn_build::builder::build_graph(&ws_str, &db, None, None) {
             Ok((summary, timings)) => {
-                rail.finish(&format!("{} found", fmt_int(summary.files as i64)));
-                rail.start("Parsing code");
-                rail.finish("done");
-                rail.start("Resolving refs");
-                rail.finish("done");
-                rail.start("Persisting graph");
-                rail.finish("done");
+                step(
+                    "Scanning files",
+                    &format!("{} found", fmt_int(summary.files as i64)),
+                );
+                step("Parsing code", "done");
+                step("Resolving refs", "done");
+                step("Persisting graph", "done");
                 if summary.files == 0 {
-                    rail.warn("No source files found");
+                    ui::warning("no source files found");
                 } else {
-                    rail.step(
-                        &format!("Indexed {} files", fmt_int(summary.files as i64)),
-                        None,
-                    );
-                    rail.stat(&format!(
-                        "{} nodes, {} edges in {:.1}s",
-                        fmt_int(summary.symbols as i64),
-                        fmt_int(summary.edges as i64),
+                    let done = format!(
+                        "Indexed {} {} in {:.1}s",
+                        fmt_int(summary.files as i64),
+                        ui::plural(summary.files, "file", "files"),
                         started.elapsed().as_secs_f64()
-                    ));
+                    );
+                    print_lines(ui::status(Mark::Ok, &done, width));
+                    let counts = [
+                        ("nodes", fmt_int(summary.symbols as i64)),
+                        ("edges", fmt_int(summary.edges as i64)),
+                    ];
+                    print_lines(ui::rows(&counts, 2, width));
                 }
                 record_full_build(&db, started, &summary, &timings);
                 missing_links = summary.links.missing_links_note();
                 built = true;
             }
             Err(message) => {
-                rail.fail_close();
+                print_lines(ui::status(Mark::Fail, "Scanning files failed", width));
                 return command_error(&message);
             }
         }
     } else if holds_graph {
-        rail.warn("Graph already present. Use `cairn index` to rebuild.");
+        ui::warning("graph already present; use `cairn index` to rebuild.");
     }
 
     if args.with_hooks
         && crate::cmds_system::run_hooks_install(args.ws_arg.clone()) != ExitCode::SUCCESS
     {
-        rail.warn("git hooks not installed; run `cairn hooks install` for details");
+        ui::warning("git hooks not installed; run `cairn hooks install` for details");
     }
 
-    rail.close("Done");
-    display::dim("`cairn config` to verify; `cairn serve` for the MCP server.");
+    ui::hint("`cairn config` to verify; `cairn serve` for the MCP server.");
     if let Some(note) = missing_links {
-        eprintln!("{note}");
+        ui::missing_links_warning(note);
     }
     if built {
         let db = store.db.to_string_lossy();
@@ -239,14 +264,18 @@ pub(super) fn config(args: ConfigArgs) -> ExitCode {
         let mut snippet = Map::new();
         snippet.insert("mcpServers".into(), Value::Object(server));
         println!("{}", json_compat::dumps(&Value::Object(snippet)));
-        eprintln!("Run `cairn connect` to start or reuse the daemon and print its URL.");
+        ui::hint("`cairn connect` starts or reuses the daemon, prints the URL.");
         return ExitCode::SUCCESS;
     }
 
     if args.list_all {
         let reg = store_paths::load_registry();
         if reg.is_empty() {
-            println!("No workspaces registered. Run `cairn init` in a workspace root.");
+            print_lines(ui::wrap(
+                "No workspaces registered. Run `cairn init` in a workspace root.",
+                0,
+                display::layout_width(),
+            ));
             let registry = store_paths::cairn_home()
                 .map(|home| home.join("workspaces.json"))
                 .unwrap_or_default();
@@ -256,7 +285,10 @@ pub(super) fn config(args: ConfigArgs) -> ExitCode {
         let registry = store_paths::cairn_home()
             .map(|home| home.join("workspaces.json"))
             .unwrap_or_default();
-        println!("Registry: {}", registry.display());
+        print_lines(vec![ui::heading(&format!(
+            "Registry {}",
+            registry.display()
+        ))]);
         let cwd = store_paths::resolve_workspace(None)
             .to_string_lossy()
             .to_string();
@@ -286,36 +318,48 @@ pub(super) fn config(args: ConfigArgs) -> ExitCode {
     } else {
         " (missing)"
     };
-    println!("workspace:  {ws}");
-    println!("store:      {home}");
-    println!("  .kg:         {db}{db_state}");
-    println!("  .knowledge:  {knowledge}");
-    println!(
-        "home:       {}  (override with CAIRN_HOME)",
-        store.home.parent().unwrap_or(&store.home).display()
+    let width = display::layout_width();
+    let config_row = |label: &str, value: &str, width: Option<usize>| {
+        print_lines(ui::row(label, value, CONFIG_LABEL_WIDTH, 0, width));
+    };
+    config_row("workspace", &ws, None);
+    config_row("store", &home, None);
+    println!("  .kg         {db}{db_state}");
+    println!("  .knowledge  {knowledge}");
+    let cairn_home = store.home.parent().unwrap_or(&store.home).to_string_lossy();
+    config_row(
+        "home",
+        &format!("{}  (override with CAIRN_HOME)", ui::whole(&cairn_home)),
+        width,
     );
 
     // Embedding backend line: real backend vs the hash fallback.
     let env = cairn_query::tools_search::semantic_env();
     match env.backend {
         cairn_query::tools_search::EffectiveBackend::Unavailable => {
-            println!("embed:      unusable backend (embedding backend unavailable)");
+            config_row(
+                "embed",
+                "unusable backend (embedding backend unavailable)",
+                width,
+            );
         }
         backend => {
-            if env.hash_fallback {
-                println!(
-                    "embed:      {}  ⚠ hash fallback (token-overlap vectors)",
-                    env.model
-                );
-                println!(
-                    "            for real vectors of documents, knowledge and memories: CAIRN_EMBED_BACKEND=omlx | ollama | server (+ CAIRN_EMBED_BASE_URL)"
-                );
+            let note = if env.hash_fallback {
+                "! hash fallback (token-overlap vectors)"
             } else if backend == cairn_query::tools_search::EffectiveBackend::Hash {
-                println!("embed:      {}  (CAIRN_EMBED_BACKEND=hash)", env.model);
+                "(CAIRN_EMBED_BACKEND=hash)"
             } else if backend == cairn_query::tools_search::EffectiveBackend::Native {
-                println!("embed:      {}  (CAIRN_EMBED_BACKEND=native)", env.model);
+                "(CAIRN_EMBED_BACKEND=native)"
             } else {
-                println!("embed:      {}  (backend: server)", env.model);
+                "(backend: server)"
+            };
+            config_row("embed", &format!("{}  {note}", env.model), width);
+            if env.hash_fallback {
+                config_row(
+                    "",
+                    "for real vectors of documents, knowledge and memories: CAIRN_EMBED_BACKEND=omlx | ollama | server (+ CAIRN_EMBED_BASE_URL)",
+                    width,
+                );
             }
         }
     }
@@ -346,7 +390,7 @@ pub(super) fn config(args: ConfigArgs) -> ExitCode {
         "built-in default".to_string()
     };
     let namespaces = cairn_query::graph::resolve_namespaces(&store.workspace, env_raw.as_deref());
-    println!("repo_namespaces ({source}):");
+    print_lines(vec![ui::heading(&format!("repo_namespaces ({source})"))]);
     if namespaces.is_empty() {
         println!("  (empty — cross_repo_deps will find no cross-repo links)");
     } else {
@@ -357,9 +401,7 @@ pub(super) fn config(args: ConfigArgs) -> ExitCode {
         }
     }
 
-    for line in scip_config_lines(&scip_cfg) {
-        println!("{line}");
-    }
+    print_lines(scip_config_lines(&scip_cfg));
 
     println!();
     println!("MCP config for an agent (URL + key, needs the daemon):");
@@ -404,13 +446,13 @@ fn scip_config_lines(cfg: &cairn_build::config::CairnConfig) -> Vec<String> {
     if cfg.scip_indexes.is_empty() && cfg.scip_generated.is_empty() && cfg.scip_commands.is_empty()
     {
         return vec![
-            "scip indexes:".to_string(),
+            ui::heading("scip indexes"),
             "  (none configured — SCIP edges stay off)".to_string(),
         ];
     }
     let mut lines = Vec::new();
     if !cfg.scip_indexes.is_empty() {
-        lines.push("scip indexes:".to_string());
+        lines.push(ui::heading("scip indexes"));
         let mut sorted = cfg.scip_indexes.clone();
         sorted.sort();
         for (lang, index_path) in sorted {
@@ -418,7 +460,7 @@ fn scip_config_lines(cfg: &cairn_build::config::CairnConfig) -> Vec<String> {
         }
     }
     if !cfg.scip_generated.is_empty() {
-        lines.push("scip generated:".to_string());
+        lines.push(ui::heading("scip generated"));
         let mut sorted = cfg.scip_generated.clone();
         sorted.sort();
         for lang in sorted {
@@ -426,7 +468,7 @@ fn scip_config_lines(cfg: &cairn_build::config::CairnConfig) -> Vec<String> {
         }
     }
     if !cfg.scip_commands.is_empty() {
-        lines.push("scip commands:".to_string());
+        lines.push(ui::heading("scip commands"));
         let mut sorted = cfg.scip_commands.clone();
         sorted.sort();
         for (lang, argv) in sorted {
@@ -452,14 +494,17 @@ pub fn load_config(workspace: PathBuf) -> WorkspaceConfig {
         return empty;
     };
     let Ok(parsed) = serde_json::from_str::<Value>(&text) else {
-        eprintln!("warning: {}: invalid JSON; ignoring config", path.display());
+        ui::warning(&format!(
+            "{}: invalid JSON; ignoring config",
+            path.display()
+        ));
         return empty;
     };
     let Some(object) = parsed.as_object() else {
-        eprintln!(
-            "warning: {}: top-level JSON must be an object; ignoring config",
+        ui::warning(&format!(
+            "{}: top-level JSON must be an object; ignoring config",
             path.display()
-        );
+        ));
         return empty;
     };
     let string_map = |key: &str| -> Vec<(String, String)> {

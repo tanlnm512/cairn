@@ -360,7 +360,7 @@ pub async fn serve_config(
 ) -> io::Result<(SocketAddr, ServeHandle)> {
     if config.api_key.is_none() && !bind.ip().is_loopback() {
         return Err(io::Error::other(format!(
-            "cairn: refusing to serve HTTP on non-loopback host '{bind}' without an \
+            "refusing to serve HTTP on non-loopback host '{bind}' without an \
              API key. Set CAIRN_MCP_API_KEY or pass --api-key."
         )));
     }

@@ -93,7 +93,7 @@ fn search_honours_the_limit_and_defaults_to_twenty() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  repeat.md  page wiki/documents/repeat, 25 passage(s), 25 embedded"),
+            .contains("created  repeat.md  page wiki/documents/repeat, 25 passages, 25 embedded"),
         "{}",
         run.stdout
     );
@@ -139,7 +139,7 @@ fn search_applies_the_threshold_and_defaults_to_zero_point_three() {
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     assert!(
-        run.stdout.contains("2 passage(s), 2 embedded"),
+        run.stdout.contains("2 passages, 2 embedded"),
         "{}",
         run.stdout
     );

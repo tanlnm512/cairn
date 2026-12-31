@@ -55,7 +55,7 @@ const WITHOUT_AGENT: &[Row] = &[
         agent: None,
         exit: 0,
         stdout: "",
-        stderr: "LLM backend 'claude' not found on PATH; memory extraction skipped.\n",
+        stderr: "warning: backend 'claude' not on PATH; extraction skipped.\n",
         hook: "(no memories captured)\n",
     },
 ];
@@ -67,8 +67,8 @@ const WITH_AGENT: &[Row] = &[
         agent: Some("printf 'login required\\n' >&2\nexit 3"),
         exit: 1,
         stdout: "",
-        stderr: "LLM backend 'claude' failed: exited with status 3: login required; \
-                 memory extraction skipped.\n",
+        stderr: "error: backend 'claude' failed: exited with status 3: login required; \
+                 extraction skipped.\n",
         hook: "error: cairn exited 1: LLM backend 'claude' failed: exited with status 3: \
                login required; memory extraction skipped.\n",
     },
@@ -85,7 +85,7 @@ const WITH_AGENT: &[Row] = &[
         agent: Some(r#"printf '%s\n' '{"type":"decision","title":"No body"}'"#),
         exit: 0,
         stdout: NOTHING,
-        stderr: "Skipped 1 unrecordable candidate(s) from session fixture.\n",
+        stderr: "warning: skipped 1 bad candidate from session fixture.\n",
         hook: NOTHING,
     },
 ];
@@ -148,6 +148,8 @@ fn capture(fx: &DocFixture, backend: Option<&str>, via: Via, transcript: &str) -
         }
         Via::Hook => {
             args = vec!["hooks", "run", "session_end"];
+            env.push(("COLUMNS", "20".to_string()));
+            env.push(("CLICOLOR_FORCE", "1".to_string()));
             Some(session_payload(fx, transcript))
         }
     };
@@ -246,8 +248,19 @@ fn assert_recorded() {
         );
         let case = &expected["cases"][0];
         assert_eq!(run.code.map(i64::from), case["exit"].as_i64(), "{setup}");
-        assert_eq!(run.stdout, case["stdout"], "{setup}: {}", run.report());
-        assert_eq!(run.stderr, case["stderr"], "{setup}: {}", run.report());
+        // One draft is counted in the singular, but hook text keeps its plural.
+        let [stdout, stderr] = ["stdout", "stderr"].map(|stream| {
+            let recorded = case[stream].as_str().expect("recorded stream");
+            match via {
+                Via::Hook => recorded.to_string(),
+                Via::Argument | Via::Stdin => recorded.replace(
+                    "1 draft memories from session fixture; review them",
+                    "1 draft memory from session fixture; review it",
+                ),
+            }
+        });
+        assert_eq!(run.stdout, stdout, "{setup}: {}", run.report());
+        assert_eq!(run.stderr, stderr, "{setup}: {}", run.report());
 
         let written = expected["files"]["written"].as_array().expect("written");
         let mut drafts = files(&fx.knowledge_path());

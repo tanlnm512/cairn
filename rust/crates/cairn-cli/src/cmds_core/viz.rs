@@ -1,6 +1,7 @@
 //! `cairn viz`.
 
 use super::args::{VizArgs, VizFormat, VizScope};
+use super::graph_read::eprint_sentence;
 use super::shared::{
     TRAVERSAL_MAX_DEPTH, UNSYNCED, command_error, conn_store_workspace, fresh_or_exit,
     namespace_table, negative_answer, refresh_flag, usage_error,
@@ -50,7 +51,7 @@ pub(super) fn viz(args: VizArgs) -> ExitCode {
                 .is_ok_and(|rows| !rows.is_empty())
         };
         if !known {
-            eprintln!("No symbol '{symbol}' in the graph.");
+            eprint_sentence(&format!("No symbol '{symbol}' in the graph."));
             return negative_answer();
         }
     }

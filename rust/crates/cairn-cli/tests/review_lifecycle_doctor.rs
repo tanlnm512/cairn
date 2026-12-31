@@ -1198,13 +1198,13 @@ fn uninstall_graph_only_probes_daemon_before_deleting_store() {
     assert!(run.ok(), "{}", run.report());
     assert!(!store_dir.exists(), "store must be deleted");
     assert!(
-        run.stdout
-            .contains("the cairn daemon was serving this store"),
+        run.stderr
+            .contains("hint: the cairn daemon was serving this store"),
         "pre-delete healthz probe must emit daemon hint even on custom port: {}",
         run.report()
     );
     assert!(
-        run.stdout.contains(&format!("--port {port}")),
+        run.stderr.contains(&format!("--port {port}")),
         "hint must include custom daemon port: {}",
         run.report()
     );

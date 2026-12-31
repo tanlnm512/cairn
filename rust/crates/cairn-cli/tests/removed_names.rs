@@ -230,7 +230,8 @@ fn assert_refused(fx: &DocFixture, extra: &[(&str, &str)], args: &[&str], line: 
     let report = format!("{args:?}: {}", run.report());
     assert_eq!(run.code, Some(2), "{report}");
     assert_eq!(run.stdout, "", "{report}");
-    assert_eq!(run.stderr, format!("Error: {line}\n"), "{report}");
+    let stderr = run.stderr.replace("\x1b[1;31m", "").replace("\x1b[0m", "");
+    assert_eq!(stderr, format!("error: {line}\n"), "{report}");
 }
 
 /// The command names of each section of the root help, in the order shown.

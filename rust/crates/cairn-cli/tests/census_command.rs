@@ -155,7 +155,7 @@ fn census_preview_matches_index_and_creates_nothing() {
         ),
     ];
     for (label, value) in expected {
-        let line = format!("{label:14} {value}\n");
+        let line = format!("  {label:13}{value}\n");
         assert!(preview.contains(&line), "{line:?}: {}", census.report());
     }
     let suggested: Vec<&str> = suggestions
@@ -182,12 +182,15 @@ fn census_preview_matches_index_and_creates_nothing() {
     let env = [("COLUMNS", "1000")];
     let index = run_cairn(&project.home, Some(&project.ws), &env, &["index"], None);
     assert!(index.ok(), "{}", index.report());
-    let indexed = format!("│ {:14} 16 ", "files");
-    assert!(index.stdout.contains(&indexed), "{}", index.report());
+    assert!(
+        index.stdout.contains("Indexed 16 files in "),
+        "{}",
+        index.report()
+    );
 }
 
 #[test]
-fn a_long_pattern_does_not_make_the_short_rows_wrap() {
+fn suggestion_rows_are_printed_whole_and_unpadded() {
     let long = format!("src/{}/generated/a.ts", "very-long-folder-name".repeat(3));
     let project = Project::repository(
         "census-long",
@@ -207,8 +210,12 @@ fn a_long_pattern_does_not_make_the_short_rows_wrap() {
     );
     assert!(run.ok(), "{}", run.report());
     for row in [
-        "  src/part/generated/     1 file  generated\n",
-        "  test/fixtures/          1 file  fixtures\n",
+        "  src/part/generated/  1 file  generated\n",
+        "  test/fixtures/  1 file  fixtures\n",
+        &format!(
+            "  {}/generated/  1 file  generated\n",
+            &long[..long.rfind("/generated/").expect("folder")]
+        ),
     ] {
         assert!(run.stdout.contains(row), "{row:?}: {}", run.report());
     }
@@ -368,19 +375,32 @@ fn census_wraps_at_the_terminal_width() {
     assert!(run.ok(), "{}", run.report());
     // The answer was typed ahead, so its line end is shown before the question, not after it.
     let shown = run.stdout.replace("Nothing written.", "\nNothing written.");
+    // Headings, list rows and a single word are printed whole.
     for line in shown.lines() {
-        assert!(line.chars().count() <= 80, "{line:?}: {}", run.report());
+        let whole = line.starts_with("Census of ")
+            || line.starts_with("Suggested excludes for ")
+            || line.starts_with("  src/")
+            || line.split_whitespace().count() == 1;
+        assert!(
+            line.chars().count() <= 80 || whole,
+            "{line:?}: {}",
+            run.report()
+        );
     }
-    let unwrapped = run.stdout.replace('\n', "");
     let config = project.config().display().to_string();
-    for text in [
-        format!("Census of {}", project.ws.display()),
-        format!("Suggested excludes for {config}"),
-        format!("{long}/generated/     1 file  generated"),
-        format!("Add 1 exclude to {config}? [y/N]: "),
+    for line in [
+        format!("Census of {}\n", project.ws.display()),
+        format!("Suggested excludes for {config}\n"),
+        format!("  {long}/generated/  1 file  generated\n"),
     ] {
-        assert!(unwrapped.contains(&text), "{text:?}: {}", run.report());
+        assert!(run.stdout.contains(&line), "{line:?}: {}", run.report());
     }
+    let question = format!("Add 1 exclude to {config}? [y/N]: ");
+    assert!(
+        run.stdout.replace('\n', " ").contains(&question),
+        "{question:?}: {}",
+        run.report()
+    );
 
     let env = [
         ("COLUMNS", "80"),
@@ -388,8 +408,17 @@ fn census_wraps_at_the_terminal_width() {
     ];
     let args = ["--color", "always", "census"];
     let coloured = run_cairn(&project.home, Some(&project.ws), &env, &args, None);
-    let scip = "typescript: not configured, scip-typescript not installed\x1b[0m\n";
-    assert!(coloured.stdout.contains(scip), "{}", coloured.report());
+    let heading = format!("\x1b[1mCensus of {}\x1b[0m\n", project.ws.display());
+    for line in [
+        heading.as_str(),
+        " typescript: not configured, scip-typescript not installed\n",
+    ] {
+        assert!(
+            coloured.stdout.contains(line),
+            "{line:?}: {}",
+            coloured.report()
+        );
+    }
 }
 
 #[test]
@@ -429,7 +458,7 @@ fn census_shows_control_characters_of_a_path_as_text() {
     std::fs::write(&config, "{").expect("config");
     let refused = project.census(&[]);
     assert_eq!(refused.code, Some(1), "{}", refused.report());
-    assert_inert(&refused, &[format!("Error: {shown_config}: ")]);
+    assert_inert(&refused, &[format!("error: {shown_config}: ")]);
 }
 
 #[test]
@@ -558,7 +587,7 @@ fn census_failure_leaves_configuration_whole() {
     std::fs::write(invalid.config(), "{\"exclude\": [\"old/\",}").expect("config");
     let run = invalid.census(&["--yes"]);
     assert_eq!(run.code, Some(1), "{}", run.report());
-    let prefix = format!("Error: {}: ", invalid.config().display());
+    let prefix = format!("error: {}: ", invalid.config().display());
     assert!(run.stderr.starts_with(&prefix), "{}", run.report());
     assert_eq!(run.stderr.lines().count(), 1, "{}", run.report());
     assert_eq!(read(&invalid.config()), "{\"exclude\": [\"old/\",}");
@@ -585,6 +614,6 @@ fn census_failure_leaves_configuration_whole() {
         return; // a privileged runner is not restricted by the mode bits
     }
     assert_eq!(run.code, Some(1), "{}", run.report());
-    assert!(run.stderr.starts_with("Error: "), "{}", run.report());
+    assert!(run.stderr.starts_with("error: "), "{}", run.report());
     assert_eq!(read(&locked.config()), "{\"exclude\": []}");
 }

@@ -3,6 +3,7 @@
 use super::memory::first_line;
 use crate::cli_paths::db_path;
 use crate::store_paths::{db_dir, knowledge_default_for, resolve_store};
+use crate::ui;
 use cairn_query::textfmt::title_bool;
 use cairn_query::tools_km::{self, Bundle, Concept};
 use cairn_store::{conn as store_conn, schema as store_schema};
@@ -14,16 +15,16 @@ use yaml_rust2::Yaml;
 pub(super) const MEMORY_TYPES: &[&str] = &["decision", "pattern", "mistake", "workaround"];
 
 pub(super) fn cli_err(msg: &str) -> ExitCode {
-    eprintln!("Error: {msg}");
+    ui::error(msg);
     ExitCode::FAILURE
 }
 
-/// Usage-error rendering: usage line + hint + blank + Error, exit 2.
+/// Usage-error rendering: usage line + hint + blank + error, exit 2.
 pub(super) fn usage_error(usage: &str, msg: &str) -> ExitCode {
     eprintln!("Usage: cairn {usage}");
     eprintln!("Try 'cairn {usage} --help' for help.");
     eprintln!();
-    eprintln!("Error: {msg}");
+    ui::error(msg);
     ExitCode::from(2)
 }
 
@@ -132,36 +133,19 @@ pub(super) fn agent_command(argv: &[String]) -> std::process::Command {
     command
 }
 
-/// One memory-listing line: '[<tier> ]<score>, refs-verified=<refs>[, stance=...] title [id]'.
 /// `str(round(x, 3))`: correct decimal rounding, half to even.
 pub(super) fn round3_text(x: f64) -> String {
     let fixed = format!("{x:.3}");
     float_text(fixed.parse().unwrap_or(x))
 }
 
-/// One memory-listing line: '[<tier> ]<score>, refs-verified=<refs>[, stance=...] title [id]',
-/// with `(superseded)` before the title when a newer revision replaced it.
-pub(super) fn memory_line(
-    c: &Concept,
-    conn: Option<&Connection>,
-    with_tier: bool,
-    with_concept_id: bool,
-) -> String {
+/// A memory's `<score>, refs-verified=<refs>[, stance=...]`.
+pub(super) fn memory_standing(c: &Concept, conn: Option<&Connection>) -> String {
     let refs = match conn {
         None => "?".to_string(),
         Some(conn) => tools_km::graph_verification(c, conn)
             .map(round3_text)
             .unwrap_or_else(|_| "?".to_string()),
-    };
-    let tier = if with_tier {
-        format!("{} ", c.ext_str("memory_tier").unwrap_or("?"))
-    } else {
-        String::new()
-    };
-    let cid = if with_concept_id {
-        format!("  ({})", c.concept_id)
-    } else {
-        String::new()
     };
     let score = c
         .ext("memory_score")
@@ -176,13 +160,16 @@ pub(super) fn memory_line(
             stance_seg.push_str(&format!(" peer={peer}"));
         }
     }
-    let superseded = if c.ext_bool("memory_is_latest") == Some(false) {
+    format!("{score}, refs-verified={refs}{stance_seg}")
+}
+
+/// Goes before the title of a memory that a newer revision replaced.
+pub(super) fn superseded_mark(c: &Concept) -> &'static str {
+    if c.ext_bool("memory_is_latest") == Some(false) {
         "(superseded) "
     } else {
         ""
-    };
-    let title = c.title.as_deref().unwrap_or("None");
-    format!("  [{tier}{score}, refs-verified={refs}{stance_seg}] {superseded}{title}{cid}")
+    }
 }
 
 /// `\b<symbol>\b` containment on a lowercased haystack.

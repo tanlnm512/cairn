@@ -144,7 +144,7 @@ pub(super) fn move_review_pairs(
             review.save(bundle)
         }
         Err(e) => {
-            eprintln!("Warning: {e}");
+            eprintln!("warning: {e}");
             Ok(())
         }
     }

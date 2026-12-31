@@ -387,7 +387,7 @@ fn all_inferred(db: &str) -> Vec<String> {
 #[test]
 fn an_index_holds_the_same_links_up_to_the_limit_after_index_and_sync() {
     const LIMIT: i64 = 200_000;
-    const MISSING: &str = "Some inferred links are missing";
+    const MISSING: &str = "inferred links are missing";
     let classes = |prefix: &str, count: usize| -> String {
         let class =
             |n| format!("export class {prefix}{n} implements OrderRepo {{ save() {{}} }}\n");

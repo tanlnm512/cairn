@@ -62,7 +62,8 @@ pub(super) fn check_schema(conn: &Connection) -> CheckResult {
                 missing.join(", ")
             ),
             Some("run `cairn index` to rebuild the store".to_string()),
-        );
+        )
+        .counted(missing.len(), "table(s)", "table", "tables");
     }
     result("schema", PASS, "integrity ok", None)
 }
@@ -85,6 +86,8 @@ pub(super) fn check_embeddings(conn: &Connection) -> CheckResult {
         ));
     }
     check
+        .counted(unused, "vectors are", "vector is", "vectors are")
+        .counted(unused, "drops them", "drops it", "drops them")
 }
 
 fn check_knowledge_embeddings(conn: &Connection) -> CheckResult {
@@ -287,6 +290,12 @@ pub(super) fn check_freshness(conn: &Connection, telemetry_off: bool) -> CheckRe
         },
         hint,
     )
+    .counted(
+        sym_n,
+        "symbols indexed",
+        "symbol indexed",
+        "symbols indexed",
+    )
 }
 
 pub(super) fn check_parse_errors(conn: &Connection) -> CheckResult {
@@ -333,6 +342,7 @@ pub(super) fn check_parse_errors(conn: &Connection) -> CheckResult {
                 .to_string(),
         ),
     )
+    .counted(total, "error(s)", "error", "errors")
 }
 
 const EDGE_SIGNAL_COLUMNS: [&str; 3] = ["ref_name", "receiver_type", "call_arity"];
@@ -393,7 +403,9 @@ pub(super) fn check_edge_signals(conn: &Connection) -> CheckResult {
                  repair runs name-only for them until the store is rebuilt"
             ),
             Some(EDGE_SIGNALS_HINT.to_string()),
-        ),
+        )
+        .counted(n, "edge(s)", "edge", "edges")
+        .counted(n, "for them", "for it", "for them"),
         Err(e) => result(
             "edge_signals",
             WARN,
@@ -433,6 +445,8 @@ pub(super) fn check_concurrency(conn: &Connection) -> CheckResult {
     }
     let status = if contention > 0 { WARN } else { PASS };
     result("concurrency", status, parts.join("; "), None)
+        .counted(contention, "event(s)", "event", "events")
+        .counted(stray_total, "process(es)", "process", "processes")
 }
 
 pub(super) fn percentile(values: &mut [f64], pct: f64) -> Option<f64> {
@@ -514,7 +528,8 @@ pub(super) fn check_tool_health(conn: &Connection) -> CheckResult {
                 offenders.join("; ")
             ),
             None,
-        );
+        )
+        .counted(offenders.len(), "tool(s)", "tool", "tools");
     }
     result(
         "tool_health",
@@ -522,6 +537,7 @@ pub(super) fn check_tool_health(conn: &Connection) -> CheckResult {
         format!("{healthy} tool(s) within thresholds"),
         None,
     )
+    .counted(healthy, "tool(s)", "tool", "tools")
 }
 
 /// Resolve the tribal-memory directory, honoring `CAIRN_KNOWLEDGE` over the db sibling.
@@ -583,7 +599,8 @@ pub(super) fn check_memory_staleness(conn: &Connection, db: &str) -> CheckResult
                 tribal.len()
             ),
             None,
-        );
+        )
+        .counted(refs, "reference(s)", "reference", "references");
     }
     if refs == 0 {
         return result(
@@ -598,6 +615,12 @@ pub(super) fn check_memory_staleness(conn: &Connection, db: &str) -> CheckResult
                  memory_refs; check wiring with the environment check"
                     .to_string(),
             ),
+        )
+        .counted(
+            old_count,
+            "tribal memories",
+            "tribal memory",
+            "tribal memories",
         );
     }
     result(
@@ -609,6 +632,13 @@ pub(super) fn check_memory_staleness(conn: &Connection, db: &str) -> CheckResult
         ),
         None,
     )
+    .counted(
+        old_count,
+        "tribal memories",
+        "tribal memory",
+        "tribal memories",
+    )
+    .counted(refs, "reference(s)", "reference", "references")
 }
 
 fn iso_cutoff(days: i64) -> String {

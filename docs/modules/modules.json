@@ -1009,7 +1009,7 @@
     },
     {
       "id": "cli.app",
-      "title": "CLI shell: clap tree, display, help, removed-name answers, picker, rail",
+      "title": "CLI shell: clap tree, display, text layout, help, removed-name answers, picker",
       "paths": [
         "rust/crates/cairn-cli/src/cli.rs",
         "rust/crates/cairn-cli/src/cli_paths.rs",
@@ -1018,8 +1018,8 @@
         "rust/crates/cairn-cli/src/lib.rs",
         "rust/crates/cairn-cli/src/main.rs",
         "rust/crates/cairn-cli/src/picker.rs",
-        "rust/crates/cairn-cli/src/rail.rs",
-        "rust/crates/cairn-cli/src/removed.rs"
+        "rust/crates/cairn-cli/src/removed.rs",
+        "rust/crates/cairn-cli/src/ui.rs"
       ],
       "flows": [],
       "surfaces": [

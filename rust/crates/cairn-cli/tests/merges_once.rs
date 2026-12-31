@@ -566,7 +566,7 @@ mod upgrade {
         let removed = |out: &Output| {
             let stderr = String::from_utf8_lossy(&out.stderr);
             out.status.code() == Some(2)
-                && stderr.starts_with("Error: ")
+                && stderr.starts_with("error: ")
                 && stderr.contains("was removed; ")
         };
         let mut named = BTreeSet::new();

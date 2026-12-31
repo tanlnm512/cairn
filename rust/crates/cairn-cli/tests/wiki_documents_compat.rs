@@ -117,7 +117,7 @@ fn knowledge_commands_keep_document_pages_apart_from_knowledge_documents() {
     assert!(run.ok(), "{}", run.report());
     assert_eq!(
         run.stdout,
-        "  [active] Widget notes  (knowledge/notes/note)\n  [page] Doc  (wiki/documents/doc)\n"
+        "active  Widget notes  knowledge/notes/note\npage  Doc  wiki/documents/doc\n"
     );
 
     let hits = docs_hits(&fx, &env, "zephyrword");
@@ -187,7 +187,7 @@ fn knowledge_refuses_wrong_ids_with_one_line() {
         let run = fx.run(&env, args);
         assert_eq!(run.code, Some(1), "{args:?}: {}", run.report());
         assert!(run.stdout.is_empty(), "{args:?}: {}", run.stdout);
-        assert_eq!(run.stderr.trim_end(), format!("Error: {line}"), "{args:?}");
+        assert_eq!(run.stderr.trim_end(), format!("error: {line}"), "{args:?}");
     };
     let show = |id: &str, line: &str| refused(&["knowledge", "show", id, "--db", &fx.db], line);
     let remove = |id: &str, line: &str| refused(&["knowledge", "remove", id, "--db", &fx.db], line);
@@ -217,7 +217,7 @@ fn knowledge_refuses_wrong_ids_with_one_line() {
     assert_eq!(no_folder.code, Some(1), "{}", no_folder.report());
     assert_eq!(
         no_folder.stderr.trim_end(),
-        "Error: Unknown knowledge document: 'ghost'. Run `cairn knowledge list` for stored doc ids."
+        "error: Unknown knowledge document: 'ghost'. Run `cairn knowledge list` for stored doc ids."
     );
     for (id, resolved) in [
         ("memory/tribal/secret", "memory/tribal/secret"),

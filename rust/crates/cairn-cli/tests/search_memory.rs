@@ -165,33 +165,6 @@ fn tribal(title: &str, stance: &str, body: &str) -> String {
     memory("tribal", title, &extra, body)
 }
 
-/// The text block of the hit whose first line names `name`: its first line and the lines under it.
-fn block<'a>(stdout: &'a str, name: &str) -> Vec<&'a str> {
-    let mut lines = Vec::new();
-    let mut inside = false;
-    for line in stdout.lines() {
-        let starts_hit = line
-            .split_once(". [")
-            .is_some_and(|(rank, _)| !rank.is_empty() && rank.chars().all(|c| c.is_ascii_digit()));
-        if starts_hit {
-            inside = line.contains(&format!(" {name}  "));
-        } else if line.is_empty() {
-            inside = false;
-        }
-        if inside {
-            lines.push(line);
-        }
-    }
-    lines
-}
-
-fn boost_lines<'a>(stdout: &'a str, name: &str) -> Vec<&'a str> {
-    block(stdout, name)
-        .into_iter()
-        .filter(|line| line.starts_with("   boosted by "))
-        .collect()
-}
-
 /// `ledger_open` (in `open.py`) ranks before `ledger_shut` (in `shut.py`) for
 /// `ledger`: both match alike, so the path decides.
 fn ab_store(tag: &str) -> Ws {
@@ -225,26 +198,7 @@ fn a_tribal_memory_lifts_the_code_hit_it_names() {
     assert_eq!(score(other), "0.0164", "{doc}");
     assert_eq!(other["boosted_by"], json!([]));
 
-    let text = ws.search(HASH, &args);
-    assert_eq!(
-        boost_lines(&text.stdout, "ledger_shut"),
-        ["   boosted by mem:memory/tribal/shut-rule \"Shut rule\" (stance preferred)"],
-        "{}",
-        text.stdout
-    );
-    assert!(
-        boost_lines(&text.stdout, "ledger_open").is_empty(),
-        "{}",
-        text.stdout
-    );
     assert_eq!(lifted["via"], json!(["keyword", "memory"]), "{doc}");
-    assert!(
-        block(&text.stdout, "ledger_shut")
-            .iter()
-            .any(|line| line.ends_with(" · score 0.0243 · via keyword+memory")),
-        "{}",
-        text.stdout
-    );
 }
 
 #[test]
@@ -351,12 +305,6 @@ fn memories_that_may_not_vote_leave_the_ranking_untouched() {
                 "{case}: {found}"
             );
         }
-        let text = ws.search(HASH, &args);
-        assert!(
-            !text.stdout.contains("boosted by"),
-            "{case}: {}",
-            text.stdout
-        );
     }
 }
 
@@ -399,15 +347,9 @@ fn a_tentative_memory_vote_counts_half() {
     assert_eq!(score(hit(&doc, "ledger_cc")), "0.0243", "{doc}");
     assert_eq!(score(hit(&doc, "ledger_dd")), "0.0245", "{doc}");
     assert_eq!(hit(&doc, "ledger_cc")["boosted_by"][0]["id"], preferred);
-    assert_eq!(hit(&doc, "ledger_dd")["boosted_by"][0]["id"], tentative);
-    let text = ws.search(HASH, &args);
     assert_eq!(
-        boost_lines(&text.stdout, "ledger_dd"),
-        [format!(
-            "   boosted by {tentative} \"Tentative rule\" (stance tentative)"
-        )],
-        "{}",
-        text.stdout
+        hit(&doc, "ledger_dd")["boosted_by"],
+        json!([{"id": tentative, "title": "Tentative rule", "stance": "tentative"}])
     );
 }
 
@@ -556,20 +498,26 @@ fn memory_votes_apply_only_to_code() {
         ws.cairn(HASH, &all)
     };
 
-    let lifted = search(&["--scope", "code"]);
+    let answer = |scope: &str| -> Value {
+        let run = search(&["--scope", scope, "--json"]);
+        serde_json::from_str(&run.stdout).expect("search JSON")
+    };
+    let lifted = answer("code");
     assert_eq!(
-        boost_lines(&lifted.stdout, "ledger_shut").len(),
-        1,
-        "{}",
-        lifted.stdout
+        hit(&lifted, "ledger_shut")["boosted_by"]
+            .as_array()
+            .map(Vec::len),
+        Some(1),
+        "{lifted}"
     );
 
     for scope in ["docs", "memory"] {
-        let run = search(&["--scope", scope]);
+        let found = answer(scope);
         assert!(
-            !run.stdout.contains("boosted by"),
-            "{scope}: {}",
-            run.stdout
+            hits(&found)
+                .iter()
+                .all(|hit| hit["boosted_by"] == json!([])),
+            "{scope}: {found}"
         );
     }
 }
@@ -588,18 +536,6 @@ fn every_memory_behind_a_lift_is_named() {
         ),
     ]);
     let args = ["ledger", "--scope", "code"];
-    let text = ws.search(HASH, &args);
-    let mut lines = boost_lines(&text.stdout, "ledger_shut");
-    lines.sort();
-    assert_eq!(
-        lines,
-        [
-            "   boosted by mem:memory/tribal/shut-note \"Shut note\" (stance none)",
-            "   boosted by mem:memory/tribal/shut-rule \"Shut rule\" (stance preferred)",
-        ],
-        "{}",
-        text.stdout
-    );
     let doc = ws.found(HASH, &args);
     let mut boosters: Vec<Value> = hit(&doc, "ledger_shut")["boosted_by"]
         .as_array()
@@ -734,7 +670,7 @@ fn memory_filters_outside_scope_memory_or_with_bad_values_exit_two() {
         args.extend_from_slice(extra);
         let run = ws.search(HASH, &args);
         assert_eq!(run.code, Some(2), "{args:?}: {}", run.report());
-        assert_eq!(run.stderr, format!("Error: {message}\n"), "{args:?}");
+        assert_eq!(run.stderr, format!("error: {message}\n"), "{args:?}");
         assert!(run.stdout.is_empty(), "{args:?}: {}", run.report());
     }
 }

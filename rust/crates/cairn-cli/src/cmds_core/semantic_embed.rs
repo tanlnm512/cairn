@@ -6,7 +6,7 @@ use crate::cli_paths::db_arg;
 use crate::cmds_knowledge::knowledge_default_for;
 use crate::concept_source::BundleConcepts;
 use crate::display;
-use crate::rail;
+use crate::ui::{self, Mark};
 use cairn_build::embed_pass::{self, Embedded, Embedder, PassCounts, Unit};
 use cairn_query::tools_documents::import;
 use cairn_query::tools_km::Bundle;
@@ -28,34 +28,28 @@ fn exit_backend_unavailable() -> ExitCode {
     let headline = if server_family {
         "Embedding server unavailable"
     } else {
-        "Semantic dependencies unavailable"
+        "No semantic backend"
     };
-    display::error(headline);
+    ui::error(headline);
     remember_error(headline);
     if !server_family {
-        display::dim(&tools_search::install_hint());
+        ui::hint(&tools_search::install_hint());
         return ExitCode::FAILURE;
     }
     match tools_search::server_base_url(&tools_search::backend_name()) {
         Ok(base) => {
             let base = base.trim_end_matches('/');
-            display::dim(
-                format!(
-                "Availability probe failed: GET {base}/models must return 200 and list model '{}'.",
+            ui::hint(&format!(
+                "GET {base}/models must return 200 and list model '{}'.",
                 tools_search::server_model()
-            )
-            .as_str(),
-            );
-            display::dim(
-                format!(
-                "Start the embedding server at {base} (verify with `curl {base}/models`), then re-run; `cairn doctor` checks probe, parity, and latency."
-            )
-            .as_str(),
-            );
+            ));
+            ui::hint(&format!(
+                "start the embedding server at {base} (verify with `curl {base}/models`), then re-run; `cairn doctor` checks probe, parity, and latency."
+            ));
         }
         Err(message) => {
-            display::dim(&message);
-            display::dim("Run `cairn doctor` for embedding backend diagnostics.");
+            ui::hint(&message);
+            ui::hint("see `cairn doctor`.");
         }
     }
     ExitCode::FAILURE
@@ -66,15 +60,15 @@ fn exit_backend_unavailable() -> ExitCode {
 fn embed_download_model() -> ExitCode {
     match tools_search::native_warm_model() {
         Ok(()) => {
-            display::info(
+            report(
+                Mark::Ok,
                 "bge-m3 model weights cached; native embedding ready \
                  (CAIRN_EMBED_BACKEND=native)",
             );
             ExitCode::SUCCESS
         }
         Err(message) => {
-            display::error("Model download unavailable");
-            display::dim(&message);
+            ui::error(&format!("no model download: {message}"));
             ExitCode::FAILURE
         }
     }
@@ -132,9 +126,9 @@ pub(super) fn embed(args: EmbedArgs) -> ExitCode {
     };
     if !listed.contains(&true) {
         report_removed(removed);
-        display::info(&format!(
+        say(&format!(
             "Nothing to embed: no documents, knowledge or memories in {}.",
-            folder.display()
+            ui::whole(folder.display())
         ));
         record(0);
         return ExitCode::SUCCESS;
@@ -160,7 +154,7 @@ pub(super) fn embed(args: EmbedArgs) -> ExitCode {
         Ok(corpora) => corpora,
         Err(e) => return command_error(&e),
     };
-    display::info(&format!(
+    say(&format!(
         "Embedding documents, knowledge and memories with {}",
         embedder.model()
     ));
@@ -180,27 +174,39 @@ pub(super) fn embed(args: EmbedArgs) -> ExitCode {
 
 fn warn_degraded(env: &SemanticEnv) {
     if env.native_cold {
-        display::warning(
-            "Using the hash embedder: the native model is not cached, so retrieval is degraded.",
+        ui::warning(
+            "using the hash embedder: the native model is not cached, so retrieval is degraded.",
         );
-        display::dim(
-            "For real vectors run: CAIRN_EMBED_BACKEND=native cairn embed --download-model, \
+        ui::hint(
+            "for real vectors run: CAIRN_EMBED_BACKEND=native cairn embed --download-model, \
              then re-run cairn embed",
         );
     } else if env.hash_fallback {
-        display::warning(
-            "Using the hash embedder (dep-free): token-overlap vectors only, so retrieval is \
+        ui::warning(
+            "using the hash embedder (dep-free): token-overlap vectors only, so retrieval is \
              degraded.",
         );
-        display::dim(
-            "For real vectors point CAIRN_EMBED_BACKEND at a local OpenAI-compatible embeddings \
+        ui::hint(
+            "for real vectors point CAIRN_EMBED_BACKEND at a local OpenAI-compatible embeddings \
              server:",
         );
-        display::dim(
-            "  CAIRN_EMBED_BACKEND=omlx | ollama | server (server needs CAIRN_EMBED_BASE_URL), \
+        ui::hint(
+            "CAIRN_EMBED_BACKEND=omlx | ollama | server (server needs CAIRN_EMBED_BASE_URL), \
              then re-run: cairn embed",
         );
-        display::dim("Or set CAIRN_EMBED_BACKEND=hash explicitly to silence this warning.");
+        ui::hint("or set CAIRN_EMBED_BACKEND=hash explicitly to silence this warning.");
+    }
+}
+
+fn say(text: &str) {
+    for line in ui::wrap(text, 0, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
+fn report(mark: Mark, text: &str) {
+    for line in ui::status(mark, text, display::layout_width()) {
+        println!("{line}");
     }
 }
 
@@ -213,8 +219,6 @@ const TABLES: [&str; 3] = [
 ];
 const NAMES: [&str; 3] = ["documents", "knowledge", "memories"];
 
-/// The columns a summary row leaves for its value.
-const VALUE_WIDTH: usize = 62;
 const NAMED_REJECTS: usize = 5;
 
 /// Where the vectors of a run are written.
@@ -271,7 +275,7 @@ fn report_kept(conn: &Connection, db: &str, folder: &Path, reaped: [bool; 3]) {
     }
     let folder_exists = folder.is_dir();
     let (kept, folder) = (kept.join(" and "), folder.display());
-    display::info(&if folder_exists {
+    say(&if folder_exists {
         format!(
             "Kept the vectors of {kept}: no files for them in {folder}. If you deleted those \
              files, remove the vectors with: cairn embed --db \"{db}\" --knowledge \"{folder}\""
@@ -288,7 +292,7 @@ fn report_kept(conn: &Connection, db: &str, folder: &Path, reaped: [bool; 3]) {
 fn report_removed(removed: [usize; 3]) {
     let parts = removed_parts(removed);
     if !parts.is_empty() {
-        display::info(&format!("Removed {}.", parts.join(", ")));
+        say(&format!("Removed {}.", parts.join(", ")));
     }
 }
 
@@ -438,18 +442,8 @@ fn stop_message(reason: &str, left: usize) -> String {
     )
 }
 
-fn counted(n: usize, noun: &str) -> String {
-    let plural = if n == 1 { "" } else { "s" };
-    format!("{} {noun}{plural}", fmt_int(n as i64))
-}
-
-/// Add `value` as one row, continued under an empty label when wider than the box.
-fn push_row(rows: &mut Vec<(&str, String)>, label: &'static str, value: &str) {
-    let chars: Vec<char> = value.chars().collect();
-    for (index, piece) in chars.chunks(VALUE_WIDTH).enumerate() {
-        let label = if index == 0 { label } else { "" };
-        rows.push((label, piece.iter().collect()));
-    }
+fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{} {}", fmt_int(n as i64), ui::plural(n, one, many))
 }
 
 fn removed_parts(removed: [usize; 3]) -> Vec<String> {
@@ -460,7 +454,7 @@ fn removed_parts(removed: [usize; 3]) -> Vec<String> {
         .enumerate()
         .map(|(position, (name, count))| {
             let count = if position == 0 {
-                counted(count, "vector")
+                counted(count, "vector", "vectors")
             } else {
                 fmt_int(count as i64)
             };
@@ -469,31 +463,15 @@ fn removed_parts(removed: [usize; 3]) -> Vec<String> {
         .collect()
 }
 
-fn push_removed(rows: &mut Vec<(&str, String)>, removed: [usize; 3]) {
-    let parts = removed_parts(removed);
-    let line = parts.join(", ");
-    if line.len() <= VALUE_WIDTH {
-        if !parts.is_empty() {
-            push_row(rows, "removed", &line);
-        }
-        return;
-    }
-    for (position, part) in parts.iter().enumerate() {
-        let label = if position == 0 { "removed" } else { "" };
-        let comma = if position + 1 < parts.len() { "," } else { "" };
-        push_row(rows, label, &format!("{part}{comma}"));
-    }
-}
-
 fn push_rejected(rows: &mut Vec<(&str, String)>, passes: &[PassCounts]) {
     let mut names = passes.iter().flat_map(|pass| &pass.rejected);
     for (position, name) in names.by_ref().take(NAMED_REJECTS).enumerate() {
         let label = if position == 0 { "rejected" } else { "" };
-        push_row(rows, label, name);
+        rows.push((label, name.clone()));
     }
     let more = names.count();
     if more > 0 {
-        push_row(rows, "", &format!("and {} more", fmt_int(more as i64)));
+        rows.push(("", format!("and {} more", fmt_int(more as i64))));
     }
 }
 
@@ -518,22 +496,29 @@ fn print_summary(
             (corpus.name, line)
         })
         .collect();
-    push_removed(&mut rows, removed);
+    let parts = removed_parts(removed);
+    if !parts.is_empty() {
+        rows.push(("removed", parts.join(", ")));
+    }
     let changed: usize = passes.iter().map(|pass| pass.changed).sum();
     if changed > 0 {
-        let passages = counted(changed, "passage");
-        push_row(
-            &mut rows,
+        let passages = counted(changed, "passage", "passages");
+        rows.push((
             "changed",
-            &format!("{passages} changed during the run, left for the next run"),
-        );
+            format!("{passages} changed during the run, left for the next run"),
+        ));
     }
     push_rejected(&mut rows, passes);
-    push_row(&mut rows, "model", model);
+    rows.push(("model", model.to_string()));
     let embedded = passes.iter().map(|p| p.embedded).sum();
-    rail::summary_panel(
-        &format!("Embedded {} in {elapsed:.1}s", counted(embedded, "text")),
-        &rows,
-        None,
+    report(
+        Mark::Ok,
+        &format!(
+            "Embedded {} in {elapsed:.1}s",
+            counted(embedded, "text", "texts")
+        ),
     );
+    for line in ui::rows(&rows, 2, display::layout_width()) {
+        println!("{line}");
+    }
 }

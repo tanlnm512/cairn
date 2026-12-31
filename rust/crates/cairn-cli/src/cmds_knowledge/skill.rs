@@ -2,6 +2,7 @@
 
 use super::helpers::{cli_err, knowledge_bundle, open_db_reader};
 use crate::targz::{AtomicOpts, io_at};
+use crate::ui;
 use cairn_query::skillgen;
 use cairn_query::textfmt::os_error_text;
 use rusqlite::Connection;
@@ -121,7 +122,7 @@ pub(super) fn skill_generate(
         } else {
             resolution.unmatched.join(", ")
         };
-        eprintln!("Error: Unresolved selector: {listed}; no skill written.");
+        ui::error(&format!("Unresolved selector: {listed}; no skill written."));
         return ExitCode::FAILURE;
     }
     let bundle = knowledge_bundle(knowledge, db);
@@ -189,19 +190,19 @@ pub(super) fn skill_generate(
     // Critic gate on the exact bytes destined for disk; rejection writes nothing.
     let gate = skillgen::verify_draft(&conn, &rendered);
     if !gate.ok {
-        eprintln!(
-            "Error: Unverified references: {}; no skill written.",
+        ui::error(&format!(
+            "Unverified references: {}; no skill written.",
             gate.failing_refs.join(", ")
-        );
+        ));
         return ExitCode::FAILURE;
     }
     for (_, content) in &references {
         let gate = skillgen::verify_draft(&conn, content);
         if !gate.ok {
-            eprintln!(
-                "Error: Unverified references: {}; no skill written.",
+            ui::error(&format!(
+                "Unverified references: {}; no skill written.",
                 gate.failing_refs.join(", ")
-            );
+            ));
             return ExitCode::FAILURE;
         }
     }

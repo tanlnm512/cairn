@@ -75,7 +75,7 @@ pub struct ImportReport {
     pub dry_run: bool,
 }
 
-/// Why the import did not complete; the CLI prints `Error: …` and exits 1.
+/// Why the import did not complete; the CLI prints `error: …` and exits 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportError {
     Missing(String),
@@ -200,7 +200,7 @@ pub fn import_documents_over(
 
     if let Some(conn) = conn.as_ref() {
         if let Err(e) = reap_orphan_vectors(conn, &bundle) {
-            eprintln!("cairn: document vector reaping failed: {e}");
+            eprintln!("warning: document vector reap failed: {e}");
         }
         for (page_id, kept) in &touched {
             let embedded = count_stored_vectors(conn, page_id, &env.model, *kept);

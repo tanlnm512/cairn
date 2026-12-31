@@ -30,6 +30,10 @@ fn indexers_allowed() -> bool {
     std::env::var("CAIRN_SCIP_COMMANDS").is_ok_and(|v| !v.is_empty())
 }
 
+fn files(count: usize) -> &'static str {
+    if count == 1 { "file" } else { "files" }
+}
+
 /// Whether any indexed file's mtime is newer than the index file's (unix seconds).
 fn index_is_stale(conn: &Connection, idx_path: &Path) -> bool {
     let max_mtime: Option<f64> = conn
@@ -56,17 +60,15 @@ pub fn apply_scip_overlay(
     let (indexes, generated, commands) = match load_config(Path::new(workspace)) {
         Ok(cfg) => (cfg.scip_indexes, cfg.scip_generated, cfg.scip_commands),
         Err(e) => {
-            log(&format!(
-                "  [scip] config load failed ({e}); overlay skipped"
-            ));
+            log(&format!("warning: scip config failed ({e}); skipped"));
             return None;
         }
     };
     for (lang, _) in &commands {
         if !indexes.iter().any(|(l, _)| l == lang) && !generated.iter().any(|l| l == lang) {
             log(&format!(
-                "  [scip] scip.commands.{lang} ignored: no scip.indexes or \
-                 scip.generated entry for {lang}"
+                "warning: scip.commands.{lang} ignored: no scip.indexes or \
+                 scip.generated entry"
             ));
         }
     }
@@ -84,7 +86,7 @@ pub fn apply_scip_overlay(
     let ws_root = match std::fs::canonicalize(workspace) {
         Ok(root) => root,
         Err(e) => {
-            log(&format!("  [scip] overlay skipped: {e}"));
+            log(&format!("warning: scip skipped: {e}"));
             return Some(report);
         }
     };
@@ -111,8 +113,8 @@ pub fn apply_scip_overlay(
             }
             None => {
                 log(&format!(
-                    "  [scip] {lang}: no cairn store for this workspace \
-                     (run `cairn init`); generated index unavailable"
+                    "warning: scip {lang}: no store (run `cairn init`); generated index \
+                     unavailable"
                 ));
                 record_scip_skip(
                     conn,
@@ -131,13 +133,12 @@ pub fn apply_scip_overlay(
         if *stale_guard && generate_missing && idx_path.exists() && index_is_stale(conn, idx_path) {
             if !indexers_allowed {
                 log(&format!(
-                    "  [scip] {lang}: index {display_path} is older than the code and is \
-                     used as it is -- set CAIRN_SCIP_COMMANDS=1 to let cairn run the \
-                     indexer again"
+                    "warning: scip {lang}: index {display_path} is older than the code, used \
+                     as is -- set CAIRN_SCIP_COMMANDS=1 to let cairn rerun the indexer"
                 ));
             } else if let Err(e) = std::fs::remove_file(idx_path) {
                 log(&format!(
-                    "  [scip] {lang}: cannot remove stale store index ({e}); \
+                    "warning: scip {lang}: cannot remove stale index ({e}); \
                      keeping tree-sitter edges"
                 ));
             }
@@ -145,15 +146,15 @@ pub fn apply_scip_overlay(
         if !idx_path.exists() {
             if !generate_missing {
                 log(&format!(
-                    "  [scip] {lang}: index {display_path} missing; keeping tree-sitter edges"
+                    "warning: scip {lang}: {display_path} missing; keeping tree-sitter edges"
                 ));
                 record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_INDEX_MISSING);
                 continue;
             }
             if !indexers_allowed {
                 log(&format!(
-                    "  [scip] {lang}: index {display_path} missing and no indexer started; \
-                     one that cairn.json asks for can run code of the repository -- set \
+                    "warning: scip {lang}: index {display_path} missing, no indexer started; \
+                     one that cairn.json asks for can run repository code -- set \
                      CAIRN_SCIP_COMMANDS=1 to allow it; keeping tree-sitter edges"
                 ));
                 record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_COMMANDS_NOT_ALLOWED);
@@ -174,8 +175,7 @@ pub fn apply_scip_overlay(
                 let reason = result.reason.unwrap_or(SCIP_SKIP_GEN_FAILED);
                 record_scip_skip(conn, repo_id, display_path, reason);
                 log(&format!(
-                    "  [scip] {lang}: index generation failed ({reason}); \
-                     keeping tree-sitter edges. {}",
+                    "warning: scip {lang}: indexer failed ({reason}); using tree-sitter. {}",
                     result.detail
                 ));
                 continue;
@@ -183,7 +183,7 @@ pub fn apply_scip_overlay(
         }
         if !std::fs::metadata(idx_path).is_ok_and(|meta| meta.len() > 0) {
             log(&format!(
-                "  [scip] {lang}: index {display_path} is empty; keeping tree-sitter edges"
+                "warning: scip {lang}: {display_path} is empty; keeping tree-sitter edges"
             ));
             record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_IMPORT_FAILED);
             continue;
@@ -196,23 +196,25 @@ pub fn apply_scip_overlay(
                 if record.join_anomalies > 0 {
                     report.join_anomalies += record.join_anomalies;
                     log(&format!(
-                        "  [scip] {lang}: {} file(s) kept tree-sitter edges (join anomaly)",
-                        record.join_anomalies
+                        "warning: scip {lang}: join anomaly in {} {}; using tree-sitter",
+                        record.join_anomalies,
+                        files(record.join_anomalies)
                     ));
                 }
                 if record.stale_documents > 0 {
                     report.stale_files += record.stale_documents;
                     log(&format!(
-                        "  [scip] {lang}: {} file(s) kept tree-sitter edges \
-                         (file newer than index; regenerate the index)",
-                        record.stale_documents
+                        "warning: scip {lang}: {} {} kept tree-sitter edges (newer than the \
+                         index; regenerate it)",
+                        record.stale_documents,
+                        files(record.stale_documents)
                     ));
                 }
                 report.external += record.external;
             }
             Err(e) => {
                 log(&format!(
-                    "  [scip] index import failed ({display_path}): {e}; \
+                    "warning: scip import failed ({display_path}): {e}; \
                      keeping tree-sitter edges"
                 ));
                 record_scip_skip(conn, repo_id, display_path, SCIP_SKIP_IMPORT_FAILED);

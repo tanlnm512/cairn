@@ -1,5 +1,5 @@
 // F1
-//! `init` keeps the options, exit codes and output layout of the recorded release.
+//! `init` keeps the options and exit codes of the recorded release, and prints its own layout.
 
 #![cfg(unix)]
 
@@ -51,6 +51,30 @@ fn git(repo: &Path, args: &[&str]) {
     );
 }
 
+const STORE_ROWS: &str = " store <DIR>/home/<STORE>\n \
+    graph <DIR>/home/<STORE>/.kg\n \
+    knowledge <DIR>/home/<STORE>/.knowledge\n";
+const BUILD_ROWS: &str = " Scanning files # found\n Parsing code done\n Resolving refs done\n \
+    Persisting graph done\n✓ Indexed # files in #s\n nodes #\n edges #\n";
+const HINT: &str = "hint: `cairn config` to verify; `cairn serve` for the MCP server.\n";
+const PRESENT: &str = "warning: graph already present; use `cairn index` to rebuild.\n";
+
+/// What a case that succeeds prints on each stream, masked like [`layout`].
+fn shown_by(label: &str) -> (String, String) {
+    let heading = "Initializing <DIR>/repo\n";
+    let stdout = format!("{heading}{STORE_ROWS}");
+    match label {
+        "init without a build" => (stdout, HINT.to_string()),
+        "init" => (format!("{stdout}{BUILD_ROWS}"), HINT.to_string()),
+        "init again" => (stdout, format!("{PRESENT}{HINT}")),
+        "init with hooks" => (
+            format!("{stdout}Installed git hooks in # repo: repo\n"),
+            format!("{PRESENT}{HINT}"),
+        ),
+        other => panic!("no layout for {other}"),
+    }
+}
+
 /// The text with paths, times and counts masked, and without the padding that depends on them.
 fn layout(text: &str, root: &Path) -> String {
     let text = text.replace(&root.display().to_string(), "<DIR>");
@@ -58,7 +82,6 @@ fn layout(text: &str, root: &Path) -> String {
         (r"<DIR>/home/[0-9a-f]{16}", "<DIR>/home/<STORE>"),
         (r"[0-9][0-9,.]*", "#"),
         (r" +", " "),
-        (r"─+", "─"),
     ]
     .iter()
     .fold(text, |text, (pattern, mask)| {
@@ -109,13 +132,14 @@ fn init_keeps_options_exit_codes_and_layout() {
             "{label}: {}",
             run.report()
         );
-        for (stream, shown) in [("stdout", &run.stdout), ("stderr", &run.stderr)] {
-            let expected = text(stream).replace("cairn build", "cairn index");
-            assert_eq!(
-                layout(shown, root),
-                layout(&expected, root),
-                "{label}: {stream}"
-            );
-        }
+        let (stdout, stderr) = if run.ok() {
+            shown_by(label.as_str().expect("label"))
+        } else {
+            let [stdout, stderr] = ["stdout", "stderr"]
+                .map(|stream| layout(&text(stream).replace("Error: ", "error: "), root));
+            (stdout, stderr)
+        };
+        assert_eq!(layout(&run.stdout, root), stdout, "{label}: stdout");
+        assert_eq!(layout(&run.stderr, root), stderr, "{label}: stderr");
     }
 }

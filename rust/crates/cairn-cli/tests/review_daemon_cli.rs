@@ -42,6 +42,15 @@ impl ChildGuard {
             .expect("piped stdout")
     }
 
+    fn take_stderr(&mut self) -> std::process::ChildStderr {
+        self.0
+            .as_mut()
+            .expect("live child")
+            .stderr
+            .take()
+            .expect("piped stderr")
+    }
+
     fn exit_status(&mut self) -> Option<std::process::ExitStatus> {
         self.0.as_mut()?.try_wait().expect("child status")
     }
@@ -371,6 +380,11 @@ fn serve_stop_cleans_stale_pidfile_and_detects_surviving_daemon() {
         "stale pidfile must not report UNHEALTHY: {}",
         status.report()
     );
+    assert!(
+        status.stdout.contains("\n  daemon pid           None"),
+        "{}",
+        status.report()
+    );
 
     let stop = run_cairn(
         &fx.home,
@@ -463,6 +477,7 @@ fn dashboard_port_zero_prints_bound_port_and_refuses_non_loopback() {
     );
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut guard = ChildGuard::new(cmd.spawn().expect("spawn dashboard"));
+    let stderr = guard.take_stderr();
     let stdout = guard.take_stdout();
     let mut reader = BufReader::new(stdout);
 
@@ -478,6 +493,15 @@ fn dashboard_port_zero_prints_bound_port_and_refuses_non_loopback() {
     assert!(
         second.contains("localhost-only") && !second.contains("read-only"),
         "default dashboard banner must not falsely claim read-only: {second:?}"
+    );
+
+    let mut warning = String::new();
+    BufReader::new(stderr)
+        .read_line(&mut warning)
+        .expect("missing db warning");
+    assert!(
+        warning.starts_with("warning: db not found at "),
+        "{warning:?}"
     );
 }
 
@@ -519,6 +543,19 @@ fn hooks_install_reports_accurate_headline_and_fails_on_blocked_repo() {
         partial.report()
     );
 
+    let removed = run_cairn(
+        &fx.home,
+        Some(&fx.ws),
+        &[] as &[(&str, &str)],
+        &["hooks", "uninstall", "--workspace", &ws_str],
+        None,
+    );
+    assert!(
+        removed.stdout.contains("Removed hooks from 1 repo: repo"),
+        "{}",
+        removed.report()
+    );
+
     // When both hooks are foreign, report nothing installed and exit 0.
     std::fs::write(hooks_dir.join("post-checkout"), "#!/bin/sh\necho user2\n")
         .expect("foreign checkout hook");
@@ -549,7 +586,7 @@ fn hooks_install_reports_accurate_headline_and_fails_on_blocked_repo() {
         None,
     );
     assert_eq!(failed.code, Some(1), "{}", failed.report());
-    assert!(failed.stderr.contains("Error:"), "{}", failed.report());
+    assert!(failed.stderr.contains("error:"), "{}", failed.report());
 }
 
 #[test]

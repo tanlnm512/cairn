@@ -21,7 +21,7 @@
         "blast_radius", "rationale",
         "keyword_symbols", "impact_guard",
         "inferred_output", "inferred_isolation", "older_index", "story_routes",
-        "context_links"
+        "context_links", "output_style"
       ]
     },
     {
@@ -69,7 +69,7 @@
       "patterns": [
         "daemon_tools", "auth_lifecycle", "conn_pool", "bearer_gate", "healthz", "tool_metrics",
         "ensure_daemon_running", "reuse_decision", "render_plist", "install_agents",
-        "agent_files_refresh"
+        "agent_files_refresh", "output_terminal"
       ]
     },
     {

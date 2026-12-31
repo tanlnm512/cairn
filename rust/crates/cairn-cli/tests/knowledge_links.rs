@@ -68,7 +68,8 @@ impl Project {
         let count = found.iter().filter(|line| is_neighbour(line)).count();
         let expected = match count {
             0 => format!("No links for '{id}'."),
-            _ => format!("{count} neighbour(s) of '{id}':"),
+            1 => format!("1 neighbour of '{id}'"),
+            _ => format!("{count} neighbours of '{id}'"),
         };
         assert_eq!(header, expected, "{output}");
         found
@@ -85,7 +86,7 @@ impl Project {
     fn assert_refused(&self, id: &str, why: &str) {
         let run = self.run(&["knowledge", "related", id]);
         assert_eq!(run.code, Some(1), "{id}: {}", run.report());
-        assert_eq!(run.stderr.trim(), format!("Error: {why}"), "{id}");
+        assert_eq!(run.stderr.trim(), format!("error: {why}"), "{id}");
     }
 
     #[track_caller]
@@ -105,11 +106,18 @@ impl Project {
 
     /// The names the rebuild command reports, after its line of counts.
     fn rebuild(&self) -> Vec<String> {
-        let output = self.cairn(&["knowledge", "rebuild"]);
-        let mut lines = output.lines().map(str::to_string);
+        let run = self.run(&["knowledge", "rebuild"]);
+        assert!(run.ok(), "{}", run.report());
+        let mut lines = run.stdout.lines().map(str::to_string);
         let counts = lines.next().expect("counts");
-        assert!(counts.starts_with("Rebuilt knowledge index:"), "{output}");
-        lines.collect()
+        assert!(
+            counts.starts_with("Rebuilt knowledge index:"),
+            "{}",
+            run.stdout
+        );
+        lines
+            .chain(run.stderr.lines().map(str::to_string))
+            .collect()
     }
 
     /// The ids of the entries `cairn impact` lists for `symbol`.
@@ -708,10 +716,10 @@ fn ambiguous_names_make_no_link_and_are_reported() {
     assert_eq!(
         reported,
         [
-            "  warning: memory/tribal/pointing declares relates_to 'memory/tribal/gone' matching \
-             no entry or resource path; kept in frontmatter, not indexed.",
             "knowledge/spec/which: add_up: fits 3 symbols",
             "knowledge/spec/which: money/tax.py: fits 2 files",
+            "warning: memory/tribal/pointing declares relates_to 'memory/tribal/gone' matching \
+             no entry or resource path; kept in frontmatter, not indexed.",
         ]
     );
     project.assert_links(

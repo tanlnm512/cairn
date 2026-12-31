@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use crate::display;
 use crate::json_compat;
 use crate::store_paths;
+use crate::ui::{self, Mark};
 
 use embed_server::check_embed_server;
 use environment::{
@@ -47,6 +48,7 @@ pub(crate) struct CheckResult {
     pub(crate) status: &'static str,
     pub(crate) detail: String,
     pub(crate) hint: Option<String>,
+    wording: Vec<(&'static str, &'static str)>,
 }
 
 fn result(
@@ -60,10 +62,31 @@ fn result(
         status,
         detail: detail.into(),
         hint,
+        wording: Vec::new(),
     }
 }
 
 impl CheckResult {
+    /// Word `written` of the detail after `count` in the text form; `--json` keeps the detail.
+    fn counted<N: PartialEq + From<u8>>(
+        mut self,
+        count: N,
+        written: &'static str,
+        one: &'static str,
+        many: &'static str,
+    ) -> Self {
+        self.wording.push((written, ui::plural(count, one, many)));
+        self
+    }
+
+    fn shown_detail(&self) -> String {
+        self.wording
+            .iter()
+            .fold(self.detail.clone(), |text, (written, worded)| {
+                text.replacen(written, worded, 1)
+            })
+    }
+
     fn to_json(&self) -> Value {
         json!({
             "name": self.name,
@@ -101,36 +124,38 @@ pub fn run(args: DoctorArgs) -> ExitCode {
         });
         println!("{}", json_compat::dumps(&payload));
     } else {
-        for r in &results {
-            let (glyph, style) = match r.status {
-                PASS => ("✓", display::SUCCESS),
-                WARN => ("!", display::WARNING),
-                _ => ("✗", display::ERROR),
-            };
-            println!(
-                "{} {}: {}",
-                display::paint(style, &format!("{glyph} {}", r.status)),
-                display::paint(display::LABEL, &r.name),
-                r.detail
-            );
-            if let Some(hint) = &r.hint {
-                display::dim(&format!("      hint: {hint}"));
-            }
-        }
-        if let Some(actions) = &actions {
-            println!(
-                "{}",
-                display::paint(display::LABEL, &format!("fix actions: {}", actions.len()))
-            );
-            for line in fix_summary_lines(actions) {
-                display::dim(&format!("      {line}"));
-            }
-        }
+        print_checks(&results, actions.as_deref());
     }
     if results.iter().any(|r| r.status == FAIL) {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+fn print_checks(results: &[CheckResult], actions: Option<&[Value]>) {
+    let width = display::layout_width();
+    for r in results {
+        let (mark, style) = match r.status {
+            PASS => (Mark::Ok, display::SUCCESS),
+            WARN => (Mark::Warn, display::WARNING),
+            _ => (Mark::Fail, display::ERROR),
+        };
+        let word = display::paint(style, r.status);
+        let line = format!("{word} {}: {}", r.name, r.shown_detail());
+        println!("{}", ui::status(mark, &line, width).join("\n"));
+        if let Some(hint) = &r.hint {
+            let prefix = display::paint(display::HINT, "hint:");
+            let line = format!("  {prefix} {hint}");
+            println!("{}", ui::wrap(&line, 2, width).join("\n"));
+        }
+    }
+    if let Some(actions) = actions {
+        let title = format!("fix actions: {}", actions.len());
+        println!("{}", ui::heading(&title));
+        for line in fix_summary_lines(actions) {
+            println!("  {line}");
+        }
     }
 }
 

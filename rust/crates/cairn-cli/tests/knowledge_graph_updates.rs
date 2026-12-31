@@ -1037,7 +1037,7 @@ fn warned_once(stderr: &str) -> bool {
     let once = |id| {
         let warnings = stderr
             .lines()
-            .filter(|line| line.starts_with("Warning: could not read ") && line.contains(id));
+            .filter(|line| line.starts_with("warning: could not read ") && line.contains(id));
         warnings.count() == 1
     };
     once("knowledge/spec/broken")
@@ -1157,7 +1157,7 @@ fn an_unreadable_entry_is_left_out_with_a_warning() {
                 for run in [project.ok(&["sync"]), project.ok(&["sync"])] {
                     for name in [hidden, "knowledge/spec/linked/"] {
                         let warning = format!(
-                            "Warning: could not read {name}, the links of its entries are left out: "
+                            "warning: could not read {name}, the links of its entries are left out: "
                         );
                         let warnings = run.stderr.lines().filter(|l| l.starts_with(&warning));
                         if warnings.count() != 1 {
@@ -1254,7 +1254,7 @@ fn a_failed_graph_update_loses_nothing() {
         let run = project.ok(args);
         assert!(
             run.stderr.contains(
-                "Warning: the entry is saved, but its links could not be updated: links refused"
+                "warning: the entry is saved, but its links could not be updated: links refused"
             ) && run.stderr.contains("`cairn sync` repairs them."),
             "{}",
             run.report()
@@ -1267,7 +1267,7 @@ fn a_failed_graph_update_loses_nothing() {
     assert!(
         failed
             .stderr
-            .contains("Warning: the links of entries could not be updated: links refused")
+            .contains("warning: the links of entries could not be updated: links refused")
             && !failed.stderr.contains("the entry is saved"),
         "{}",
         failed.report()
@@ -1281,7 +1281,7 @@ fn a_failed_graph_update_loses_nothing() {
         let run = project.ok(&[event]);
         assert!(
             run.stderr.contains(
-                "Warning: the index is updated, but the links of entries could not be updated: "
+                "warning: the index is updated, but the links of entries could not be updated: "
             ) && run.stderr.contains("The next `cairn sync` tries again."),
             "{event}: {}",
             run.report()

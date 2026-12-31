@@ -328,7 +328,7 @@ fn mcp_and_cli_list_the_same_hits_ids_order_and_notes() {
         let cli = ws.search(&cli_env, &cli_args);
         if cli.code == Some(2) {
             assert_eq!(flags[..], ["--mode", "semantic", "--scope", "code"]);
-            let message = cli.stderr.strip_prefix("Error: ").expect("usage error");
+            let message = cli.stderr.strip_prefix("error: ").expect("usage error");
             assert_eq!(
                 mcp(&ws, HASH, true, mcp_args(query, flags)),
                 Err(mcp_spelling(message))
@@ -340,7 +340,10 @@ fn mcp_and_cli_list_the_same_hits_ids_order_and_notes() {
             .unwrap_or_else(|e| panic!("{flags:?} errored over MCP: {e}"));
         match cli.code {
             Some(0) => {
-                assert_eq!(mcp_spelling(&cli.stdout), over_mcp, "{query} {flags:?}");
+                cli_args.push("--json");
+                let data = ws.search(&cli_env, &cli_args);
+                let data: Value = serde_json::from_str(&data.stdout).expect("json");
+                assert_same_answer(&data, &cli.stdout, &over_mcp);
                 assert!(!over_mcp.contains("id wiki:"), "{flags:?}: {over_mcp}");
                 answered += 1;
                 cached += usize::from(over_mcp.contains("\nCached: "));
@@ -358,6 +361,46 @@ fn mcp_and_cli_list_the_same_hits_ids_order_and_notes() {
     assert_eq!(refused, 1, "semantic over code is refused on both surfaces");
     assert!(answered >= cases.len() - 3, "most cases answer: {answered}");
     assert_eq!(cached, 2, "the accepted path answers scope code and all");
+}
+
+/// The heading of a CLI answer: its hit count, then the query.
+fn headed(stdout: &str) -> bool {
+    stdout
+        .split_once(' ')
+        .is_some_and(|(count, rest)| count.parse::<usize>().is_ok() && rest.starts_with("hit"))
+}
+
+/// One search, as CLI data, CLI text and MCP text: the same hits, order and notes.
+#[track_caller]
+fn assert_same_answer(data: &Value, text: &str, over_mcp: &str) {
+    let strings = |list: &Value, key: Option<&str>| -> Vec<String> {
+        list.as_array()
+            .expect("list")
+            .iter()
+            .map(|item| key.map_or(item, |key| &item[key]))
+            .map(|item| item.as_str().expect("text").to_string())
+            .collect()
+    };
+    let listed: Vec<&str> = over_mcp
+        .lines()
+        .filter_map(|line| line.strip_prefix("   id ")?.split(" · ").next())
+        .collect();
+    assert_eq!(strings(&data["hits"], Some("id")), listed, "{over_mcp}");
+    let noted: Vec<&str> = over_mcp
+        .lines()
+        .filter_map(|line| line.strip_prefix("Note: "))
+        .collect();
+    let notes: Vec<String> = strings(&data["notes"], None)
+        .iter()
+        .map(|note| mcp_spelling(note))
+        .collect();
+    assert_eq!(notes, noted, "{over_mcp}");
+    assert_eq!(
+        !data["cached"].is_null(),
+        over_mcp.contains("\nCached: "),
+        "{over_mcp}"
+    );
+    assert!(text.starts_with(&format!("{} hit", listed.len())), "{text}");
 }
 
 /// Every row of every indexed-data table, so any change to the store shows.
@@ -443,7 +486,7 @@ fn a_hostile_query_is_searched_as_plain_text() {
             let cli_query: String = query.chars().take(CLI_QUERY_MAX).collect();
             let cli = ws.search(HASH, &[cli_query.as_str(), "--mode", mode]);
             match cli.code {
-                Some(0) => assert!(cli.stdout.starts_with("=== search: "), "{}", shown()),
+                Some(0) => assert!(headed(&cli.stdout), "{}", shown()),
                 Some(1) => assert!(
                     cli.stderr.starts_with("No results for '"),
                     "{mode} {:?}: {}",
@@ -648,17 +691,18 @@ fn assert_notes(ws: &Ws, notes: &[String]) {
     let text = ws.search(HASH, &["ledger"]);
     assert_eq!(text.code, Some(0), "{}", text.report());
     assert!(
-        text.stdout.contains("[code] function post_ledger"),
+        text.stdout
+            .lines()
+            .any(|line| line.starts_with("code ") && line.contains("  function post_ledger  ")),
         "{}",
         text.stdout
     );
     let note_lines: Vec<&str> = text
-        .stdout
+        .stderr
         .lines()
-        .filter_map(|line| line.strip_prefix("Note: "))
-        .filter(|note| *note != HASH_NOTE)
+        .filter_map(|line| line.strip_prefix("warning: "))
         .collect();
-    assert_eq!(note_lines, notes, "{}", text.stdout);
+    assert_eq!(note_lines, notes, "{}", text.stderr);
 
     let json_run = ws.search(HASH, &["ledger", "--json"]);
     assert_eq!(json_run.code, Some(0), "{}", json_run.report());
@@ -673,7 +717,7 @@ fn assert_notes(ws: &Ws, notes: &[String]) {
     assert_eq!(json_notes, notes);
 
     let over_mcp = mcp(ws, HASH, false, json!({"query": "ledger"})).expect("MCP answers");
-    assert_eq!(over_mcp, mcp_spelling(&text.stdout));
+    assert_same_answer(&doc, &text.stdout, &over_mcp);
 }
 
 #[test]
@@ -830,7 +874,7 @@ fn metrics_report_the_empty_result_rate_from_search() {
     let rate = report
         .stdout
         .lines()
-        .find_map(|line| line.strip_prefix("empty results (search)"))
+        .find_map(|line| line.trim_start().strip_prefix("empty results (search)"))
         .map(str::trim);
     assert_eq!(rate, Some("1 / 4 (25.0%)"), "{}", report.stdout);
 }

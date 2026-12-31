@@ -119,11 +119,13 @@ fn registry(project: &Fixture) -> Option<String> {
     std::fs::read_to_string(project.home.join("workspaces.json")).ok()
 }
 
-/// Every settled step with its result, in the order shown.
+/// Every finished step with its result, in the order shown.
 fn steps(run: &Run) -> Vec<(&str, &str)> {
     run.stdout
         .lines()
-        .filter_map(|line| line.strip_prefix("│  ◆ ")?.split_once(" — "))
+        .skip(1)
+        .map_while(|line| line.strip_prefix("  ")?.split_once("  "))
+        .map(|(label, shown)| (label, shown.trim_start()))
         .collect()
 }
 
@@ -145,24 +147,29 @@ fn timed_results(run: &Run) -> Vec<(&str, &str)> {
 fn summary(run: &Run, label: &str) -> String {
     run.stdout
         .lines()
-        .filter_map(|line| line.strip_prefix("│ ")?.strip_suffix('│'))
-        .find_map(|row| row.strip_prefix(&format!("{label:14} ")))
+        .skip_while(|line| !line.starts_with("✓ "))
+        .find_map(|row| row.strip_prefix(&format!("  {label} ")))
         .unwrap_or_else(|| panic!("no {label} row: {}", run.report()))
         .trim()
         .to_string()
 }
 
+fn assert_indexed(run: &Run, files: &str) {
+    let line = format!("\n✓ Indexed {files} in ");
+    assert!(run.stdout.contains(&line), "{files}: {}", run.report());
+}
+
 fn assert_resolved(run: &Run, expected: &str) {
-    let line = format!("│ edges resolved: {expected} ");
-    assert!(run.stdout.contains(&line), "{expected}: {}", run.report());
+    assert_eq!(summary(run, "resolved"), expected, "{}", run.report());
 }
 
 fn assert_one_error(run: &Run, text: &str) {
     assert_eq!(run.code, Some(1), "{}", run.report());
-    assert!(run.stderr.starts_with("Error: "), "{}", run.report());
+    assert!(run.stderr.starts_with("error: "), "{}", run.report());
     assert_eq!(run.stderr.lines().count(), 1, "{}", run.report());
     assert!(run.stderr.contains(text), "{text}: {}", run.report());
-    assert!(run.stdout.contains("└ Failed"), "{}", run.report());
+    let failed = "\n✗ Census failed\n";
+    assert!(run.stdout.ends_with(failed), "{}", run.report());
 }
 
 fn count(project: &Fixture, sql: &str) -> i64 {
@@ -203,21 +210,18 @@ fn index_shows_steps_counts_and_registers() {
         timed_results(&run),
         [
             ("Census", "9 files (9 typescript)"),
-            ("Parsing code", "8 files, 1 not parsed"),
-            ("Resolving names", ""),
+            ("Parse", "8 files, 1 not parsed"),
+            ("Resolve names", ""),
             ("SCIP links", "none configured"),
-            (
-                "Linking routes and implementations",
-                "2 routes, 4 inferred links"
-            ),
-            ("Saving index", ""),
+            ("Link routes", "2 routes, 4 inferred links"),
+            ("Save index", ""),
         ]
     );
-    assert_eq!(summary(&run, "files"), "8");
+    assert_indexed(&run, "8 files");
     assert_eq!(summary(&run, "not parsed"), "1");
     assert_eq!(summary(&run, "routes"), "2");
     assert_eq!(summary(&run, "inferred"), "4 links, not counted as exact");
-    assert_resolved(&run, "1 exact (25%)  ·  1 ambiguous  ·  2 unresolved");
+    assert_resolved(&run, "1 exact (25%), 1 ambiguous, 2 unresolved");
     let registered = registry(&project).expect("registry");
     assert!(
         registered.contains(project.repo.to_str().expect("utf8")),
@@ -253,44 +257,10 @@ fn refused_index_registers_nothing_and_keeps_old_index() {
     assert_eq!(wrong_option.code, Some(2), "{}", wrong_option.report());
 }
 
-/// A panel title is padded to the panel width, so its fill gets back what the time took.
-fn mask_times(output: &str) -> String {
-    let time = regex::Regex::new(r"(?<time>\d+\.\ds)(?:(?<fill> [─\n]+)╮)?").expect("pattern");
-    time.replace_all(output, |found: &regex::Captures| match found.name("fill") {
-        Some(fill) => {
-            let taken = "─".repeat(found["time"].len() - "0.0s".len());
-            format!("0.0s{}{taken}╮", fill.as_str())
-        }
-        None => "0.0s".to_string(),
-    })
-    .into_owned()
-}
-
-#[test]
-fn durations_of_ten_seconds_or_more_are_masked_whole() {
-    let output = |time: &str, fill: usize| {
-        let line = "─".repeat(40);
-        let rest = "─".repeat(fill - 40);
-        let step = format!("│  ◆ Saving index — {time}\n");
-        let wide = format!("╭─ Indexed in {time} {line}{rest}╮\n");
-        let narrow = format!("╭─ Indexed in {time} \n{line}\n{rest}╮\n");
-        step + &wide + &narrow
-    };
-
-    for (time, fill) in [("1.2s", 60), ("12.3s", 59), ("100.0s", 58)] {
-        assert_eq!(
-            mask_times(&output(time, fill)),
-            output("0.0s", 60),
-            "{time}"
-        );
-    }
-}
-
 #[test]
 fn colour_does_not_move_the_index_output() {
-    const LINK_STEP: &str =
-        "│  ◆ Linking routes and implementations — 2 routes, 4 inferred links, 0.0s";
     let codes = regex::Regex::new(r"\x1b\[[0-9;]*m").expect("pattern");
+    let times = regex::Regex::new(r"\d+\.\ds").expect("pattern");
     let project = shop("index-colour");
 
     for columns in ["80", "40"] {
@@ -298,31 +268,20 @@ fn colour_does_not_move_the_index_output() {
             let env = [("COLUMNS", columns)];
             let run = cairn(&project, &env, &["--color", mode, "index"]);
             assert!(run.ok(), "{}", run.report());
-            mask_times(&run.stdout)
+            times.replace_all(&run.stdout, "0.0s").into_owned()
         });
 
-        assert!(coloured.contains("\x1b[1;32m└ Done\x1b[0m"), "{coloured}");
+        assert!(
+            coloured.contains("\x1b[1;32m✓\x1b[0m Indexed"),
+            "{coloured}"
+        );
         let shown = codes.replace_all(&coloured, "");
         assert_eq!(shown, plain, "at {columns} columns");
         if columns == "80" {
-            assert!(shown.lines().any(|line| line == LINK_STEP), "{shown}");
-            let framed = shown.lines().filter(|line| line.ends_with(['╮', '│', '╯']));
-            let widths: Vec<usize> = framed
-                .filter(|line| *line != "│")
-                .map(|line| line.chars().count())
-                .collect();
-            assert_eq!(widths, [80; 11], "{shown}");
+            let link = "  Link routes     2 routes, 4 inferred links, 0.0s";
+            assert!(shown.lines().any(|line| line == link), "{shown}");
         }
     }
-}
-
-#[test]
-fn a_failed_index_closes_in_the_error_colour() {
-    let empty = repository("index-failed-colour");
-    let run = cairn(&empty, &[], &["--color", "always", "index"]);
-    assert_eq!(run.code, Some(1), "{}", run.report());
-    let closing = "\x1b[1;31m└ Failed\x1b[0m\n";
-    assert!(run.stdout.ends_with(closing), "{}", run.report());
 }
 
 #[test]
@@ -351,7 +310,7 @@ fn missing_scip_index_is_reported_and_name_links_kept() {
         assert!(run.ok(), "{}", run.report());
         let scip = ("SCIP links", result);
         assert!(timed_results(&run).contains(&scip), "{}", run.report());
-        assert_resolved(&run, "1 exact (25%)  ·  1 ambiguous  ·  2 unresolved");
+        assert_resolved(&run, "1 exact (25%), 1 ambiguous, 2 unresolved");
         assert_eq!(summary(&run, "inferred"), "4 links, not counted as exact");
     }
 }
@@ -450,8 +409,8 @@ fn interrupted_index_keeps_previous_answers() {
     let output = build.wait_with_output().expect("wait for cairn");
     let shown = String::from_utf8_lossy(&output.stdout);
     assert!(!output.status.success(), "{shown}");
-    assert!(shown.contains("Parsing code"), "{shown}");
-    assert!(!shown.contains("Saving index"), "{shown}");
+    assert!(shown.contains("\n  Parse "), "{shown}");
+    assert!(!shown.contains("Save index"), "{shown}");
     assert_eq!(answers(&project), before, "after a stopped run");
 
     let store = store(&project);
@@ -463,7 +422,8 @@ fn interrupted_index_keeps_previous_answers() {
     // A privileged runner is not restricted by the mode bits.
     if !writable_anyway {
         assert_eq!(run.code, Some(1), "{}", run.report());
-        assert!(run.stdout.contains("✗ Saving index"), "{}", run.report());
+        let failed = "✗ Save index failed\n";
+        assert!(run.stdout.ends_with(failed), "{}", run.report());
         assert_eq!(answers(&project), before, "after a failed save");
     }
 
@@ -549,12 +509,11 @@ fn final_counts_equal_stored_links_after_scip() {
     let results = timed_results(&run);
     assert_eq!(results.len(), 6, "{}", run.report());
     assert!(results.contains(&("SCIP links", "1 link")), "{results:?}");
-    assert_resolved(&run, "2 exact (50%)  ·  1 ambiguous  ·  1 unresolved");
+    assert_resolved(&run, "2 exact (50%), 1 ambiguous, 1 unresolved");
     assert_eq!(summary(&run, "routes"), "2");
     assert_eq!(summary(&run, "inferred"), "2 links, not counted as exact");
 
     for (label, table) in [
-        ("files", "files"),
         ("symbols", "symbols"),
         ("edges", "edges"),
         ("imports", "imports"),
@@ -563,6 +522,8 @@ fn final_counts_equal_stored_links_after_scip() {
         let stored = count(&project, &format!("SELECT COUNT(*) FROM {table}"));
         assert_eq!(summary(&run, label), stored.to_string(), "{label}");
     }
+    let files = count(&project, "SELECT COUNT(*) FROM files");
+    assert_indexed(&run, &format!("{files} files"));
     assert_eq!(count(&project, "SELECT COUNT(*) FROM inferred_links"), 2);
     for (label, expected) in [("exact", 2), ("ambiguous", 1), ("unresolved", 1)] {
         let sql = format!(
@@ -710,7 +671,6 @@ fn calls_into_first(project: &Fixture) -> i64 {
 fn assert_summary_counts_the_store(project: &Fixture, run: &Run) {
     for (label, table) in [
         ("repos", "repos"),
-        ("files", "files"),
         ("symbols", "symbols"),
         ("edges", "edges"),
         ("imports", "imports"),
@@ -721,6 +681,8 @@ fn assert_summary_counts_the_store(project: &Fixture, run: &Run) {
         let stored = count(project, &format!("SELECT COUNT(*) FROM {table}"));
         assert_eq!(summary(run, label), stored.to_string(), "{label}");
     }
+    let files = count(project, "SELECT COUNT(*) FROM files");
+    assert_indexed(run, &format!("{files} files"));
     let inferred = count(project, "SELECT COUNT(*) FROM inferred_links");
     let shown = format!("{inferred} links, not counted as exact");
     assert_eq!(summary(run, "inferred"), shown);
@@ -890,7 +852,7 @@ fn index_with_closure_builds_it_before_the_swap() {
     let labels: Vec<&str> = steps.iter().map(|(label, _)| *label).collect();
     assert_eq!(
         labels[labels.len() - 2..],
-        ["Transitive closure", "Saving index"],
+        ["Closure", "Save index"],
         "{}",
         run.report()
     );
@@ -908,7 +870,7 @@ fn index_with_closure_builds_it_before_the_swap() {
 
     let one = index(&["--repo", "repo", "--with-closure"]);
     assert!(from("added") > 0 && from("outer") > 0, "{}", one.report());
-    let shown = ("Transitive closure", format!("{} edges", closure(rows)));
+    let shown = ("Closure", format!("{} edges", closure(rows)));
     let steps = timed_results(&one);
     let last = steps.last().expect("steps");
     assert_eq!((last.0, last.1.to_string()), shown, "{}", one.report());

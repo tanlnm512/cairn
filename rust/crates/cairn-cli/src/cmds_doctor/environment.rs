@@ -103,7 +103,8 @@ pub(super) fn check_agent_files() -> CheckResult {
                 "`{} --force` replaces them with cairn's version",
                 agent_install::REFRESH_WORKSPACE
             )),
-        );
+        )
+        .counted(edited.len(), "file(s)", "file", "files");
     }
     let scopes: Vec<&str> = installs.iter().map(|i| i.scope).collect();
     result(
@@ -123,7 +124,7 @@ pub(super) fn check_flow_skills() -> Option<CheckResult> {
     let workspace = crate::store_paths::resolve_workspace(None);
     let stale = agent_install::stale_flow_skills(&workspace);
     let first = stale.first()?;
-    Some(result(
+    let found = result(
         "flow_skills",
         WARN,
         format!(
@@ -135,6 +136,13 @@ pub(super) fn check_flow_skills() -> Option<CheckResult> {
             "run `cairn story --recheck {}`, review the flow, and confirm the story again",
             first.trim_start_matches("cairn-flow-")
         )),
+    );
+    let count = stale.len();
+    Some(found.counted(count, "skill(s)", "skill", "skills").counted(
+        count,
+        "they describe",
+        "it describes",
+        "they describe",
     ))
 }
 

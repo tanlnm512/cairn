@@ -16,6 +16,7 @@ use super::viz::viz;
 use crate::cli_paths::db_arg;
 use crate::cmds_lifecycle::run_sync;
 use crate::display;
+use crate::ui;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -60,7 +61,7 @@ fn dispatch_core(command: CoreCommand) -> ExitCode {
         CoreCommand::ImportScip(args) => import_scip(args),
         CoreCommand::Checkpoint(args) => checkpoint(args),
         CoreCommand::Update(args) => {
-            eprintln!("'cairn update' is now 'cairn sync'.");
+            ui::hint("'update' is now 'sync'.");
             run_sync(args)
         }
         CoreCommand::Def(args) => find_def(args),

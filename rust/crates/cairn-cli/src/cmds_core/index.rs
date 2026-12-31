@@ -15,16 +15,19 @@ use cairn_store::swap::staging_path;
 use rusqlite::Connection;
 
 use super::args::IndexArgs;
-use super::build_update::{record_full_build, register_default_store, resolved_share};
+use super::build_update::{print_lines, record_full_build, register_default_store, resolved_share};
 use super::init_config::default_workspace;
 use super::shared::{command_error, conn_store_workspace, default_db, fmt_int};
 use crate::agent_install::refresh_flow_skills;
 use crate::cli_rows::{GraphStats, get_stats};
+use crate::display;
 use crate::link_update::{self, Event};
-use crate::rail::{self, Rail};
 use crate::store_paths;
+use crate::ui::{self, Mark};
 
 const CENSUS_STEP: &str = "census";
+/// The longest step label, so that rows printed one at a time line up.
+const STEP_LABEL_WIDTH: usize = "Resolve names".len();
 
 /// A finished index run; all but `summary` and `timings` count the whole store after its last link
 /// was written.
@@ -44,19 +47,21 @@ pub(super) fn index(args: IndexArgs) -> ExitCode {
     let root = store_paths::resolve_path(Path::new(&default_workspace(args.workspace.as_deref())));
     let workspace = root.to_string_lossy().into_owned();
 
-    let mut rail = Rail::new("Indexing workspace");
-    rail.step("Workspace", Some(&workspace));
-    let indexed = match run_steps(&workspace, &db, &args, &mut rail) {
+    print_lines(vec![ui::heading(&format!("Indexing {workspace}"))]);
+    let mut running = Some(CENSUS_STEP);
+    let indexed = match run_steps(&workspace, &db, &args, &mut running) {
         Ok(indexed) => indexed,
         Err(message) => {
-            rail.fail_close();
+            if let Some(step) = running {
+                let failed = format!("{} failed", step_label(step));
+                print_lines(ui::status(Mark::Fail, &failed, display::layout_width()));
+            }
             return command_error(&message);
         }
     };
-    rail.close("Done");
     print_summary(&indexed, started);
     if let Some(note) = indexed.links.missing_links_note() {
-        eprintln!("{note}");
+        ui::missing_links_warning(note);
     }
 
     if args.repo.is_none() {
@@ -78,11 +83,9 @@ fn run_steps(
     workspace: &str,
     db: &str,
     args: &IndexArgs,
-    rail: &mut Rail,
+    running: &mut Option<&'static str>,
 ) -> Result<Indexed, String> {
     let repo = args.repo.as_deref();
-    // Open before the first event, so a refusal ahead of the scan also shows a failed step.
-    rail.start(step_label(CENSUS_STEP));
     // The SCIP step only logs an invalid workspace file and goes on without it.
     load_config(Path::new(workspace))?;
 
@@ -101,8 +104,7 @@ fn run_steps(
         args.with_closure,
         &mut |event| {
             match event {
-                StepEvent::Started(CENSUS_STEP) => {}
-                StepEvent::Started(step) => rail.start(step_label(step)),
+                StepEvent::Started(step) => *running = Some(step),
                 StepEvent::Finished(BuildStep::Census { files: 0, .. }, _) if repo.is_none() => {
                     return Err(format!("no source files found under {workspace}"));
                 }
@@ -115,7 +117,15 @@ fn run_steps(
                         Some(result) => format!("{result}, {time}"),
                         None => time,
                     };
-                    rail.finish(&shown);
+                    if let Some(step) = running.take() {
+                        print_lines(ui::row(
+                            step_label(step),
+                            &shown,
+                            STEP_LABEL_WIDTH,
+                            2,
+                            display::layout_width(),
+                        ));
+                    }
                 }
             }
             Ok(())
@@ -168,12 +178,12 @@ fn checkpoint(db: &Path) {
 fn step_label(step: &str) -> &str {
     match step {
         CENSUS_STEP => "Census",
-        "parse" => "Parsing code",
-        "resolve" => "Resolving names",
+        "parse" => "Parse",
+        "resolve" => "Resolve names",
         "scip" => "SCIP links",
-        "link" => "Linking routes and implementations",
-        "closure" => "Transitive closure",
-        "save" => "Saving index",
+        "link" => "Link routes",
+        "closure" => "Closure",
+        "save" => "Save index",
         other => other,
     }
 }
@@ -276,7 +286,6 @@ fn print_summary(indexed: &Indexed, started: Instant) {
     } = indexed;
     let mut rows = vec![
         ("repos", fmt_int(stored.repos)),
-        ("files", fmt_int(stored.files)),
         ("symbols", fmt_int(stored.symbols)),
         ("edges", fmt_int(stored.edges)),
         ("imports", fmt_int(stored.imports)),
@@ -293,15 +302,22 @@ fn print_summary(indexed: &Indexed, started: Instant) {
         format!("{}, not counted as exact", counted(links.inferred, "link")),
     ));
     let resolution = stored.resolution;
-    rail::wrapped_summary_panel(
-        &format!("Indexed in {:.1}s", started.elapsed().as_secs_f64()),
-        &rows,
-        &resolved_share(
+    rows.push((
+        "resolved",
+        resolved_share(
             resolution.exact,
             resolution.ambiguous,
             resolution.unresolved,
         ),
+    ));
+    let width = display::layout_width();
+    let done = format!(
+        "Indexed {} in {:.1}s",
+        counted(stored.files as usize, "file"),
+        started.elapsed().as_secs_f64()
     );
+    print_lines(ui::status(Mark::Ok, &done, width));
+    print_lines(ui::rows(&rows, 2, width));
 }
 
 fn counted(count: usize, noun: &str) -> String {

@@ -113,13 +113,7 @@ impl<'a> Project<'a> {
         all.extend(["--db", &db]);
         let run = run_cairn(&self.fx.home, Some(&self.root), &env, &all, None);
         assert!(run.ok(), "{args:?}: {}", run.report());
-        let mut text = format!("{args:?}\n{}\n{}", run.stdout, run.stderr);
-        // The heading wraps the workspace path at a width that depends on the path.
-        if let Some((head, rest)) = text.split_once("◆ Workspace — ")
-            && let Some((_, tail)) = rest.split_once("\n│")
-        {
-            text = format!("{head}{tail}");
-        }
+        let text = format!("{args:?}\n{}\n{}", run.stdout, run.stderr);
         settled(&without_folder(&text, &self.fx.home.display().to_string()))
     }
 

@@ -24,7 +24,7 @@ use super::{FLOW_ANALYST, FLOW_ANALYST_MD, InstallResult, SLASH_COMMANDS};
 fn mcp_remove_user_scope(res: &mut InstallResult) {
     if which("claude").is_none() {
         res.notes.push(
-            "NOTE: could not remove a user-scope MCP registration -- the `claude` \
+            "warning: could not remove a user-scope MCP registration -- the `claude` \
              CLI was not found on PATH."
                 .into(),
         );
@@ -45,13 +45,13 @@ fn mcp_remove_user_scope(res: &mut InstallResult) {
                 .into(),
         ),
         Ok(output) => res.notes.push(format!(
-            "WARNING: `claude mcp remove cairn --scope user` exited {}: {}; the \
+            "warning: `claude mcp remove cairn --scope user` exited {}: {}; the \
              registration may remain.",
             output.code,
             truncate_200(&output.message)
         )),
         Err(e) => res.notes.push(format!(
-            "WARNING: `claude mcp remove cairn --scope user` failed ({e}); the \
+            "warning: `claude mcp remove cairn --scope user` failed ({e}); the \
              registration may remain."
         )),
     }
@@ -103,7 +103,7 @@ pub(super) fn uninstall_cursor(ws: &Path, res: &mut InstallResult, scope: &str) 
 pub(super) fn mcp_remove_droid(res: &mut InstallResult) {
     if which("droid").is_none() {
         res.notes.push(
-            "NOTE: could not remove the droid MCP registration -- the `droid` CLI \
+            "warning: could not remove the droid MCP registration -- the `droid` CLI \
              was not found on PATH; a registration made through `droid mcp add` \
              may remain."
                 .into(),
@@ -122,13 +122,13 @@ pub(super) fn mcp_remove_droid(res: &mut InstallResult) {
                 .push("Removed MCP registration via `droid mcp remove cairn`.".into());
         }
         Ok(output) => res.notes.push(format!(
-            "WARNING: `droid mcp remove cairn` exited {}: {}; the registration \
+            "warning: `droid mcp remove cairn` exited {}: {}; the registration \
              may remain.",
             output.code,
             truncate_200(&output.message)
         )),
         Err(e) => res.notes.push(format!(
-            "WARNING: `droid mcp remove cairn` failed ({e}); the registration \
+            "warning: `droid mcp remove cairn` failed ({e}); the registration \
              may remain."
         )),
     }

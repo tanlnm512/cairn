@@ -25,7 +25,7 @@ fn import_reports_each_file_and_the_five_counts() {
     assert!(run.ok(), "{}", run.report());
     let a = run
         .stdout
-        .find("updated  a.md  page wiki/documents/a, 1 passage(s), 1 embedded")
+        .find("updated  a.md  page wiki/documents/a, 1 passage, 1 embedded")
         .expect("a line");
     let b = run
         .stdout
@@ -33,7 +33,7 @@ fn import_reports_each_file_and_the_five_counts() {
         .expect("b line");
     let c = run
         .stdout
-        .find("created  c.md  page wiki/documents/c, 1 passage(s), 1 embedded")
+        .find("created  c.md  page wiki/documents/c, 1 passage, 1 embedded")
         .expect("c line");
     let d = run
         .stdout
@@ -46,7 +46,7 @@ fn import_reports_each_file_and_the_five_counts() {
     );
     assert!(
         run.stdout.contains(
-            "Imported 4 document(s): 1 created, 1 updated, 1 unchanged, 1 skipped, 0 failed."
+            "Imported 4 documents: 1 created, 1 updated, 1 unchanged, 1 skipped, 0 failed."
         ),
         "{}",
         run.stdout
@@ -63,27 +63,27 @@ fn dry_run_previews_without_writing_a_store() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "would create  s.md  page wiki/documents/s, 1 passage(s), 0 embedded, 1 redacted"
+            "would create  s.md  page wiki/documents/s, 1 passage, 0 embedded, 1 redacted"
         ),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout
-            .contains("would create  t.md  page wiki/documents/t, 1 passage(s), 0 embedded"),
+            .contains("would create  t.md  page wiki/documents/t, 1 passage, 0 embedded"),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout.contains(
-            "Would redact 1 private block(s) and credential-shaped string(s) in 1 document(s) -- import with --no-redact to store a document as written."
+            "Would redact 1 private block or credential-shaped string in 1 document -- import with --no-redact to store a document as written."
         ),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout.contains(
-            "Dry-run: 2 document(s) would be imported: 2 created, 0 updated, 0 unchanged, 0 skipped; nothing was written."
+            "Dry-run: 2 documents would be imported: 2 created, 0 updated, 0 unchanged, 0 skipped; nothing was written."
         ),
         "{}",
         run.stdout
@@ -108,7 +108,7 @@ fn dry_run_previews_update_unchanged_and_skip() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("would update  a.md  page wiki/documents/a, 1 passage(s), 0 embedded"),
+            .contains("would update  a.md  page wiki/documents/a, 1 passage, 0 embedded"),
         "{}",
         run.stdout
     );
@@ -144,7 +144,7 @@ fn dry_run_previews_update_unchanged_and_skip() {
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
         run.stderr
-            .contains("Error: no document could be imported from"),
+            .contains("error: no document could be imported from"),
         "{}",
         run.stderr
     );
@@ -164,14 +164,14 @@ fn dry_run_follows_the_as_written_setting() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "would create  s.md  page wiki/documents/s, as written, 1 passage(s), 0 embedded"
+            "would create  s.md  page wiki/documents/s, as written, 1 passage, 0 embedded"
         ),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout.contains(
-            "would create  p.md  page wiki/documents/p, as written, 1 passage(s), 0 embedded"
+            "would create  p.md  page wiki/documents/p, as written, 1 passage, 0 embedded"
         ),
         "{}",
         run.stdout
@@ -179,7 +179,7 @@ fn dry_run_follows_the_as_written_setting() {
     assert!(!run.stdout.contains("redacted"), "{}", run.stdout);
     assert!(
         run.stdout.contains(
-            "Dry-run: 2 document(s) would be imported: 2 created, 0 updated, 0 unchanged, 0 skipped; nothing was written."
+            "Dry-run: 2 documents would be imported: 2 created, 0 updated, 0 unchanged, 0 skipped; nothing was written."
         ),
         "{}",
         run.stdout
@@ -371,9 +371,8 @@ fn import_again_gives_a_changed_page_the_text_and_record_of_the_new_setting() {
     );
     assert!(run.ok(), "{}", run.report());
     assert!(
-        run.stdout.contains(
-            "updated  p1.md  page wiki/documents/p1, as written, 1 passage(s), 1 embedded"
-        ),
+        run.stdout
+            .contains("updated  p1.md  page wiki/documents/p1, as written, 1 passage, 1 embedded"),
         "{}",
         run.stdout
     );
@@ -401,9 +400,8 @@ fn import_again_gives_a_changed_page_the_text_and_record_of_the_new_setting() {
     let run = fx.wiki(&[], &["knowledge", "import", p2.to_str().expect("p2")]);
     assert!(run.ok(), "{}", run.report());
     assert!(
-        run.stdout.contains(
-            "updated  p2.md  page wiki/documents/p2, 1 passage(s), 1 embedded, 1 redacted"
-        ),
+        run.stdout
+            .contains("updated  p2.md  page wiki/documents/p2, 1 passage, 1 embedded, 1 redacted"),
         "{}",
         run.stdout
     );
@@ -532,7 +530,7 @@ fn import_as_written_page_is_redacted_by_a_later_plain_import() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "updated  secret.md  page wiki/documents/secret, 1 passage(s), 1 embedded, 1 redacted"
+            "updated  secret.md  page wiki/documents/secret, 1 passage, 1 embedded, 1 redacted"
         ),
         "{}",
         run.stdout
@@ -560,7 +558,7 @@ fn import_again_embeds_passages_that_lack_vectors() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  a.md  page wiki/documents/a, 2 passage(s), 0 embedded"),
+            .contains("created  a.md  page wiki/documents/a, 2 passages, 0 embedded"),
         "{}",
         run.stdout
     );
@@ -568,18 +566,18 @@ fn import_again_embeds_passages_that_lack_vectors() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("unchanged  a.md  page wiki/documents/a, 2 passage(s) embedded"),
+            .contains("unchanged  a.md  page wiki/documents/a, 2 passages embedded"),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout
-            .contains("unchanged  b.md  page wiki/documents/b, 1 passage(s) embedded"),
+            .contains("unchanged  b.md  page wiki/documents/b, 1 passage embedded"),
         "{}",
         run.stdout
     );
     assert!(
-        run.stdout.contains("Embedded 3 passage(s)."),
+        run.stdout.contains("Embedded 3 passages."),
         "{}",
         run.stdout
     );
@@ -597,7 +595,7 @@ fn import_again_updates_a_changed_document_in_place() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  note.md  page wiki/documents/note, 3 passage(s), 3 embedded"),
+            .contains("created  note.md  page wiki/documents/note, 3 passages, 3 embedded"),
         "{}",
         run.stdout
     );
@@ -610,7 +608,7 @@ fn import_again_updates_a_changed_document_in_place() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("updated  note.md  page wiki/documents/note, 3 passage(s), 3 embedded"),
+            .contains("updated  note.md  page wiki/documents/note, 3 passages, 3 embedded"),
         "{}",
         run.stdout
     );
@@ -655,7 +653,7 @@ fn import_never_deletes_the_page_of_a_file_that_is_gone() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "Imported 1 document(s): 0 created, 0 updated, 1 unchanged, 0 skipped, 0 failed."
+            "Imported 1 document: 0 created, 0 updated, 1 unchanged, 0 skipped, 0 failed."
         ),
         "{}",
         run.stdout
@@ -703,7 +701,7 @@ fn import_again_embeds_passages_left_awaiting_by_a_new_model() {
     let run = run_cairn(&fx.home, Some(&fx.ws), &env, &import_args, None);
     assert!(run.ok(), "{}", run.report());
     assert!(
-        run.stdout.contains("Embedded 5 passage(s)."),
+        run.stdout.contains("Embedded 5 passages."),
         "{}",
         run.stdout
     );
@@ -730,13 +728,13 @@ fn import_again_embeds_passages_left_awaiting_by_a_new_model() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("unchanged  a.md  page wiki/documents/a, 3 passage(s) embedded"),
+            .contains("unchanged  a.md  page wiki/documents/a, 3 passages embedded"),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout
-            .contains("unchanged  b.md  page wiki/documents/b, 2 passage(s) embedded"),
+            .contains("unchanged  b.md  page wiki/documents/b, 2 passages embedded"),
         "{}",
         run.stdout
     );
@@ -900,7 +898,7 @@ fn knowledge_import_is_the_one_page_import() {
 
     let preview = succeeds(&["knowledge", "import", docs, "--dry-run"]);
     assert!(preview.contains("nothing was written."), "{preview}");
-    assert_eq!(list(), "  [active] Rule  (knowledge/spec/rule-docs)\n");
+    assert_eq!(list(), "active  Rule  knowledge/spec/rule-docs\n");
     assert!(show("knowledge/spec/rule-docs").contains("first wording"));
 
     let imported = succeeds(&["knowledge", "import", docs]);
@@ -949,7 +947,7 @@ fn knowledge_import_is_the_one_page_import() {
     ];
     let preview = succeeds(&staged);
     assert!(
-        preview.contains("Staged 3 document(s), skipped 0."),
+        preview.contains("Staged 3 documents, skipped 0."),
         "{preview}"
     );
     assert!(preview.contains("Outbox: "), "{preview}");
@@ -957,7 +955,7 @@ fn knowledge_import_is_the_one_page_import() {
     assert_eq!(list().lines().count(), 2);
     let written = succeeds(&[&staged[..], &["--ingest"]].concat());
     assert!(
-        written.contains("Wrote 3 document(s) to the store"),
+        written.contains("Wrote 3 documents to the store"),
         "{written}"
     );
     assert_eq!(list().lines().count(), 5, "{}", list());

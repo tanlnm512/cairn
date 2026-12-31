@@ -417,15 +417,11 @@ const OLD_NAME_PLACES: [&str; 27] = [
 ];
 
 /// Lines where such a word is no Cairn command: the file and a part of the line.
-const NOT_COMMANDS: [(&str, &str); 38] = [
+const NOT_COMMANDS: [(&str, &str); 42] = [
     ("docs/architecture-diagrams.md", "`graph`, `blast`)"),
     ("docs/architecture-diagrams.md", "`list` `stats` `digest`"),
     ("docs/cli-reference.md", "`list` / `digest` / `stats`"),
     ("docs/flows/business-flows.md", "is its hidden alias"),
-    (
-        "rust/crates/cairn-cli/src/cmds_core/dispatch.rs",
-        "'cairn update' is now",
-    ),
     (
         "rust/crates/cairn-query/src/entry_links/update.rs",
         "[`update`]",
@@ -492,6 +488,26 @@ const NOT_COMMANDS: [(&str, &str); 38] = [
     (
         "rust/crates/cairn-cli/tests/leftover_files.rs",
         r#"&["memory", "stats"]"#,
+    ),
+    (
+        "rust/crates/cairn-cli/tests/output_baseline.rs",
+        r#"["memory", "stats"]"#,
+    ),
+    (
+        "rust/crates/cairn-cli/tests/output_baseline.rs",
+        r#"&["wiki"]"#,
+    ),
+    (
+        "rust/crates/cairn-cli/tests/output_baseline.rs",
+        r#"&["update"]"#,
+    ),
+    (
+        "rust/crates/cairn-cli/tests/output_style/layout.rs",
+        r#"["memory", "stats"]"#,
+    ),
+    (
+        "rust/crates/cairn-cli/tests/output_style/states.rs",
+        r#"["memory", "stats"]"#,
     ),
     (
         "rust/crates/cairn-cli/tests/review_core_reads.rs",

@@ -396,7 +396,7 @@ fn install_agents_exits_non_zero_when_a_requested_write_fails() {
         &[("PATH", &path)],
     );
     assert_eq!(code, Some(1), "a failed write must fail the command: {out}");
-    assert!(out.contains("FAILED: could not write"), "{out}");
+    assert!(out.contains("error: could not write"), "{out}");
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn uninstall_agents_exits_non_zero_when_a_removal_fails() {
         Some(1),
         "a failed removal must fail the command: {out}"
     );
-    assert!(out.contains("FAILED: could not remove"), "{out}");
+    assert!(out.contains("error: could not remove"), "{out}");
     assert!(blocked.is_dir());
 }
 
@@ -721,7 +721,7 @@ fn git_hooks_refuse_a_hooks_path_shared_through_the_global_config() {
         &env,
     );
     assert_eq!(code, Some(1), "{out}");
-    assert!(out.contains(&format!("note: repo: {note}")), "{out}");
+    assert!(out.contains(&format!("error: repo: {note}")), "{out}");
 
     // Without the shared hooksPath the same repository receives its hooks.
     std::fs::write(&gitconfig, "").expect("empty global config");
@@ -827,7 +827,7 @@ fn dry_run_does_not_probe_the_daemon() {
     );
     assert_eq!(code, Some(0), "{out}");
     assert!(
-        out.contains("note: daemon at http://127.0.0.1:1/mcp unreachable"),
+        out.contains("warning: daemon at http://127.0.0.1:1/mcp unreachable"),
         "the real run probes the daemon: {out}"
     );
 
@@ -964,7 +964,7 @@ fn install_agents_refresh_updates_cairn_files_keeps_hand_edits_and_removes_stale
     );
     assert_eq!(read(&edited), mine, "a hand edit is never overwritten");
     assert!(
-        out.contains("kept:    1 hand-edited") && out.contains("cairn-ship.md"),
+        out.contains("kept: 1 hand-edited") && out.contains("cairn-ship.md"),
         "{out}"
     );
     assert!(

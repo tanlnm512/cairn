@@ -1,11 +1,26 @@
 //! Keeps the links of entries current after a command, and before one that reads them.
 
 use std::path::Path;
+use std::sync::OnceLock;
 
 use cairn_query::entry_links::update::{Built, Mode, ensure_built, update_store};
 use cairn_query::tools_km::Bundle;
 
 use crate::env_vars::env_flag;
+
+static SHOW_WARNING: OnceLock<fn(&str)> = OnceLock::new();
+
+/// The command line sets how a warning looks; this module sits below the layout.
+pub(crate) fn show_warnings_with(show: fn(&str)) {
+    let _ = SHOW_WARNING.set(show);
+}
+
+fn warn(text: &str) {
+    match SHOW_WARNING.get() {
+        Some(show) => show(text),
+        None => eprintln!("warning: {text}"),
+    }
+}
 
 pub(crate) enum Event {
     EntrySaved,
@@ -26,20 +41,19 @@ pub(crate) fn after(event: Event, db: &Path, knowledge: &Path, workspace: &Path)
                 computed.warn_unreadable();
             }
         }
-        Err(why) => match event {
-            Event::EntrySaved => eprintln!(
-                "Warning: the entry is saved, but its links could not be updated: {why}. \
+        Err(why) => warn(&match event {
+            Event::EntrySaved => format!(
+                "the entry is saved, but its links could not be updated: {why}. \
                  `cairn sync` repairs them."
             ),
-            Event::CommandFailed => eprintln!(
-                "Warning: the links of entries could not be updated: {why}. `cairn sync` \
-                 repairs them."
+            Event::CommandFailed => format!(
+                "the links of entries could not be updated: {why}. `cairn sync` repairs them."
             ),
-            Event::CodeChanged => eprintln!(
-                "Warning: the index is updated, but the links of entries could not be updated: \
-                 {why}. The next `cairn sync` tries again."
+            Event::CodeChanged => format!(
+                "the index is updated, but the links of entries could not be updated: {why}. \
+                 The next `cairn sync` tries again."
             ),
-        },
+        }),
     }
 }
 

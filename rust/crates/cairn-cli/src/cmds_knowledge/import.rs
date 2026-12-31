@@ -14,7 +14,7 @@ use cairn_query::tools_km::{self, Bundle};
 use cairn_query::tools_search::{self, EffectiveBackend};
 
 use super::args::ImportArgs;
-use super::docs::knowledge_ingest;
+use super::docs::{knowledge_ingest, say};
 use super::helpers::{
     cli_err, ensure_knowledge, knowledge_bundle, open_db_read_only, open_db_writable, unique_slug,
     usage_error,
@@ -23,6 +23,7 @@ use super::wiki_documents::{import_pages, import_request};
 use crate::concept_source::BundleConcepts;
 use crate::link_update::{self, Event};
 use crate::store_paths::conn_store_workspace;
+use crate::ui;
 
 pub(super) const USAGE: &str = "knowledge import [OPTIONS] [PATH]";
 const IMPORT_MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
@@ -231,10 +232,10 @@ fn embed_rewritten(db: &Path, bundle: &Bundle, written: &BTreeSet<String>) {
         .map_err(|e| e.to_string())
         .and_then(|conn| embed_knowledge(&conn, &rewritten, 32, |_, _| {}));
     if let Err(why) = embedded {
-        eprintln!(
-            "Warning: the updated documents are stored without embeddings: {why}. \
+        ui::warning(&format!(
+            "the updated documents are stored without embeddings: {why}. \
              `cairn knowledge embed` creates them."
-        );
+        ));
     }
 }
 
@@ -243,7 +244,7 @@ fn update_links(db: &Path, bundle: &Bundle, written: &BTreeSet<String>) {
     let workspace = Path::new(&workspace);
     link_update::after(Event::EntrySaved, db, &bundle.root, workspace);
     if let Some(line) = links_line(db, bundle, workspace, written) {
-        println!("{line}");
+        say(&line, 0);
     }
 }
 
@@ -279,10 +280,12 @@ fn links_line(
     if entries + code + missed == 0 {
         return None;
     }
-    let mut line = format!("Links: {entries} to entries, {code} to code");
+    let noun = ui::plural(entries, "entry", "entries");
+    let mut line = format!("Links: {entries} to {noun}, {code} to code");
     if missed > 0 {
+        let names = ui::plural(missed, "name", "names");
         line.push_str(&format!(
-            "; {missed} name(s) made no link, see `cairn knowledge related ENTRY`"
+            "; {missed} {names} made no link, see `cairn knowledge related ENTRY`"
         ));
     }
     line.push('.');
@@ -350,23 +353,30 @@ fn import_typed(dir_path: &str, args: &ImportArgs) -> ExitCode {
             Err(e) => report.failed.push((md_file, e.0)),
         }
     }
-    println!("Imported {} document(s).", report.imported.len());
+    let imported = report.imported.len();
+    let noun = ui::plural(imported, "document", "documents");
+    say(&format!("Imported {imported} {noun}."), 0);
     for cid in &report.imported {
         println!("  {cid}");
     }
-    for (what, entries) in [("Skipped", &report.skipped), ("Failed", &report.failed)] {
-        if entries.is_empty() {
-            continue;
-        }
-        eprintln!("{what} {} file(s):", entries.len());
-        for (path, reason) in entries {
-            eprintln!("  {}: {reason}", path.display());
-        }
+    if !report.skipped.is_empty() {
+        ui::warning(&format!("{} skipped:", report.skipped.len()));
+        list_left_out(&report.skipped);
+    }
+    if !report.failed.is_empty() {
+        ui::error(&format!("{} failed:", report.failed.len()));
+        list_left_out(&report.failed);
     }
     if report.failed.is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+fn list_left_out(files: &[(PathBuf, String)]) {
+    for (path, reason) in files {
+        eprintln!("  {}: {reason}", path.display());
     }
 }
 

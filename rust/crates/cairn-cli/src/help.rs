@@ -5,30 +5,23 @@ use std::collections::HashSet;
 use clap::Command;
 use clap::builder::styling::{AnsiColor, Color, Style, Styles};
 
-use crate::display::{DIM, LABEL, paint_with};
+use crate::display::{LABEL, layout_width, paint_with};
+use crate::ui;
 
-/// clap help palette mirroring the display theme constants.
-pub const STYLES: Styles = Styles::styled()
+/// clap's styles: only section titles and the error prefix have colour or bold.
+pub const STYLES: Styles = Styles::plain()
     .header(Style::new().bold())
     .usage(Style::new().bold())
-    .literal(Style::new().bold())
-    .placeholder(Style::new().dimmed())
     .error(
         Style::new()
             .bold()
             .fg_color(Some(Color::Ansi(AnsiColor::Red))),
-    )
-    .valid(
-        Style::new()
-            .bold()
-            .fg_color(Some(Color::Ansi(AnsiColor::Green))),
-    )
-    .invalid(
-        Style::new()
-            .bold()
-            .fg_color(Some(Color::Ansi(AnsiColor::Yellow))),
-    )
-    .context(Style::new().dimmed());
+    );
+
+/// The one width help is wrapped at, by cairn and by clap alike.
+pub fn width() -> usize {
+    layout_width().unwrap_or(100)
+}
 
 /// Root help template: native usage/options blocks, grouped sections as after-help.
 pub const ROOT_TEMPLATE: &str = "\
@@ -128,28 +121,22 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
 ];
 
+/// Break each usage line longer than the help width; clap wraps all help text but that one.
+pub fn wrap_usages(cmd: &mut Command) {
+    const HEADING: usize = "Usage: ".len();
+    for sub in cmd.get_subcommands_mut().filter(|sc| visible(sc)) {
+        let usage = sub.render_usage().to_string();
+        if usage.chars().count() > width() {
+            let broken = ui::wrap(&usage, HEADING, Some(width())).join("\n");
+            *sub = sub.clone().override_usage(broken[HEADING..].to_string());
+        }
+        wrap_usages(sub);
+    }
+}
+
 /// A subcommand that shows in the root listing (clap's auto `help` excluded).
 fn visible(sc: &Command) -> bool {
     !sc.is_hide_set() && sc.get_name() != "help"
-}
-
-/// `about` wrapped to `width` columns, every continuation line indented by `indent`.
-fn wrap_about(about: &str, width: usize, indent: usize) -> String {
-    let width = width.max(1);
-    let pad = " ".repeat(indent);
-    let mut lines: Vec<String> = Vec::new();
-    let mut line = String::new();
-    for word in about.split(' ').filter(|word| !word.is_empty()) {
-        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
-            lines.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
-    }
-    lines.push(line);
-    lines.join(&format!("\n{pad}"))
 }
 
 /// Grouped command sections for the root help; unlisted commands fall into "Other".
@@ -165,14 +152,14 @@ pub fn root_after_help(cmd: &Command, color: bool) -> String {
         .collect();
     other.sort_unstable();
 
-    let width = cmd
+    let name_width = cmd
         .get_subcommands()
         .filter(|sc| visible(sc))
         .map(|sc| sc.get_name().len())
         .max()
         .unwrap_or(0);
-    let indent = 2 + width + 2;
-    let about_width = crate::display::console_width().saturating_sub(indent);
+    let indent = 2 + name_width + 2;
+    let wrap = |text: &str, hang| ui::wrap(text, hang, Some(width())).join("\n");
 
     let mut out = String::new();
     let mut render = |title: &str, names: &[&str]| {
@@ -188,11 +175,8 @@ pub fn root_after_help(cmd: &Command, color: bool) -> String {
                     .and_then(|sc| sc.get_about())
                     .map(|about| about.to_string())
                     .unwrap_or_default();
-                out.push_str(&format!(
-                    "  {}  {}\n",
-                    paint_with(color, LABEL, &format!("{name:<width$}")),
-                    wrap_about(&about, about_width, indent)
-                ));
+                out.push_str(&wrap(&format!("  {name:<name_width$}  {about}"), indent));
+                out.push('\n');
             }
         }
     };
@@ -202,13 +186,10 @@ pub fn root_after_help(cmd: &Command, color: bool) -> String {
     if !other.is_empty() {
         render("Other", &other);
     }
-    out.push_str(&format!(
-        "\n{}",
-        paint_with(
-            color,
-            DIM,
-            "Run 'cairn <command> --help' for more information on a command."
-        )
+    out.push('\n');
+    out.push_str(&wrap(
+        "Run 'cairn <command> --help' for more information on a command.",
+        0,
     ));
     out
 }
@@ -226,6 +207,7 @@ pub fn apply_examples(cmd: &mut Command) {
 mod tests {
     use super::*;
     use crate::cli::Cli;
+    use crate::display::RESET;
     use clap::CommandFactory;
 
     fn visible_commands() -> Vec<String> {
@@ -321,9 +303,9 @@ mod tests {
         let cmd = Cli::command();
         let plain = root_after_help(&cmd, false);
         let styled = root_after_help(&cmd, true);
-        assert!(!plain.contains(LABEL));
-        assert!(styled.contains(LABEL));
-        assert!(styled.contains(DIM));
+        assert!(!plain.contains('\x1b'));
+        let title_bold_and_name_plain = format!("{LABEL}Graph store{RESET}\n  init ");
+        assert!(styled.contains(&title_bold_and_name_plain), "{styled}");
     }
 
     #[test]

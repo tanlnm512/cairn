@@ -267,12 +267,12 @@ fn knowledge_ingest_warns_when_documents_are_stored_unembedded() {
     );
     assert!(out.ok(), "{}", out.report());
     assert!(
-        out.stdout.contains("Wrote 1 document(s) to the store."),
+        out.stdout.contains("Wrote 1 document to the store."),
         "{}",
         out.stdout
     );
     assert!(
-        out.stderr.contains("Warning: semantic backend unavailable"),
+        out.stderr.contains("warning: semantic backend unavailable"),
         "an unavailable backend is announced: {}",
         out.stderr
     );
@@ -365,7 +365,7 @@ fn workflow_add_validates_its_step_sources() {
     let stored = bundle.join("knowledge/workflow/w.md");
     let usage_errors: [(&[&str], &str); 3] = [
         (&[], "--step (repeatable) or --steps-file required."),
-        (&["a::b::c::d::e"], "has 5 field(s)"),
+        (&["a::b::c::d::e"], "has 5 fields"),
         (&["  ::do it"], "--step needs a name"),
     ];
     for (steps, expected) in usage_errors {
@@ -379,7 +379,7 @@ fn workflow_add_validates_its_step_sources() {
         (
             "unknown.yaml",
             "- name: a\n  notes: stray\n",
-            "unknown step key(s) notes",
+            "unknown step key notes",
         ),
         (
             "empty.yaml",
@@ -438,7 +438,7 @@ fn workflow_add_validates_its_step_sources() {
     assert!(both.ok(), "{}", both.report());
     assert!(
         both.stderr
-            .contains("Warning: --step is ignored because --steps-file is given."),
+            .contains("warning: --step is ignored because --steps-file is given."),
         "{}",
         both.stderr
     );
@@ -494,7 +494,7 @@ fn workflow_sync_reports_a_single_ref_failure_on_stderr() {
     assert!(out.stdout.is_empty(), "{}", out.stdout);
     assert!(
         out.stderr
-            .contains("Could not sync 'no-resource': Workflow has no resource"),
+            .contains("error: sync 'no-resource': Workflow has no resource"),
         "{}",
         out.stderr
     );
@@ -520,7 +520,7 @@ fn workflow_sync_dry_run_previews_the_write_without_touching_the_store() {
     );
     assert!(preview.ok(), "{}", preview.report());
     assert!(
-        preview.stdout.contains("1/1 steps stale"),
+        preview.stdout.contains("1/1 step stale"),
         "{}",
         preview.stdout
     );
@@ -540,7 +540,7 @@ fn workflow_sync_dry_run_previews_the_write_without_touching_the_store() {
         preview.stdout
     );
     assert!(
-        preview.stdout.contains("Run without --dry-run to sync."),
+        preview.stderr.contains("hint: omit --dry-run to sync."),
         "{}",
         preview.stdout
     );
@@ -564,7 +564,7 @@ fn workflow_sync_dry_run_previews_the_write_without_touching_the_store() {
         cannot.stdout
     );
     assert!(
-        !cannot.stdout.contains("Run without --dry-run"),
+        !cannot.stderr.contains("omit --dry-run"),
         "nothing invites a sync that cannot run: {}",
         cannot.stdout
     );
@@ -578,7 +578,7 @@ fn workflow_sync_dry_run_previews_the_write_without_touching_the_store() {
     assert!(
         every
             .stdout
-            .contains("Sync preview for 2 workflow(s); nothing is written."),
+            .contains("Sync preview for 2 workflows; nothing is written."),
         "{}",
         every.stdout
     );
@@ -667,7 +667,7 @@ fn workflow_sync_all_fails_when_nothing_synced_and_isolates_hard_errors() {
     let failed = cli(&fx, &["knowledge", "workflow", "sync", "--all"], &env);
     assert_eq!(failed.code, Some(1), "{}", failed.report());
     assert_eq!(
-        failed.stderr.matches("  ERROR ").count(),
+        failed.stderr.matches("error: ").count(),
         2,
         "every hard error is reported: {}",
         failed.stderr
@@ -896,14 +896,18 @@ fn a_term_maps_a_business_word_until_it_is_removed() {
     let found = run(&search, &[]);
     assert_eq!(found.code, Some(0), "{}", found.stderr);
     assert!(
-        found.stdout.contains("1. [code] function entry"),
+        found
+            .stdout
+            .lines()
+            .nth(1)
+            .is_some_and(|hit| { hit.starts_with("code ") && hit.contains("  function entry  ") }),
         "{}",
         found.stdout
     );
     assert!(
-        found.stdout.contains("Note: Terms used: kickoff = entry."),
+        found.stderr.contains("hint: Terms used: kickoff = entry."),
         "{}",
-        found.stdout
+        found.stderr
     );
 
     assert_eq!(run(&["term", "remove", "kickoff"], &[]).code, Some(0));

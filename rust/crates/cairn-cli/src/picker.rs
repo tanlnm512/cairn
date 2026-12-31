@@ -11,9 +11,10 @@ use crossterm::style::Print;
 use crossterm::terminal::{self, Clear, ClearType};
 use crossterm::{execute, queue};
 
-use crate::display::{DIM, INFO, LABEL, SUCCESS, paint};
+use crate::display::{DIM, SUCCESS, paint, visible_width};
+use crate::ui;
 
-/// One selectable row: display label, optional dimmed detail, and initial state.
+/// One selectable row: display label, optional detail, and initial state.
 pub struct PickerItem {
     pub label: String,
     pub detail: String,
@@ -111,7 +112,7 @@ pub fn pick(header: &str, items: &[PickerItem], hint: &str) -> Option<PickOutcom
         0,
         mode,
         PickOutcome::Aborted,
-        |ev, mode, cursor, top_row| {
+        |ev, mode, cursor, top_row, heights| {
             let PickerMode::Multi(selected) = mode else {
                 return None;
             };
@@ -121,7 +122,7 @@ pub fn pick(header: &str, items: &[PickerItem], hint: &str) -> Option<PickOutcom
                 }
                 Event::Mouse(mouse) => {
                     if let Some(row) = top_row
-                        && let Some(index) = handle_mouse(mouse, row, items.len(), cursor)
+                        && let Some(index) = handle_mouse(mouse, row, heights, cursor)
                     {
                         selected[index] = !selected[index];
                     }
@@ -148,13 +149,13 @@ pub fn pick_one(
         start,
         PickerMode::Single,
         PickOneOutcome::Aborted,
-        |ev, _, cursor, top_row| match ev {
+        |ev, _, cursor, top_row, heights| match ev {
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 handle_key_one(key, items.len(), cursor)
             }
             Event::Mouse(mouse) => {
                 let row = top_row?;
-                handle_mouse(mouse, row, items.len(), cursor).map(PickOneOutcome::Selected)
+                handle_mouse(mouse, row, heights, cursor).map(PickOneOutcome::Selected)
             }
             _ => None,
         },
@@ -171,28 +172,28 @@ fn run_picker<T, F>(
     mut on_event: F,
 ) -> Option<T>
 where
-    F: FnMut(Event, &mut PickerMode, &mut usize, Option<u16>) -> Option<T>,
+    F: FnMut(Event, &mut PickerMode, &mut usize, Option<u16>, &[usize]) -> Option<T>,
 {
     if !interactive_capable() || items.is_empty() {
         return None;
     }
     let (width, height) = terminal::size().ok()?;
-    let total_rows = items.len() + 2;
-    if total_rows > height as usize {
-        return None;
-    }
-    let _raw = RawGuard::enable().ok()?;
-    let total_u16 = total_rows as u16;
-    let mut top_row = position()
-        .ok()
-        .map(|(_, row)| row.min(height.saturating_sub(total_u16)));
-    let mut out = io::stdout();
     let mut view = View {
         header,
         hint,
         items,
         width: width as usize,
     };
+    let mut heights = item_heights(items, view.width);
+    let mut total_rows = block_rows(&heights);
+    if total_rows > height as usize {
+        return None;
+    }
+    let _raw = RawGuard::enable().ok()?;
+    let mut top_row = position()
+        .ok()
+        .map(|(_, row)| row.min(height.saturating_sub(total_rows as u16)));
+    let mut out = io::stdout();
 
     let mut cursor_idx = start_idx;
     render(&mut out, &view, &mode, cursor_idx, false);
@@ -201,23 +202,25 @@ where
     while let Ok(ev) = event::read() {
         if let Event::Resize(cols, rows) = ev {
             view.width = cols as usize;
+            heights = item_heights(items, view.width);
+            total_rows = block_rows(&heights);
             if total_rows > rows as usize {
                 break;
             }
             if let Some(top) = top_row.as_mut() {
-                *top = (*top).min(rows.saturating_sub(total_u16));
+                *top = (*top).min(rows.saturating_sub(total_rows as u16));
             }
             render(&mut out, &view, &mode, cursor_idx, true);
             continue;
         }
-        if let Some(outcome) = on_event(ev, &mut mode, &mut cursor_idx, top_row) {
+        if let Some(outcome) = on_event(ev, &mut mode, &mut cursor_idx, top_row, &heights) {
             result = outcome;
             break;
         }
         render(&mut out, &view, &mode, cursor_idx, true);
     }
 
-    clear_inline(&mut out, items.len());
+    clear_inline(&mut out, total_rows);
     drop(_raw);
     Some(result)
 }
@@ -310,23 +313,24 @@ fn handle_key_one(key: KeyEvent, count: usize, cursor_idx: &mut usize) -> Option
     }
 }
 
-/// Apply one mouse event relative to `top_row`; Some(index) targets that row.
+/// Apply one mouse event relative to `top_row`; Some(index) targets that item.
 fn handle_mouse(
     mouse: MouseEvent,
     top_row: u16,
-    count: usize,
+    heights: &[usize],
     cursor_idx: &mut usize,
 ) -> Option<usize> {
+    let count = heights.len();
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left) => {
-            let rel = mouse.row.checked_sub(top_row)?;
-            let index = usize::from(rel.checked_sub(1)?);
-            if index < count {
-                *cursor_idx = index;
-                Some(index)
-            } else {
-                None
-            }
+            let rel = usize::from(mouse.row.checked_sub(top_row)?.checked_sub(1)?);
+            let mut end = 0;
+            let index = heights.iter().position(|height| {
+                end += height;
+                rel < end
+            })?;
+            *cursor_idx = index;
+            Some(index)
         }
         MouseEventKind::ScrollUp => {
             *cursor_idx = cursor_idx.checked_sub(1).unwrap_or(count - 1);
@@ -348,60 +352,52 @@ fn format_row(
     max_w: usize,
 ) -> String {
     let is_cur = index == cursor_idx;
-    let (mark_char, mark_style) = match mode {
-        PickerMode::Multi(selected) => {
-            if selected[index] {
-                ("●", SUCCESS)
-            } else {
-                ("○", DIM)
-            }
-        }
-        PickerMode::Single => {
-            if is_cur {
-                ("◉", SUCCESS)
-            } else {
-                ("◯", DIM)
-            }
-        }
+    let (mark, marked) = match mode {
+        PickerMode::Multi(selected) => (if selected[index] { "●" } else { "○" }, selected[index]),
+        PickerMode::Single => (if is_cur { "◉" } else { "◯" }, is_cur),
     };
-    let num_prefix = format!("{}. ", index + 1);
-    let fixed_chars = 5 + num_prefix.chars().count();
-    let avail = max_w.saturating_sub(fixed_chars);
-    let label_len = item.label.chars().count();
-    let (label_text, detail_text) = if avail == 0 {
-        (String::new(), String::new())
-    } else if item.detail.is_empty() || label_len >= avail {
-        (truncate(&item.label, avail), String::new())
-    } else if avail > label_len + 4 {
-        (
-            item.label.clone(),
-            truncate(&item.detail, avail - label_len - 4),
-        )
+    let mark = if marked {
+        paint(SUCCESS, mark)
     } else {
-        (item.label.clone(), String::new())
+        mark.to_string()
     };
-    let pointer = if is_cur {
-        paint(INFO, "❯")
+    let pointer = if is_cur { "❯" } else { " " };
+    let row = format!(" {pointer} {mark} {}. {}", index + 1, item.label);
+    if item.detail.is_empty() {
+        return row;
+    }
+    let detailed = format!("{row}  — {}", item.detail);
+    if visible_width(&detailed) <= max_w {
+        detailed
     } else {
-        " ".into()
-    };
-    let mark = paint(mark_style, mark_char);
-    let main_part = format!("{num_prefix}{label_text}");
-    let main_styled = if is_cur {
-        paint(LABEL, &main_part)
-    } else {
-        main_part
-    };
-    let detail_styled = if detail_text.is_empty() {
-        String::new()
-    } else {
-        paint(DIM, &format!("  — {detail_text}"))
-    };
-    format!(" {pointer} {mark} {main_styled}{detail_styled}")
+        row
+    }
 }
 
-fn clear_inline(out: &mut io::Stdout, item_count: usize) {
-    let up = (item_count + 1) as u16;
+/// Columns a row may fill; the last one stays free so that no terminal wraps early.
+fn row_width(width: usize) -> usize {
+    width.saturating_sub(1).max(1)
+}
+
+/// Screen rows of each item: a name is never cut, so one wider than the terminal wraps.
+fn item_heights(items: &[PickerItem], width: usize) -> Vec<usize> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let row = format_row(index, item, &PickerMode::Single, 0, row_width(width));
+            visible_width(&row).div_ceil(width.max(1)).max(1)
+        })
+        .collect()
+}
+
+/// Screen rows of the whole picker: heading, items and key line.
+fn block_rows(heights: &[usize]) -> usize {
+    heights.iter().sum::<usize>() + 2
+}
+
+fn clear_inline(out: &mut io::Stdout, total_rows: usize) {
+    let up = (total_rows - 1) as u16;
     let _ = execute!(
         out,
         MoveUp(up),
@@ -413,31 +409,38 @@ fn clear_inline(out: &mut io::Stdout, item_count: usize) {
 
 /// Redraw the inline block in place without entering an alternate screen.
 fn render(out: &mut io::Stdout, view: &View, mode: &PickerMode, cursor_idx: usize, redraw: bool) {
-    let max_w = view.width.saturating_sub(1).max(1);
     if redraw {
-        let up = (view.items.len() + 1) as u16;
+        let up = (block_rows(&item_heights(view.items, view.width)) - 1) as u16;
         let _ = queue!(out, MoveUp(up));
     }
-    let _ = queue!(
-        out,
-        MoveToColumn(0),
-        Clear(ClearType::FromCursorDown),
-        Print(format!(
-            "{}\r\n",
-            paint(LABEL, &truncate(view.header, max_w))
-        ))
-    );
-    for (index, item) in view.items.iter().enumerate() {
-        let row = format_row(index, item, mode, cursor_idx, max_w);
-        let _ = queue!(out, Print(format!("{row}\r\n")));
+    let _ = queue!(out, MoveToColumn(0), Clear(ClearType::FromCursorDown));
+    for line in block_lines(view, mode, cursor_idx) {
+        let _ = queue!(out, Print(line));
     }
-    let _ = queue!(out, Print(paint(DIM, &truncate(view.hint, max_w))));
     let _ = out.flush();
+}
+
+/// The heading, one row per item and the key line, each with its line end but the last.
+fn block_lines(view: &View, mode: &PickerMode, cursor_idx: usize) -> Vec<String> {
+    let max_w = row_width(view.width);
+    let heading = ui::heading(&truncate(view.header, max_w));
+    let rows = view
+        .items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| format_row(index, item, mode, cursor_idx, max_w));
+    let mut lines: Vec<String> = std::iter::once(heading)
+        .chain(rows)
+        .map(|line| format!("{line}\r\n"))
+        .collect();
+    lines.push(paint(DIM, &truncate(view.hint, max_w)));
+    lines
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cmds_agents::{MULTI_PICK_KEYS, SINGLE_PICK_KEYS};
 
     fn click(row: u16) -> MouseEvent {
         MouseEvent {
@@ -450,26 +453,26 @@ mod tests {
 
     #[test]
     fn mouse_clicks_toggle_the_clicked_row_only() {
-        let count = 6;
+        let heights = [1; 6];
         let mut cursor = 0;
-        assert_eq!(handle_mouse(click(1), 0, count, &mut cursor), Some(0));
-        assert_eq!(handle_mouse(click(3), 0, count, &mut cursor), Some(2));
+        assert_eq!(handle_mouse(click(1), 0, &heights, &mut cursor), Some(0));
+        assert_eq!(handle_mouse(click(3), 0, &heights, &mut cursor), Some(2));
         assert_eq!(cursor, 2);
         assert_eq!(
-            handle_mouse(click(0), 0, count, &mut cursor),
+            handle_mouse(click(0), 0, &heights, &mut cursor),
             None,
             "a click on the header row must not map to an item"
         );
         assert_eq!(
-            handle_mouse(click(9), 0, count, &mut cursor),
+            handle_mouse(click(9), 0, &heights, &mut cursor),
             None,
             "a click below the list must not map to an item"
         );
         // Inline picker offset below top_row=12: header=12, items=13..18, hint=19.
-        assert_eq!(handle_mouse(click(12), 12, count, &mut cursor), None);
-        assert_eq!(handle_mouse(click(13), 12, count, &mut cursor), Some(0));
-        assert_eq!(handle_mouse(click(18), 12, count, &mut cursor), Some(5));
-        assert_eq!(handle_mouse(click(19), 12, count, &mut cursor), None);
+        assert_eq!(handle_mouse(click(12), 12, &heights, &mut cursor), None);
+        assert_eq!(handle_mouse(click(13), 12, &heights, &mut cursor), Some(0));
+        assert_eq!(handle_mouse(click(18), 12, &heights, &mut cursor), Some(5));
+        assert_eq!(handle_mouse(click(19), 12, &heights, &mut cursor), None);
     }
 
     #[test]
@@ -542,5 +545,65 @@ mod tests {
         assert_eq!(truncate("abc", 5), "abc");
         assert_eq!(truncate("abcdef", 5), "abcd…");
         assert_eq!(truncate("αβγδε", 4), "αβγ…");
+    }
+
+    #[test]
+    fn a_click_on_the_wrapped_part_of_a_name_targets_that_item() {
+        let heights = [2, 1];
+        let mut cursor = 0;
+        assert_eq!(handle_mouse(click(2), 0, &heights, &mut cursor), Some(0));
+        assert_eq!(handle_mouse(click(3), 0, &heights, &mut cursor), Some(1));
+        assert_eq!(handle_mouse(click(4), 0, &heights, &mut cursor), None);
+    }
+
+    #[test]
+    fn narrow_picker_keeps_names_and_drops_descriptions_whole() {
+        let names = [
+            "Overwrite hand-edited files (--force)",
+            "agent integrations and skills",
+        ];
+        let detail = "post-commit and post-checkout incremental graph updates of every repo";
+        let items = names.map(|name| PickerItem::new(name, detail, true));
+        let codes = regex::Regex::new("\x1b\\[[0-9;]*m").expect("pattern");
+        let cases = [
+            (
+                PickerMode::Multi(vec![true; 2]),
+                MULTI_PICK_KEYS,
+                ["●", "●"],
+            ),
+            (PickerMode::Single, SINGLE_PICK_KEYS, ["◉", "◯"]),
+        ];
+        for (mode, keys, marks) in cases {
+            let drawn = |width: usize| -> Vec<String> {
+                let view = View {
+                    header: "Install options:",
+                    hint: keys,
+                    items: &items,
+                    width,
+                };
+                block_lines(&view, &mode, 0)
+                    .iter()
+                    .map(|line| codes.replace_all(line.trim_end(), "").into_owned())
+                    .collect()
+            };
+            let first = format!(" ❯ {} 1. {}", marks[0], names[0]);
+            let second = format!("   {} 2. {}", marks[1], names[1]);
+            let described = [
+                format!("{first}  — {detail}"),
+                format!("{second}  — {detail}"),
+            ];
+            let holds_both = visible_width(&described[0]) + 1;
+            assert_eq!(drawn(holds_both)[1..3], described);
+            for width in [100, 60, 20] {
+                let lines = drawn(width);
+                assert_eq!(lines.len(), 4, "at {width}");
+                assert_eq!(lines[1..3], [first.clone(), second.clone()], "at {width}");
+                assert!(lines.iter().all(|line| !line.contains('\n')), "{lines:?}");
+                assert!(visible_width(&lines[3]) < width.min(61), "{lines:?}");
+            }
+            assert_eq!(drawn(100)[3], keys);
+        }
+        assert_eq!(item_heights(&items, 100), [1, 1]);
+        assert_eq!(item_heights(&items, 20), [3, 2]);
     }
 }

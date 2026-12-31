@@ -1,11 +1,13 @@
 //! `cairn context`.
 
 use super::args::ContextArgs;
+use super::graph_read::headed;
 use super::shared::{
     command_error, conn_store_workspace, fresh_conn, negative_answer, refresh_flag,
 };
 use crate::link_update;
 use crate::store_paths;
+use crate::ui;
 use cairn_query::entry_links::read::{
     CodeEntry, SHOWN_ENTRIES, entries_for_file, knowledge_section,
 };
@@ -87,19 +89,20 @@ pub(super) fn context(args: ContextArgs) -> ExitCode {
         file_path.to_string()
     };
     let mut out = vec![
-        format!("Context for {file_path}:"),
+        ui::heading(&format!("Context for {file_path}")),
         format!("  inferred module: {module_guess}"),
     ];
     let entries = conn.map_or_else(Vec::new, |conn| {
         linked_entries(&conn, &db, &bundle, file_path)
     });
     if !entries.is_empty() {
-        out.push(format!("\n{}", knowledge_section(&entries, false)));
+        out.push(format!("\n{}", headed(&knowledge_section(&entries, false))));
     }
     let memory = stem_memory(&bundle, file_path, &entries);
     let found = !entries.is_empty() || memory.is_some();
-    if let Some(memory) = memory {
-        out.push(format!("\n# Memory: {}", memory.title.unwrap_or_default()));
+    if let Some((id, memory)) = memory {
+        let title = memory.title.filter(|title| !title.is_empty()).unwrap_or(id);
+        out.push(format!("\n{}", ui::heading(&format!("Memory: {title}"))));
         if let Some(description) = memory.description.as_deref().filter(|d| !d.is_empty()) {
             out.push(format!("  {description}"));
         }
@@ -125,10 +128,10 @@ fn linked_entries(conn: &Connection, db: &str, bundle: &Bundle, file_path: &str)
             Path::new(&conn_store_workspace(db)),
         )
     {
-        eprintln!("Warning: the links of entries could not be built: {why}.");
+        ui::warning(&format!("the links of entries could not be built: {why}."));
     }
     entries_for_file(conn, bundle, file_path).unwrap_or_else(|why| {
-        eprintln!("Warning: the linked entries could not be read: {why}.");
+        ui::warning(&format!("the linked entries could not be read: {why}."));
         Vec::new()
     })
 }
@@ -136,8 +139,12 @@ fn linked_entries(conn: &Connection, db: &str, bundle: &Bundle, file_path: &str)
 /// Hits searched for a memory of any state; one ranked lower must be current.
 const FIRST_HITS: usize = 3;
 
-/// The best memory hit for the file's stem that the listed entries do not already show.
-fn stem_memory(bundle: &Bundle, file_path: &str, entries: &[CodeEntry]) -> Option<Concept> {
+/// The best memory hit for the file's stem that the listed entries do not already show, with its id.
+fn stem_memory(
+    bundle: &Bundle,
+    file_path: &str,
+    entries: &[CodeEntry],
+) -> Option<(String, Concept)> {
     let stem = Path::new(file_path).file_stem()?.to_string_lossy();
     if stem.is_empty() {
         return None;
@@ -159,5 +166,5 @@ fn stem_memory(bundle: &Bundle, file_path: &str, entries: &[CodeEntry]) -> Optio
             id.starts_with("memory/") && listed.iter().all(|entry| entry.id != *id)
         })
         .find(|(rank, (_, concept))| *rank < FIRST_HITS || memory_is_current(concept, &now[..26]))
-        .map(|(_, (_, concept))| concept)
+        .map(|(_, hit)| hit)
 }

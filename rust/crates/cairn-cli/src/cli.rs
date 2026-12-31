@@ -10,7 +10,9 @@ use crate::cmds_knowledge::{self, KnowledgeCommand};
 use crate::cmds_system::{self, SystemCommand};
 use crate::display;
 use crate::help;
+use crate::link_update;
 use crate::removed;
+use crate::ui;
 
 #[derive(Parser)]
 #[command(
@@ -47,13 +49,18 @@ pub enum Command {
 /// Parse and dispatch one invocation; clap owns usage errors and exit codes.
 /// `args` excludes argv[0]; the bin name is re-supplied for clap's usage strings.
 pub fn run(args: &[String]) -> ExitCode {
-    if let Some(line) = removed::removed_line(args) {
-        eprintln!("Error: {line}");
-        return ExitCode::from(2);
-    }
     let mode = scan_color(args).unwrap_or(display::ColorMode::Auto);
     let color = display::resolve_color_mode(mode, std::io::stdout().is_terminal());
     display::init_color_mode(color);
+    display::init_stderr_color_mode(display::resolve_color_mode(
+        mode,
+        std::io::stderr().is_terminal(),
+    ));
+    link_update::show_warnings_with(ui::warning);
+    if let Some(line) = removed::removed_line(args) {
+        ui::error(&line);
+        return ExitCode::from(2);
+    }
 
     let mut cmd = Cli::command();
     cmd = cmd
@@ -63,10 +70,13 @@ pub fn run(args: &[String]) -> ExitCode {
             clap::ColorChoice::Never
         })
         .styles(help::STYLES)
+        .term_width(help::width())
         .help_template(help::ROOT_TEMPLATE);
     let after = help::root_after_help(&cmd, color);
     cmd = cmd.after_help(after);
     help::apply_examples(&mut cmd);
+    cmd.build();
+    help::wrap_usages(&mut cmd);
     let matches =
         cmd.get_matches_from(std::iter::once("cairn".to_string()).chain(args.iter().cloned()));
     let cli = Cli::from_arg_matches(&matches).expect("clap validated the parse");

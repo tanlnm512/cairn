@@ -79,13 +79,15 @@ pub(super) fn check_embed_server(conn: &Connection) -> Vec<CheckResult> {
     let stamp = tools_search::semantic_env().model;
     let mut parity_note =
         "parity vacuous (no stored knowledge or memory texts under this stamp)".to_string();
+    let mut compared = 0;
     match check_parity(conn, &stamp, &base, &model) {
         Ok(ParityOutcome::Passed(mean, sampled)) => {
+            compared = sampled;
             parity_note = format!("parity {mean:.4} over {sampled} stored chunk(s)");
         }
         Ok(ParityOutcome::Vacuous) => {
             if let Some((rows, stamps)) = vectors_of_other_models_only(conn, &stamp) {
-                results.push(result(
+                let stale = result(
                     "embed_server",
                     WARN,
                     format!(
@@ -94,17 +96,23 @@ pub(super) fn check_embed_server(conn: &Connection) -> Vec<CheckResult> {
                         stamps.join(", ")
                     ),
                     Some("re-embed with `cairn embed` to align stored vectors".to_string()),
-                ));
+                );
+                results.push(
+                    stale
+                        .counted(rows, "row(s) exist", "row exists", "rows exist")
+                        .counted(stamps.len(), "stamp(s)", "stamp", "stamps"),
+                );
                 return results;
             }
         }
         Ok(ParityOutcome::Failed(reason, sampled)) => {
-            results.push(result(
+            let failed = result(
                 "embed_server",
                 WARN,
                 format!("parity sample failed ({sampled} chunk(s) sampled): {reason}"),
                 Some("re-embed with `cairn embed` to realign stored vectors".to_string()),
-            ));
+            );
+            results.push(failed.counted(sampled, "chunk(s)", "chunk", "chunks"));
             return results;
         }
         Err(e) => {
@@ -121,14 +129,15 @@ pub(super) fn check_embed_server(conn: &Connection) -> Vec<CheckResult> {
     match embed_ping(&base, &model) {
         Ok(latency) => {
             let netloc = netloc_of(&base);
-            results.push(result(
+            let served = result(
                 "embed_server",
                 PASS,
                 format!(
                     "server ok: {netloc} model '{model}', embed latency {latency}, {parity_note}"
                 ),
                 None,
-            ));
+            );
+            results.push(served.counted(compared, "chunk(s)", "chunk", "chunks"));
         }
         Err(e) => {
             results.push(result(

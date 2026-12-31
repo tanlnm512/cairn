@@ -1,13 +1,16 @@
 //! `cairn memory` commands.
 
+use super::docs::{say, title_or_id};
 use super::helpers::{
     MEMORY_TYPES, agent_command, backend_failure, cli_err, float_text, has_word, memory_bundle,
-    memory_line, open_db_read_only, open_db_writable, open_failed, require_db_dir, round3_text,
-    spawn_agent, usage_error, yaml_scalar_text,
+    memory_standing, open_db_read_only, open_db_writable, open_failed, require_db_dir, round3_text,
+    spawn_agent, superseded_mark, usage_error, yaml_scalar_text,
 };
+use crate::agent_hooks::hook_child;
 use crate::cli_paths::db_path;
 use crate::concept_source::BundleConcepts;
 use crate::store_paths::db_dir;
+use crate::ui::{self, Column};
 use cairn_query::textfmt::os_error_text;
 use cairn_query::tools_km::{self, Bundle, Concept};
 use rusqlite::Connection;
@@ -72,14 +75,15 @@ pub(super) fn memory_record(
         Ok(result) => result,
         Err(e) => return cli_err(&e.0),
     };
-    println!(
+    let recorded = format!(
         "Recorded {mtype} '{title}' -> {} (score={}, tier={})",
         result.path,
         float_text(result.score),
         result.tier
     );
+    say(&recorded, 0);
     if let Some(dup) = &result.possible_duplicate {
-        println!("possible duplicate: {dup} (pass --supersedes to replace it)");
+        ui::warning(&format!("possible duplicate: {dup}"));
     }
     ExitCode::SUCCESS
 }
@@ -149,10 +153,12 @@ pub(super) fn memory_timeline(symbol: &str, knowledge: Option<&str>) -> ExitCode
             .unwrap_or_default()
     });
     if matches.is_empty() {
-        println!("No memories citing '{symbol}'.");
+        say(&format!("No memories citing '{symbol}'."), 0);
         return ExitCode::SUCCESS;
     }
-    println!("Timeline for '{symbol}' ({} memory(ies)):", matches.len());
+    let noun = ui::plural(matches.len(), "memory", "memories");
+    let head = format!("Timeline for '{symbol}' ({} {noun})", matches.len());
+    println!("{}", ui::heading(&head));
     for c in &matches {
         let start = c
             .ext_str("valid_from")
@@ -165,15 +171,17 @@ pub(super) fn memory_timeline(symbol: &str, knowledge: Option<&str>) -> ExitCode
             Some(u) => format!("{start} -> {}", u.chars().take(10).collect::<String>()),
             None => format!("{start} -> present"),
         };
+        let title = title_or_id(c.title.as_deref(), &c.concept_id);
         let mut line = format!(
-            "  {window}  [{} {}] {}  ({})",
+            "  {window}  {} {}  {title}",
             c.ext_str("memory_tier").unwrap_or("?"),
             c.ext("memory_score")
                 .and_then(yaml_scalar_text)
                 .unwrap_or_else(|| "?".to_string()),
-            c.title.as_deref().unwrap_or("None"),
-            c.concept_id
         );
+        if title != c.concept_id {
+            line.push_str(&format!("  {}", c.concept_id));
+        }
         if let Some(successor) = c.ext_str("successor_symbol") {
             line.push_str(&format!("  successor: {successor}"));
         }
@@ -196,7 +204,7 @@ pub(super) fn memory_list(
     let bundle = memory_bundle(knowledge, db);
     let mems = tools_km::list_memories(&bundle, tier, tag);
     if mems.is_empty() {
-        println!("No memories found.");
+        say("No memories found.", 0);
         return ExitCode::SUCCESS;
     }
     let db_file = db_path(db);
@@ -214,7 +222,14 @@ pub(super) fn memory_list(
         None
     };
     for c in &mems {
-        println!("{}", memory_line(c, conn.as_ref(), true, false));
+        let id = tools_km::rel_cid(&bundle, &c.concept_id);
+        println!(
+            "{} {}  {}{}",
+            c.ext_str("memory_tier").unwrap_or("?"),
+            memory_standing(c, conn.as_ref()),
+            superseded_mark(c),
+            title_or_id(c.title.as_deref(), &id)
+        );
     }
     ExitCode::SUCCESS
 }
@@ -237,6 +252,7 @@ fn compensated_sum(values: &[f64]) -> f64 {
 
 pub(super) fn memory_stats(knowledge: Option<&str>) -> ExitCode {
     let bundle = memory_bundle(knowledge, None);
+    let mut rows = Vec::new();
     for tier in tools_km::TIERS {
         let mems = tools_km::list_memories(&bundle, Some(tier), None);
         let scores: Vec<f64> = mems
@@ -249,7 +265,15 @@ pub(super) fn memory_stats(knowledge: Option<&str>) -> ExitCode {
             let mean = compensated_sum(&scores) / scores.len() as f64;
             round3_text(mean)
         };
-        println!("  {tier:10} {:>4} memories (avg score {avg})", mems.len());
+        rows.push([tier.to_string(), mems.len().to_string(), avg]);
+    }
+    let columns = [
+        Column::text("tier"),
+        Column::number("memories"),
+        Column::number("avg score"),
+    ];
+    for line in ui::table(&columns, &rows, 0) {
+        println!("{line}");
     }
     ExitCode::SUCCESS
 }
@@ -402,7 +426,14 @@ pub(super) fn digest_lines(
     };
     let mut lines: Vec<String> = mems
         .iter()
-        .map(|c| memory_line(c, conn.as_ref(), false, false))
+        .map(|c| {
+            format!(
+                "  [{}] {}{}",
+                memory_standing(c, conn.as_ref()),
+                superseded_mark(c),
+                c.title.as_deref().unwrap_or("None")
+            )
+        })
         .collect();
     if let Some(conn) = &conn
         && let Ok(hint) = tools_km::unembedded_memory_hint(conn, &bundle)
@@ -426,7 +457,7 @@ pub(super) fn memory_promote(path: &str, db: Option<&str>, knowledge: Option<&st
     };
     match new_id {
         Some(new_id) => {
-            println!("Promoted to {new_id}");
+            say(&format!("Promoted to {new_id}"), 0);
             ExitCode::SUCCESS
         }
         None => cli_err(&format!("Could not find memory at '{path}'.")),
@@ -442,7 +473,10 @@ pub(super) fn memory_decay(db: Option<&str>, knowledge: Option<&str>) -> ExitCod
     };
     match tools_km::decay(&bundle, 7, 90, Some(&conn)) {
         Ok((expired, archived)) => {
-            println!("Expired raw: {expired}, archived tribal: {archived}");
+            say(
+                &format!("Expired raw: {expired}, archived tribal: {archived}"),
+                0,
+            );
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e.0),
@@ -462,7 +496,7 @@ pub(super) fn memory_forget(
     };
     match tools_km::delete_memory(&bundle, memory_path, Some(&conn)) {
         Ok(true) => {
-            println!("Deleted memory: '{memory_path}'.");
+            say(&format!("Deleted memory: '{memory_path}'."), 0);
             ExitCode::SUCCESS
         }
         Ok(false) => cli_err(&format!(
@@ -489,7 +523,8 @@ pub(super) fn memory_demote(
     };
     match tools_km::demote_memory(&bundle, memory_path, target_tier, Some(&conn)) {
         Ok(Some(new_path)) => {
-            println!("Demoted '{memory_path}' -> {new_path} (tier → {target_tier})");
+            let demoted = format!("Demoted '{memory_path}' -> {new_path} (tier → {target_tier})");
+            say(&demoted, 0);
             ExitCode::SUCCESS
         }
         Ok(None) => cli_err(&format!(
@@ -523,15 +558,21 @@ pub(super) fn memory_purge(
             }
         }
         if candidates.is_empty() {
-            println!("No archived memories older than {max_days} days.");
+            let days = ui::plural(max_days, "day", "days");
+            say(
+                &format!("No archived memories older than {max_days} {days}."),
+                0,
+            );
             return ExitCode::SUCCESS;
         }
-        println!(
-            "{} archived memory(ies) older than {max_days} days:",
-            candidates.len()
-        );
+        let head = archived_count(candidates.len(), max_days);
+        println!("{}", ui::heading(&head));
         for (cid, title, age) in candidates {
-            println!("  {cid}  {title}  ({age}d)");
+            let title = match title.as_str() {
+                "" => String::new(),
+                title => format!("  {title}"),
+            };
+            println!("  {cid}{title}  ({age}d)");
         }
         return ExitCode::SUCCESS;
     }
@@ -542,21 +583,25 @@ pub(super) fn memory_purge(
     };
     match tools_km::purge_archived(&bundle, max_days, Some(&conn)) {
         Ok(purged) => {
-            println!("Purged {purged} archived memory(ies) older than {max_days} days.");
+            say(&format!("Purged {}.", archived_count(purged, max_days)), 0);
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e.0),
     }
 }
 
+fn archived_count<N: PartialEq + From<u8> + std::fmt::Display>(count: N, max_days: i64) -> String {
+    let days = ui::plural(max_days, "day", "days");
+    let shown = count.to_string();
+    let noun = ui::plural(count, "memory", "memories");
+    format!("{shown} archived {noun} older than {max_days} {days}")
+}
+
 /// Best-effort embed of freshly saved memories; failures defer to `memory embed`.
 fn embed_saved_memories(conn: &Connection, bundle: &Bundle, paths: &[String]) {
     if cairn_build::embeddings::embed_memory_concepts(conn, &BundleConcepts(bundle), paths).is_err()
     {
-        eprintln!(
-            "Embedding failed; memories saved without vectors \
-             (run `cairn memory embed` to backfill)."
-        );
+        ui::warning("embedding failed; memories saved without vectors (run `cairn memory embed`).");
     }
 }
 
@@ -569,13 +614,13 @@ pub(super) fn memory_reflect(db: Option<&str>, knowledge: Option<&str>) -> ExitC
     };
     match tools_km::reflect_store(&bundle, &conn) {
         Ok(summary) => {
-            println!(
-                "Reflected {} memory(ies): {} changed, {} unchanged, {} contested.",
-                summary.changed + summary.unchanged,
-                summary.changed,
-                summary.unchanged,
-                summary.contested
+            let reflected = summary.changed + summary.unchanged;
+            let noun = if reflected == 1 { "memory" } else { "memories" };
+            let text = format!(
+                "Reflected {reflected} {noun}: {} changed, {} unchanged, {} contested.",
+                summary.changed, summary.unchanged, summary.contested
             );
+            say(&text, 0);
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&format!("reflect failed: {}", e.0)),
@@ -600,17 +645,17 @@ pub(super) fn memory_evolve(
         Err(e) => return cli_err(&e.0),
     };
     let Some(result) = result else {
-        eprintln!("Memory not found: '{memory_path}'.");
-        return ExitCode::FAILURE;
+        return cli_err(&format!("no memory '{memory_path}'."));
     };
     embed_saved_memories(&conn, &bundle, std::slice::from_ref(&result.path));
-    println!(
+    let evolved = format!(
         "Evolved '{memory_path}' -> {} (score={}, tier={}, superseded {})",
         result.path,
         float_text(result.score),
         result.tier,
         result.superseded
     );
+    say(&evolved, 0);
     ExitCode::SUCCESS
 }
 
@@ -761,7 +806,9 @@ pub(super) fn memory_capture(
         return ExitCode::SUCCESS;
     }
     if crate::agent_install::which(&backend).is_none() {
-        eprintln!("LLM backend '{backend}' not found on PATH; memory extraction skipped.");
+        ui::warning(&format!(
+            "backend '{backend}' not on PATH; extraction skipped."
+        ));
         return ExitCode::SUCCESS;
     }
 
@@ -772,9 +819,14 @@ pub(super) fn memory_capture(
     let bundle = memory_bundle(knowledge, db);
     let candidates = match extract_candidates(&backend, &transcript) {
         Ok(candidates) => candidates,
-        Err(reason) => {
+        Err(reason) if hook_child() => {
             eprintln!("LLM backend '{backend}' failed: {reason}; memory extraction skipped.");
             return ExitCode::FAILURE;
+        }
+        Err(reason) => {
+            return cli_err(&format!(
+                "backend '{backend}' failed: {reason}; extraction skipped."
+            ));
         }
     };
     let mut recorded = 0usize;
@@ -798,13 +850,20 @@ pub(super) fn memory_capture(
         }
     }
     if recorded > 0 {
+        // Hook text keeps the plural for any count.
+        let counted = if hook_child() { 0 } else { recorded };
+        let noun = ui::plural(counted, "memory", "memories");
+        let them = ui::plural(counted, "it", "them");
         println!(
-            "Captured {recorded} draft memories from session {session_id}; \
-             review them with `cairn memory review`."
+            "Captured {recorded} draft {noun} from session {session_id}; \
+             review {them} with `cairn memory review`."
         );
     }
     if skipped > 0 {
-        eprintln!("Skipped {skipped} unrecordable candidate(s) from session {session_id}.");
+        let noun = ui::plural(skipped, "candidate", "candidates");
+        ui::warning(&format!(
+            "skipped {skipped} bad {noun} from session {session_id}."
+        ));
     }
     if recorded == 0 {
         println!("No memories captured from this session.");
@@ -829,7 +888,10 @@ pub(super) fn memory_embed(
             &conn,
             &BundleConcepts(&bundle),
         ) {
-            Ok(reaped) if reaped > 0 => println!("Reaped {reaped} orphaned embedding row(s)."),
+            Ok(reaped) if reaped > 0 => {
+                let noun = ui::plural(reaped, "row", "rows");
+                say(&format!("Reaped {reaped} orphaned embedding {noun}."), 0);
+            }
             Ok(_) => {}
             Err(e) => return cli_err(&e),
         }
@@ -840,11 +902,13 @@ pub(super) fn memory_embed(
         batch_size.max(1) as usize,
     ) {
         Ok(summary) => {
-            println!(
-                "Embedded {} memory concept(s) with {} \
+            let noun = ui::plural(summary.embedded, "concept", "concepts");
+            let text = format!(
+                "Embedded {} memory {noun} with {} \
                  ({} already up to date, {} total).",
                 summary.embedded, summary.model, summary.skipped, summary.total
             );
+            say(&text, 0);
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e),
@@ -860,10 +924,13 @@ pub(super) fn memory_batch_critic(db: Option<&str>, knowledge: Option<&str>) -> 
     };
     match tools_km::batch_critic(&conn, &bundle) {
         Ok(result) => {
-            println!(
-                "Processed {} drafts: {} -> tribal, {} dropped, {} remain drafts.",
+            let noun = ui::plural(result.processed, "draft", "drafts");
+            let remain = ui::plural(result.remaining_drafts, "remains draft", "remain drafts");
+            let text = format!(
+                "Processed {} {noun}: {} -> tribal, {} dropped, {} {remain}.",
                 result.processed, result.tribal, result.dropped, result.remaining_drafts
             );
+            say(&text, 0);
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e.0),
@@ -879,7 +946,11 @@ pub(super) fn memory_consolidate(db: Option<&str>, knowledge: Option<&str>) -> E
     };
     match tools_km::consolidate_memories(&bundle, Some(&conn)) {
         Ok(count) => {
-            println!("Consolidated {count} raw memories into tribal knowledge.");
+            let noun = ui::plural(count, "memory", "memories");
+            say(
+                &format!("Consolidated {count} raw {noun} into tribal knowledge."),
+                0,
+            );
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e.0),

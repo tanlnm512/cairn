@@ -180,7 +180,23 @@ impl Project {
             "{args:?}: {}",
             run.report()
         );
-        let expected = |key: &str| case[key].as_str().expect("recorded text").to_string();
+        let counted = Regex::new(r"(\d+) (passage|document)\(s\)").expect("pattern");
+        let expected = |key: &str| {
+            let text = case[key].as_str().expect("recorded text");
+            let reworded = text
+                .replace("Error: ", "error: ")
+                .replace("Warning: ", "warning: ")
+                .replace(
+                    "1 private block(s) and credential-shaped string(s)",
+                    "1 private block or credential-shaped string",
+                );
+            counted
+                .replace_all(&reworded, |found: &Captures| {
+                    let ending = if &found[1] == "1" { "" } else { "s" };
+                    format!("{} {}{ending}", &found[1], &found[2])
+                })
+                .into_owned()
+        };
         (run, expected("stdout"), expected("stderr"))
     }
 
@@ -438,8 +454,8 @@ fn a_plain_folder_import_makes_no_second_copy() {
         );
         assert!(report.contains(&line), "{report}");
         let total = format!(
-            "{redacted} 1 private block(s) and credential-shaped string(s) in 1 knowledge \
-             document(s).\n"
+            "{redacted} 1 private block or credential-shaped string in 1 knowledge \
+             document.\n"
         );
         assert!(report.contains(&total), "{report}");
         assert!(!report.contains("--no-redact"), "{report}");
@@ -560,7 +576,7 @@ fn the_import_report_tells_what_was_linked() {
     assert_eq!(
         report.lines().last(),
         Some(
-            "Links: 2 to entries, 2 to code; 2 name(s) made no link, \
+            "Links: 2 to entries, 2 to code; 2 names made no link, \
              see `cairn knowledge related ENTRY`."
         ),
         "{report}"
@@ -888,7 +904,7 @@ fn steps() -> Vec<Step> {
         seen: Seen::Served,
     };
     vec![
-        reads(true, "status", "tribal          {n} "),
+        reads(true, "status", "tribal     {n} "),
         reads(false, "doctor", "({n} total"),
         reads(true, "search parcel --scope memory --mode keyword", "{m}"),
         reads(true, "search parcel --scope docs --mode keyword", "{m}"),

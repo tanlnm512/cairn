@@ -765,7 +765,7 @@ pub fn find_strays_ctx(ctx: &SweepCtx<'_>) -> Vec<u32> {
     }
     let Some(holders) = db_holder_pids(ctx.db_path) else {
         eprintln!(
-            "cairn: stray sweep skipped -- could not verify which processes \
+            "warning: stray sweep skipped -- cannot verify which processes \
              hold the DB; not killing unverified `cairn serve` candidates"
         );
         return Vec::new();
@@ -933,7 +933,7 @@ pub fn sweep_strays_ctx(ctx: &SweepCtx<'_>, log: bool) -> usize {
         ) {
             killed += 1;
             if log {
-                eprintln!("cairn: stray sweeper killed orphan cairn serve pid {pid}");
+                eprintln!("warning: killed orphan cairn serve pid {pid}");
             }
         }
     }

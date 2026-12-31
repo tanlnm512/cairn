@@ -385,7 +385,7 @@ pub(crate) fn relink_moved_entries(
             }
             review.save(bundle)?;
         }
-        Err(e) => eprintln!("Warning: {e}"),
+        Err(e) => eprintln!("warning: {e}"),
     }
     Ok(())
 }

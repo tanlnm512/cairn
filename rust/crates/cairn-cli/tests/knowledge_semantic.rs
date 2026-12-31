@@ -49,6 +49,53 @@ fn without_page_note(mut case: Value) -> Value {
     case
 }
 
+/// A recorded text search in the CLI's own form: a line per hit, the note on stderr.
+fn as_hit_lines(mut case: Value) -> Value {
+    let Some((heading, blocks)) = case["stdout"]
+        .as_str()
+        .and_then(|out| out.strip_prefix("=== search: "))
+        .and_then(|out| out.split_once(" ===\n"))
+    else {
+        return case;
+    };
+    let (query, counted) = heading.split_once(" (scope ").expect("heading");
+    let count = counted.rsplit(", ").next().expect("count");
+    let count = count.trim_end_matches(" hit(s))");
+    let noun = if count == "1" { "hit" } else { "hits" };
+    let mut stdout = format!("{count} {noun} for {query}\n");
+    let mut stderr = String::new();
+    let mut open: Option<(&str, &str)> = None;
+    for line in blocks.lines() {
+        if let Some(id) = line.strip_prefix("   id ") {
+            let id = id.split(" · ").next().expect("id");
+            let (layer, shown) = open.take().expect("hit line");
+            let (title, place) = shown.split_once("  ").expect("title and place");
+            let place = match id.split_once(':').expect("prefixed id") {
+                ("mem", id) => format!("{id}  {place}"),
+                _ => place.strip_prefix("page ").unwrap_or(place).to_string(),
+            };
+            stdout.push_str(&format!("{layer}  {title}  {place}\n"));
+        } else if let Some(note) = line.strip_prefix("Note: ") {
+            assert_eq!(note, HASH_NOTE);
+            stderr.push_str(&format!("hint: {note}\n"));
+        } else if let Some((_, hit)) = line.split_once(". [") {
+            open = hit.split_once("] ");
+        }
+    }
+    case["stdout"] = json!(stdout);
+    case["stderr"] = json!(stderr);
+    case
+}
+
+/// The recorded knowledge embed output with its panel as the status rows.
+fn without_panel(mut case: Value) -> Value {
+    let recorded = text(&case, "stdout").trim_start_matches("⠿ ");
+    let (progress, _) = recorded.split_once("╭─ ").expect("panel");
+    let report = "✓ Embedded 10 docs in <SECONDS>\n  embedded   10\n  skipped    0\n";
+    case["stdout"] = json!(format!("{progress}{report}"));
+    case
+}
+
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("folder");
     for entry in std::fs::read_dir(from).expect("folder to copy") {
@@ -345,6 +392,7 @@ fn docs_and_memory_answers_match_recorded_baseline() {
     let cases: Vec<Value> = recorded_cases("knowledge.json")
         .into_iter()
         .map(without_page_note)
+        .map(as_hit_lines)
         .collect();
     assert_eq!(cases.len(), 60, "recorded searches");
 
@@ -457,7 +505,10 @@ fn separate_embedding_commands_match_recorded_baseline() {
 
     // The recorded import ran under a name that is now refused.
     project.import(&[]);
-    for case in [knowledge, memory] {
+    let knowledge = without_panel(knowledge.clone());
+    let mut memory = memory.clone();
+    memory["stdout"] = json!(text(&memory, "stdout").replace("concept(s)", "concepts"));
+    for case in [&knowledge, &memory] {
         replay(case, project.case_args(case));
     }
     assert_eq!(project.vectors(), vectors["after_import_and_embed"]);
@@ -473,11 +524,13 @@ fn separate_embedding_commands_match_recorded_baseline() {
         })
         .expect("the recorded draft");
     let args = project.case_args(evolve);
-    replay(
-        evolve,
-        args.iter().map(|a| a.replace("<ID>", &draft)).collect(),
-    );
-    replay(search, project.case_args(search));
+    let args: Vec<String> = args.iter().map(|a| a.replace("<ID>", &draft)).collect();
+    let mut evolved = project.case(&[], &args);
+    // The line wraps before a path as long as the temporary folder is.
+    let line = text(&evolved, "stdout").trim_end().replace('\n', " ");
+    evolved["stdout"] = json!(format!("{line}\n"));
+    assert_eq!(&evolved, evolve);
+    replay(&as_hit_lines(search.clone()), project.case_args(search));
     assert_eq!(project.vectors(), vectors["after_saving_a_memory"]);
 }
 
@@ -509,7 +562,7 @@ fn semantic_mode_over_code_only_is_refused() {
                 let options = [&options[..], json_flag].concat();
                 let run = project.search(env, &options, "delete article");
                 assert_eq!(run.code, Some(2), "{options:?}: {}", run.report());
-                assert_eq!(run.stderr, format!("Error: {refusal}\n"), "{options:?}");
+                assert_eq!(run.stderr, format!("error: {refusal}\n"), "{options:?}");
                 assert_eq!(run.stdout, "", "{options:?}");
             }
 
@@ -559,10 +612,11 @@ fn semantic_mode_over_every_layer_skips_code_with_a_note() {
 
     let run = project.search(&env, &["--mode", "semantic"], query);
     assert_eq!(run.code, Some(0), "{}", run.report());
-    assert!(!run.stdout.contains("[code]"), "{}", run.stdout);
+    assert!(!run.stdout.contains("\ncode "), "{}", run.stdout);
     assert!(!run.stdout.contains("Cached:"), "{}", run.stdout);
-    let first_note = run.stdout.lines().find(|line| line.starts_with("Note: "));
-    assert_eq!(first_note, Some(format!("Note: {note}").as_str()));
+    let warning = "warning: code was not searched (no semantic search); \
+                   use --mode hybrid to include it.";
+    assert_eq!(run.stderr.lines().next(), Some(warning), "{}", run.report());
 
     let mut daemon = Daemon::start(&project, &env, &[]);
     let (error, reply) = daemon.call("search", json!({"query": query, "mode": "semantic"}));
@@ -588,7 +642,7 @@ fn semantic_mode_over_every_layer_skips_code_with_a_note() {
     nothing.import(&env);
     let run = nothing.search(&env, &["--mode", "semantic"], "xylophone");
     assert_eq!(run.code, Some(1), "{}", run.report());
-    let empty = format!("No results for 'xylophone'.\nNote: {note}\n");
+    let empty = format!("No results for 'xylophone'.\n{warning}\n");
     assert_eq!(run.stderr, empty, "{}", run.report());
     assert_eq!(run.stdout, "");
     let answer = nothing.answer(&env, &["--mode", "semantic"], "xylophone");
@@ -600,7 +654,7 @@ fn semantic_mode_over_every_layer_skips_code_with_a_note() {
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert_eq!(
         run.stderr,
-        "Error: semantic mode needs query vectors: backend hash: no vectors for model \
+        "error: semantic mode needs query vectors: backend hash: no vectors for model \
          hash-256-v1; use --mode hybrid or keyword, or run cairn doctor\n"
     );
     assert_eq!(run.stdout, "");
@@ -620,7 +674,7 @@ fn code_search_names_no_backend_and_no_vector_note() {
 
         let run = project.search(&[], &["--scope", "code"], query);
         assert_eq!(run.code, Some(0), "{}", run.report());
-        assert!(!run.stdout.contains("Note:"), "{}", run.stdout);
+        assert_eq!(run.stderr, "", "{}", run.report());
         let other = project.search(&down, &["--scope", "code"], query);
         assert_eq!((other.stdout, other.stderr), (run.stdout, run.stderr));
     }
@@ -660,11 +714,7 @@ fn code_only_workspace_contacts_no_server() {
     );
     assert_eq!(answer["notes"], json!([]), "{answer}");
     let run = project.search(&env, &[], "delete article");
-    assert!(
-        run.ok() && !run.stdout.contains("Note:"),
-        "{}",
-        run.report()
-    );
+    assert!(run.ok() && run.stderr.is_empty(), "{}", run.report());
 
     let mut daemon = Daemon::start(&project, &env, &[]);
     let (error, explored) = daemon.call("explore", json!({"query": "delete article"}));

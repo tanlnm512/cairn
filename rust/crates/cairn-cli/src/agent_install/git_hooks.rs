@@ -275,7 +275,8 @@ pub(super) fn apply_git_hooks(
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
         {
             return Err(format!(
-                "Invalid repo name (security: shell-injection guard): {repo:?}"
+                "Invalid repo name (security: shell-injection guard): {}",
+                crate::ui::whole(format!("{repo:?}"))
             ));
         }
     }

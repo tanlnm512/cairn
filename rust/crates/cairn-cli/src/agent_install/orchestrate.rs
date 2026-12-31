@@ -177,12 +177,12 @@ pub(super) fn note_embedded_key_in(
 fn embedded_key_note(path: &str, dry_run: bool) -> String {
     if dry_run {
         format!(
-            "[dry-run] NOTE: {path} would embed the daemon API key; add it to \
+            "warning: {path} would embed the daemon API key; add it to \
              .gitignore before committing the workspace."
         )
     } else {
         format!(
-            "NOTE: {path} embeds the daemon API key; add it to .gitignore \
+            "warning: {path} embeds the daemon API key; add it to .gitignore \
              before committing the workspace."
         )
     }
@@ -245,12 +245,14 @@ pub fn install(
                     if git_installed.is_empty() && blocking.is_empty() {
                         git_notes.push(NO_HOOKS_WRITTEN_GUIDANCE.to_string());
                     }
-                    git_notes.extend(blocking.iter().cloned());
+                    let mark = if dry_run { "warning" } else { "FAILED" };
+                    git_notes.extend(blocking.iter().map(|cause| format!("{mark}: {cause}")));
                     if !blocking.is_empty() && !dry_run {
                         git_error = Some(format!(
-                            "{} of {} repo(s) received no cairn git hooks",
+                            "{} of {} {} received no cairn git hooks",
                             blocking.len(),
-                            repos.len()
+                            repos.len(),
+                            crate::ui::plural(repos.len(), "repo", "repos")
                         ));
                     }
                 }
@@ -259,7 +261,7 @@ pub fn install(
         }
     }
     if let Some(e) = &git_error {
-        eprintln!("warning: {e}");
+        crate::ui::warning(e);
     }
 
     Ok(InstallReport {

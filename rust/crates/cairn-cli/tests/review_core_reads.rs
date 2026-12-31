@@ -140,7 +140,7 @@ fn a_failed_drift_repair_answers_from_the_graph_with_a_banner() {
     ] {
         let run = cli(&fx.home, Some(&fx.ws), &[], &args);
         assert!(
-            run.stderr.contains("Stale graph: refresh failed:"),
+            run.stderr.contains("warning: stale graph: "),
             "{args:?}: banner missing: {}{}",
             run.stdout,
             run.stderr
@@ -168,7 +168,11 @@ fn no_refresh_does_not_stamp_over_unrepaired_drift() {
         &[],
         &["def", "one", "--no-refresh", "--db", db.as_str()],
     );
-    assert!(first.stderr.contains("Stale graph:"), "{}", first.stderr);
+    assert!(
+        first.stderr.contains("warning: stale graph:"),
+        "{}",
+        first.stderr
+    );
     assert!(
         !probe.exists(),
         "an unrepaired read must not write the probe stamp"
@@ -180,7 +184,7 @@ fn no_refresh_does_not_stamp_over_unrepaired_drift() {
         &["def", "two", "--no-refresh", "--db", db.as_str()],
     );
     assert!(
-        second.stderr.contains("Stale graph:"),
+        second.stderr.contains("warning: stale graph:"),
         "the follow-up read lost its banner: {}",
         second.stderr
     );
@@ -882,7 +886,7 @@ fn an_unregistered_db_is_not_repaired_against_the_cwd_workspace() {
             run.stderr
         );
         assert!(
-            run.stderr.contains("Stale graph:"),
+            run.stderr.contains("warning: stale graph:"),
             "the skipped repair must leave its banner: {}",
             run.stderr
         );

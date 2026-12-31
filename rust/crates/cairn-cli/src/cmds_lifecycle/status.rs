@@ -9,7 +9,7 @@ use crate::cli_paths::db_arg;
 use crate::cli_rows::{self, GraphStats};
 use crate::cmds_core::fmt_int;
 use crate::display;
-use crate::rail;
+use crate::ui::{self, Column, Mark};
 
 pub struct StatusArgs {
     pub db: Option<String>,
@@ -53,19 +53,16 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
     let bundle = cairn_query::tools_km::Bundle::new(&knowledge_path);
     let document_n = bundle.list_concepts(Some("wiki/documents/")).len();
 
-    display::kv(
-        "graph",
-        &format!(
-            "{} repos · {} symbols · {} edges",
-            stats.repos,
-            fmt_int(stats.symbols),
-            fmt_int(stats.edges),
+    let mut rows: Vec<(String, String)> = vec![
+        ("graph".into(), graph_summary(&stats)),
+        ("files".into(), fmt_int(stats.files)),
+        ("imports".into(), fmt_int(stats.imports)),
+        resolution_row(&stats),
+        (
+            "documents".into(),
+            format!("{document_n} {}", ui::plural(document_n, "page", "pages")),
         ),
-    );
-    display::kv("files", &fmt_int(stats.files));
-    display::kv("imports", &fmt_int(stats.imports));
-    print_resolution(&stats);
-    display::kv("documents", &format!("{document_n} pages"));
+    ];
     for tier in cairn_query::tools_km::TIERS {
         let mems = cairn_query::tools_km::list_memories(&bundle, Some(tier), None);
         let avg = if mems.is_empty() {
@@ -78,73 +75,82 @@ pub fn run_status(args: StatusArgs) -> ExitCode {
         };
         // The tier average is rounded to 3 decimals before the .2 display.
         let avg = format!("{avg:.3}").parse::<f64>().unwrap_or(avg);
-        display::kv(
-            &format!("  {tier}"),
-            &format!("{:>4} (avg {avg:.2})", mems.len()),
-        );
+        rows.push((
+            format!("  {tier}"),
+            format!("{} (avg {avg:.2})", mems.len()),
+        ));
     }
-
     if args.details {
-        print_edges(&stats);
-        print_edge_sources(&stats);
-        print_skipped(&stats);
+        rows.push(edges_row(&stats));
+        rows.extend(edge_source_rows(&stats));
+        rows.extend(skipped_row(&stats));
+    }
+    let width = display::layout_width();
+    println!("{}", ui::rows(&rows, 0, width).join("\n"));
+    if args.details {
         print_tables(&stats);
     }
 
     let (total, rows) = parse_errors(&conn);
     if total > 0 {
-        display::warning(&format!("Parse errors: {total}"));
+        let summary = format!("Parse errors: {total}");
+        println!("{}", ui::status(Mark::Warn, &summary, width).join("\n"));
         for (file_path, message) in &rows {
             let mut message = message.clone().unwrap_or_default();
             if message.chars().count() > 100 {
                 message = format!("{}...", message.chars().take(100).collect::<String>());
             }
-            display::dim(&format!(
-                "  {} — {message}",
-                crate::cmds_core::shorten(file_path)
-            ));
+            println!("  {} — {message}", crate::cmds_core::shorten(file_path));
         }
         if total as usize > rows.len() {
-            display::dim(&format!("  ... and {} more", total as usize - rows.len()));
+            println!("  ... and {} more", total as usize - rows.len());
         }
     }
     ExitCode::SUCCESS
 }
 
-fn print_edges(stats: &GraphStats) {
-    display::kv(
-        "edges",
-        &format!(
-            "{} ({} resolved)",
-            fmt_int(stats.edges),
-            fmt_int(stats.edges_resolved)
-        ),
-    );
+fn graph_summary(stats: &GraphStats) -> String {
+    format!(
+        "{} {} · {} {} · {} {}",
+        stats.repos,
+        ui::plural(stats.repos, "repo", "repos"),
+        fmt_int(stats.symbols),
+        ui::plural(stats.symbols, "symbol", "symbols"),
+        fmt_int(stats.edges),
+        ui::plural(stats.edges, "edge", "edges"),
+    )
 }
 
-fn print_resolution(stats: &GraphStats) {
+fn edges_row(stats: &GraphStats) -> (String, String) {
+    let value = format!(
+        "{} ({} resolved)",
+        fmt_int(stats.edges),
+        fmt_int(stats.edges_resolved)
+    );
+    ("edges".into(), value)
+}
+
+fn resolution_row(stats: &GraphStats) -> (String, String) {
     let resolution = &stats.resolution;
     let external_note = if resolution.external > 0 {
         format!(" / {} external", fmt_int(resolution.external))
     } else {
         String::new()
     };
-    display::kv(
-        "resolution",
-        &format!(
-            "{} exact / {} ambiguous / {} unresolved{} ({} / {} of resolved)",
-            fmt_int(resolution.exact),
-            fmt_int(resolution.ambiguous),
-            fmt_int(resolution.unresolved),
-            external_note,
-            fmt_pct(stats.exact_share),
-            fmt_pct(stats.ambiguous_share)
-        ),
+    let value = format!(
+        "{} exact / {} ambiguous / {} unresolved{} ({} / {} of resolved)",
+        fmt_int(resolution.exact),
+        fmt_int(resolution.ambiguous),
+        fmt_int(resolution.unresolved),
+        external_note,
+        fmt_pct(stats.exact_share),
+        fmt_pct(stats.ambiguous_share)
     );
+    ("resolution".into(), value)
 }
 
-/// Printed only for a store that holds compiler-index edges.
-fn print_edge_sources(stats: &GraphStats) {
+/// Present only for a store that holds compiler-index edges.
+fn edge_source_rows(stats: &GraphStats) -> Vec<(String, String)> {
     let edges_from = |source: &str| {
         stats
             .edge_sources
@@ -154,16 +160,14 @@ fn print_edge_sources(stats: &GraphStats) {
     };
     let scip_edges = edges_from("scip");
     if scip_edges == 0 {
-        return;
+        return Vec::new();
     }
-    display::kv(
-        "edge sources",
-        &format!(
-            "{} tree-sitter / {} scip",
-            fmt_int(edges_from("tree_sitter")),
-            fmt_int(scip_edges)
-        ),
+    let sources = format!(
+        "{} tree-sitter / {} scip",
+        fmt_int(edges_from("tree_sitter")),
+        fmt_int(scip_edges)
     );
+    let mut rows = vec![("edge sources".into(), sources)];
     if !stats.exact_share_by_language.is_empty() {
         let shares = stats
             .exact_share_by_language
@@ -171,17 +175,16 @@ fn print_edge_sources(stats: &GraphStats) {
             .map(|(lang, share)| format!("{lang} {}", fmt_pct(*share)))
             .collect::<Vec<_>>()
             .join("  ");
-        display::kv("exact share", &shares);
+        rows.push(("exact share".into(), shares));
     }
+    rows
 }
 
-fn print_skipped(stats: &GraphStats) {
-    if stats.skipped_total > 0 {
-        display::kv(
-            "skipped",
-            &format!("{} (not indexed)", fmt_int(stats.skipped_total)),
-        );
-    }
+fn skipped_row(stats: &GraphStats) -> Option<(String, String)> {
+    (stats.skipped_total > 0).then(|| {
+        let value = format!("{} (not indexed)", fmt_int(stats.skipped_total));
+        ("skipped".into(), value)
+    })
 }
 
 fn print_tables(stats: &GraphStats) {
@@ -197,7 +200,9 @@ fn print_tables(stats: &GraphStats) {
             .iter()
             .map(|(name, count)| [name.clone(), count.to_string()])
             .collect::<Vec<_>>();
-        rail::print_table(title, [column, "count"], &rows);
+        let columns = [Column::text(column), Column::number("count")];
+        println!("\n{}", ui::heading(title));
+        println!("{}", ui::table(&columns, &rows, 2).join("\n"));
     }
 }
 

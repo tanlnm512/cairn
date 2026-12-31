@@ -270,7 +270,13 @@ const fn same(name: &'static str, args: &'static [&'static str], shows: &'static
 
 /// In this order: the edits stay, so `impact --diff` follows them.
 const PAIRS: [Pair; 12] = [
-    same("index", &["index"], "Parsing code — 400 files"),
+    Pair {
+        name: "index",
+        edit: Edit::Nothing,
+        baseline: call(&["index"], "Parsing code — 400 files"),
+        baseline_also: None,
+        new: call(&["index"], "✓ Indexed 400 files"),
+    },
     Pair {
         name: "sync, no change",
         edit: Edit::Nothing,

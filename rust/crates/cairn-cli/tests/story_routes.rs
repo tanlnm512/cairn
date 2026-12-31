@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 const BULK_STORY: &str = "As a clerk I want to import orders in bulk.";
 const BULK_ROUTE: &str = "POST /orders/bulk";
-const NOTE: &str = "This index has no routes or inferred links. Run `cairn index` to add them.\n";
+const NOTE: &str = "hint: this index has no routes or inferred links; run `cairn index`.\n";
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

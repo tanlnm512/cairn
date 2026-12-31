@@ -34,9 +34,9 @@ pub use votes::{Booster, MEMORY_VOTE_WEIGHT};
 /// Every keyword and vector ranking contributes at least this many entries.
 pub const MIN_POOL: usize = 50;
 
-const HASH_NOTE: &str = "the hash embedder's vectors reflect token overlap only; configure an \
+pub const HASH_NOTE: &str = "the hash embedder's vectors reflect token overlap only; configure an \
                          embedding backend for meaning search (see cairn doctor).";
-const CODE_NOT_SEARCHED: &str = "code has no semantic search and was not searched";
+pub const CODE_NOT_SEARCHED: &str = "code has no semantic search and was not searched";
 /// Bundle folders whose texts can hold vectors.
 const VECTOR_PREFIXES: [&str; 3] = [DOCUMENT_PAGES_PREFIX, "knowledge/", "memory/"];
 
@@ -926,7 +926,7 @@ mod tests {
             unmatched.threshold = 1.0;
             let nothing = hash_search(&conn, &bundle, &unmatched).expect("answer");
             assert!(nothing.hits.is_empty(), "{:?}", nothing.hits);
-            let empty = empty_text(&nothing, surface);
+            let empty = empty_text(&nothing);
             assert_eq!(
                 empty.split_once('\n').map(|(_, notes)| notes),
                 Some(format!("Note: {note}").as_str()),
