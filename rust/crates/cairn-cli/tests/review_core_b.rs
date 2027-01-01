@@ -56,7 +56,7 @@ fn def_reports_its_row_cap_and_a_leading_wildcard_search_matches_anywhere() {
     assert!(
         definitions
             .stderr
-            .contains("Results capped at 50; narrow the query for more."),
+            .contains("warning: capped at 50; narrow the query."),
         "{}",
         definitions.report()
     );
@@ -116,7 +116,7 @@ fn neighbor_text_names_the_edge_kind_and_callees_announces_its_fuzzy_fallback() 
     assert!(
         callees
             .stderr
-            .contains("0 precise callees; showing fuzzy name-match candidates"),
+            .contains("warning: 0 precise callees; showing name matches, verify each."),
         "{}",
         callees.report()
     );
@@ -149,7 +149,7 @@ fn path_counts_hops_as_edges_and_refresh_flags_conflict() {
     );
     assert!(path.ok(), "{}", path.report());
     assert!(
-        path.stdout.contains("path 1 (branch -> leaf, 1 hops):"),
+        path.stdout.contains("path 1 (branch -> leaf, 1 hop)\n"),
         "{}",
         path.stdout
     );
@@ -253,7 +253,7 @@ fn sync_decays_the_memories_of_the_bundle_next_to_the_db() {
     assert!(
         synced
             .stdout
-            .contains("Memory decay: archived 1 stale raw memories"),
+            .contains("Memory decay: archived 1 stale raw memory,"),
         "{}",
         synced.report()
     );
@@ -456,7 +456,7 @@ fn context_resolves_an_absolute_path_against_the_index_and_reports_an_empty_resu
     );
     assert_eq!(found.code, Some(1), "{}", found.report());
     assert!(
-        found.stdout.contains("Context for mod.py:"),
+        found.stdout.contains("Context for mod.py\n"),
         "the argument must resolve to the indexed path: {}",
         found.stdout
     );

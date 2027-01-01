@@ -272,7 +272,7 @@ fn install_aborts_the_client_when_the_config_backup_fails() {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
     assert_eq!(std::fs::read(&path).expect("bytes"), b"{not json");
     assert_eq!(res.notes.len(), 1, "{:?}", res.notes);
-    assert!(res.notes[0].starts_with("install failed: refusing to overwrite"));
+    assert!(res.notes[0].starts_with("FAILED: refusing to overwrite"));
     assert!(res.written.is_empty() && res.skipped.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }

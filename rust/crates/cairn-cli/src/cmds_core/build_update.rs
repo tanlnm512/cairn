@@ -6,10 +6,18 @@ use super::shared::{command_error, fmt_int, home_default_store, same_store};
 use crate::cli_paths::db_arg;
 use crate::display;
 use crate::store_paths;
+use crate::ui::{self, plural};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
+
+/// Print laid-out lines and count them as answer characters.
+pub(super) fn print_lines(lines: Vec<String>) {
+    for line in lines {
+        println!("{line}");
+    }
+}
 
 /// Record the run of a finished full build.
 pub(super) fn record_full_build(
@@ -47,17 +55,17 @@ pub(super) fn register_default_store(workspace: &str, db: &str) {
     if same_store(Path::new(db), &home_default_store(Path::new(workspace)))
         && let Err(e) = store_paths::register_workspace(Path::new(workspace))
     {
-        eprintln!("Warning: could not register workspace {workspace}: {e}");
+        ui::warning(&format!("could not register workspace {workspace}: {e}"));
     }
 }
 
-/// The resolved line of a summary; `contains` edges stay out because they are exact by construction.
+/// The resolved value of a summary; `contains` edges stay out because they are exact by construction.
 pub(super) fn resolved_share(exact: i64, ambiguous: i64, unresolved: i64) -> String {
     let exact_share = (100 * exact)
         .checked_div(exact + ambiguous + unresolved)
         .unwrap_or(0);
     format!(
-        "edges resolved: {} exact ({exact_share}%)  ·  {} ambiguous  ·  {} unresolved",
+        "{} exact ({exact_share}%), {} ambiguous, {} unresolved",
         fmt_int(exact),
         fmt_int(ambiguous),
         fmt_int(unresolved)
@@ -125,18 +133,27 @@ pub(super) fn import_scip(args: ImportScipArgs) -> ExitCode {
     } else {
         String::new()
     };
-    println!(
-        "scip: {} edges ({} disagreements, {} join anomalies) matched {}/{} documents{} from {}",
+    let width = display::layout_width();
+    let counts = format!(
+        "scip: {} {}, {} {}, {} join {}",
         record.edges,
+        plural(record.edges, "edge", "edges"),
         record.disagreements,
+        plural(record.disagreements, "disagreement", "disagreements"),
         record.join_anomalies,
+        plural(record.join_anomalies, "anomaly", "anomalies"),
+    );
+    let matched = format!(
+        "{}/{} {}{skipped_note} from {}",
         record.matched_documents,
         record.documents,
-        skipped_note,
-        args.scip_file
+        plural(record.documents, "doc", "docs"),
+        ui::whole(&args.scip_file)
     );
+    print_lines(ui::wrap(&counts, 0, width));
+    print_lines(ui::rows(&[("matched", matched)], 2, width));
     if let Some(note) = links.missing_links_note() {
-        eprintln!("{note}");
+        ui::missing_links_warning(note);
     }
     ExitCode::SUCCESS
 }
@@ -174,18 +191,17 @@ pub(super) fn checkpoint(args: CheckpointArgs) -> ExitCode {
         Ok((busy, log_frames, checkpointed)) => {
             drop(conn);
             let after = wal_size(&wal);
-            display::kv(
-                "checkpoint",
-                &format!("busy={busy} log_frames={log_frames} checkpointed={checkpointed}"),
+            let frames = format!("busy={busy} log_frames={log_frames} checkpointed={checkpointed}");
+            let size = format!(
+                "{} -> {}",
+                human_bytes(before as f64),
+                human_bytes(after as f64)
             );
-            display::kv(
-                "wal size",
-                &format!(
-                    "{} -> {}",
-                    human_bytes(before as f64),
-                    human_bytes(after as f64)
-                ),
-            );
+            print_lines(ui::rows(
+                &[("checkpoint", frames), ("wal size", size)],
+                0,
+                display::layout_width(),
+            ));
             if busy != 0 {
                 return command_error(&format!(
                     "checkpoint blocked for {path}: the database is busy (busy={busy}); the WAL was not truncated"

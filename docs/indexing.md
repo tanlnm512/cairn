@@ -227,9 +227,9 @@ the next read retries.
 
 A pre-read repair writes only a registered workspace's store or the current
 workspace's home-default store; an unregistered `--db` is read as-is behind
-a `Stale graph: … not refreshed` banner, and `CAIRN_READ_ONLY` disables the
+a `warning: stale graph: …` line, and `CAIRN_READ_ONLY` disables the
 repair entirely. When the repair fails on individual files, the read still
-answers from the graph behind `Stale graph: refresh failed: …` (exit 0); a
+answers from the graph behind `warning: stale graph: …` (exit 0); a
 store-level fault (a failed transaction, commit, or resolver pass) is an
 error instead (exit 1).
 

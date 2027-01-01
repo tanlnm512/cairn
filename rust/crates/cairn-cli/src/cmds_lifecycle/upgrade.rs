@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::display;
 use crate::json_compat;
 use crate::targz::{AtomicOpts, Mode, write_renamed_with};
+use crate::ui::{self, Mark};
 
 /// A persisted cairn file: synced before it replaces its target.
 pub(super) const SYNCED: AtomicOpts = AtomicOpts {
@@ -56,25 +57,25 @@ pub fn run_upgrade(args: UpgradeArgs) -> ExitCode {
     let current = env!("CARGO_PKG_VERSION");
     let Some(latest) = latest_release() else {
         if args.check {
-            display::info(&format!(
+            say(&format!(
                 "cairn {current} (could not reach GitHub Releases)"
             ));
         } else {
-            display::warning("Cannot check for upgrades (GitHub Releases unreachable).");
+            ui::warning("cannot reach GitHub Releases; no upgrade check.");
         }
         return ExitCode::FAILURE;
     };
     if args.check {
-        display::info(&format!("cairn {current} (latest: {latest})"));
+        say(&format!("cairn {current} (latest: {latest})"));
         return ExitCode::SUCCESS;
     }
     if is_up_to_date(current, &latest) {
-        display::success(&format!("cairn {current} (already up to date)"));
+        report(Mark::Ok, &format!("cairn {current} (already up to date)"));
         return ExitCode::SUCCESS;
     }
     if !is_plain_version(&latest) {
-        display::warning(&format!(
-            "GitHub returned an unexpected version string ({latest}); refusing to upgrade"
+        ui::warning(&format!(
+            "unexpected version from GitHub ({latest}); not upgrading"
         ));
         return ExitCode::FAILURE;
     }
@@ -99,34 +100,47 @@ pub(super) fn upgrade_for_channel(
     }
     if let InstallChannel::Installer { mode, pinned, .. } = channel {
         if mode == "source" {
-            display::info(
-                "installed from a local checkout; upgrade there: ./scripts/install.sh --source",
-            );
+            ui::hint("local checkout install; upgrade there: ./scripts/install.sh --source");
             return ExitCode::FAILURE;
         }
         if *pinned {
-            display::info(&format!(
-                "the installer pinned this install with --version; move it with \
-                 scripts/install.sh --version {latest}"
+            ui::hint(&format!(
+                "pinned with --version; move it with scripts/install.sh --version {latest}"
             ));
             return ExitCode::FAILURE;
         }
     }
-    display::info(&format!(
+    say(&format!(
         "Upgrading cairn {current} -> {latest} via {} ({})",
         channel.name(),
-        resolved.display()
+        ui::whole(resolved.display())
     ));
     if !run_channel_upgrade(channel, latest) {
         return ExitCode::FAILURE;
     }
-    display::success(&format!("Upgraded cairn -> {latest}"));
+    report(Mark::Ok, &format!("Upgraded cairn -> {latest}"));
     daemon_restart_hint();
     let workspace = crate::store_paths::resolve_workspace(None);
-    for line in crate::agent_install::refresh_hint(&workspace, latest) {
-        display::info(&line);
+    let refresh = crate::agent_install::refresh_hint(&workspace, latest);
+    if let Some((note, commands)) = refresh.split_first() {
+        ui::hint(note);
+        for command in commands {
+            eprintln!("{command}");
+        }
     }
     ExitCode::SUCCESS
+}
+
+fn say(text: &str) {
+    for line in ui::wrap(text, 0, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
+fn report(mark: Mark, text: &str) {
+    for line in ui::status(mark, text, display::layout_width()) {
+        println!("{line}");
+    }
 }
 
 /// Classify the install channel from the installed files around EXE.
@@ -262,13 +276,13 @@ fn run_channel_upgrade(channel: &InstallChannel, latest: &str) -> bool {
 /// Re-run the standalone installer to LATEST into the recorded dir and clear pin state.
 fn upgrade_via_installer(latest: &str, install_dir: &str) -> bool {
     let Ok(workdir) = create_unique_temp_dir("cairn-upgrade") else {
-        display::warning("cannot create a temp directory for the installer script");
+        ui::error("no temp directory for the installer script");
         return false;
     };
     let script = workdir.join("install.sh");
     let ok = if !fetch_file(INSTALLER_SCRIPT_URL, &script) {
-        display::warning(&format!(
-            "failed to download installer script from {INSTALLER_SCRIPT_URL}"
+        ui::error(&format!(
+            "installer download failed: {INSTALLER_SCRIPT_URL}"
         ));
         false
     } else {
@@ -282,8 +296,8 @@ fn upgrade_via_installer(latest: &str, install_dir: &str) -> bool {
             && !install_dir.is_empty()
             && let Err(e) = unpin_install_manifest(Path::new(install_dir))
         {
-            display::warning(&format!(
-                "upgraded binary, but could not clear pinned flag in install manifest: {e}"
+            ui::warning(&format!(
+                "upgraded, but the install manifest is still pinned: {e}"
             ));
         }
         ran
@@ -343,19 +357,18 @@ fn fetch_file(url: &str, out: &Path) -> bool {
 
 /// Run the upgrade argv with streamed output, surfacing failures.
 fn exec_upgrade(argv: Vec<String>) -> bool {
-    display::dim(&format!("Running: {}", argv.join(" ")));
+    println!("Running: {}", argv.join(" "));
     match Command::new(&argv[0]).args(&argv[1..]).status() {
         Ok(status) if status.success() => true,
         Ok(status) => {
             let code = status
                 .code()
-                .map(|c| format!("exit {c}"))
-                .unwrap_or_else(|| "terminated by signal".to_string());
-            display::warning(&format!("{} failed ({code})", argv[0]));
+                .map_or_else(|| "signal".to_string(), |code| code.to_string());
+            ui::error(&format!("{} failed ({code})", argv[0]));
             false
         }
         Err(e) => {
-            display::warning(&format!("failed to run {}: {e}", argv[0]));
+            ui::error(&format!("cannot run {}: {e}", argv[0]));
             false
         }
     }
@@ -410,14 +423,14 @@ pub(super) fn daemon_is_live() -> bool {
 /// Hint when the shared daemon still serves the pre-upgrade binary.
 fn daemon_restart_hint() {
     if daemon_is_live() {
-        display::info("daemon is still running the old binary; restart it: cairn serve restart");
+        ui::hint("daemon is still running the old binary; restart it: cairn serve restart");
     }
 }
 
 /// Per-channel manual upgrade commands shown when the install channel is unknown.
 pub(super) fn upgrade_manual_hint_lines() -> Vec<String> {
     vec![
-        "Cannot detect how this cairn was installed; upgrade manually with one of:".to_string(),
+        "Cannot detect how this cairn was installed; upgrade with one of:".to_string(),
         format!(
             "  uv tool upgrade {WHEEL_PACKAGE} | pipx upgrade {WHEEL_PACKAGE} | \
              pip install --upgrade {WHEEL_PACKAGE}"
@@ -433,9 +446,9 @@ pub(super) fn upgrade_manual_hint_lines() -> Vec<String> {
 /// No recognized install channel; print the manual per-channel upgrade commands.
 fn upgrade_manual_hint() -> ExitCode {
     let lines = upgrade_manual_hint_lines();
-    display::warning(&lines[0]);
+    ui::warning(&lines[0]);
     for line in &lines[1..] {
-        display::dim(line);
+        eprintln!("{line}");
     }
     ExitCode::FAILURE
 }

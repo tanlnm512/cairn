@@ -132,17 +132,14 @@ fn name_matches_show_and_no_answer_points_to_a_removed_option() {
         answered(
             "app/jobs.py:3  method dispatch  (repo)  [calls unresolved]\n\
              app/jobs.py:8  method dispatch  (repo)  [calls unresolved]\n",
-            "0 precise callers; showing fuzzy name-match candidates \
-             (verify each against the code).\n",
+            "warning: 0 precise callers; showing name matches, verify each.\n",
         )
     );
     assert_eq!(
         cli("callees", "run_jobs"),
         answered(
-            "unknown    dispatch                            app/jobs.py:12  (unresolved)  \
-             (repo)  [calls ambiguous]\n",
-            "0 precise callees; showing fuzzy name-match candidates \
-             (verify each against the code).\n",
+            "app/jobs.py:12  unknown dispatch  (unresolved)  (repo)  [calls ambiguous]\n",
+            "warning: 0 precise callees; showing name matches, verify each.\n",
         )
     );
     assert_eq!(

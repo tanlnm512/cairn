@@ -34,7 +34,7 @@ pub(super) fn rm_tree_if_cairn(path: &Path, res: &mut InstallResult) {
     };
     if path.file_name().unwrap_or_default() != MARKER {
         res.notes.push(format!(
-            "refused to remove {}/: not cairn-scoped (directory must be named \
+            "warning: refused to remove {}/: not cairn-scoped (directory must be named \
              'cairn'). Remove manually if intended.",
             path.display()
         ));
@@ -93,7 +93,10 @@ pub(super) fn rm_tree_if_cairn(path: &Path, res: &mut InstallResult) {
         res.fail(
             "remove",
             &path.display().to_string(),
-            &format!("{stuck} cairn file(s) could not be removed"),
+            &format!(
+                "{stuck} cairn {} could not be removed",
+                crate::ui::plural(stuck, "file", "files")
+            ),
         );
     } else if kept == 0 {
         res.fail(
@@ -104,7 +107,8 @@ pub(super) fn rm_tree_if_cairn(path: &Path, res: &mut InstallResult) {
     }
     if kept > 0 {
         res.notes.push(format!(
-            "kept {kept} modified/non-cairn file(s) in {}/; remove manually if intended.",
+            "kept {kept} modified/non-cairn {} in {}/; remove manually if intended.",
+            crate::ui::plural(kept, "file", "files"),
             path.display()
         ));
     }

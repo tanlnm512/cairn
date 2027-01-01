@@ -4,6 +4,7 @@ use crate::display;
 use crate::link_update::{self, Event};
 use crate::store_paths::{self, registered_store_workspace};
 use crate::targz::{AtomicOpts, Mode};
+use crate::ui;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -93,16 +94,16 @@ pub(crate) fn shorten(path: &str) -> String {
     path.to_string()
 }
 
-/// Usage error: exit code 2 with an `Error:` line.
+/// Usage error: exit code 2 with an `error:` line.
 pub fn usage_error(message: &str) -> ExitCode {
-    eprintln!("Error: {message}");
+    ui::error(message);
     remember_error(message);
     ExitCode::from(2)
 }
 
-/// Command error: exit code 1 with an `Error:` line.
+/// Command error: exit code 1 with an `error:` line.
 pub fn command_error(message: &str) -> ExitCode {
-    eprintln!("Error: {message}");
+    ui::error(message);
     remember_error(message);
     ExitCode::FAILURE
 }
@@ -143,7 +144,13 @@ pub(super) fn read_or_exit(db: &str) -> Result<Connection, ExitCode> {
 }
 
 /// Drift still present after a probe: repair disabled, gated, failed, or lock contention.
-struct StaleDrift(String);
+struct StaleDrift {
+    /// The line of a machine-read report.
+    banner: String,
+    /// The line of a text report.
+    text_banner: String,
+    warning: String,
+}
 
 /// Probe indexed files and repair drift; unrepaired drift carries its banner, a broken store is an error.
 fn refresh_probe(
@@ -198,8 +205,7 @@ fn refresh_probe(
             cairn_build::incremental::mark_probe(Path::new(db));
             None
         } else if result.errors.is_empty() {
-            let reason = format!("refresh incomplete: {repaired}/{} file(s)", drifted.len());
-            Some(refresh_failed(&reason))
+            Some(refresh_incomplete(repaired, drifted.len()))
         } else {
             Some(refresh_failed(&result.errors.join("; ")))
         };
@@ -231,9 +237,21 @@ fn drift_banner(drifted: Result<Vec<String>, String>) -> Option<StaleDrift> {
     }
 }
 
-/// `Stale graph: refresh failed: <error>`.
 fn refresh_failed(error: &str) -> StaleDrift {
-    StaleDrift(format!("Stale graph: refresh failed: {error}"))
+    StaleDrift {
+        banner: format!("Stale graph: refresh failed: {error}"),
+        text_banner: format!("Stale graph: refresh failed: {error}"),
+        warning: format!("stale graph: {error}"),
+    }
+}
+
+fn refresh_incomplete(repaired: usize, total: usize) -> StaleDrift {
+    let files = ui::plural(total, "file", "files");
+    StaleDrift {
+        warning: format!("stale graph: refresh incomplete: {repaired}/{total} {files}"),
+        text_banner: format!("Stale graph: refresh incomplete: {repaired}/{total} {files}"),
+        ..refresh_failed(&format!("refresh incomplete: {repaired}/{total} file(s)"))
+    }
 }
 
 /// Sorted, de-duplicated drift.
@@ -247,15 +265,29 @@ fn stale_banner(drifted: &[String]) -> Option<StaleDrift> {
     if drifted.is_empty() {
         return None;
     }
-    let shown: Vec<String> = drifted.iter().take(3).cloned().collect();
-    let mut line = shown.join(", ");
-    if drifted.len() > 3 {
-        line.push_str(&format!(", +{} more", drifted.len() - 3));
-    }
-    Some(StaleDrift(format!(
-        "Stale graph: {} file(s) not refreshed: {line}",
-        drifted.len()
-    )))
+    let listed = |shown: fn(&String) -> String| {
+        let mut line = drifted
+            .iter()
+            .take(3)
+            .map(shown)
+            .collect::<Vec<_>>()
+            .join(", ");
+        if drifted.len() > 3 {
+            line.push_str(&format!(", +{} more", drifted.len() - 3));
+        }
+        line
+    };
+    let line = listed(String::clone);
+    let total = drifted.len();
+    let files = ui::plural(total, "file", "files");
+    Some(StaleDrift {
+        banner: format!("Stale graph: {total} file(s) not refreshed: {line}"),
+        text_banner: format!("Stale graph: {total} {files} not refreshed: {line}"),
+        warning: format!(
+            "stale graph: {total} {files} behind: {}",
+            listed(|path| ui::whole(path))
+        ),
+    })
 }
 
 /// Probe indexed files and repair drift before a read.
@@ -266,15 +298,11 @@ pub(super) fn refresh_conn(
 ) -> Result<(), String> {
     match refresh_probe(conn, db, repair)? {
         Some(stale) => {
-            banner_if_unrepaired(&stale.0);
+            ui::warning(&stale.warning);
             Ok(())
         }
         None => Ok(()),
     }
-}
-
-fn banner_if_unrepaired(banner: &str) {
-    eprintln!("{banner}");
 }
 
 /// True when a pre-read repair may write this store: a registered workspace's store or the current workspace's home-default store.
@@ -331,9 +359,11 @@ pub(super) fn refresh_with_banner(
     conn: &mut Connection,
     db: &str,
     refresh: Option<bool>,
+    as_text: bool,
 ) -> Result<String, String> {
     match refresh_probe(conn, db, refresh)? {
-        Some(stale) => Ok(stale.0),
+        Some(stale) if as_text => Ok(stale.text_banner),
+        Some(stale) => Ok(stale.banner),
         None => Ok(String::new()),
     }
 }

@@ -13,7 +13,7 @@ use std::time::Duration;
 use common::{Fixture, Run, cairn_command, run_cairn};
 use serde_json::{Value, json};
 
-const NOTE: &str = "This index has no routes or inferred links. Run `cairn index` to add them.\n";
+const NOTE: &str = "hint: this index has no routes or inferred links; run `cairn index`.\n";
 
 const PAY_CALLERS: &str = "\
 src/payments.controller.ts:10  method createPayment  (repo)  [calls exact]
@@ -22,8 +22,8 @@ src/payments.service.ts:6  class PaymentsService  (repo)  [contains exact]
 const PAY_IMPACT: &str = "\
 Total impacted: 1
 
-Depth 0 (1):
-  createPayment                  src/payments.controller.ts  (repo)
+Depth 0 (1)
+  createPayment   src/payments.controller.ts  (repo)
 ";
 const PYTHON_CALLERS: &str = "\
 scripts/settle.py:2  function settle  (repo)  [calls exact]

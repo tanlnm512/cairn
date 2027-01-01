@@ -544,13 +544,13 @@ pub(super) fn install_droid(_workspace: &Path, ctx: &InstallCtx) -> InstallResul
                     res.notes.push("Registered MCP via `droid mcp add`.".into());
                 }
                 Ok(output) => res.notes.push(format!(
-                    "WARNING: `droid mcp add` exited {}: {}.",
+                    "warning: `droid mcp add` exited {}: {}.",
                     output.code,
                     truncate_200(&output.message)
                 )),
                 Err(e) => res
                     .notes
-                    .push(format!("WARNING: `droid mcp add` failed ({e}).")),
+                    .push(format!("warning: `droid mcp add` failed ({e}).")),
             }
             if !registered {
                 if !merge_json_file(

@@ -1,6 +1,6 @@
 //! The commands that read and decide the links of entries: related, rebuild, suggest and review.
 
-use super::docs::echo_dangling_warnings;
+use super::docs::{echo_dangling_warnings, say, title_or_id};
 use super::helpers::{
     cli_err, ensure_knowledge, knowledge_bundle, open_db_reader, open_db_writable, open_failed,
     require_db_dir,
@@ -10,6 +10,7 @@ use crate::display;
 use crate::json_compat;
 use crate::link_update;
 use crate::store_paths::{conn_store_workspace, resolve_store};
+use crate::ui;
 use cairn_query::entry_links::read::{Linked, Neighbour, neighbours, plain, shown};
 use cairn_query::entry_links::suggest::{
     Basis, MAX_ANSWER_BYTES, Member, Pairs, decide, pairs, take_answer,
@@ -84,7 +85,7 @@ pub(super) fn knowledge_related(
     print_neighbours(&plain(entry), &found);
     let mut own = unlinked.iter().filter(|u| u.entry == id).peekable();
     if own.peek().is_some() {
-        println!("Not linked");
+        println!("{}", ui::heading("Not linked"));
     }
     for missed in own {
         println!("  {}: {}", shown(&missed.name), obstacle_text(&missed.why));
@@ -112,10 +113,11 @@ fn linked_store(db: Option<&str>, bundle: &Bundle) -> Result<(Connection, String
 
 fn print_neighbours(entry: &str, found: &[Neighbour]) {
     if found.is_empty() {
-        println!("No links for '{entry}'.");
+        say(&format!("No links for '{entry}'."), 0);
         return;
     }
-    println!("{} neighbour(s) of '{entry}':", found.len());
+    let noun = ui::plural(found.len(), "neighbour", "neighbours");
+    say(&format!("{} {noun} of '{entry}'", found.len()), 0);
     let now_iso = iso_utc_micros();
     let now_key = &now_iso[..26];
     let mut section = "";
@@ -136,7 +138,7 @@ fn print_neighbours(entry: &str, found: &[Neighbour]) {
             }
         };
         if heading != section {
-            println!("{heading}");
+            println!("{}", ui::heading(heading));
             section = heading;
         }
         let arrow = match neighbour.direction {
@@ -158,7 +160,15 @@ fn print_neighbours(entry: &str, found: &[Neighbour]) {
 }
 
 fn entry_target(id: &str, concept: &Concept) -> String {
-    format!("{}  {}", cut_title(concept.title.as_deref(), id), plain(id))
+    entry_label(concept.title.as_deref(), id)
+}
+
+/// The cut title and the id of an entry, or its whole id alone without a title.
+fn entry_label(title: Option<&str>, id: &str) -> String {
+    match title.filter(|title| !title.is_empty()) {
+        Some(title) => format!("{}  {}", cut_title(Some(title), id), plain(id)),
+        None => plain(id),
+    }
 }
 
 fn status_mark(id: &str, concept: &Concept, now_key: &str) -> &'static str {
@@ -240,12 +250,18 @@ pub(super) fn knowledge_rebuild(db: Option<&str>, knowledge: Option<&str>) -> Ex
         Ok(computed) => computed.unwrap_or_default(),
         Err(why) => return cli_err(&why),
     };
-    println!(
-        "Rebuilt knowledge index: {} doc(s), {} edge(s) (0 derived), {} ref(s).",
+    let (docs, edges, refs) = (
         computed.entries,
         computed.entry_links.len(),
-        computed.code_links.len()
+        computed.code_links.len(),
     );
+    let counts = format!(
+        "Rebuilt knowledge index: {docs} {}, {edges} {} (0 derived), {refs} {}.",
+        ui::plural(docs, "doc", "docs"),
+        ui::plural(edges, "edge", "edges"),
+        ui::plural(refs, "ref", "refs"),
+    );
+    say(&counts, 0);
     let (declared, named): (Vec<Unlinked>, Vec<Unlinked>) = std::mem::take(&mut computed.unlinked)
         .into_iter()
         .partition(|u| u.declared);
@@ -477,16 +493,18 @@ pub(super) fn knowledge_review(
         Err(why) => return cli_err(&why),
     };
     for s in &decided.accepted {
-        println!(
+        let accepted = format!(
             "Accepted {}: {} {} {}",
             plain(&s.id),
             plain(&s.from),
             shown(&s.relation),
             plain(&s.to)
         );
+        say(&accepted, 0);
     }
     for s in &decided.dropped {
-        println!("Dropped {}: it will not be suggested again.", plain(&s.id));
+        let id = plain(&s.id);
+        say(&format!("Dropped {id}: it will not be suggested again."), 0);
     }
     for why in &decided.failed {
         cli_err(why);
@@ -509,10 +527,8 @@ fn list_suggestions(bundle: &Bundle, as_json: bool) -> ExitCode {
         Ok(review) => review,
         Err(e) => return cli_err(&e.0),
     };
-    let title = |id: &str| {
-        let concept = bundle.read_concept(id).ok();
-        cut_title(concept.and_then(|c| c.title).as_deref(), id)
-    };
+    let stored_title = |id: &str| bundle.read_concept(id).ok().and_then(|c| c.title);
+    let title = |id: &str| cut_title(stored_title(id).as_deref(), id);
     if as_json {
         let rows: Vec<Value> = review
             .waiting
@@ -534,31 +550,45 @@ fn list_suggestions(bundle: &Bundle, as_json: bool) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if review.waiting.is_empty() {
-        println!("No suggested links to review.");
+        say("No suggested links to review.", 0);
         return ExitCode::SUCCESS;
     }
-    println!(
-        "{} suggested link(s) wait for you. Accept or drop them by id, separated by commas:",
-        review.waiting.len()
+    let waiting = review.waiting.len();
+    let ask = ui::plural(
+        waiting,
+        "suggested link waits for you. Accept or drop it by id:",
+        "suggested links wait for you. Accept or drop them by id, separated by commas:",
     );
+    for line in ui::wrap(&format!("{waiting} {ask}"), 0, display::layout_width()) {
+        println!("{}", ui::heading(&line));
+    }
     println!("cairn knowledge review --accept IDS --drop IDS");
     for s in review.waiting.iter().take(REVIEWS_SHOWN) {
         println!("  {}  {}", plain(&s.id), shown(&s.relation));
-        println!("      {}  {}", title(&s.from), plain(&s.from));
-        println!("      {}  {}", title(&s.to), plain(&s.to));
-        println!("      Reason: {}", shown(&s.reason));
-    }
-    if review.waiting.len() > REVIEWS_SHOWN {
         println!(
-            "  ... and {} more wait; --json lists all",
-            review.waiting.len() - REVIEWS_SHOWN
+            "      {}",
+            entry_label(stored_title(&s.from).as_deref(), &s.from)
+        );
+        println!(
+            "      {}",
+            entry_label(stored_title(&s.to).as_deref(), &s.to)
+        );
+        say(&format!("      Reason: {}", shown(&s.reason)), 6);
+    }
+    if waiting > REVIEWS_SHOWN {
+        let rest = waiting - REVIEWS_SHOWN;
+        let verb = ui::plural(rest, "waits", "wait");
+        say(
+            &format!("  ... and {rest} more {verb}; --json lists all"),
+            2,
         );
     }
     ExitCode::SUCCESS
 }
 
 fn cut_title(title: Option<&str>, id: &str) -> String {
-    let title = title.map_or_else(|| plain(id), shown);
+    let id = plain(id);
+    let title = shown(title_or_id(title, &id));
     match title.char_indices().nth(TITLE_CHARS) {
         Some((end, _)) => format!("{}...", &title[..end]),
         None => title,

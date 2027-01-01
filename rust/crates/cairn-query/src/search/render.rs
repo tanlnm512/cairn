@@ -1,18 +1,17 @@
-//! The text and JSON shapes of a search answer, shared by `cairn search` and
-//! the MCP `search` tool.
+//! The text answer of the MCP `search` tool and the `--json` document it
+//! shares with `cairn search`.
 
 use serde_json::{Map, Value, json};
 
-use super::{CODE_NOT_SEARCHED, HitDetail, Neighbor, SearchHit, SearchResponse, Surface};
+use super::{CODE_NOT_SEARCHED, HitDetail, Neighbor, SearchHit, SearchResponse};
 use crate::tools_flow::Provenance;
 use crate::tools_km::round3;
 
 /// The text answer: header, `Cached:` line, one block per hit in rank order,
-/// then the notes. With no hits it is the empty-result line, which the CLI
-/// prints on stderr.
-pub fn render_text(response: &SearchResponse, surface: Surface) -> String {
+/// then the notes. With no hits it is the empty-result line.
+pub fn render_text(response: &SearchResponse) -> String {
     if response.hits.is_empty() {
-        return empty_text(response, surface);
+        return empty_text(response);
     }
     let mut lines = vec![format!(
         "=== search: \"{}\" (scope {}, mode {}, {} hit(s)) ===",
@@ -22,7 +21,7 @@ pub fn render_text(response: &SearchResponse, surface: Surface) -> String {
         response.hits.len()
     )];
     if let Some(cached) = &response.cached {
-        lines.push(cached.line(rerun_flag(surface)));
+        lines.push(cached.line("cache=false"));
     }
     for (index, hit) in response.hits.iter().enumerate() {
         push_hit_block(&mut lines, index + 1, hit);
@@ -35,18 +34,15 @@ pub fn render_text(response: &SearchResponse, surface: Surface) -> String {
     lines.join("\n")
 }
 
-/// The no-hit reply: the CLI's stderr line, or the MCP result suggesting a
-/// wider search. Of the notes only the one about unsearched code is shown.
-pub fn empty_text(response: &SearchResponse, surface: Surface) -> String {
-    let empty = match surface {
-        Surface::Cli => format!("No results for '{}'.", response.query),
-        Surface::Mcp => format!(
-            "No results for '{}' (scope {}, mode {}). Try scope all or mode keyword.",
-            response.query,
-            response.scope.as_str(),
-            response.mode.as_str()
-        ),
-    };
+/// The no-hit reply, suggesting a wider search. Of the notes only the one
+/// about unsearched code is shown.
+pub fn empty_text(response: &SearchResponse) -> String {
+    let empty = format!(
+        "No results for '{}' (scope {}, mode {}). Try scope all or mode keyword.",
+        response.query,
+        response.scope.as_str(),
+        response.mode.as_str()
+    );
     let code_note = response
         .notes
         .iter()
@@ -86,13 +82,6 @@ pub fn render_json(response: &SearchResponse) -> Value {
         json!(all_notes(response).collect::<Vec<_>>()),
     );
     Value::Object(doc)
-}
-
-fn rerun_flag(surface: Surface) -> &'static str {
-    match surface {
-        Surface::Cli => "--no-cache",
-        Surface::Mcp => "cache=false",
-    }
 }
 
 fn push_hit_block(lines: &mut Vec<String>, rank: usize, hit: &SearchHit) {
@@ -328,13 +317,12 @@ mod tests {
     }
 
     #[test]
-    fn text_follows_the_ux_layout_and_differs_by_surface_only_in_the_cached_line() {
+    fn text_has_a_block_per_hit_then_the_notes() {
         let answer = every_layer();
-        let cli = render_text(&answer, Surface::Cli);
         assert_eq!(
-            cli,
+            render_text(&answer),
             "=== search: \"ledger\" (scope all, mode hybrid, 3 hit(s)) ===\n\
-             Cached: accepted search path memory/paths/post (match 0.91, confirmed 2x, reused 3x, since 2026-06-01); --no-cache searches afresh\n\
+             Cached: accepted search path memory/paths/post (match 0.91, confirmed 2x, reused 3x, since 2026-06-01); cache=false searches afresh\n\
              1. [code] function ledger::post_ledger  src/ledger.rs:12  [app]\n   \
              id sym:s1 · score 0.0405 · via keyword+vector\n   \
              boosted by mem:memory/tribal/ledger-rule \"Ledger rule\" (stance preferred)\n   \
@@ -347,13 +335,6 @@ mod tests {
              > Post through post_ledger.\n\
              \n\
              Note: vector ranking unavailable (backend hash: offline); results are keyword only."
-        );
-        assert_eq!(
-            render_text(&answer, Surface::Mcp),
-            cli.replace(
-                "; --no-cache searches afresh",
-                "; cache=false searches afresh"
-            )
         );
 
         let neighbors = Neighbors {
@@ -374,7 +355,7 @@ mod tests {
         let mut with_callers = response(vec![code_hit(Some(neighbors))]);
         with_callers.cached = None;
         with_callers.notes.clear();
-        let text = render_text(&with_callers, Surface::Cli);
+        let text = render_text(&with_callers);
         let tail: Vec<&str> = text.lines().skip(5).collect();
         assert_eq!(
             tail,
@@ -447,16 +428,12 @@ mod tests {
     }
 
     #[test]
-    fn no_hits_give_the_empty_copy_of_each_surface() {
+    fn no_hits_suggest_a_wider_search() {
         let mut empty = response(Vec::new());
         empty.scope = Scope::Code;
         empty.mode = Mode::Semantic;
         assert_eq!(
-            render_text(&empty, Surface::Cli),
-            "No results for 'ledger'."
-        );
-        assert_eq!(
-            render_text(&empty, Surface::Mcp),
+            render_text(&empty),
             "No results for 'ledger' (scope code, mode semantic). Try scope all or mode keyword."
         );
         assert_eq!(render_json(&empty)["hits"], json!([]));

@@ -853,27 +853,39 @@ fn validate_export_uninstall_and_waiting_tasks_keep_their_rules() {
         let case = cases.iter().find(|case| case["args"] == json!(args));
         case.expect("recorded case").clone()
     };
-    for args in [
-        &["validate"][..],
-        &["verify", "compass/shop"],
-        &["validate-paths"],
+    // The recordings hold the findings, which these commands head and count in their own words.
+    for (args, expected) in [
+        (
+            &["validate"][..],
+            "1 conformance error\n  compass/broken.md: Missing required field: type\n",
+        ),
+        (
+            &["verify", "compass/shop"],
+            "[OK] compass/shop (quality=1.00)\n",
+        ),
+        (
+            &["validate-paths"],
+            "found 2 stale concepts\n  \
+             [STALE] knowledge/business-rule/stock-first  (verified: 0.75)\n  \
+             [STALE] memory/tribal/restock-counts-twice-5a1c0e  (verified: 0.667)\n",
+        ),
     ] {
         let case = recorded(args);
         let out = install.output(args, "");
         assert_eq!(out.status.code().map(i64::from), case["exit"].as_i64());
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(case["stdout"], stdout.as_ref(), "{args:?}");
+        assert_eq!(stdout, expected, "{args:?}");
     }
     let marked = install.output(&["validate-paths", "--mark"], "");
     let marked = String::from_utf8_lossy(&marked.stdout).into_owned();
-    assert!(marked.contains("marked 2 stale concept(s)."), "{marked}");
+    assert!(marked.contains("marked 2 stale concepts"), "{marked}");
 
     let done = ["task", "complete", "32f59c67ffcb", "--result", "none"];
     let out = install.output(&done, "");
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "Error: 'cairn task' was removed; nothing replaces it.\n"
+        "error: 'cairn task' was removed; nothing replaces it.\n"
     );
     assert!(out.stdout.is_empty(), "{out:?}");
 

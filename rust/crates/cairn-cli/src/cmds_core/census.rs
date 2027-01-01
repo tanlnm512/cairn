@@ -1,6 +1,6 @@
 //! `cairn census`: preview of what an index run would cover.
 
-use std::io::IsTerminal as _;
+use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -15,6 +15,7 @@ use super::shared::{command_error, fmt_int};
 use crate::display;
 use crate::store_paths;
 use crate::targz::{AtomicOpts, Mode, write_renamed_with};
+use crate::ui::{self, Mark};
 
 /// A user's `cairn.json`: synced, the replaced file's permission bits.
 const SYNCED_PRESERVING: AtomicOpts = AtomicOpts {
@@ -35,12 +36,12 @@ pub(super) fn census(args: CensusArgs) -> ExitCode {
         Err(message) => return command_error(&printable(&message)),
     };
     if census.files == 0 {
-        display::console_print(&format!(
+        print_sentence(&format!(
             "No source files found under {}.",
             shown_path(&workspace)
         ));
         if !census.skipped.is_empty() {
-            display::kv("skipped", &skipped_text(&census.skipped));
+            print_rows(&[("skipped", skipped_text(&census.skipped))], 0);
         }
         return ExitCode::SUCCESS;
     }
@@ -48,15 +49,13 @@ pub(super) fn census(args: CensusArgs) -> ExitCode {
     print_preview(&workspace, &config, &census);
     println!();
     if census.suggestions.is_empty() {
-        display::console_print("No excludes to suggest. Nothing written.");
+        print_sentence("No excludes to suggest. Nothing written.");
         return ExitCode::SUCCESS;
     }
     print_suggestions(&census.suggestions);
     if !args.yes {
         if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
-            display::console_print(
-                "Nothing written. Run `cairn census --yes` to add these excludes.",
-            );
+            print_sentence("Nothing written. Run `cairn census --yes` to add these excludes.");
             return ExitCode::SUCCESS;
         }
         if !confirm(&census.suggestions) {
@@ -68,34 +67,53 @@ pub(super) fn census(args: CensusArgs) -> ExitCode {
         if let Err(message) = add_excludes(repo) {
             return command_error(&printable(&message));
         }
-        display::success(&format!(
+        let added = format!(
             "Added {} to {}. Run `cairn index` to apply them.",
             excludes_text(repo.excludes.len()),
-            shown_path(&repo.config)
-        ));
+            ui::whole(shown_path(&repo.config))
+        );
+        for line in ui::status(Mark::Ok, &added, display::layout_width()) {
+            println!("{line}");
+        }
     }
     ExitCode::SUCCESS
 }
 
+fn print_sentence(text: &str) {
+    for line in ui::wrap(text, 0, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
+fn print_rows<L: AsRef<str>>(rows: &[(L, String)], indent: usize) {
+    for line in ui::rows(rows, indent, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
 fn print_preview(workspace: &Path, config: &CairnConfig, census: &Census) {
     let count = |n: usize| fmt_int(n as i64);
-    display::console_print(&format!("Census of {}", shown_path(workspace)));
-    display::kv("files", &format!("{} to index", count(census.files)));
-    for (language, files) in &census.by_language {
-        display::kv(language, &count(*files));
-    }
-    display::kv(
-        "tests",
-        &format!("{} (indexed and marked as tests)", count(census.tests)),
+    println!(
+        "{}",
+        ui::heading(&format!("Census of {}", shown_path(workspace)))
     );
-    display::kv("fixtures", &count(census.fixtures));
-    display::kv("generated", &count(census.generated));
-    display::kv("skipped", &skipped_text(&census.skipped));
+    let mut rows = vec![("files", format!("{} to index", count(census.files)))];
+    for (language, files) in &census.by_language {
+        rows.push((language, count(*files)));
+    }
+    rows.push((
+        "tests",
+        format!("{} (indexed and marked as tests)", count(census.tests)),
+    ));
+    rows.push(("fixtures", count(census.fixtures)));
+    rows.push(("generated", count(census.generated)));
+    rows.push(("skipped", skipped_text(&census.skipped)));
     let mut label = "scip";
     for (language, _) in &census.by_language {
-        display::kv(label, &scip_text(workspace, config, language));
+        rows.push((label, scip_text(workspace, config, language)));
         label = "";
     }
+    print_rows(&rows, 2);
 }
 
 fn skipped_text(skipped: &[(String, usize)]) -> String {
@@ -150,36 +168,16 @@ fn has_content(path: &Path) -> bool {
 
 fn print_suggestions(suggestions: &[RepoExcludes]) {
     for repo in suggestions {
-        display::console_print(&format!(
-            "Suggested excludes for {}",
-            shown_path(&repo.config)
-        ));
-        let rows: Vec<(String, String, &str)> = repo
-            .excludes
-            .iter()
-            .map(|exclude| {
-                let files = match exclude.files {
-                    1 => "1 file".to_string(),
-                    files => format!("{} files", fmt_int(files as i64)),
-                };
-                (printable(&exclude.pattern), files, exclude.kind)
-            })
-            .collect();
-        let files_width = rows.iter().map(|row| row.1.len()).max().unwrap_or(0);
-        let kind_width = rows.iter().map(|row| row.2.len()).max().unwrap_or(0);
-        let beside_pattern = "  ".len() + "     ".len() + files_width + "  ".len() + kind_width;
-        let room = display::console_width().saturating_sub(beside_pattern);
-        // A longer pattern wraps by itself and must not push the other rows over the edge.
-        let pattern_width = rows
-            .iter()
-            .map(|row| row.0.chars().count())
-            .filter(|width| *width <= room)
-            .max()
-            .unwrap_or(0);
-        for (pattern, files, kind) in &rows {
-            display::console_print(&format!(
-                "  {pattern:pattern_width$}     {files:files_width$}  {kind}"
-            ));
+        let title = format!("Suggested excludes for {}", shown_path(&repo.config));
+        println!("{}", ui::heading(&title));
+        for exclude in &repo.excludes {
+            let files = fmt_int(exclude.files as i64);
+            let noun = ui::plural(exclude.files, "file", "files");
+            println!(
+                "  {}  {files} {noun}  {}",
+                printable(&exclude.pattern),
+                exclude.kind
+            );
         }
         println!();
     }
@@ -215,8 +213,8 @@ fn confirm(suggestions: &[RepoExcludes]) -> bool {
         .iter()
         .map(|repo| shown_path(&repo.config))
         .collect();
-    display::console_ask(&format!(
-        "Add {} to {}? [y/N]: ",
+    ask(&format!(
+        "Add {} to {}? [y/N]:",
         excludes_text(total),
         files.join(", ")
     ));
@@ -226,6 +224,13 @@ fn confirm(suggestions: &[RepoExcludes]) -> bool {
         return false;
     }
     matches!(answer.trim().to_lowercase().as_str(), "y" | "yes")
+}
+
+/// Print `question` wrapped, with the cursor one space behind it.
+fn ask(question: &str) {
+    let lines = ui::wrap(question, 0, display::layout_width());
+    print!("{} ", lines.join("\n"));
+    let _ = std::io::stdout().flush();
 }
 
 /// Append the suggestions to the file as it is now, which may differ from the scanned one.

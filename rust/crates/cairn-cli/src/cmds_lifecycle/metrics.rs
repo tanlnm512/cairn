@@ -11,6 +11,7 @@ use crate::cli_paths::db_arg;
 use crate::cmds_doctor;
 use crate::display;
 use crate::json_compat;
+use crate::ui::{self, Column};
 
 use super::report::value_of;
 use super::status::open_readonly_store;
@@ -127,7 +128,7 @@ fn metrics_default(args: &MetricsArgs) -> ExitCode {
                 if args.as_json {
                     println!("[]");
                 } else {
-                    display::info("No tool metrics recorded yet.");
+                    say("No tool metrics recorded yet.");
                 }
                 return ExitCode::SUCCESS;
             }
@@ -165,7 +166,7 @@ fn metrics_default(args: &MetricsArgs) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if rows.is_empty() {
-        display::info("No tool metrics recorded yet.");
+        say("No tool metrics recorded yet.");
         return ExitCode::SUCCESS;
     }
     let table_rows: Vec<Vec<String>> = rows
@@ -185,20 +186,23 @@ fn metrics_default(args: &MetricsArgs) -> ExitCode {
             ]
         })
         .collect();
-    print_table(
-        None,
-        &["tool", "calls", "avg ms", "errors", "err %"],
-        &table_rows,
-    );
+    let columns = [
+        Column::text("tool"),
+        Column::number("calls"),
+        Column::number("avg ms"),
+        Column::number("errors"),
+        Column::number("err %"),
+    ];
+    println!("{}", ui::table(&columns, &table_rows, 0).join("\n"));
     let mut tokens_data = crate::dashboard::data::get_tool_tokens(&conn, None);
     if let Some(filter) = args.tool.as_deref()
         && let Some(entries) = tokens_data.get_mut("entries").and_then(Value::as_array_mut)
     {
         entries.retain(|row| row.get("tool_name").and_then(Value::as_str) == Some(filter));
     }
-    if let Some(table) = format_tokens_table(&tokens_data) {
+    if let Some(lines) = format_tokens_table(&tokens_data) {
         println!();
-        println!("{table}");
+        println!("{}", lines.join("\n"));
     }
     let quality = gather_quality(&conn);
     let has_quality = QUALITY_COUNTS
@@ -488,7 +492,7 @@ fn fmt_resolution(row: &Value) -> String {
 
 fn render_builds(rows: &[Value]) {
     if rows.is_empty() {
-        display::info("No build runs recorded yet.");
+        say("No build runs recorded yet.");
         return;
     }
     let get = |row: &Map<String, Value>, key: &str| row.get(key).cloned().unwrap_or(Value::Null);
@@ -510,22 +514,20 @@ fn render_builds(rows: &[Value]) {
             ]
         })
         .collect();
-    print_table(
-        Some("Build runs"),
-        &[
-            "kind",
-            "started",
-            "dur",
-            "repos",
-            "files",
-            "symbols",
-            "edges",
-            "resolution",
-            "errs",
-            "skip",
-        ],
-        &table_rows,
-    );
+    let columns = [
+        Column::text("kind"),
+        Column::text("started"),
+        Column::number("dur"),
+        Column::number("repos"),
+        Column::number("files"),
+        Column::number("symbols"),
+        Column::number("edges"),
+        Column::text("resolution"),
+        Column::number("errs"),
+        Column::number("skip"),
+    ];
+    let lines = titled_table("Build runs", &columns, &table_rows);
+    println!("{}", lines.join("\n"));
 }
 
 fn sorted_counts(counts: &Map<String, Value>) -> String {
@@ -546,7 +548,7 @@ fn sorted_counts(counts: &Map<String, Value>) -> String {
 fn render_quality(data: &Value) {
     let zero = |key: &str| data.get(key).and_then(Value::as_i64).unwrap_or(0);
     if QUALITY_COUNTS.iter().all(|key| zero(key) == 0) {
-        display::info("No quality events recorded yet.");
+        say("No quality events recorded yet.");
         return;
     }
     let rate = data.get("empty_result_rate").and_then(Value::as_f64);
@@ -554,33 +556,34 @@ fn render_quality(data: &Value) {
         Some(rate) => format!("{:.1}%", rate * 100.0),
         None => "n/a".into(),
     };
-    println!("Quality signals");
-    display::kv(
+    let mut pairs = vec![(
         "empty results (search)",
-        &format!(
+        format!(
             "{} / {} ({rate_str})",
             zero("empty_searches"),
             zero("searches")
         ),
-    );
+    )];
     let by_kind = data.get("empty_by_kind").and_then(Value::as_object);
     if let Some(by_kind) = by_kind
         && !by_kind.is_empty()
     {
-        display::kv("empty by kind", &sorted_counts(by_kind));
+        pairs.push(("empty by kind", sorted_counts(by_kind)));
     }
-    display::kv("truncations", &format!("{}", zero("truncations")));
+    pairs.push(("truncations", zero("truncations").to_string()));
     let mix = data.get("backend_mix").and_then(Value::as_object);
-    match mix {
+    let backend_mix = match mix {
         Some(mix) if !mix.is_empty() => {
             let total: i64 = mix.values().filter_map(Value::as_i64).sum();
-            display::kv(
-                "backend mix",
-                &format!("{total} calls — {}", sorted_counts(mix)),
-            );
+            let calls = ui::plural(total, "call", "calls");
+            format!("{total} {calls} — {}", sorted_counts(mix))
         }
-        _ => display::kv("backend mix", "no semantic calls recorded"),
-    }
+        _ => "no semantic calls recorded".into(),
+    };
+    pairs.push(("backend mix", backend_mix));
+    println!("{}", ui::heading("Quality signals"));
+    let lines = ui::rows(&pairs, 2, display::layout_width());
+    println!("{}", lines.join("\n"));
 }
 
 fn render_never_called(value: &Value) {
@@ -589,10 +592,11 @@ fn render_never_called(value: &Value) {
         .map(|a| a.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
     if names.is_empty() {
-        display::info("Every MCP tool has been called.");
+        say("Every MCP tool has been called.");
         return;
     }
-    println!("Never called ({})", names.len());
+    let title = format!("Never called ({})", names.len());
+    println!("{}", ui::heading(&title));
     for name in names {
         println!("  {name}");
     }
@@ -600,7 +604,7 @@ fn render_never_called(value: &Value) {
 
 fn render_contention(rows: &[Value]) {
     if rows.is_empty() {
-        display::info("No lock-contention events recorded.");
+        say("No lock-contention events recorded.");
         return;
     }
     let table_rows: Vec<Vec<String>> = rows
@@ -614,23 +618,24 @@ fn render_contention(rows: &[Value]) {
             ]
         })
         .collect();
-    print_table(
-        Some("Lock contention by site"),
-        &["site", "count", "last seen"],
-        &table_rows,
-    );
+    let columns = [
+        Column::text("site"),
+        Column::number("count"),
+        Column::text("last seen"),
+    ];
+    let lines = titled_table("Lock contention by site", &columns, &table_rows);
+    println!("{}", lines.join("\n"));
 }
 
-/// Render estimated token usage by tool as a formatted table.
 fn render_tokens(data: &Value) {
     match format_tokens_table(data) {
-        Some(table) => println!("{table}"),
-        None => display::info("No token usage recorded yet."),
+        Some(lines) => println!("{}", lines.join("\n")),
+        None => say("No token usage recorded yet."),
     }
 }
 
-/// Format the token-usage payload as a printable table, or `None` when empty.
-pub(super) fn format_tokens_table(data: &Value) -> Option<String> {
+/// The titled token-usage table, or `None` when there is no entry.
+pub(super) fn format_tokens_table(data: &Value) -> Option<Vec<String>> {
     let entries = data.get("entries").and_then(Value::as_array)?;
     if entries.is_empty() {
         return None;
@@ -659,106 +664,25 @@ pub(super) fn format_tokens_table(data: &Value) -> Option<String> {
     if rows.is_empty() {
         return None;
     }
-    Some(render_table(
-        Some(&title),
-        &[
-            "tool",
-            "calls",
-            "req tok",
-            "resp tok",
-            "total tok",
-            "mean tok",
-            "trunc",
-        ],
-        &rows,
-    ))
-}
-
-fn print_table(title: Option<&str>, columns: &[&str], rows: &[Vec<String>]) {
-    println!("{}", render_table(title, columns, rows));
-}
-
-pub(super) fn render_table(title: Option<&str>, columns: &[&str], rows: &[Vec<String>]) -> String {
-    const RIGHT_ALIGNED: [&str; 12] = [
-        "count",
-        "n",
-        "calls",
-        "symbols",
-        "edges",
-        "files",
-        "repos",
-        "req tok",
-        "resp tok",
-        "total tok",
-        "mean tok",
-        "trunc",
+    let columns = [
+        Column::text("tool"),
+        Column::number("calls"),
+        Column::number("req tok"),
+        Column::number("resp tok"),
+        Column::number("total tok"),
+        Column::number("mean tok"),
+        Column::number("trunc"),
     ];
-    let widths: Vec<usize> = columns
-        .iter()
-        .enumerate()
-        .map(|(idx, col)| {
-            let mut width = col.chars().count();
-            for row in rows {
-                width = width.max(row.get(idx).map(|c| c.chars().count()).unwrap_or(0));
-            }
-            width
-        })
-        .collect();
-    let total_width: usize = widths.iter().sum::<usize>() + widths.len() * 3 + 1;
-    let mut out = String::new();
-    if let Some(title) = title {
-        let text = format!(" {title} ");
-        if text.chars().count() < total_width {
-            let pad = total_width - text.chars().count();
-            let lead = pad / 2;
-            out.push_str(&" ".repeat(lead));
-            out.push_str(&text);
-            out.push_str(&" ".repeat(pad - lead));
-        } else {
-            out.push_str(title);
-        }
-        out.push('\n');
-    }
-    let border = |left: &str, join: &str, right: &str, fill: char| {
-        let mut line = String::from(left);
-        for (idx, width) in widths.iter().enumerate() {
-            if idx > 0 {
-                line.push_str(join);
-            }
-            line.push_str(&fill.to_string().repeat(width + 2));
-        }
-        line.push_str(right);
-        line
-    };
-    out.push_str(&border("┏", "┳", "┓", '━'));
-    out.push('\n');
-    let header: Vec<String> = columns
-        .iter()
-        .zip(&widths)
-        .map(|(col, width)| format!("┃ {:<width$} ", col, width = width))
-        .collect();
-    out.push_str(&header.join(""));
-    out.push_str("┃\n");
-    out.push_str(&border("┡", "╇", "┩", '━'));
-    out.push('\n');
-    for row in rows {
-        let cells: Vec<String> = row
-            .iter()
-            .zip(columns)
-            .zip(&widths)
-            .map(|((cell, col), width)| {
-                let right = RIGHT_ALIGNED.contains(&col.to_lowercase().as_str());
-                let cell = cell as &str;
-                if right {
-                    format!("│ {:>width$} ", cell, width = width)
-                } else {
-                    format!("│ {:<width$} ", cell, width = width)
-                }
-            })
-            .collect();
-        out.push_str(&cells.join(""));
-        out.push_str("│\n");
-    }
-    out.push_str(&border("└", "┴", "┘", '─'));
-    out
+    Some(titled_table(&title, &columns, &rows))
+}
+
+fn titled_table(title: &str, columns: &[Column], rows: &[Vec<String>]) -> Vec<String> {
+    let mut lines = vec![ui::heading(title)];
+    lines.extend(ui::table(columns, rows, 2));
+    lines
+}
+
+fn say(sentence: &str) {
+    let lines = ui::wrap(sentence, 0, display::layout_width());
+    println!("{}", lines.join("\n"));
 }

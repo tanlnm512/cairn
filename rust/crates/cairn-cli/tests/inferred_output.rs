@@ -151,7 +151,7 @@ fn only_inferred_callers_exit_zero_with_section() {
             ("service.ts", &callers_through("OrderRepo", "save", 1)),
         ],
     );
-    let impact_section = "Inferred (1), reached through an interface or abstract class:\n\
+    let impact_section = "Inferred (1), reached through an interface or abstract class\n\
         \x20 depth 0  call001  service.ts:4  (repo)\n\
         \x20     via OrderRepo, implemented by SqlRepo\n";
     let callers_section = "Inferred (1), calls through an interface or abstract class:\n\
@@ -207,17 +207,14 @@ fn only_inferred_callers_exit_zero_with_section() {
     assert!(normal.ok(), "{}", normal.report());
     assert_eq!(
         normal.stdout,
-        format!(
-            "Total impacted: 1\n\nDepth 0 (1):\n  {:<30} mixed.ts  (repo)\n",
-            "both"
-        )
+        "Total impacted: 1\n\nDepth 0 (1)\n  both   mixed.ts  (repo)\n"
     );
     let strict = ask(&mixed, &["impact", "sql.SqlRepo.save", "--strict"]);
     assert!(strict.ok(), "{}", strict.report());
     assert_eq!(
         strict.stdout,
         "Total impacted: 0\n\n\
-         Inferred (1), reached through an interface or abstract class:\n\
+         Inferred (1), reached through an interface or abstract class\n\
          \x20 depth 0  both  mixed.ts:4  (repo)\n\
          \x20     via OrderRepo, implemented by SqlRepo\n"
     );
@@ -228,7 +225,7 @@ fn only_inferred_callers_exit_zero_with_section() {
         .expect("drop containers");
     let bare = ask(&project, &["callers", "sql.SqlRepo.save"]);
     assert!(bare.ok(), "{}", bare.report());
-    assert_eq!(bare.stderr, "No precise callers for 'sql.SqlRepo.save'.\n");
+    assert_eq!(bare.stderr, "warning: 0 precise callers.\n");
     assert!(
         bare.stdout.starts_with("Inferred (1), "),
         "{}",
@@ -403,7 +400,7 @@ fn impact_walks_past_inferred_callers_by_identity() {
     assert_eq!(
         section,
         format!(
-            "Inferred (4), reached through an interface or abstract class:\n\
+            "Inferred (4), reached through an interface or abstract class\n\
              \x20 Tests excluded: 1 (--include-tests lists them)\n\
              {up_to_the_service}{import_service}{import_controller}"
         )
@@ -411,7 +408,7 @@ fn impact_walks_past_inferred_callers_by_identity() {
     assert_eq!(
         split_section(&impact(&["--depth", "1"])).1,
         format!(
-            "Inferred (3), reached through an interface or abstract class:\n\
+            "Inferred (3), reached through an interface or abstract class\n\
              \x20 Tests excluded: 1 (--include-tests lists them)\n\
              {up_to_the_service}{import_service}"
         ),
@@ -420,7 +417,7 @@ fn impact_walks_past_inferred_callers_by_identity() {
     assert_eq!(
         split_section(&impact(&["--include-tests"])).1,
         format!(
-            "Inferred (5), reached through an interface or abstract class:\n\
+            "Inferred (5), reached through an interface or abstract class\n\
              {up_to_the_service}\
              \x20 depth 1  checksCreate  orders.service.spec.ts:2  (repo)\n\
              \x20     calls createOrder\n\

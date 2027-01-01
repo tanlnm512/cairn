@@ -1,12 +1,15 @@
 //! `cairn knowledge workflow` commands.
 
+use super::docs::{say, title_or_id};
 use super::helpers::{
     add_replaces, cli_err, knowledge_bundle, open_db_existing, open_db_reader, resolve_bundle,
     usage_error, yaml_scalar_text,
 };
 use crate::cli_paths::db_path;
+use crate::display;
 use crate::json_compat;
 use crate::store_paths::resolve_store;
+use crate::ui;
 use cairn_query::textfmt::os_error_text;
 use cairn_query::tools_km::{self, Bundle, WorkflowStep};
 use rusqlite::Connection;
@@ -20,7 +23,7 @@ fn parse_step(raw: &str) -> Result<WorkflowStep, String> {
     let parts: Vec<&str> = raw.split("::").map(str::trim).collect();
     if parts.len() > FIELDS.len() {
         return Err(format!(
-            "--step takes '{}'; '{}' has {} field(s). Use --steps-file for a description \
+            "--step takes '{}'; '{}' has {} fields. Use --steps-file for a description \
              that contains '::'.",
             FIELDS.join("::"),
             raw,
@@ -69,7 +72,8 @@ fn steps_from_yaml(value: &Yaml) -> Result<Vec<WorkflowStep>, String> {
             .collect();
         if !unknown.is_empty() {
             return Err(format!(
-                "--steps-file: unknown step key(s) {}; use {}.",
+                "--steps-file: unknown step {} {}; use {}.",
+                ui::plural(unknown.len(), "key", "keys"),
                 unknown.join(", "),
                 KEYS.join(", ")
             ));
@@ -118,7 +122,7 @@ fn workflow_steps(
         return Ok(steps);
     };
     if !steps_raw.is_empty() {
-        eprintln!("Warning: --step is ignored because --steps-file is given.");
+        ui::warning("--step is ignored because --steps-file is given.");
     }
     let text = std::fs::read_to_string(path).map_err(|e| cli_err(&os_error_text(&e, path)))?;
     let docs = yaml_rust2::YamlLoader::load_from_str(&text)
@@ -177,7 +181,8 @@ pub(super) fn workflow_add(
             } else {
                 ""
             };
-            println!("Stored: {cid}{note} ({count} step(s))");
+            let noun = ui::plural(count, "step", "steps");
+            say(&format!("Stored: {cid}{note} ({count} {noun})"), 0);
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e.0),
@@ -189,10 +194,13 @@ pub(super) fn workflow_trace(reference: &str, as_json: bool) -> ExitCode {
     let concept = match tools_km::resolve_workflow(&bundle, reference) {
         Ok(Some(concept)) => concept,
         Ok(None) => {
-            eprintln!(
+            let missing = format!(
                 "No workflow found matching '{reference}'. Try `cairn search --scope docs {reference}` \
                  or `cairn knowledge list --type workflow`."
             );
+            for line in ui::wrap(&missing, 0, display::layout_width()) {
+                eprintln!("{line}");
+            }
             return ExitCode::FAILURE;
         }
         Err(e) => return cli_err(&e.0),
@@ -219,9 +227,17 @@ pub(super) fn workflow_trace(reference: &str, as_json: bool) -> ExitCode {
     } else {
         String::new()
     };
-    let title = concept.title.as_deref().unwrap_or("None");
     let concept_id = tools_km::normalize_doc_id(&bundle, &concept.concept_id);
-    println!("{title}{status_note} ({concept_id})");
+    let title = title_or_id(concept.title.as_deref(), &concept_id);
+    let shown_id = if title == concept_id {
+        String::new()
+    } else {
+        format!(" ({concept_id})")
+    };
+    println!(
+        "{}",
+        ui::heading(&format!("{title}{status_note}{shown_id}"))
+    );
     let steps = match concept.ext("steps") {
         Some(Yaml::Array(items)) => items,
         _ => &Vec::new(),
@@ -239,7 +255,7 @@ pub(super) fn workflow_trace(reference: &str, as_json: bool) -> ExitCode {
         let name = field("name").unwrap_or_else(|| format!("Step {n}"));
         println!("  {n}. {name}");
         if let Some(desc) = field("description").filter(|d| !d.is_empty()) {
-            println!("     {desc}");
+            say(&format!("     {desc}"), 5);
         }
         if let Some(sym) = field("symbol").filter(|s| !s.is_empty()) {
             println!("     symbol: {sym}");
@@ -297,9 +313,10 @@ fn print_sync_preview(preview: &SyncPreview, stale_cap: usize) -> bool {
     let delta = &preview.delta;
     if report.stale_count() > 0 {
         println!(
-            "  {}/{} steps stale:",
+            "  {}/{} {} stale:",
             report.stale_count(),
-            report.total_steps
+            report.total_steps,
+            ui::plural(report.total_steps, "step", "steps")
         );
         for d in report.stale_details.iter().take(stale_cap) {
             println!("    {}: {}", d.step, stale_issues(d));
@@ -319,9 +336,10 @@ fn print_sync_preview(preview: &SyncPreview, stale_cap: usize) -> bool {
         return false;
     }
     println!(
-        "  would sync: {} -> {} steps (+{}, -{})",
+        "  would sync: {} -> {} {} (+{}, -{})",
         delta.old_step_count,
         delta.new_step_count,
+        ui::plural(delta.new_step_count, "step", "steps"),
         delta.added.len(),
         delta.removed.len()
     );
@@ -366,7 +384,7 @@ pub(super) fn workflow_sync(
         if all {
             let workflows = tools_km::list_documents(&bundle, Some("workflow"), None, None);
             if workflows.is_empty() {
-                println!("No workflows to sync.");
+                say("No workflows to sync.", 0);
                 return ExitCode::SUCCESS;
             }
             let conn = match open_db_reader(db) {
@@ -386,24 +404,28 @@ pub(super) fn workflow_sync(
                 .iter()
                 .filter(|preview| !preview.changes_nothing())
                 .collect();
-            println!(
-                "Sync preview for {} workflow(s); nothing is written.",
-                previews.len()
+            let head = format!(
+                "Sync preview for {} {}; nothing is written.",
+                previews.len(),
+                ui::plural(previews.len(), "workflow", "workflows")
             );
+            println!("{}", ui::heading(&head));
             let mut would_sync = false;
             for preview in &touched {
                 println!();
-                println!("  {} ({})", preview.report.title, preview.report.concept_id);
+                let id = &preview.report.concept_id;
+                println!("  {} ({id})", title_or_id(Some(&preview.report.title), id));
                 would_sync |= print_sync_preview(preview, 8);
             }
             let unchanged = previews.len() - touched.len();
             if unchanged > 0 {
                 println!();
-                println!("  {unchanged} workflow(s) up to date: a sync would change nothing.");
+                let noun = ui::plural(unchanged, "workflow", "workflows");
+                let rest = format!("  {unchanged} {noun} up to date: a sync would change nothing.");
+                say(&rest, 2);
             }
             if would_sync {
-                println!();
-                println!("Run without --dry-run to sync.");
+                ui::hint("omit --dry-run to sync.");
             }
             return ExitCode::SUCCESS;
         }
@@ -430,17 +452,20 @@ pub(super) fn workflow_sync(
             Err(e) => return cli_err(&e.0),
         };
         let report = &preview.report;
+        let title = title_or_id(Some(&report.title), &report.concept_id);
         if report.stale_count() == 0 && preview.changes_nothing() {
-            println!(
-                "'{}' is up to date ({} steps, no staleness).",
-                report.title, report.total_steps
+            let noun = ui::plural(report.total_steps, "step", "steps");
+            let current = format!(
+                "'{title}' is up to date ({} {noun}, no staleness).",
+                report.total_steps
             );
+            say(&current, 0);
             return ExitCode::SUCCESS;
         }
-        println!("'{}' ({})", report.title, report.concept_id);
+        let head = format!("'{title}' ({})", report.concept_id);
+        println!("{}", ui::heading(&head));
         if print_sync_preview(&preview, usize::MAX) {
-            println!();
-            println!("Run without --dry-run to sync.");
+            ui::hint("omit --dry-run to sync.");
         }
         return ExitCode::SUCCESS;
     }
@@ -448,14 +473,16 @@ pub(super) fn workflow_sync(
     if all {
         let workflows = tools_km::list_documents(&bundle, Some("workflow"), None, None);
         if workflows.is_empty() {
-            println!("No workflows to sync.");
+            say("No workflows to sync.", 0);
             return ExitCode::SUCCESS;
         }
         let conn = match open_db_existing(&db_path(db)) {
             Ok(conn) => conn,
             Err(code) => return code,
         };
-        println!("Syncing {} workflow(s)...", workflows.len());
+        let noun = ui::plural(workflows.len(), "workflow", "workflows");
+        let head = format!("Syncing {} {noun}...", workflows.len());
+        println!("{}", ui::heading(&head));
         let (mut synced, mut skipped, mut failed) = (0usize, 0usize, 0usize);
         for w in &workflows {
             let cid = tools_km::normalize_doc_id(&bundle, &w.concept_id);
@@ -463,20 +490,22 @@ pub(super) fn workflow_sync(
                 Ok(Some(result)) => result,
                 Ok(None) => continue,
                 Err(e) => {
-                    eprintln!("  ERROR {}: {}", w.title.as_deref().unwrap_or(&cid), e.0);
+                    let title = title_or_id(w.title.as_deref(), &cid);
+                    ui::error(&format!("{title}: {}", e.0));
                     failed += 1;
                     continue;
                 }
             };
+            let title = title_or_id(Some(&result.title), &result.concept_id);
             if let Some(error) = &result.error {
-                println!("  SKIP  {}: {}", result.title, error);
+                println!("  SKIP  {title}: {error}");
                 skipped += 1;
             } else {
                 println!(
-                    "  OK    {}: {} -> {} steps (+{}, -{})",
-                    result.title,
+                    "  OK  {title}: {} -> {} {} (+{}, -{})",
                     result.old_step_count,
                     result.new_step_count,
+                    ui::plural(result.new_step_count, "step", "steps"),
                     result.added.len(),
                     result.removed.len()
                 );
@@ -484,11 +513,14 @@ pub(super) fn workflow_sync(
             }
         }
         println!();
-        print!("Sync complete: {synced} synced, {skipped} skipped");
-        if failed > 0 {
-            print!(", {failed} failed");
-        }
-        println!(".");
+        let failures = match failed {
+            0 => String::new(),
+            _ => format!(", {failed} failed"),
+        };
+        say(
+            &format!("Sync complete: {synced} synced, {skipped} skipped{failures}."),
+            0,
+        );
         if failed > 0 || (synced == 0 && skipped > 0) {
             return ExitCode::FAILURE;
         }
@@ -517,11 +549,12 @@ pub(super) fn workflow_sync(
         eprintln!("No workflow found matching '{reference}'.");
         return ExitCode::FAILURE;
     };
+    let title = title_or_id(Some(&result.title), &result.concept_id);
     if let Some(error) = &result.error {
-        eprintln!("Could not sync '{}': {}", result.title, error);
+        ui::error(&format!("sync '{title}': {error}"));
         return ExitCode::FAILURE;
     }
-    println!("Synced '{}' ({})", result.title, result.concept_id);
+    say(&format!("Synced '{title}' ({})", result.concept_id), 0);
     println!(
         "  steps: {} -> {}",
         result.old_step_count, result.new_step_count

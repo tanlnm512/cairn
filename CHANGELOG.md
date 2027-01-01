@@ -18,6 +18,26 @@ index, search over all workspaces, fuzzy mode, the context pack and the review
 command. Imported documents, memories, workflows, confirmed flows, terms and the
 code graph keep working. Commands that did nearly the same work are now one.
 
+### Command output
+
+- Every command that prints text uses bold headings, aligned columns and short
+  status lines (`✓`, `!`, `✗`), without frames, rails or box drawing.
+- **Breaking** for scripts that read text output: use `--json`, or match the new
+  forms.
+- Errors, warnings and hints go to stderr and start with `error:`, `warning:` or
+  `hint:`. These replace `Error:`, `ERROR:`, `cairn: error:`, `Warning:`, the
+  `cairn:` and `[scip]` notices of a degraded result, the `Note:` lines of
+  `search` and `Stale graph:` before an answer (now `warning: stale graph:`).
+  Many messages are worded shorter, and some advice that was on stdout is now on
+  stderr.
+- `search` prints a heading and one line per hit: the layer, the title, then
+  `file:line (repo)` for code, or the id of a document, knowledge entry or memory
+  without its `doc:`, `know:` or `mem:` prefix. Rank, score, `via`, symbol ids,
+  excerpts and `boosted by` are no longer printed; `--json` has them.
+- Piped text gets no added line breaks unless `COLUMNS` is set. `--help` is
+  still wrapped at 100.
+- `--json`, MCP answers, options and exit codes are unchanged by this.
+
 ### Merged commands
 
 - **Breaking**: each old form below prints one line to stderr that names the new

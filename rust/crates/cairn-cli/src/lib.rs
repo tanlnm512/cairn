@@ -27,10 +27,10 @@ pub(crate) mod parity;
 pub mod picker;
 pub use cairn_query::json_compat;
 pub(crate) mod link_update;
-pub mod rail;
 mod removed;
 pub mod store_paths;
 pub mod targz;
+pub mod ui;
 
 #[cfg(test)]
 pub(crate) mod test_env {

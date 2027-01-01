@@ -7,6 +7,7 @@ use cairn_daemon::lifecycle as lc;
 use serde_json::Value;
 
 use crate::store_paths;
+use crate::ui;
 
 // Covers the daemon start lock (120s) plus the unhealthy-wait window.
 const LOCK_WAIT: Duration = Duration::from_secs(150);
@@ -74,11 +75,11 @@ fn reuse_decision(
         .is_some_and(|served| !served.is_empty() && served == my_db);
     if !(same_store_id || same_db) {
         let shown = describe_served_store(payload);
-        eprintln!(
-            "ERROR: the daemon at {daemon_url} serves {shown}, not this \
+        ui::error(&format!(
+            "the daemon at {daemon_url} serves {shown}, not this \
              workspace's ({my_db}). Stop it with `cairn serve stop`, or pass \
              --port to start a dedicated daemon."
-        );
+        ));
         return ReuseDecision::Mismatch;
     }
     let version = payload.get("version").and_then(Value::as_str);
@@ -88,10 +89,10 @@ fn reuse_decision(
     let status_ok = payload.get("status").and_then(Value::as_str) == Some("ok");
     let store_unreachable = payload.get("store_reachable") == Some(&Value::Bool(false));
     if !status_ok || store_unreachable {
-        eprintln!(
-            "ERROR: the daemon at {daemon_url} is unhealthy (store unreachable); \
+        ui::error(&format!(
+            "the daemon at {daemon_url} is unhealthy (store unreachable); \
              run `cairn index` or restart with `cairn serve restart`."
-        );
+        ));
         return ReuseDecision::Unhealthy;
     }
     ReuseDecision::Reuse
@@ -137,7 +138,7 @@ pub fn run(args: ConnectArgs) -> ExitCode {
     let bind = match lc::parse_bind_addr(&host, port) {
         Ok(bind) => bind,
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             return ExitCode::from(USAGE_ERROR);
         }
     };
@@ -152,7 +153,7 @@ pub fn run(args: ConnectArgs) -> ExitCode {
             return ExitCode::SUCCESS;
         }
         ReuseDecision::VersionStale => {
-            eprintln!("Daemon binary is stale; restarting it.");
+            ui::warning("stale daemon; restarting.");
             let _ = crate::cmds_serve::run_stop_at(Some(port), Some(host.clone()));
         }
         ReuseDecision::Mismatch | ReuseDecision::Unhealthy => return ExitCode::FAILURE,
@@ -162,12 +163,12 @@ pub fn run(args: ConnectArgs) -> ExitCode {
     let lock = match lc::lockfile_guard(&lockfile, LOCK_WAIT, LOCK_POLL) {
         Ok(lock) => lock,
         Err(_) => {
-            eprintln!(
-                "ERROR: timed out after {}s waiting for the connect start lock \
+            ui::error(&format!(
+                "timed out after {}s waiting for the connect start lock \
                  ({}); retry after the other connect finishes.",
                 LOCK_WAIT.as_secs(),
                 lockfile.display()
-            );
+            ));
             return ExitCode::FAILURE;
         }
     };
@@ -178,7 +179,7 @@ pub fn run(args: ConnectArgs) -> ExitCode {
             return ExitCode::SUCCESS;
         }
         ReuseDecision::VersionStale => {
-            eprintln!("Daemon binary is stale; restarting it.");
+            ui::warning("stale daemon; restarting.");
             let _ = crate::cmds_serve::run_stop_at(Some(port), Some(host.clone()));
         }
         ReuseDecision::Mismatch | ReuseDecision::Unhealthy => return ExitCode::FAILURE,
@@ -206,10 +207,10 @@ pub fn run(args: ConnectArgs) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!(
-                "ERROR: {e}. Check the daemon log: {}",
-                lc::daemon_log_path().display()
-            );
+            ui::error(&format!(
+                "{e}. Check the daemon log: {}",
+                ui::whole(lc::daemon_log_path().display())
+            ));
             ExitCode::FAILURE
         }
     }

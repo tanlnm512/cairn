@@ -940,7 +940,7 @@ fn review_takes_several_decisions_and_names_wrong_ids() {
 
     let text = ok(review(&fx, &[])).stdout;
     assert!(
-        text.starts_with("25 suggested link(s) wait for you."),
+        text.starts_with("25 suggested links wait for you."),
         "{text}"
     );
     let shown: Vec<&str> = text
@@ -1062,7 +1062,7 @@ fn an_unsaved_decision_leaves_the_suggestion_waiting() {
     for decision in ["--accept", "--drop"] {
         let run = fx.wiki(&read_only, &["knowledge", "review", decision, &second]);
         assert_eq!(run.code, Some(1), "{}", run.report());
-        assert!(run.stderr.contains("Error: "), "{}", run.report());
+        assert!(run.stderr.contains("error: "), "{}", run.report());
         assert_eq!(state(), before, "{decision}");
     }
 

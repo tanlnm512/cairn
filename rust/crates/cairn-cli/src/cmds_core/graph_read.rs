@@ -11,8 +11,10 @@ use super::shared::{
 };
 use crate::cli_paths::db_arg;
 use crate::cli_rows;
+use crate::display;
 use crate::json_compat;
 use crate::link_update;
+use crate::ui;
 use cairn_query::entry_links::read::{
     CodeEntry, entries_for_symbols, knowledge_json, knowledge_section,
 };
@@ -46,14 +48,35 @@ fn no_match(as_json: bool, note: String) -> ExitCode {
     if as_json {
         println!("{}", json_compat::dumps(&Value::Array(Vec::new())));
     }
-    eprintln!("{note}");
+    eprint_sentence(&note);
     negative_answer()
+}
+
+/// A plain sentence on stderr, wrapped at the layout width.
+pub(super) fn eprint_sentence(text: &str) {
+    for line in ui::wrap(text, 0, display::layout_width()) {
+        eprintln!("{line}");
+    }
+}
+
+fn print_sentence(text: &str) {
+    for line in ui::wrap(text, 0, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
+/// A shared section with its first line as a heading.
+pub(super) fn headed(section: &str) -> String {
+    match section.split_once('\n') {
+        Some((first, rest)) => format!("{}\n{rest}", ui::heading(first)),
+        None => ui::heading(section),
+    }
 }
 
 /// Stderr note naming the fixed row cap a lookup hit.
 fn cap_note(capped: bool, cap: usize) {
     if capped {
-        eprintln!("Results capped at {cap}; narrow the query for more.");
+        ui::warning(&format!("capped at {cap}; narrow the query."));
     }
 }
 
@@ -190,7 +213,7 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
-    neighbor_notes(&data, "callers");
+    neighbor_notes(&conn, &data, "callers");
     print_older_index_note(&conn, &args.symbol);
     if data.rows.is_empty() {
         if data.inferred.is_empty() {
@@ -199,7 +222,7 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
                 format!("No callers found for '{}'.", args.symbol),
             );
         }
-        eprintln!("No precise callers for '{}'.", args.symbol);
+        ui::warning("0 precise callers.");
     }
     if args.as_json {
         let mapped: Vec<Value> = data
@@ -239,7 +262,7 @@ pub(super) fn callers(args: CallersArgs) -> ExitCode {
         if !data.rows.is_empty() {
             println!();
         }
-        println!("{}", callers_section(&data.inferred));
+        println!("{}", headed(&callers_section(&data.inferred)));
     }
     ExitCode::SUCCESS
 }
@@ -268,10 +291,8 @@ fn inferred_caller_json(call: &InferredCall) -> Value {
 /// Stderr note that an older index lacks routes and inferred links, when `symbol` is code that
 /// could have them.
 fn print_older_index_note(conn: &Connection, symbol: &str) {
-    if let Some(note) = older_index_note(conn)
-        && concerns_web_code(conn, &[symbol.to_string()])
-    {
-        eprintln!("{note}");
+    if older_index_note(conn).is_some() && concerns_web_code(conn, &[symbol.to_string()]) {
+        ui::older_index_hint();
     }
 }
 
@@ -288,17 +309,28 @@ fn precision_or_exit(conn: &rusqlite::Connection, strict: bool) -> Result<Precis
     ))
 }
 
-fn neighbor_notes<T>(data: &cairn_query::tools_nav::NeighborData<T>, noun: &str) {
+fn neighbor_notes<T>(
+    conn: &Connection,
+    data: &cairn_query::tools_nav::NeighborData<T>,
+    noun: &str,
+) {
     if !data.stale_banner.is_empty() {
-        eprintln!("{}", data.stale_banner);
+        let repos: Vec<String> = cairn_query::tools_nav::building_repos(conn)
+            .iter()
+            .map(ui::whole)
+            .collect();
+        let repos = repos.join(", ");
+        ui::warning(&format!(
+            "rebuild in progress for {repos}; results may be partial."
+        ));
     }
     if data.used_fallback && !data.rows.is_empty() {
-        eprintln!(
-            "0 precise {noun}; showing fuzzy name-match candidates (verify each against the code)."
-        );
+        ui::warning(&format!(
+            "0 precise {noun}; showing name matches, verify each."
+        ));
     }
     if data.hit_limit {
-        eprintln!("Results capped at the limit; narrow the query for more.");
+        ui::warning("results capped; narrow the query.");
     }
 }
 
@@ -317,7 +349,7 @@ pub(super) fn callees(args: CalleesArgs) -> ExitCode {
         Ok(data) => data,
         Err(e) => return command_error(&e.to_string()),
     };
-    neighbor_notes(&data, "callees");
+    neighbor_notes(&conn, &data, "callees");
     if data.rows.is_empty() {
         return no_match(
             args.as_json,
@@ -349,11 +381,11 @@ pub(super) fn callees(args: CalleesArgs) -> ExitCode {
         let resolved = if row.resolved { "" } else { "  (unresolved)" };
         let line = row.edge_line.map(|n| n.to_string()).unwrap_or_default();
         println!(
-            "{:<10} {:<35} {}:{}{}  ({})  {}",
-            row.kind,
-            row.name.clone().unwrap_or_else(|| "None".to_string()),
+            "{}:{}  {} {}{}  ({})  {}",
             row.file_path,
             line,
+            row.kind,
+            row.name.as_deref().unwrap_or("None"),
             resolved,
             row.repo,
             edge_label(&row.edge_kind, row.resolution.as_deref()),
@@ -431,7 +463,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         && let Built::Failed(why) =
             link_update::ready(Path::new(&db), &knowledge, Path::new(&workspace))
     {
-        eprintln!("Warning: the links of entries could not be built: {why}.");
+        ui::warning(&format!("the links of entries could not be built: {why}."));
     }
     // A name found only as a piece of other names has no entries of its own.
     let entry_seeds: &[String] = if result.substring_seeds.is_empty() {
@@ -442,7 +474,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
     let entries = match entries_for_symbols(&conn, &Bundle::new(&knowledge), entry_seeds) {
         Ok(entries) => entries,
         Err(why) => {
-            eprintln!("Warning: the linked entries could not be read: {why}.");
+            ui::warning(&format!("the linked entries could not be read: {why}."));
             Vec::new()
         }
     };
@@ -516,7 +548,7 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if let Some(note) = substring_seed_note(&symbol, &result.substring_seeds) {
-        eprintln!("{note}");
+        ui::warning(&note);
     }
     if !result.cycles.is_empty() {
         let names: Vec<String> = result
@@ -525,20 +557,20 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
             .map(|(s, _)| format!("'{}'", s))
             .collect();
         if names.len() <= 15 {
-            println!("Cycles detected: [{}]", names.join(", "));
+            print_sentence(&format!("Cycles detected: [{}]", names.join(", ")));
         } else {
             let head: Vec<String> = names.iter().take(15).cloned().collect();
-            println!(
+            print_sentence(&format!(
                 "Cycles detected ({}): [{}] ...",
                 names.len(),
                 head.join(", ")
-            );
+            ));
         }
     }
     if empty {
-        eprintln!("No impacted symbols for '{symbol}'.");
+        eprint_sentence(&format!("No impacted symbols for '{symbol}'."));
         if !entries.is_empty() {
-            println!("{}", knowledge_section(&entries, true));
+            println!("{}", headed(&knowledge_section(&entries, true)));
         }
         return negative_answer();
     }
@@ -547,9 +579,9 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         println!("Tests excluded: {tests_excluded} (--include-tests lists them)");
     }
     let per_depth = if total > IMPACT_COMPACT_ABOVE {
-        println!(
+        print_sentence(&format!(
             "Common name: first {IMPACT_COMPACT_ROWS} per depth shown; --json has the full list."
-        );
+        ));
         IMPACT_COMPACT_ROWS
     } else {
         IMPACT_ROWS_PER_DEPTH
@@ -558,35 +590,43 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
         let consumers: Vec<String> = dependents
             .iter()
             .take(5)
-            .map(|d| format!("{} (x{})", d.repo, d.count))
+            .map(|d| format!("{} (x{})", ui::whole(&d.repo), d.count))
             .collect();
-        println!(
-            "Cross-repo: {} repo(s) depend — {}",
+        print_sentence(&format!(
+            "Cross-repo: {} {} — {}",
             dependents.len(),
+            ui::plural(dependents.len(), "repo depends", "repos depend"),
             consumers.join(", ")
-        );
+        ));
     }
     if result.truncated {
         let caps = impact_caps(&conn, &symbol, total);
-        eprintln!(
-            "Truncated: hit the {}; narrow the query for full coverage.",
+        ui::warning(&format!(
+            "hit the {}; narrow the query.",
             caps.join(" and the ")
-        );
+        ));
     }
     let mut depths: Vec<i64> = shown.iter().map(|e| e.depth).collect();
     depths.sort();
     depths.dedup();
-    for d in depths {
-        let group: Vec<&cairn_query::tools_nav::ImpactEntry> =
-            shown.iter().filter(|e| e.depth == d).copied().collect();
-        println!("\nDepth {d} ({}):", group.len());
+    let groups: Vec<Vec<&cairn_query::tools_nav::ImpactEntry>> = depths
+        .iter()
+        .map(|d| shown.iter().filter(|e| e.depth == *d).copied().collect())
+        .collect();
+    let name_width = groups
+        .iter()
+        .flat_map(|group| group.iter().take(per_depth))
+        .map(|entry| entry.symbol.chars().count())
+        .max()
+        .unwrap_or(0);
+    for (d, group) in depths.iter().zip(&groups) {
+        println!();
+        println!("{}", ui::heading(&format!("Depth {d} ({})", group.len())));
         for entry in group.iter().take(per_depth) {
-            println!(
-                "  {:<30} {}  ({})",
-                entry.symbol,
-                shorten(&entry.file),
-                entry.repo
-            );
+            let place = format!("{}  ({})", shorten(&entry.file), entry.repo);
+            for line in ui::row(&entry.symbol, &place, name_width, 2, None) {
+                println!("{line}");
+            }
         }
         if group.len() > per_depth {
             println!("  ... and {} more", group.len() - per_depth);
@@ -599,13 +639,14 @@ pub(super) fn impact(args: ImpactArgs) -> ExitCode {
 
 fn print_impact_section(inferred: &InferredImpact) {
     if !inferred.is_empty() {
-        println!("\n{}", impact_section(inferred));
+        let section = impact_section(inferred).replacen("class:\n", "class\n", 1);
+        println!("\n{}", headed(&section));
     }
 }
 
 fn print_knowledge_section(entries: &[CodeEntry]) {
     if !entries.is_empty() {
-        println!("\n{}", knowledge_section(entries, true));
+        println!("\n{}", headed(&knowledge_section(entries, true)));
     }
 }
 
@@ -671,8 +712,9 @@ fn substring_seed_note(symbol: &str, seeds: &[String]) -> Option<String> {
         String::new()
     };
     Some(format!(
-        "No exact or qualified definition named '{symbol}'; seeded from {} substring matches: {}{more}",
+        "no exact definition of '{symbol}'; seeded from {} substring {}: {}{more}",
         seeds.len(),
+        ui::plural(seeds.len(), "match", "matches"),
         shown.join(", ")
     ))
 }
@@ -756,38 +798,45 @@ pub(super) fn deps(args: DepsArgs) -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    println!("=== {} depends on ===", args.repo);
-    if result.dependencies.is_empty() {
-        println!("  (none)");
-    } else {
-        for dep in &result.dependencies {
-            println!(
-                "  {:<18} (import: {}) x{}",
-                dep.repo, dep.evidence, dep.count
-            );
-        }
-    }
-    println!("\n=== Dependents of {} ===", args.repo);
-    if result.dependents.is_empty() {
-        println!("  (none)");
-    } else {
-        for dep in &result.dependents {
-            println!("  {:<18} x{}", dep.repo, dep.count);
-        }
-    }
+    let dependencies: Vec<(&str, String)> = result
+        .dependencies
+        .iter()
+        .map(|dep| {
+            let import = format!("(import: {}) x{}", dep.evidence, dep.count);
+            (dep.repo.as_str(), import)
+        })
+        .collect();
+    let dependents: Vec<(&str, String)> = result
+        .dependents
+        .iter()
+        .map(|dep| (dep.repo.as_str(), format!("x{}", dep.count)))
+        .collect();
+    print_repo_list(&format!("{} depends on", args.repo), &dependencies);
+    println!();
+    print_repo_list(&format!("Dependents of {}", args.repo), &dependents);
     if result.dependencies.is_empty() && result.dependents.is_empty() {
         return negative_answer();
     }
     ExitCode::SUCCESS
 }
 
+fn print_repo_list(title: &str, repos: &[(&str, String)]) {
+    println!("{}", ui::heading(title));
+    if repos.is_empty() {
+        println!("  (none)");
+    }
+    for line in ui::rows(repos, 2, None) {
+        println!("{line}");
+    }
+}
+
 /// Stderr notes for the repos `deps` names that the store does not hold.
 fn unknown_repo_notes(repo: &str, unknown: &[String]) {
     if unknown.iter().any(|id| id == repo) {
-        eprintln!("unknown repo '{repo}'");
+        ui::error(&format!("unknown repo '{}'", ui::whole(repo)));
     }
     for owner in unknown.iter().filter(|id| id.as_str() != repo) {
-        eprintln!("namespace owner not in the store: {owner}");
+        ui::warning(&format!("repo not in the store: {}", ui::whole(owner)));
     }
 }
 
@@ -804,14 +853,16 @@ pub(super) fn tree(args: TreeArgs) -> ExitCode {
         Err(e) => return command_error(&e.to_string()),
     };
     if buckets.is_empty() {
-        eprintln!("No data for repo '{}'.", args.repo);
+        eprint_sentence(&format!("No data for repo '{}'.", ui::whole(&args.repo)));
         return negative_answer();
     }
     for (key, count) in buckets.iter().take(30) {
         println!("  {:>6}  {key}", count);
     }
     if buckets.len() > 30 {
-        println!("  ... and {} more directories", buckets.len() - 30);
+        let hidden = buckets.len() - 30;
+        let noun = ui::plural(hidden, "directory", "directories");
+        println!("  ... and {hidden} more {noun}");
     }
     ExitCode::SUCCESS
 }
@@ -852,12 +903,10 @@ pub(super) fn path(args: PathArgs) -> ExitCode {
         ("to", &args.to_pattern, to_capped),
     ] {
         if capped {
-            eprintln!(
-                "The --{side} pattern '{pattern}' matches more than {} symbols (PATTERN_CAP); \
-                 capped at {}. Narrow the pattern for full coverage.",
-                cairn_query::graph::PATTERN_CAP,
+            ui::warning(&format!(
+                "--{side} '{pattern}' matches over {} symbols (PATTERN_CAP); capped, narrow it.",
                 cairn_query::graph::PATTERN_CAP
-            );
+            ));
         }
     }
     if from_syms.is_empty() || to_syms.is_empty() {
@@ -898,13 +947,15 @@ pub(super) fn path(args: PathArgs) -> ExitCode {
     }
     // Hops count edges, the unit `--max-depth` and the negative answer use.
     for (index, symbol_path) in paths.iter().take(limit).enumerate() {
-        println!(
-            "path {} ({} -> {}, {} hops):",
+        let hops = symbol_path.hops.len().saturating_sub(1);
+        let title = format!(
+            "path {} ({} -> {}, {hops} {})",
             index + 1,
             args.from_pattern,
             args.to_pattern,
-            symbol_path.hops.len().saturating_sub(1)
+            ui::plural(hops, "hop", "hops")
         );
+        println!("{}", ui::heading(&title));
         for hop in &symbol_path.hops {
             let line = hop
                 .line
@@ -917,7 +968,7 @@ pub(super) fn path(args: PathArgs) -> ExitCode {
         }
     }
     if paths.len() > limit {
-        eprintln!("Paths capped at {limit}; raise --limit for more.");
+        ui::warning(&format!("paths capped at {limit}; raise --limit."));
     }
     ExitCode::SUCCESS
 }

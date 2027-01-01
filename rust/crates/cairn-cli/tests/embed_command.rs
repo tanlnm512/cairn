@@ -143,7 +143,7 @@ fn counts(run: &Run) -> [[usize; 3]; 3] {
         let row = run
             .stdout
             .lines()
-            .map(|line| line.trim_matches(['│', ' ']))
+            .filter_map(|line| line.strip_prefix("  "))
             .find_map(|line| line.strip_prefix(corpus))
             .unwrap_or_else(|| panic!("no {corpus} line: {}", run.report()));
         let numbers: Vec<usize> = row
@@ -156,25 +156,21 @@ fn counts(run: &Run) -> [[usize; 3]; 3] {
 
 /// The summary row labelled `label` with its continuation rows; empty when there is none.
 fn summary_row(run: &Run, label: &str) -> Vec<String> {
-    let mut rows = run.stdout.lines().filter(|line| line.starts_with('│'));
-    let value = |line: &str| line.trim_matches(['│', ' ']).to_string();
-    let Some(first) = rows.find(|line| value(line).starts_with(label)) else {
-        return Vec::new();
-    };
-    let mut row = vec![value(first)[label.len()..].trim_start().to_string()];
-    let continued = rows.take_while(|line| line.starts_with("│    "));
-    row.extend(continued.map(value));
-    row
-}
-
-fn assert_boxed(run: &Run) {
-    let widths = run
+    let mut rows = run
         .stdout
         .lines()
-        .filter(|line| line.starts_with(['╭', '│', '╰']));
-    for line in widths {
-        assert_eq!(line.chars().count(), 80, "{line}");
-    }
+        .skip_while(|line| !line.starts_with("✓ Embedded "));
+    let labelled = |line: &str| {
+        let value = line.strip_prefix("  ")?.strip_prefix(label)?;
+        Some(value.trim_start().to_string())
+    };
+    let Some(first) = rows.find_map(labelled) else {
+        return Vec::new();
+    };
+    let mut row = vec![first];
+    let continued = rows.take_while(|line| line.starts_with("    "));
+    row.extend(continued.map(|line| line.trim().to_string()));
+    row
 }
 
 #[test]
@@ -191,7 +187,6 @@ fn embed_equals_the_three_separate_commands() {
         let progress = format!("Embedding {corpus}  [");
         assert!(first.stdout.contains(&progress), "{}", first.report());
     }
-    assert_boxed(&first);
 
     let db = &three.fx.db;
     let knowledge = text(&three.knowledge);
@@ -284,13 +279,8 @@ fn embed_refreshes_changed_texts_and_reaps_orphans() {
     assert_eq!(counts(&reaped), [[0, 2, 0]; 3]);
     assert_eq!(
         summary_row(&reaped, "removed"),
-        [
-            "1 vector of deleted documents,",
-            "1 of deleted knowledge,",
-            "1 of deleted memories"
-        ]
+        ["1 vector of deleted documents, 1 of deleted knowledge, 1 of deleted memories"]
     );
-    assert_boxed(&reaped);
     let reaped = project.vectors();
     assert_eq!(holds(&reaped, "deleted"), [0, 0, 0]);
     assert_eq!(reaped.clone().map(|rows| rows.len()), [2, 2, 2]);
@@ -483,7 +473,7 @@ fn embed_keeps_finished_work_when_the_backend_fails() {
     let left = TEXTS.iter().sum::<usize>() - 4;
     let said = format!("; {left} texts have no vector yet. Run `cairn embed` again to continue.");
     assert!(
-        stopped.stderr.contains("Error: embedding stopped: ") && stopped.stderr.contains(&said),
+        stopped.stderr.contains("error: embedding stopped: ") && stopped.stderr.contains(&said),
         "{}",
         stopped.report()
     );
@@ -516,7 +506,6 @@ fn embed_keeps_finished_work_when_the_backend_fails() {
     named.extend((1..=4).map(|n| format!("memory/tribal/refused-{n}")));
     named.push("and 2 more".to_string());
     assert_eq!(summary_row(&many, "rejected"), named);
-    assert_boxed(&many);
 
     let working = FakeServer::spawn();
     let again = project.embed(&borrowed(&env(&working)), &options);

@@ -10,6 +10,7 @@ use cairn_daemon::lifecycle as lc;
 use crate::agent_install::{self, Detection, InstallOptions, InstallReport};
 use crate::display;
 use crate::picker::{self, PickOneOutcome, PickOutcome, PickerItem};
+use crate::ui;
 
 pub struct InstallAgentsArgs {
     pub clients: Vec<String>,
@@ -30,6 +31,9 @@ pub struct UninstallAgentsArgs {
     pub workspace: Option<String>,
 }
 
+pub(crate) const MULTI_PICK_KEYS: &str = "↑↓ move · space toggle · a all · enter ok · esc abort";
+pub(crate) const SINGLE_PICK_KEYS: &str = "↑↓ move · enter ok · esc abort";
+
 /// Exit code of a hand-validated usage error, matching clap's convention.
 const USAGE_ERROR: u8 = 2;
 const INSTALL_SCOPES: [&str; 2] = ["workspace", "global"];
@@ -46,8 +50,8 @@ fn client_choices() -> Vec<String> {
 fn validate_clients(clients: &[String]) -> bool {
     for client in clients {
         if !client_choices().contains(client) {
-            display::error(&format!(
-                "Invalid value \"{client}\" for \"--client <CLIENTS>\": invalid selection"
+            ui::error(&format!(
+                "Invalid value \"{client}\" for \"--client <CLIENTS>\""
             ));
             return false;
         }
@@ -62,8 +66,8 @@ fn validate_scope(scope: &Option<String>, allowed: &[&str]) -> bool {
     if allowed.contains(&scope.as_str()) {
         return true;
     }
-    display::error(&format!(
-        "Invalid value \"{scope}\" for \"--scope <SCOPE>\": expected {}",
+    ui::error(&format!(
+        "Invalid value \"{scope}\" for \"--scope <SCOPE>\": use {}",
         allowed.join(", ")
     ));
     false
@@ -113,21 +117,7 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
     let scope_installed =
         agent_install::check_installed_for_scope(&ws, args.scope.as_deref().unwrap_or("workspace"));
 
-    println!("Client detection:");
-    for d in &detections {
-        let mark = if d.detected { "✓" } else { " " };
-        let inst = if installed_map.get(d.client).copied().unwrap_or(false) {
-            "installed"
-        } else {
-            "not installed"
-        };
-        let inst_mark = if inst == "installed" { "✓" } else { " " };
-        println!(
-            "  [{mark}] {:16} {:30}  cairn: [{inst_mark}] {inst}",
-            d.client, d.reason
-        );
-    }
-    println!();
+    print_detections(&detections, &installed_map);
 
     let interactive = !args.yes && std::io::stdin().is_terminal();
     let mut scope = args.scope.clone();
@@ -144,34 +134,36 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
         let not_yet_for_picker = not_yet_installed(&detected, picker_installed);
 
         if detected.is_empty() {
-            println!("No clients detected. Use --client <name> or --client all to force.");
+            print_sentence("No clients detected. Use --client <name> or --client all to force.");
             return ExitCode::SUCCESS;
         }
         if !interactive {
             if args.force {
-                println!(
+                print_sentence(&format!(
                     "Installing for: {} (detected; --force overwrites the existing install)",
                     detected.join(", ")
-                );
+                ));
                 Some(detected.iter().map(|c| c.to_string()).collect())
             } else if not_yet.is_empty() {
-                println!("All detected clients already have cairn installed for this scope.");
-                println!(
-                    "Use --refresh to update their files, --force to overwrite, or --client <name> to target a specific one."
+                print_sentence("All detected clients already have cairn installed for this scope.");
+                print_sentence(
+                    "Use --refresh to update their files, --force to overwrite, or --client <name> to target a specific one.",
                 );
                 return ExitCode::SUCCESS;
             } else {
-                println!(
+                print_sentence(&format!(
                     "Installing for: {} (detected, not yet installed for this scope)",
                     not_yet.join(", ")
-                );
+                ));
                 Some(not_yet)
             }
         } else {
             match prompt_clients(&detected_rows, picker_installed, &not_yet_for_picker) {
                 PromptOutcome::Selected(list) => Some(list),
                 PromptOutcome::Empty => {
-                    println!("Nothing selected. Use --client <name> to target a specific client.");
+                    print_sentence(
+                        "Nothing selected. Use --client <name> to target a specific client.",
+                    );
                     return ExitCode::SUCCESS;
                 }
                 PromptOutcome::Aborted => {
@@ -211,7 +203,6 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
         }
     }
 
-    println!("Scope: {scope}");
     let opts = InstallOptions {
         scope: scope.clone(),
         force,
@@ -226,7 +217,13 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
     // Daemon gate: probe healthz so registrations are traced to a live daemon.
     let url = agent_install::daemon_mcp_url();
     let (port, host) = lc::daemon_bind();
-    println!("MCP server: {url} (URL + key registrations)");
+    let target = [
+        ("scope", scope.clone()),
+        ("MCP server", format!("{url} (URL + key registrations)")),
+    ];
+    for line in ui::rows(&target, 0, display::layout_width()) {
+        println!("{line}");
+    }
     // A dry run registers nothing, so it has nothing to trace to a daemon.
     if !args.dry_run
         && !lc::healthz_responds(
@@ -234,25 +231,24 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
             host.as_deref().unwrap_or(lc::DEFAULT_HOST),
         )
     {
-        println!("  note: daemon at {url} unreachable — run `cairn connect` to start it.");
+        ui::warning(&format!(
+            "daemon at {url} unreachable — run `cairn connect` to start it."
+        ));
     }
     println!();
 
     let targeted: BTreeSet<&str> = report.results.iter().map(|r| r.client.as_str()).collect();
     if targeted.is_empty() {
-        println!("Nothing to install. Use --client <name> or --client all.");
+        print_sentence("Nothing to install. Use --client <name> or --client all.");
         return ExitCode::SUCCESS;
     }
 
-    println!(
-        "Installing for: {}{}",
-        targeted
-            .iter()
-            .map(|c| c.to_string())
-            .collect::<Vec<_>>()
-            .join(", "),
+    let installing = format!(
+        "Installing for {}{}",
+        targeted.iter().copied().collect::<Vec<_>>().join(", "),
         if args.dry_run { " (dry-run)" } else { "" }
     );
+    println!("{}", ui::heading(&installing));
     println!();
     print_install_results(&report, &scope);
     if !report.git_hooks_installed.is_empty() {
@@ -264,30 +260,93 @@ pub fn run_install(args: InstallAgentsArgs) -> ExitCode {
         };
         println!("{}: {}", verb, report.git_hooks_installed.join(", "));
     }
-    for note in &report.git_hooks_notes {
-        println!("  note: {note}");
-    }
-    println!();
-    println!(
-        "Done. Registrations point at the shared daemon; run `cairn connect` if it is not running."
-    );
+    print_notes(&report.git_hooks_notes);
+    print_problems(&report.git_hooks_notes);
+    ui::hint("registrations point at the shared daemon; run `cairn connect` if it is not running.");
     if report_failed(&report) {
-        println!("Some requested changes failed; see the FAILED notes above.");
+        ui::error(CHANGES_FAILED);
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
 }
 
+const CHANGES_FAILED: &str = "some changes failed; see the errors above.";
+/// Marks a note of a change that failed.
+const FAILED_NOTE: &str = "FAILED: ";
+/// Marks a note of an install result that goes to stderr.
+const WARNING_NOTE: &str = "warning: ";
+
+fn print_detections(detections: &[Detection], installed_map: &BTreeMap<String, bool>) {
+    let columns = ["client", "found", "reason", "cairn"].map(ui::Column::text);
+    let rows: Vec<[String; 4]> = detections
+        .iter()
+        .map(|d| {
+            let installed = installed_map.get(d.client).copied().unwrap_or(false);
+            [
+                d.client.to_string(),
+                if d.detected { "yes" } else { "no" }.to_string(),
+                d.reason.to_string(),
+                if installed {
+                    "installed"
+                } else {
+                    "not installed"
+                }
+                .to_string(),
+            ]
+        })
+        .collect();
+    println!("{}", ui::heading("Clients"));
+    for line in ui::table(&columns, &rows, 2) {
+        println!("{line}");
+    }
+    println!();
+}
+
+/// A one-line result, wrapped where a width is known.
+fn print_sentence(text: &str) {
+    for line in ui::wrap(text, 0, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
+/// A status line set under a section heading.
+pub(crate) fn print_section_status(mark: ui::Mark, text: &str) {
+    let width = display::layout_width().map(|width| width.saturating_sub(2));
+    for line in ui::status(mark, text, width) {
+        println!("  {line}");
+    }
+}
+
+fn print_notes(notes: &[String]) {
+    for note in notes {
+        if !note.starts_with(WARNING_NOTE) && !note.starts_with(FAILED_NOTE) {
+            println!("  note: {note}");
+        }
+    }
+}
+
+fn print_problems(notes: &[String]) {
+    for note in notes {
+        if let Some(failure) = note.strip_prefix(FAILED_NOTE) {
+            ui::error(failure);
+        } else if let Some(warning) = note.strip_prefix(WARNING_NOTE) {
+            ui::warning(warning);
+        }
+    }
+}
+
 /// Per-client and cross-tool sections of an install report.
 fn print_install_results(report: &InstallReport, scope: &str) {
     for res in &report.results {
-        println!("=== {} ===", res.client);
+        println!("{}", ui::heading(&res.client));
         print_changes(res);
+        let detail = &res.verification_detail;
         if res.verification_status == "pass" {
-            println!("  verify: PASS ({})", res.verification_detail);
+            print_section_status(ui::Mark::Ok, &format!("verify: PASS ({detail})"));
         } else if res.verification_status == "fail" {
-            println!("  verify: FAIL — {}", res.verification_detail);
+            print_section_status(ui::Mark::Fail, &format!("verify: FAIL — {detail}"));
         }
+        print_problems(&res.notes);
         println!();
     }
     if let Some(cross) = &report.cross_tool {
@@ -296,14 +355,15 @@ fn print_install_results(report: &InstallReport, scope: &str) {
         } else {
             ".agents/"
         };
-        println!("=== cross-tool ({loc}) ===");
+        println!("{}", ui::heading(&format!("cross-tool ({loc})")));
         print_changes(cross);
+        print_problems(&cross.notes);
     }
 }
 
 fn print_changes(res: &agent_install::InstallResult) {
     if !res.written.is_empty() {
-        println!("  wrote:   {}", res.written.len());
+        println!("  wrote: {}", res.written.len());
         for p in res.written.iter().take(8) {
             println!("    {p}");
         }
@@ -319,16 +379,14 @@ fn print_changes(res: &agent_install::InstallResult) {
     }
     if !res.kept.is_empty() {
         println!(
-            "  kept:    {} hand-edited (use --force to overwrite)",
+            "  kept: {} hand-edited (use --force to overwrite)",
             res.kept.len()
         );
         for p in &res.kept {
             println!("    {p}");
         }
     }
-    for note in &res.notes {
-        println!("  note: {note}");
-    }
+    print_notes(&res.notes);
 }
 
 /// Install-agents --refresh: re-run the recorded installs of this workspace
@@ -370,12 +428,13 @@ fn run_refresh(args: &InstallAgentsArgs) -> ExitCode {
         } else {
             ws.clone()
         };
-        println!(
+        let refreshing = format!(
             "Refreshing {} ({scope}{}): {}",
             place.display(),
             if args.dry_run { ", dry-run" } else { "" },
             clients.join(", ")
         );
+        println!("{}", ui::heading(&refreshing));
         println!();
         let opts = InstallOptions {
             scope: scope.to_string(),
@@ -397,23 +456,27 @@ fn run_refresh(args: &InstallAgentsArgs) -> ExitCode {
                     .sum::<usize>();
             }
             Err(e) => {
-                display::error(&e);
+                ui::error(&e);
                 failed = true;
             }
         }
     }
     if refreshed == 0 {
-        println!("No cairn agent install found to refresh. Run `cairn install-agents` first.");
+        print_sentence(
+            "No cairn agent install found to refresh. Run `cairn install-agents` first.",
+        );
         return ExitCode::SUCCESS;
     }
     if kept > 0 {
-        println!(
-            "Kept {kept} hand-edited file(s); re-run with --force to overwrite them with cairn {}.",
+        ui::hint(&format!(
+            "kept {kept} hand-edited {}; --force overwrites {} with cairn {}.",
+            ui::plural(kept, "file", "files"),
+            ui::plural(kept, "it", "them"),
             agent_install::CAIRN_VERSION
-        );
+        ));
     }
     if failed {
-        println!("Some requested changes failed; see the FAILED notes above.");
+        ui::error(CHANGES_FAILED);
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
@@ -448,8 +511,11 @@ fn prompt_clients(
             )
         })
         .collect();
-    let hint = "(↑/↓ move · space/click toggle · a all · 1-9 toggle · enter confirm · esc abort)";
-    match picker::pick("Select clients to install cairn for:", &items, hint) {
+    match picker::pick(
+        "Select clients to install cairn for:",
+        &items,
+        MULTI_PICK_KEYS,
+    ) {
         Some(PickOutcome::Confirmed(indexes)) => {
             let picked: Vec<String> = indexes
                 .iter()
@@ -556,8 +622,7 @@ fn prompt_scope() -> Option<String> {
         PickerItem::new("workspace", INSTALL_SCOPE_ROWS[0].1, true),
         PickerItem::new("global", INSTALL_SCOPE_ROWS[1].1, false),
     ];
-    let hint = "(↑/↓ move · 1-2 or enter confirm · esc abort)";
-    match picker::pick_one("Select config scope:", &items, 0, hint) {
+    match picker::pick_one("Select config scope:", &items, 0, SINGLE_PICK_KEYS) {
         Some(PickOneOutcome::Selected(idx)) => Some(items[idx].label.clone()),
         Some(PickOneOutcome::Aborted) => None,
         None => prompt_scope_line("Config scope:", &INSTALL_SCOPE_ROWS),
@@ -579,15 +644,15 @@ fn prompt_scope_line(header: &str, rows: &[(&str, &str)]) -> Option<String> {
         let line = read_line()?;
         match choice_from_line(&line, &values) {
             Some(choice) => return Some(choice),
-            None => println!(
-                "Error: '{}' is not one of {}.",
+            None => ui::error(&format!(
+                "'{}' is not one of {}.",
                 line.trim(),
                 values
                     .iter()
                     .map(|v| format!("'{v}'"))
                     .collect::<Vec<_>>()
                     .join(", ")
-            ),
+            )),
         }
     }
 }
@@ -626,8 +691,7 @@ fn prompt_install_options(force: &mut bool, git_hooks: &mut bool, any_installed:
         ),
         PickerItem::new(INSTALL_OPTION_ROWS[1].0, INSTALL_OPTION_ROWS[1].1, false),
     ];
-    let hint = "(↑/↓ move · space/click toggle · a all · 1-2 toggle · enter confirm · esc abort)";
-    match picker::pick("Install options:", &items, hint) {
+    match picker::pick("Install options:", &items, MULTI_PICK_KEYS) {
         Some(PickOutcome::Confirmed(indexes)) => {
             *force = indexes.contains(&0);
             *git_hooks = indexes.contains(&1);
@@ -680,7 +744,7 @@ fn prompt_install_options_line(
                 report_install_options(*force, *git_hooks);
                 return true;
             }
-            None => println!("Error: answer with 1, 2, or 'n'."),
+            None => ui::error("answer with 1, 2, or 'n'."),
         }
     }
 }
@@ -722,8 +786,11 @@ fn prompt_uninstall_clients(
             PickerItem::new(d.client, format!("{} · cairn: {inst}", d.reason), installed)
         })
         .collect();
-    let hint = "(↑/↓ move · space/click toggle · a all · 1-9 toggle · enter confirm · esc abort)";
-    match picker::pick("Select clients to uninstall cairn from:", &items, hint) {
+    match picker::pick(
+        "Select clients to uninstall cairn from:",
+        &items,
+        MULTI_PICK_KEYS,
+    ) {
         Some(PickOutcome::Confirmed(indexes)) => {
             let picked: Vec<String> = indexes
                 .iter()
@@ -758,8 +825,7 @@ fn prompt_uninstall_scope() -> Option<String> {
         PickerItem::new("global", UNINSTALL_SCOPE_ROWS[1].1, false),
         PickerItem::new("all", UNINSTALL_SCOPE_ROWS[2].1, false),
     ];
-    let hint = "(↑/↓ move · 1-3 or enter confirm · esc abort)";
-    match picker::pick_one("Select uninstall scope:", &items, 0, hint) {
+    match picker::pick_one("Select uninstall scope:", &items, 0, SINGLE_PICK_KEYS) {
         Some(PickOneOutcome::Selected(idx)) => Some(items[idx].label.clone()),
         Some(PickOneOutcome::Aborted) => None,
         None => prompt_scope_line("Uninstall scope:", &UNINSTALL_SCOPE_ROWS),
@@ -836,23 +902,15 @@ pub fn run_uninstall(args: UninstallAgentsArgs) -> ExitCode {
 
     let targeted: BTreeSet<&str> = report.results.iter().map(|r| r.client.as_str()).collect();
     if targeted.is_empty() {
-        println!(
-            "No clients detected or installed to uninstall from. Use --client <name> or --client all."
+        print_sentence(
+            "No clients detected or installed to uninstall from. Use --client <name> or --client all.",
         );
         return ExitCode::SUCCESS;
     }
 
     for res in &report.results {
-        println!("=== {} ===", res.client);
-        for p in &res.written {
-            println!("  {p}");
-        }
-        for p in &res.skipped {
-            println!("  skipped: {p}");
-        }
-        for note in &res.notes {
-            println!("  note: {note}");
-        }
+        println!("{}", ui::heading(&res.client));
+        print_removals(res);
         if res.written.is_empty() && res.skipped.is_empty() && res.notes.is_empty() {
             println!("  (nothing to remove)");
         }
@@ -865,25 +923,27 @@ pub fn run_uninstall(args: UninstallAgentsArgs) -> ExitCode {
             "all" => ".agents/ + ~/.agents/",
             _ => ".agents/",
         };
-        println!("=== cross-tool ({loc}) ===");
-        for p in &cross.written {
-            println!("  {p}");
-        }
-        for p in &cross.skipped {
-            println!("  skipped: {p}");
-        }
-        for note in &cross.notes {
-            println!("  note: {note}");
-        }
+        println!("{}", ui::heading(&format!("cross-tool ({loc})")));
+        print_removals(cross);
     }
 
-    println!();
-    println!("Done. Git hooks: run `cairn hooks uninstall` separately if needed.");
+    ui::hint("run `cairn hooks uninstall` separately to remove git hooks.");
     if report_failed(&report) {
-        println!("Some requested changes failed; see the FAILED notes above.");
+        ui::error(CHANGES_FAILED);
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+fn print_removals(res: &agent_install::InstallResult) {
+    for p in &res.written {
+        println!("  {p}");
+    }
+    for p in &res.skipped {
+        println!("  skipped: {p}");
+    }
+    print_notes(&res.notes);
+    print_problems(&res.notes);
 }
 
 #[cfg(test)]

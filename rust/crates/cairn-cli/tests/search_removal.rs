@@ -48,7 +48,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "config --mcp-config",
-        "d486cc26d48000a433a191aa51c5b69f8802313a7c66e3f733a447520a18d455",
+        "d2904d0708138b0beceac257dea3408ab302050b49d561c3048f09769255b5d6",
     ),
     (
         "config --list",
@@ -72,11 +72,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "impact",
-        "c499fe53bb0ce4794b215e0371803c07fb84b8a2d283b33c7c73a2959f833fa5",
+        "17e22db870051d011511c3a4210cab03e2246ac915a8309a62324e08a74ac716",
     ),
     (
         "deps --json cairn",
-        "2c5fcf859851cdbe3cf4f32b296d89e0be988d0efa0a4c4c966fec29065422c4",
+        "7db2a3e72c6916bc3507ee2441c72f98c2fd74f9f3e74643784986fb7309d74e",
     ),
     (
         "tree cairn",
@@ -96,15 +96,15 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "memory list",
-        "8d0d9412eaa6a2e6021bdce5410a61424db112edd7d7f2079050e0ce349a87b7",
+        "bb82a27548f081e0e435b5f733c11ed3334b585f1569b8bc7d1c9db6985a59d3",
     ),
     (
         "status",
-        "9cbf2d3076d4abf1a13f4cfc7772202a416c30bae1982a60ac2259a77bfa545d",
+        "7613fcfb17bb2d6dd0cb578b35f89fc4e6aa7d1cdcc645302a808111127006b7",
     ),
     (
         "status --details",
-        "2bd4b2236e2d1ca40cab0128a8e330306a65735b76d86c69f178422a93f93b60",
+        "ef45951198155b52f21a6619cfd5529042eadf275744f339d3dc40139736b7c5",
     ),
     (
         "version",
@@ -120,11 +120,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "metrics --contention",
-        "ae32a936b5bd784dc05f551ae97587cda293c2d96804ee01efbf335750be2e8f",
+        "6f57e59d4fa2c8ffbf21a4b06b709a8b5a190c7b4f4ab28ac8e5e2c826442fac",
     ),
     (
         "metrics --tasks",
-        "3b0f6db837c5a716e803e76fcd5bb1967e112c8fb9e48d6f617cc814facbc462",
+        "d48a42bc4a4e56986bdb1a04a08a0cd3b17998fe2eb14a477d036abdacfad6de",
     ),
     (
         "sync --no-decay",
@@ -148,7 +148,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "map",
-        "9a51ee24dcecfc54df15df6d68bf37360a4780a22fc16e2326d424a5767534aa",
+        "f038d149f67270999767ed796e2f7d9ae64be177479c0c3f53279182a3ae8556",
     ),
     (
         "map --json",
@@ -176,7 +176,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "viz",
-        "660eeefe9fde0adf126abab3b75dd0585e572bb7d0dd07368e875cb5c225559d",
+        "ba3553440791983760a85dfdf681d128487a8ddd808d931b32fedc20ad91ba91",
     ),
     (
         "viz --symbol resolve_store",
@@ -204,7 +204,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "impact --diff",
-        "236dd4d0310fb9be73afe7f0d026203179e39910ed006f4f8c8c491ed4a9fad9",
+        "410aebaf28f48dc85d472948eadf950d921e7a02d638abe118a965c125a511d4",
     ),
     (
         "impact --diff --format markdown",
@@ -220,7 +220,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "impact --diff --base origin/main",
-        "e57fa0f3db90574a45556dd336fc2d2e252f010d97f73f94201124a461281bcb",
+        "6376868da04832348394ed25fc6c4d81e3ab8967f7551bbf56a40818bc09e004",
     ),
     (
         "embed --limit 5",
@@ -228,15 +228,15 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "validate",
-        "d189ee5d14454fc8a7e3f5af27c9651d3af6c7449b1084834926187c787b641b",
+        "cd4a4c41086d40f081ee19abd209502ca1d215778c24b280889689fc21bacec0",
     ),
     (
         "validate-paths",
-        "75f6569452d220b860dae689fdf9ae6266c8075c1b9d9b97f0703e2d8a2c3869",
+        "ed111489871d7b72fce5dbc3a243a783664664d685c9e75ccc88d07be6f9c58b",
     ),
     (
         "verify compass/golden-capture",
-        "a06431a7465e91cd1a93a358d346d347597048a2f69c25ba9a27213c0d948b13",
+        "44421094626bf2a851cfc9b8fbc7573aae913249abe60572df6415de153b21af",
     ),
     (
         "verify compass/golden-pass",
@@ -244,19 +244,19 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "verify no/such/concept",
-        "562dff51e6aad3c822f3cdf81b69ee791ecb6504ce2393a4d0788317f7502832",
+        "adb113a0d7f277f13dfa49b2244365939f5bace537278bf5cffe54b5aae3d330",
     ),
     (
         "knowledge rebuild",
-        "01c78090ff4d7d7fc31c04af7d56717332e2ab00a04d6bd356722dcb0762b71d",
+        "330a5541fa6cba34b3cc9ee17a6b4b816dfc1210f63c94ab041e355499c0d2db",
     ),
     (
         "knowledge embed",
-        "8e07c4b6618485fb0dddfdaf0be881f716ae7e4d7110528f3deac2be0285338c",
+        "896fce2ce3c6ce3955dd7e503394b357fad2a231701c40e071e51fbee1097a4c",
     ),
     (
         "skill generate src/cairn/graph",
-        "a113ca9e1d9759c17b52add0f77172a627acc945c58d3eccd39e45195ac7d8dd",
+        "b719275e4cb91263af0d0bfe69d4da74b5a5138619bed16752f3e88905aa2df0",
     ),
     (
         "skill generate rust/crates/cairn-build/src/config.rs",
@@ -264,15 +264,15 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "knowledge workflow sync",
-        "382f0a63bdcc732888bc5c6da3d360984af8fc7ba730fe6cec8d9ab6066f8aa5",
+        "24a3bc6c6e2fca755ad4de81bbd5dcba33a8bee621610c23d2a676ac2258e00d",
     ),
     (
         "knowledge workflow sync x --all",
-        "f8d249a5364fdec377b30862c3467ddc92596d9bb39df4aaf3d03f7888e7a881",
+        "51f77c5b8867fa96a56efdfe6b15d120dce340ac3cc41750fc7aacce9b88f2b9",
     ),
     (
         "knowledge workflow sync --dry-run --all",
-        "5b00b27de79178849ae4ab02ab5a94537586bed32324980ad577f5d12a21ad22",
+        "b0b14036a73ba491ad9b0f78a06843265a1d80497b070ab71bf9ef4241d52f95",
     ),
     (
         "knowledge workflow sync --dry-run golden capture workflow",
@@ -284,15 +284,15 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "knowledge workflow sync --all",
-        "09430b81b549ea5e8fe9c11f571041e1dc367f8496e58d281c2a46b6cae98669",
+        "71f52f1cf6618f86754c8141c915f5bcddd823a7135cf235bafa7faf387e0327",
     ),
     (
         "knowledge workflow sync golden sync workflow",
-        "7eac2f442627e9e6c378ca9287b9788ef062a0b9426cd4e652aa6bbe92e72669",
+        "cacd05ba7ca70cf215a95e70a668ead844dc2c3cb1678d695d90882c54bdf162",
     ),
     (
         "knowledge workflow sync golden capture workflow",
-        "511fba9f6ba775871f590ac84b73b08715c3c0396ef943ceb15abc70d62d6629",
+        "333c1f88bf8a811720e771b714fff47182dbf7977f1d3945fead9c7a95c3c7c7",
     ),
     (
         "knowledge workflow sync no-such-workflow",
@@ -300,15 +300,15 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "memory reflect",
-        "a803e241aed69f10b2d438e616879815d0f0cc2b82cdde404f20b3d1e88fae2a",
+        "bbb329ecbc356096ac20fdc774bc2677d7a40bb5d49ff3763c37caff07271a91",
     ),
     (
         "memory evolve memory/tribal/golden-evolve-me --body Revised body citing `resolve_store`.",
-        "9d1faf960c4fc338f7bd08e3876c97d6b953622bbf1d1416f8a0345e99590e3c",
+        "45cb2225c01dd1b2084acf1341d63ab87f4cd2a643750df9330078aed5484fb5",
     ),
     (
         "memory evolve no/such/memory",
-        "e360a809dc1515ccde99f49f3ee3550a1a35d719bed332366a0a1e294d72b2ac",
+        "10f46baa37fd8e735805b62c46fa66de72b09577a0b5a38565aff975baaf7849",
     ),
     (
         r#"memory capture --session-transcript [{"role": "user", "content": "learned to run the golden capture"}]"#,
@@ -320,11 +320,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "memory embed",
-        "6e1d1f0b871d36ec352712860a3003b88086ae8f0387700275f12fb5b279c92f",
+        "58c6887d53abe190b6ee86b31097a324914643cbf05835575e593646ee48c8e5",
     ),
     (
         "memory batch-critic",
-        "292002b49f0981a3adfb2a2f8e446a1565050d85d33d5ddc6525207a4c2e7c1e",
+        "6cd30882bebf964c208099b847ac602ebf9acf0b586bfc549606e4de9c87d29f",
     ),
     (
         "memory consolidate",
@@ -332,11 +332,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "context src/cairn/paths.py",
-        "27fb84c59d9626056a553305522a4d2d44566443bd5380204588a43c202bbee9",
+        "8625b4eb97da4cb9754ea160fa7ad3900682e9eb85c40b636866a262819335b6",
     ),
     (
         "context rust/crates/cairn-build/src/builder.rs",
-        "c5d5f6a1469e7e0b908b96d75ca89807fd2baf3089d50c96dd1c543794f54a39",
+        "97dcdafbdb445fddad9efacfb1c064ed8a65eb76a9250a19147dd44713fb3c69",
     ),
     (
         "hooks install --workspace <STORE_HOME>/hooks-ws",
@@ -348,11 +348,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "hooks install --workspace <STORE_HOME>/hooks-ws/empty",
-        "37c30b3bd58776218d3f94c5fed4505bc612ebef9d72054c175f302efc8a18ca",
+        "7d51a2bd9092f51d4954031111e2d3a2fe219e27448a4ee67d917c67e4ab938c",
     ),
     (
         "status --knowledge <STORE_HOME>/empty-knowledge",
-        "09679a7caf5f704f1cbab5ff02d7b569956d3f61586aa27ec4ace1ede54e2a13",
+        "66730a82123237909bfc58de54797fa3a6fd13e5baff5b77e534d19e7a2e80f3",
     ),
     (
         "report --db <STORE_HOME>/missing.kg",
@@ -360,19 +360,19 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "uninstall --dry-run --graph-only",
-        "75d7abe7be8328dcb3099c00600e4ca05ef274650c5c268acaaaaa5385b453f8",
+        "90a66b5f2fafb37bbec57e777d7f3ea9fbe215f368bd0c2193567892e92f2b48",
     ),
     (
         "sync --workspace <WORKSPACE> --no-decay",
-        "262111ca0ca0eaf0e2290b8549ee86786715d367b10920696d2f826f64e54666",
+        "bd1dc85061111c14cf5fed3c2883bace75984c5adb1b026c549f605d4b392a50",
     ),
     (
         "knowledge import --staged --dir <STORE_HOME>/fed",
-        "b8ebd69340392a61d6c6b9483169170b343e15a10c1a2786372321362e336297",
+        "b1759f5c4d1f3ec9f03d92a54c8c6e6fd1f26b416efefeee0361297a60a971e7",
     ),
     (
         "knowledge import --staged --dir <STORE_HOME>/fed --ingest",
-        "4bb5016081aac6f0e2933507024760574d8d6a8a15960247c645881fe62427fb",
+        "81b8a82423ccefc365ad0a8b7d75efc5c6d352303cb4ff09b25156163c947a22",
     ),
     (
         "knowledge export --out <STORE_HOME>/export/bundle.tar.gz",
@@ -396,7 +396,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "impact --help",
-        "af424c7f58eeb60b5e1c90cd53679026ac26b4a6f19b9d4e23318e2d0e1e4722",
+        "14d1bb890fcf939ff7d376dddf98251b9a511f98adf7de717e1ec3441617113b",
     ),
     (
         "deps --help",
@@ -428,7 +428,7 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "map --help",
-        "62054fb3b263aa022f77b3a5028a5616dfddf80f92277818e23effd242822bed",
+        "c144a3ae1902de410b0ef82672e250b53ee217d3b6ab72c6fe7d3019ddd2f337",
     ),
     (
         "rationale --help",
@@ -436,11 +436,11 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "viz --help",
-        "20f16f2534c68a1e87d01ca3ebf2ff73ff999c79c733e19b74e0180c6980954b",
+        "c575841631482b8bb854a383a766529fe99c174d402f93ce81714e5b5dd69108",
     ),
     (
         "embed --help",
-        "91a49f2c7ab89dd68db59d333880fbc58b01fedf21baca2d0a8da4d7bb700081",
+        "fb4e0aab4961f902e452ed784756a9a675f2097a7410903542e63da0ed32b9cd",
     ),
     (
         "validate --help",
@@ -464,111 +464,111 @@ const BASELINE_KEPT: &[(&str, &str)] = &[
     ),
     (
         "compass",
-        "208a9ee221476c87f4efc0e24e0429cee8d03f00b419f7c93f9120fccc4463e7",
+        "571de77848bf62e0162bb6a95edf112dd27952a35357c4f201c8c2d72eb06a7b",
     ),
     (
         "compass flow",
-        "829a1441c3fb814ba37e7558b29a5f8f5c9923356a21dbe03fe27c1b196c8c0b",
+        "9d2a723c7a71ddd3c46b8ad2a5df1a12b519892d14dad2a7ea3ae5c714e9b807",
     ),
     (
         "wiki generate --help",
-        "f8ef49101c2d1b6e7a295ba6f963d0d0d83b203123fc355a24271b16cbd7fae3",
+        "35d5d90be9c9aac91ca9b51f40a830093c2daef7b85138419e08e7a985850f78",
     ),
     (
         "wiki status --help",
-        "54306886bb0833760a128f2b5abc968c8e6f607350014f1a600061cbf02c716f",
+        "7529485f718f9b09da91e140052cc10cfb6c6e4add883812143f00ba1bd1b8df",
     ),
     (
         "wiki retry --help",
-        "cbd23df0a80a7c05fdaa7bb07a830561e4846e43b45b71069c5cf5014fe3b1ca",
+        "de3ba239c1a58520004575bfeaa2e3910225ecfe46a445c491f26725fa95c1fc",
     ),
     (
         "wiki export",
-        "b2fc11b76d634af6e74a85acc8dfb1f32752f8b2a42768becaa58cef393af26f",
+        "423e5fe67cfe7bc9016b00744ba2a99411ec640a02d52bc7d40a1030ace8c0c6",
     ),
     (
         "wiki enrich",
-        "30994c5039d07541e10dd9d8ada8474b53c1a5d914af493154be80209e471cd6",
+        "b5e1d1fb40c2ba0719976277655fd9e5bace2035890f03236c715b01f6df680f",
     ),
     (
         "task",
-        "90c705c4af60767da5cd5b593eeab74d80ce24bdb4d3f390e2bebd603f190e15",
+        "d45ed03d8a652fe29f4cc3ad6b4c56b825bac8a5ae91b56a7e2f4a8bc94fd1d1",
     ),
     (
         "dataflow",
-        "74ec9cb4ffcb8e6c76279efb1db59c5fe603c0a6fb0625296eb5c8cef5cf6698",
+        "e9f3eb5f92a2394b84b764ed2d074928400ff4afb4992f02b1e9f49a2860df1b",
     ),
     (
         "pack",
-        "02f9c2f7310c321c61dd873f4aa1ea0f4261a5d5eb2f0870508459527993b9bb",
+        "0c71a481aa91334c7d4bb9088fef6290deb213938cc5921c2f1cf66f7b8c07c6",
     ),
     (
         "review --pre-submit --help",
-        "2e834d5224386183ceb60fd9c534abd202d43c6faabbe26cd627951a5d229279",
+        "2b82fad557198b937c9d4625dbb70a26497b125e0d62e1c3d055c5d062bc9c25",
     ),
     (
         "callers --fuzzy",
-        "307d203fa5024ad2c77bb4ed0afedc6cb27b1c9e60c52444d75c4b56f7fa9746",
+        "832f6b144ca251f18c69ea49d20cd8df7c16fedd5ef3dcb59fb343697c29e8fd",
     ),
     (
         "callees --fuzzy",
-        "307d203fa5024ad2c77bb4ed0afedc6cb27b1c9e60c52444d75c4b56f7fa9746",
+        "832f6b144ca251f18c69ea49d20cd8df7c16fedd5ef3dcb59fb343697c29e8fd",
     ),
     (
         "impact --fuzzy",
-        "fe20943c79cdb0ce32a59fc9fe06b23b8ed3cd401b38bed1d580858e63ce5d51",
+        "3fa3f2b48143363728fe26c03536a338825c10da0104c99ebcc84d94cea1c4f9",
     ),
     (
         "path --fuzzy",
-        "fe20943c79cdb0ce32a59fc9fe06b23b8ed3cd401b38bed1d580858e63ce5d51",
+        "3fa3f2b48143363728fe26c03536a338825c10da0104c99ebcc84d94cea1c4f9",
     ),
     (
         "blast --fuzzy",
-        "3809bb3a48504a29c4ad25d9cced75e073a6ab8ed4cd333c58ff9fd74e711e52",
+        "e7fc5c086cf03f20293be7b386786cbda103aad42c5707c73d463af640423afe",
     ),
     (
         "impact --guard",
-        "804b96a77bd4e888704188ebf54414c9f19206f42776bdd806e2af8db9af4e7f",
+        "f795eb3db14cd59eeaa6d092f3c26d79d39777ae53efa354eea93315eb1e4615",
     ),
     (
         "impact --threshold",
-        "863a4c86aee1b434fe2b5f558358ffb671918769cb8a96a0caf8a1ffd2e53e40",
+        "0537741918a7b070d1081b18b534f10b47b6c0b9e40ee1cd255fbd8e818c1daf",
     ),
     (
         "skill generate --polish",
-        "87e70063c2bf89c47e653c5bfa040d056f87a0a1ccdd5498fc6ae9d5565a91b2",
+        "b468609b9de2ad4d2ddab4de1f2f270a71616e4c9d97469be828daadbe12d986",
     ),
     (
         "build",
-        "dbe1d99dec6ec7d1f2e0bd44e5ecfcdd6af3b7af401434c2e8b4617006c104ed",
+        "e4f45442607efe5bd7f2b4b125e24d94d713b85493b9213e80a487533d9c5e89",
     ),
     (
         "stats",
-        "be79b85e705ae85af08faf16be12b3fdc7504106bcb1c994bf1a7dd7fc444dd0",
+        "9a4a489d2c8c6c73aaa6530f91d5b1cbcb2802e596192ff1997e5e1c930fe71f",
     ),
     (
         "blast",
-        "3809bb3a48504a29c4ad25d9cced75e073a6ab8ed4cd333c58ff9fd74e711e52",
+        "e7fc5c086cf03f20293be7b386786cbda103aad42c5707c73d463af640423afe",
     ),
     (
         "wiki",
-        "ff5068ca2cb72288944f5638268ee0463edfdf952f30bf3b4afd23e075190646",
+        "14aaaf9afcccd91eb673ff59654d55db2c6bc1b5b2419fe1ddae565ac0dee0bb",
     ),
     (
         "wiki import",
-        "d065602282eb37f0ba50ab07e1260ae1ea2bf34338e21eb016c2e28dd9ca61ea",
+        "1690b5209ffff31a139c05ffc62d89696f2c8bb15ff5dae1f08e8c3cb5d32645",
     ),
     (
         "wiki show",
-        "609adfab974e8cdd107fcd8a1380689dd030e3e738ef59cb8661c2fada9bf305",
+        "824002361759a8c00fe0a0756ce387678830df5302d9cd61c6ff65259c95b5e6",
     ),
     (
         "wiki remove",
-        "806b6f7f7f047ee6a1860c4671b2d85b42f6bf102e093d83903fc7ff2bbbe14d",
+        "2c254d1d3fefc84bfef00939c0293d47750c6b62ae4ee935816fee0b8220c321",
     ),
     (
         "knowledge ingest",
-        "43bc09a999e43791f5cf3cb1089d7a2530c5a84abc5da6040e04caf1cf8ad9c0",
+        "034c4c09b31567d7206dcfca1574444fd6216270e3b4c5008ad52d475589712d",
     ),
 ];
 
@@ -963,7 +963,11 @@ fn no_file_names_a_removed_search_command_or_tool() {
         }
         for count in tool_count.captures_iter(text) {
             let statement = count.get(0).expect("whole match");
-            if text[statement.end()..].starts_with('/') || &count[1] == MCP_TOOL_COUNT {
+            let decimal_fraction = text[..statement.start()].ends_with('.');
+            if decimal_fraction
+                || text[statement.end()..].starts_with('/')
+                || &count[1] == MCP_TOOL_COUNT
+            {
                 continue;
             }
             problems.push(format!(

@@ -402,7 +402,7 @@ fn config_hint_and_service_health_ignore_the_vector_index() {
     let off = ("CAIRN_ANN_BACKEND", "off");
 
     let shown = project.ok(&[off, DEFAULT_EMBEDDER], &["config"]).stdout;
-    let mut lines = shown.lines().skip_while(|l| !l.starts_with("embed:"));
+    let mut lines = shown.lines().skip_while(|l| !l.starts_with("embed "));
     let state = lines.next().expect("embed line");
     let hint = lines.next().expect("hint line");
     assert!(state.contains("hash fallback"), "{shown}");

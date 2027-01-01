@@ -9,6 +9,7 @@ use crate::cli_paths::db_arg;
 use crate::json_compat;
 use crate::store_paths;
 use crate::targz::write_renamed_with;
+use crate::ui;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -62,13 +63,13 @@ fn grep_text(payload: &Value) -> String {
     }
     for group in payload["groups"].as_array().unwrap_or(&Vec::new()) {
         let name = group["qualified_name"].as_str().unwrap_or("<file>");
-        lines.push(format!(
+        lines.push(ui::heading(&format!(
             "{}:{} {} (in-degree {})",
             group["repo"].as_str().unwrap_or_default(),
             group["path"].as_str().unwrap_or_default(),
             name,
             group["incoming"].as_i64().unwrap_or(0)
-        ));
+        )));
         for hit in group["hits"].as_array().unwrap_or(&Vec::new()) {
             lines.push(format!(
                 "  {}:{} {}",
@@ -120,17 +121,21 @@ pub(super) fn map(args: MapArgs) -> ExitCode {
 fn map_text(payload: &Value) -> String {
     let mut lines: Vec<String> = Vec::new();
     for scope in payload["repos"].as_array().unwrap_or(&Vec::new()) {
-        lines.push(format!(
+        lines.push(ui::heading(&format!(
             "Repository {}",
             scope["repo"].as_str().unwrap_or_default()
-        ));
+        )));
         for cluster in scope["clusters"].as_array().unwrap_or(&Vec::new()) {
+            let count = |key: &str, one: &str, many: &str| {
+                let n = cluster[key].as_i64().unwrap_or(0);
+                format!("{n} {}", ui::plural(n, one, many))
+            };
             lines.push(format!(
-                "  {}: {} files, {} symbols, {} edges",
+                "  {}: {}, {}, {}",
                 cluster["path"].as_str().unwrap_or_default(),
-                cluster["files"].as_i64().unwrap_or(0),
-                cluster["symbols"].as_i64().unwrap_or(0),
-                cluster["edges"].as_i64().unwrap_or(0),
+                count("files", "file", "files"),
+                count("symbols", "symbol", "symbols"),
+                count("edges", "edge", "edges"),
             ));
             for hub in cluster["hubs"].as_array().unwrap_or(&Vec::new()) {
                 lines.push(format!(
@@ -150,7 +155,7 @@ fn map_text(payload: &Value) -> String {
             scope["dropped_clusters"].as_i64().unwrap_or(0)
         ));
     }
-    lines.push("Workspace hotspots".to_string());
+    lines.push(ui::heading("Workspace hotspots"));
     for hotspot in payload["hotspots"].as_array().unwrap_or(&Vec::new()) {
         lines.push(format!(
             "  {}:{} {} (in-degree {})",
@@ -332,7 +337,8 @@ pub(super) fn blast(args: BlastArgs) -> ExitCode {
         Err(code) => return code,
     };
     let workspace_str = ws.to_string_lossy().into_owned();
-    let mut refresh_fn = |conn: &mut Connection| refresh_with_banner(conn, &db, refresh);
+    let as_text = matches!(args.output_format, BlastFormat::Text);
+    let mut refresh_fn = |conn: &mut Connection| refresh_with_banner(conn, &db, refresh, as_text);
     let result = match cairn_query::blast::compute_blast(
         &mut conn,
         &workspace_str,
@@ -350,6 +356,9 @@ pub(super) fn blast(args: BlastArgs) -> ExitCode {
         cairn_query::blast::render_blast(&result, args.output_format.as_str()).unwrap_or_default()
     };
     match &args.output {
+        None if matches!(args.output_format, BlastFormat::Text) => {
+            println!("{}", with_headings(&rendered));
+        }
         None => println!("{rendered}"),
         Some(path) => {
             if let Err(e) = write_renamed_with(Path::new(path), rendered.as_bytes(), &UNSYNCED) {
@@ -358,4 +367,19 @@ pub(super) fn blast(args: BlastArgs) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// The text report with its headings bold; a file holds it plain.
+fn with_headings(report: &str) -> String {
+    let lines: Vec<String> = report
+        .split('\n')
+        .map(|line| {
+            if line == "Blast radius" || line.starts_with("Area: ") {
+                ui::heading(line)
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    lines.join("\n")
 }

@@ -8,7 +8,9 @@ use cairn_query::tools_flow::{self, ConfirmedFlow};
 use cairn_query::tools_km::Bundle;
 use rusqlite::Connection;
 
+use crate::agent_hooks::hook_child;
 use crate::env_vars::env_flag;
+use crate::ui;
 
 use super::fs_merge::{link_or_write_file, write_file};
 use super::manifest::{self, FLOW_SKILL_PREFIX};
@@ -32,23 +34,12 @@ pub struct FlowSkillSync {
 impl FlowSkillSync {
     /// One line per change, for a command's output.
     pub fn lines(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .written
-            .iter()
-            .map(|name| format!("Flow skill {name}: rendered .agents/skills/{name}/SKILL.md"))
-            .collect();
+        let mut out: Vec<String> = self.rendered().collect();
         out.extend(self.stale.iter().map(|name| {
             let slug = name.trim_start_matches(FLOW_SKILL_PREFIX);
-            format!(
-                "Flow skill {name} is stale: its code changed past re-deriving; run \
-                 `cairn story --recheck {slug}`"
-            )
+            format!("Flow skill {name} {}", stale_reason(slug))
         }));
-        out.extend(
-            self.kept
-                .iter()
-                .map(|path| format!("Flow skill kept: {path} was edited by hand")),
-        );
+        out.extend(self.hand_edited());
         out.extend(
             self.failed
                 .iter()
@@ -56,6 +47,42 @@ impl FlowSkillSync {
         );
         out
     }
+
+    /// Show the changes of a command: problems go to stderr, except in hook text.
+    pub fn print(&self) {
+        if hook_child() {
+            for line in self.lines() {
+                println!("{line}");
+            }
+            return;
+        }
+        for line in self.rendered().chain(self.hand_edited()) {
+            println!("{line}");
+        }
+        for name in &self.stale {
+            let slug = name.trim_start_matches(FLOW_SKILL_PREFIX);
+            ui::warning(&format!("{name} {}", stale_reason(slug)));
+        }
+        for failure in &self.failed {
+            ui::error(&format!("flow skill: {failure}"));
+        }
+    }
+
+    fn rendered(&self) -> impl Iterator<Item = String> {
+        self.written
+            .iter()
+            .map(|name| format!("Flow skill {name}: rendered .agents/skills/{name}/SKILL.md"))
+    }
+
+    fn hand_edited(&self) -> impl Iterator<Item = String> {
+        self.kept
+            .iter()
+            .map(|path| format!("Flow skill kept: {path} was edited by hand"))
+    }
+}
+
+fn stale_reason(slug: &str) -> String {
+    format!("is stale: its code changed past re-deriving; run `cairn story --recheck {slug}`")
 }
 
 fn hub_skill(workspace: &Path, name: &str) -> PathBuf {
@@ -203,9 +230,7 @@ pub fn refresh_flow_skills(
         return;
     };
     let bundle = Bundle::new(knowledge);
-    for line in sync_flow_skills(workspace, &conn, &bundle, changed).lines() {
-        println!("{line}");
-    }
+    sync_flow_skills(workspace, &conn, &bundle, changed).print();
 }
 
 /// Flow skills under `workspace` marked stale: their flow can no longer be re-derived.

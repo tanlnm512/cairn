@@ -7,7 +7,9 @@ use std::process::{Command, ExitCode};
 use serde_json::Value;
 
 use crate::agent_install;
+use crate::cmds_agents::{MULTI_PICK_KEYS, print_section_status};
 use crate::store_paths;
+use crate::{display, ui};
 
 use super::upgrade::WHEEL_PACKAGE;
 
@@ -104,11 +106,12 @@ pub fn run_uninstall(args: UninstallArgs) -> ExitCode {
     let custom_home = is_custom_cairn_home(&home);
     let auto_yes = args.yes || (args.full && !custom_home);
 
-    println!();
-    println!("Cairn Uninstaller");
-    if args.dry_run {
-        println!("(dry-run: nothing will be deleted)");
-    }
+    let title = if args.dry_run {
+        "Cairn Uninstaller (dry run: nothing will be deleted)"
+    } else {
+        "Cairn Uninstaller"
+    };
+    println!("{}", ui::heading(title));
     println!();
 
     let mut prompt_aborted = false;
@@ -143,9 +146,7 @@ pub fn run_uninstall(args: UninstallArgs) -> ExitCode {
                 false,
             ),
         ];
-        let hint =
-            "(↑/↓ move · space/click toggle · a all · 1-4 toggle · enter confirm · esc abort)";
-        match crate::picker::pick("Select components to uninstall:", &items, hint) {
+        match crate::picker::pick("Select components to uninstall:", &items, MULTI_PICK_KEYS) {
             Some(crate::picker::PickOutcome::Confirmed(indexes)) => {
                 if indexes.is_empty() {
                     println!("Nothing selected.");
@@ -235,21 +236,27 @@ pub fn run_uninstall(args: UninstallArgs) -> ExitCode {
         eprintln!("Aborted.");
         return ExitCode::FAILURE;
     }
-    println!();
     if args.dry_run {
-        println!("Dry-run complete — nothing was deleted");
+        print_closing("Dry run complete, nothing was deleted");
     } else if all_ok {
-        println!("Uninstall complete");
+        print_closing("Uninstall complete");
     } else {
-        eprintln!("Uninstall finished with errors");
+        ui::error("uninstall finished with errors");
     }
     println!();
-    println!("  Remaining (never removed):");
-    println!("    CLAUDE.md, AGENTS.md  — instruction files (created create-if-absent only)");
-    println!("    Source code            — your repos are untouched");
-    println!();
-    println!(
-        "  To reinstall: ./scripts/install.sh  (or cargo binstall --git https://github.com/tanlnm512/cairn cairn-cli)"
+    println!("{}", ui::heading("Never removed"));
+    let never_removed = [
+        (
+            "CLAUDE.md, AGENTS.md",
+            "instruction files (created create-if-absent only)",
+        ),
+        ("Source code", "your repos are untouched"),
+    ];
+    for line in ui::rows(&never_removed, 2, display::layout_width()) {
+        println!("{line}");
+    }
+    ui::hint(
+        "reinstall with ./scripts/install.sh  (or cargo binstall --git https://github.com/tanlnm512/cairn cairn-cli)",
     );
     if all_ok {
         ExitCode::SUCCESS
@@ -258,8 +265,14 @@ pub fn run_uninstall(args: UninstallArgs) -> ExitCode {
     }
 }
 
+fn print_closing(text: &str) {
+    for line in ui::status(ui::Mark::Ok, text, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
 fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) -> bool {
-    println!("➜ Agent integrations");
+    println!("{}", ui::heading("Agent integrations"));
     let workspace = store_paths::resolve_path(Path::new(ws));
     if dry_run {
         let names: Vec<String> = if !clients.is_empty() {
@@ -276,15 +289,15 @@ fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) -> bo
                 .map(|d| d.client.to_string())
                 .collect()
         };
-        println!("  would: strip cairn wiring (scope: {scope})");
+        println!("  would strip cairn wiring (scope: {scope})");
         if names.is_empty() {
             println!("  (no clients detected — nothing to remove)");
             return true;
         }
         for client in names {
-            println!("    would: strip wiring for {client}");
+            println!("    {client}");
         }
-        println!("  would: remove cross-tool .agents/ copies (workspace scope)");
+        println!("  would remove cross-tool .agents/ copies (workspace scope)");
         return true;
     }
     let report = match agent_install::uninstall(
@@ -298,7 +311,7 @@ fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) -> bo
     ) {
         Ok(report) => report,
         Err(e) => {
-            println!("  warning: agent uninstall failed: {e}");
+            ui::warning(&format!("agent uninstall failed: {e}"));
             return false;
         }
     };
@@ -316,7 +329,7 @@ fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) -> bo
                 println!("    removed: {path}");
             }
             for err in &res.failed {
-                println!("    failed: {err}");
+                ui::error(err);
                 ok = false;
             }
         }
@@ -329,12 +342,12 @@ fn remove_agents(ws: &str, clients: &[String], dry_run: bool, scope: &str) -> bo
             println!("    removed: {path}");
         }
         for err in &cross_tool.failed {
-            println!("    failed: {err}");
+            ui::error(err);
             ok = false;
         }
     }
     if ok {
-        println!("  ✓ done");
+        print_section_status(ui::Mark::Ok, "done");
     }
     ok
 }
@@ -365,13 +378,14 @@ fn repo_hooks_dir_for_verify(repo_root: &Path) -> Option<PathBuf> {
 }
 
 fn remove_hooks(ws: &str, dry_run: bool) -> bool {
-    println!("➜ Git hooks");
+    println!("{}", ui::heading("Git hooks"));
     let workspace = store_paths::resolve_path(Path::new(ws));
     let repos = agent_install::discover_hook_repos(&workspace);
     if dry_run {
         println!(
-            "  would scan {} repo(s) for git hooks (post-commit + post-checkout)",
-            repos.len()
+            "  would scan {} {} for git hooks (post-commit + post-checkout)",
+            repos.len(),
+            ui::plural(repos.len(), "repo", "repos")
         );
         return true;
     }
@@ -387,10 +401,10 @@ fn remove_hooks(ws: &str, dry_run: bool) -> bool {
                 .map(|t| t.contains("# Auto-generated by cairn (cairn hooks install)"))
                 .unwrap_or(false);
             if still_cairn {
-                println!(
-                    "  warning: could not remove git hook {} ({repo})",
-                    hook_path.display()
-                );
+                ui::warning(&format!(
+                    "could not remove git hook {} ({repo})",
+                    ui::whole(hook_path.display())
+                ));
                 ok = false;
             }
         }
@@ -398,7 +412,10 @@ fn remove_hooks(ws: &str, dry_run: bool) -> bool {
     if removed.is_empty() && ok {
         println!("  (none found)");
     } else if !removed.is_empty() {
-        println!("  ✓ removed from {}: {}", removed.len(), removed.join(", "));
+        print_section_status(
+            ui::Mark::Ok,
+            &format!("removed from {}: {}", removed.len(), removed.join(", ")),
+        );
     }
     ok
 }
@@ -411,12 +428,12 @@ fn stop_and_remove_daemon(dry_run: bool) -> bool {
     if !has_service && !log.exists() {
         return true;
     }
-    println!("➜ Daemon");
+    println!("{}", ui::heading("Daemon"));
     if dry_run {
         let mut files: Vec<PathBuf> = Vec::new();
         for (host, port) in &binds {
             println!(
-                "  would: stop cairn daemon ({})",
+                "  would stop cairn daemon ({})",
                 cairn_daemon::lifecycle::format_host_port(host, *port)
             );
             if cairn_daemon::lifecycle::is_macos() {
@@ -436,10 +453,10 @@ fn stop_and_remove_daemon(dry_run: bool) -> bool {
     let mut ok = true;
     for (host, port) in &binds {
         if crate::cmds_serve::run_stop_at(Some(*port), Some(host.clone())) != ExitCode::SUCCESS {
-            println!(
-                "  warning: could not cleanly stop the cairn daemon ({})",
+            ui::warning(&format!(
+                "could not cleanly stop the cairn daemon ({})",
                 cairn_daemon::lifecycle::format_host_port(host, *port)
-            );
+            ));
             ok = false;
         }
     }
@@ -462,7 +479,7 @@ fn stop_and_remove_daemon(dry_run: bool) -> bool {
         ok = false;
     }
     if ok {
-        println!("  ✓ done");
+        print_section_status(ui::Mark::Ok, "done");
     }
     ok
 }
@@ -475,13 +492,16 @@ pub(super) fn remove_daemon_files(paths: &[PathBuf], dry_run: bool) -> bool {
             continue;
         }
         if dry_run {
-            println!("  would: rm {}", path.display());
+            println!("  would rm {}", path.display());
             continue;
         }
         match std::fs::remove_file(path) {
             Ok(()) => println!("  removed: {}", path.display()),
             Err(e) => {
-                println!("  warning: could not remove {}: {e}", path.display());
+                ui::warning(&format!(
+                    "could not remove {}: {e}",
+                    ui::whole(path.display())
+                ));
                 ok = false;
             }
         }
@@ -976,14 +996,21 @@ fn print_daemon_served_store_hint(serving_binds: &[(String, u16)]) {
         } else {
             format!(" --host {host} --port {port}")
         };
-        println!(
-            "  hint: the cairn daemon was serving this store; run `cairn serve stop{flags}` or `cairn serve restart{flags}`"
-        );
+        ui::hint(&format!(
+            "the cairn daemon was serving this store; run `cairn serve stop{flags}` or `cairn serve restart{flags}`"
+        ));
+    }
+}
+
+/// A line of the data section; its value is a path or a command, so it is never wrapped.
+fn print_data_field(label: &str, value: &str) {
+    for line in ui::row(label, value, "removing".len(), 2, None) {
+        println!("{line}");
     }
 }
 
 fn remove_store(ws: &str, full: bool, dry_run: bool) -> bool {
-    println!("➜ Graph and knowledge data");
+    println!("{}", ui::heading("Graph and knowledge data"));
     let workspace = store_paths::resolve_path(Path::new(ws));
     let home = cairn_home_raw();
     let target: Option<(PathBuf, bool)> = if full {
@@ -1001,7 +1028,7 @@ fn remove_store(ws: &str, full: bool, dry_run: bool) -> bool {
         Some(raw) => match validate_external_db(&raw, covered_dir.as_deref()) {
             Ok(path) => path,
             Err(reason) => {
-                eprintln!("  error: {reason}");
+                ui::error(&reason);
                 ok = false;
                 None
             }
@@ -1015,7 +1042,7 @@ fn remove_store(ws: &str, full: bool, dry_run: bool) -> bool {
         Some(raw) => match validate_external_knowledge(&raw, covered_dir.as_deref()) {
             Ok(path) => path,
             Err(reason) => {
-                eprintln!("  error: {reason}");
+                ui::error(&reason);
                 ok = false;
                 None
             }
@@ -1075,28 +1102,29 @@ fn remove_store(ws: &str, full: bool, dry_run: bool) -> bool {
                 })
                 .unwrap_or(0);
             format!(
-                "{} (entire cairn home, {count} workspace(s))",
-                target.display()
+                "{} (entire cairn home, {count} {})",
+                target.display(),
+                ui::plural(count, "workspace", "workspaces")
             )
         } else {
             target.display().to_string()
         };
         let size = crate::cmds_core::human_bytes(dir_size(&target) as f64);
-        println!("  removing: {label}");
-        println!("  size:     {size}");
+        print_data_field("removing", &label);
+        print_data_field("size", &size);
         if dry_run {
-            println!("  would: rm -rf {}", target.display());
+            print_data_field("would", &format!("rm -rf {}", target.display()));
         } else if whole_home && let Err(reason) = validate_cairn_home_for_full_removal(&target) {
-            eprintln!("  error: {reason}");
+            ui::error(&reason);
             ok = false;
         } else {
             let _ = std::fs::remove_dir_all(&target);
             if target.exists() {
-                println!(
-                    "  warning: {} could not be fully removed (check permissions); \
+                ui::warning(&format!(
+                    "{} could not be fully removed (check permissions); \
                      leaving it and its registry entry in place",
                     target.display()
-                );
+                ));
                 ok = false;
             } else if !whole_home {
                 let reg_path = cairn_home_raw().join("workspaces.json");
@@ -1108,26 +1136,29 @@ fn remove_store(ws: &str, full: bool, dry_run: bool) -> bool {
     }
 
     if let Some(db_path) = ext_db {
-        println!("  removing: {} (CAIRN_DB)", db_path.display());
+        print_data_field("removing", &format!("{} (CAIRN_DB)", db_path.display()));
         if dry_run {
-            println!("  would: rm {}", db_path.display());
+            print_data_field("would", &format!("rm {}", db_path.display()));
         } else if let Err(e) = remove_db_and_sidecars(&db_path) {
-            println!("  warning: {e}");
+            ui::warning(&e);
             ok = false;
         }
     }
 
     if let Some(k_path) = ext_knowledge {
-        println!("  removing: {} (CAIRN_KNOWLEDGE)", k_path.display());
+        print_data_field(
+            "removing",
+            &format!("{} (CAIRN_KNOWLEDGE)", k_path.display()),
+        );
         if dry_run {
-            println!("  would: rm -rf {}", k_path.display());
+            print_data_field("would", &format!("rm -rf {}", k_path.display()));
         } else {
             let _ = std::fs::remove_dir_all(&k_path);
             if k_path.exists() {
-                println!(
-                    "  warning: {} could not be fully removed (check permissions)",
-                    k_path.display()
-                );
+                ui::warning(&format!(
+                    "{} could not be fully removed (check permissions)",
+                    ui::whole(k_path.display())
+                ));
                 ok = false;
             }
         }
@@ -1141,7 +1172,7 @@ fn remove_store(ws: &str, full: bool, dry_run: bool) -> bool {
         print_daemon_served_store_hint(&serving_binds);
     }
     if !dry_run && ok {
-        println!("  ✓ done");
+        print_section_status(ui::Mark::Ok, "done");
     }
     ok
 }
@@ -1151,23 +1182,24 @@ fn prune_registry(reg_path: &Path, workspace: &Path) -> bool {
     if let Err(e) = store_paths::update_registry(|reg| {
         reg.remove(&key);
     }) {
-        println!(
-            "  warning: registry prune failed ({e}); \
-             {} still references the removed store",
+        ui::warning(&format!(
+            "registry prune failed ({e}); {} still references the removed store",
             reg_path.display()
-        );
+        ));
         return false;
     }
     true
 }
 
 fn remove_binary() {
-    println!("➜ cairn binary");
+    println!("{}", ui::heading("cairn binary"));
     let Ok(exe) = std::env::current_exe() else {
         println!("  (cannot resolve the running binary)");
         return;
     };
-    println!("  binary: {}", exe.display());
+    for line in ui::rows(&[("binary", exe.display().to_string())], 2, None) {
+        println!("{line}");
+    }
     println!("  remove it with the channel that owns it:");
     println!(
         "    uv tool uninstall {WHEEL_PACKAGE} | pipx uninstall {WHEEL_PACKAGE} | cargo uninstall cairn-cli | rm <binary>"

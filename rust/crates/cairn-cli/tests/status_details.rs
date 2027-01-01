@@ -114,11 +114,20 @@ fn two_repositories() -> DocFixture {
 
 /// What 0.29.0 `stats` printed for `two_repositories`, split at the rows `status` shares.
 const GRAPH_ROWS: &str = "\
+graph        2 repos · 13 symbols · 15 edges
+files        4
+imports      2
+resolution   2 exact / 1 ambiguous / 2 unresolved (67% / 33% of resolved)
+documents    1 page
+";
+
+/// The same values, their column moved by the longest label of the detail rows.
+const GRAPH_ROWS_IN_DETAILS: &str = "\
 graph          2 repos · 13 symbols · 15 edges
 files          4
 imports        2
 resolution     2 exact / 1 ambiguous / 2 unresolved (67% / 33% of resolved)
-documents      1 pages
+documents      1 page
 ";
 
 const DETAIL_ROWS: &str = "\
@@ -126,29 +135,23 @@ edges          15 (12 resolved)
 edge sources   14 tree-sitter / 1 scip
 exact share    python 50%  typescript 100%
 skipped        2 (not indexed)
-     By repo     
-┏━━━━━━━┳━━━━━━━┓
-┃ repo  ┃ count ┃
-┡━━━━━━━╇━━━━━━━┩
-│ beta  │     9 │
-│ alpha │     4 │
-└───────┴───────┘
-      By kind       
-┏━━━━━━━━━━┳━━━━━━━┓
-┃ kind     ┃ count ┃
-┡━━━━━━━━━━╇━━━━━━━┩
-│ function │     5 │
-│ module   │     4 │
-│ class    │     2 │
-│ method   │     2 │
-└──────────┴───────┘
-    Skipped by reason     
-┏━━━━━━━━━━━━━━━━┳━━━━━━━┓
-┃ reason         ┃ count ┃
-┡━━━━━━━━━━━━━━━━╇━━━━━━━┩
-│ minified_asset │     1 │
-│ size_cap       │     1 │
-└────────────────┴───────┘
+
+By repo
+  repo   count
+  beta       9
+  alpha      4
+
+By kind
+  kind      count
+  function      5
+  module        4
+  class         2
+  method        2
+
+Skipped by reason
+  reason          count
+  minified_asset      1
+  size_cap            1
 ";
 
 #[test]
@@ -158,17 +161,32 @@ fn status_details_shows_every_number_of_stats() {
     let details = done(&fx, &["status", "--details"]);
     assert_eq!(done(&fx, &["status", "--details", "--db", &fx.db]), details);
 
+    let tiers = |out: &str| -> Vec<Vec<String>> {
+        out.lines()
+            .skip(GRAPH_ROWS.lines().count())
+            .take_while(|line| line.starts_with("  "))
+            .map(|line| line.split_whitespace().map(str::to_string).collect())
+            .collect()
+    };
     assert!(plain.starts_with(GRAPH_ROWS), "{plain}");
-    let (shared, errors) = plain.split_at(plain.find("! Parse errors: 1").expect("parse errors"));
-    assert_eq!(details, format!("{shared}{DETAIL_ROWS}{errors}"));
+    assert!(details.starts_with(GRAPH_ROWS_IN_DETAILS), "{details}");
+    assert_eq!(tiers(&plain).len(), 5, "{plain}");
+    assert_eq!(tiers(&details), tiers(&plain), "{details}");
+    let errors = &plain[plain.find("! Parse errors: 1").expect("parse errors")..];
+    assert_eq!(errors, "! Parse errors: 1\n  broken.py — unreadable\n");
+    assert!(
+        details.ends_with(&format!("{DETAIL_ROWS}{errors}")),
+        "{details}"
+    );
 
     let small = DocFixture::new("status-details-plain");
     small.write_ws("solo/.git/HEAD", b"ref: refs/heads/main\n");
     small.write_ws("solo/one.py", b"def one():\n    return 1\n");
     index(&small);
     let out = done(&small, &["status", "--details"]);
+    assert!(out.starts_with("graph        1 repo · "), "{out}");
     assert!(
-        out.contains("edges          ") && out.contains("By kind"),
+        out.contains("\nedges        ") && out.contains("\nBy kind\n"),
         "{out}"
     );
     for absent in [

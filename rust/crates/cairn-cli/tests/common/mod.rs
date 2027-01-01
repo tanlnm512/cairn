@@ -36,8 +36,9 @@ impl Run {
 
     /// True when `cairn status` counted `pages` imported document pages.
     pub fn has_documents_row(&self, pages: usize) -> bool {
+        let noun = if pages == 1 { "page" } else { "pages" };
         let pages = pages.to_string();
-        let row = ["documents", pages.as_str(), "pages"];
+        let row = ["documents", pages.as_str(), noun];
         self.stdout
             .lines()
             .any(|line| line.split_whitespace().eq(row))
@@ -77,6 +78,8 @@ pub fn binary_command<K: AsRef<OsStr>, V: AsRef<OsStr>>(
         .env("CAIRN_TELEMETRY", "off")
         .env("CAIRN_EMBED_BACKEND", "hash")
         .env("CAIRN_RERANK", "0")
+        // On Linux it names the config folder of some agents, outside this HOME.
+        .env_remove("XDG_CONFIG_HOME")
         .env_remove("CAIRN_WORKSPACE")
         .env_remove("CAIRN_DB")
         .env_remove("CAIRN_KNOWLEDGE")

@@ -706,15 +706,19 @@ pub fn callees_text_compact(
 
 // --- rebuild banner ----------------------------------------------------------
 
-/// Banner for repositories an interrupted full build left marked `building`; empty otherwise.
-fn rebuild_banner(conn: &Connection) -> String {
-    let building: Vec<String> = conn
-        .prepare("SELECT DISTINCT repo_id FROM repo_build_state WHERE state = 'building'")
+/// The repositories an interrupted full build left marked `building`.
+pub fn building_repos(conn: &Connection) -> Vec<String> {
+    conn.prepare("SELECT DISTINCT repo_id FROM repo_build_state WHERE state = 'building'")
         .and_then(|mut stmt| {
             let mapped = stmt.query_map([], |r| r.get::<_, String>(0))?;
             mapped.collect::<rusqlite::Result<Vec<_>>>()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// Banner for repositories an interrupted full build left marked `building`; empty otherwise.
+fn rebuild_banner(conn: &Connection) -> String {
+    let building = building_repos(conn);
     if building.is_empty() {
         return String::new();
     }

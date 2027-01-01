@@ -61,7 +61,7 @@ fn context(fx: &DocFixture, env: &[(&str, &str)], file: &str) -> Run {
 }
 
 fn header(file: &str) -> String {
-    format!("Context for {file}:\n  inferred module: {file}\n")
+    format!("Context for {file}\n  inferred module: {file}\n")
 }
 
 /// The part "Knowledge" of `impact`, without the hint to an option `context` lacks.
@@ -158,7 +158,7 @@ fn context_shows_linked_knowledge_then_a_memory() {
     answered(
         &fx,
         "shop/card.py",
-        &format!("\n{card}\n# Memory: terminal-retries\n  The card terminal retries twice.\n"),
+        &format!("\n{card}\nMemory: terminal-retries\n  The card terminal retries twice.\n"),
     );
     let ledger = impact_part(&fx, &[], "post_ledger");
     assert!(
@@ -172,12 +172,12 @@ fn context_shows_linked_knowledge_then_a_memory() {
     answered(
         &fx,
         "shop/stock.py",
-        "\n# Memory: night-count\n  The stock is counted at night.\n",
+        "\nMemory: night-count\n  The stock is counted at night.\n",
     );
     answered(
         &fx,
         "shop/label.py",
-        "\n# Memory: label-size\n  Replaced, but among the first hits.\n",
+        "\nMemory: label-size\n  Replaced, but among the first hits.\n",
     );
     for file in ["shop/gateway.py", "shop/blank.py"] {
         let run = context(&fx, &[], file);
@@ -203,5 +203,5 @@ fn context_shows_linked_knowledge_then_a_memory() {
     assert_eq!(impact_part(&fx, &read_only, "take_payment"), "");
     let run = context(&fx, &read_only, "shop/card.py");
     assert!(!run.stdout.contains("Knowledge"), "{}", run.report());
-    assert!(run.stdout.contains("# Memory: "), "{}", run.report());
+    assert!(run.stdout.contains("Memory: "), "{}", run.report());
 }

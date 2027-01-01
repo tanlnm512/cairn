@@ -8,7 +8,7 @@ use cairn_daemon::lifecycle as lc;
 use cairn_daemon::server::{DaemonConfig, serve_config};
 use cairn_query::textfmt::title_bool;
 
-use crate::store_paths;
+use crate::{display, store_paths, ui};
 
 /// Exit code of a hand-validated CLI usage error, matching clap.
 const USAGE_ERROR: u8 = 2;
@@ -96,7 +96,7 @@ fn boot_guard(db_path: &Path) -> Result<(), String> {
     }
     let Ok(conn) = cairn_store::conn::open_read_only(db_path) else {
         return report(format!(
-            "cairn: error: failed to check database: cannot open {}. \
+            "failed to check database: cannot open {}. \
              Fix: set CAIRN_HOME to the parent of the populated store \
              (default ~/.cairn), then run 'cairn init && cairn index' first.",
             db_path.display()
@@ -111,7 +111,7 @@ fn boot_guard(db_path: &Path) -> Result<(), String> {
         .unwrap_or(false);
     if !has_symbols {
         return report(
-            "cairn: error: database is missing the 'symbols' table. \
+            "database is missing the 'symbols' table. \
              Run 'cairn init && cairn index' first."
                 .to_string(),
         );
@@ -133,8 +133,10 @@ pub fn refuse_removed_transport(port: Option<u16>, host: Option<&str>) -> ExitCo
         port.unwrap_or(lc::DEFAULT_PORT),
         host.unwrap_or(lc::DEFAULT_HOST),
     );
-    println!("cairn: error: --transport is removed; cairn serves streamable HTTP at {url}.");
-    println!("Run `cairn connect` to start or reuse the daemon and print its URL.");
+    ui::error(&format!(
+        "--transport is removed; cairn serves streamable HTTP at {url}."
+    ));
+    ui::hint("run `cairn connect` to start or reuse the daemon and print its URL.");
     ExitCode::FAILURE
 }
 
@@ -143,7 +145,7 @@ pub fn run_foreground(args: ServeForegroundArgs) -> ExitCode {
     let binding = resolve_store_binding(args.db.as_deref());
     if let Err(message) = boot_guard(&binding.db) {
         let ts = local_timestamp();
-        eprintln!("[{ts}] {message}");
+        eprintln!("[{ts}] error: {message}");
         return ExitCode::FAILURE;
     }
     let host = args.host.unwrap_or_else(|| lc::DEFAULT_HOST.to_string());
@@ -151,13 +153,13 @@ pub fn run_foreground(args: ServeForegroundArgs) -> ExitCode {
     let bind = match lc::parse_bind_addr(&host, port) {
         Ok(bind) => bind,
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             return ExitCode::from(USAGE_ERROR);
         }
     };
     let read_only = args
         .read_only
-        .unwrap_or_else(|| crate::display::env_flag("CAIRN_READ_ONLY"));
+        .unwrap_or_else(|| display::env_flag("CAIRN_READ_ONLY"));
     let config = DaemonConfig {
         db_path: binding.db,
         workspace: binding.workspace,
@@ -171,7 +173,7 @@ pub fn run_foreground(args: ServeForegroundArgs) -> ExitCode {
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             return ExitCode::FAILURE;
         }
     };
@@ -201,7 +203,7 @@ pub fn run_foreground(args: ServeForegroundArgs) -> ExitCode {
                 true
             }
             Err(e) => {
-                eprintln!("cairn: error: {e}");
+                ui::error(&e.to_string());
                 false
             }
         }
@@ -224,7 +226,7 @@ pub fn run_start(args: ServeStartArgs) -> ExitCode {
     let bind = match lc::parse_bind_addr(&host, port) {
         Ok(bind) => bind,
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             return ExitCode::from(USAGE_ERROR);
         }
     };
@@ -237,7 +239,7 @@ pub fn run_start(args: ServeStartArgs) -> ExitCode {
     };
     let read_only = args
         .read_only
-        .unwrap_or_else(|| crate::display::env_flag("CAIRN_READ_ONLY"));
+        .unwrap_or_else(|| display::env_flag("CAIRN_READ_ONLY"));
     let binding = resolve_store_binding(args.db.as_deref());
     match lc::ensure_daemon_running(&lc::StartDaemonOptions {
         port,
@@ -257,21 +259,22 @@ pub fn run_start(args: ServeStartArgs) -> ExitCode {
                     pid_display(pid)
                 );
             }
-            println!("  logs: {}", lc::daemon_log_path().display());
-            if lc::is_macos() {
-                println!(
-                    "  auto-restarts on crash; starts at login. Stop with `cairn serve stop`."
-                );
-            } else {
-                println!("  Stop with `cairn serve stop`.");
+            let log = ui::whole(lc::daemon_log_path().display());
+            for line in ui::row("logs", &log, "logs".len(), 2, display::layout_width()) {
+                println!("{line}");
             }
+            ui::hint(if lc::is_macos() {
+                "restarts on crash and at login; stop: `cairn serve stop`"
+            } else {
+                "stop: `cairn serve stop`"
+            });
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!(
-                "ERROR: {e}. Check the daemon log: {}",
-                lc::daemon_log_path().display()
-            );
+            ui::error(&format!(
+                "{e}. Check the daemon log: {}",
+                ui::whole(lc::daemon_log_path().display())
+            ));
             ExitCode::FAILURE
         }
     }
@@ -318,7 +321,7 @@ pub fn run_stop_at(port_arg: Option<u16>, host_arg: Option<String>) -> ExitCode 
     let bind = match lc::parse_bind_addr(&host, port) {
         Ok(bind) => bind,
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             return ExitCode::from(USAGE_ERROR);
         }
     };
@@ -338,7 +341,7 @@ pub fn run_stop_at(port_arg: Option<u16>, host_arg: Option<String>) -> ExitCode 
                 Err(e) => {
                     // A launchctl failure must not skip the pidfile/stray cleanup below.
                     stop_error = Some(e.clone());
-                    eprintln!("ERROR: {e}");
+                    ui::error(&e);
                     (false, lc::is_loaded_label(&label))
                 }
             }
@@ -347,7 +350,7 @@ pub fn run_stop_at(port_arg: Option<u16>, host_arg: Option<String>) -> ExitCode 
             (true, false)
         };
         if let Err(msg) = remove_plist_if_unloaded(&plist, unload_ok, still_loaded) {
-            eprintln!("ERROR: {msg}");
+            ui::error(&msg);
             if stop_error.is_none() {
                 stop_error = Some(msg);
             }
@@ -370,7 +373,7 @@ pub fn run_stop_at(port_arg: Option<u16>, host_arg: Option<String>) -> ExitCode 
             }
             lc::TerminateOutcome::StillAlive => {
                 let msg = format!("daemon pid {pid} is still running after SIGKILL");
-                eprintln!("ERROR: {msg}");
+                ui::error(&msg);
                 if stop_error.is_none() {
                     stop_error = Some(msg);
                 }
@@ -381,8 +384,9 @@ pub fn run_stop_at(port_arg: Option<u16>, host_arg: Option<String>) -> ExitCode 
     let strays = lc::find_strays(&store.db);
     if !strays.is_empty() {
         println!(
-            "killing {} stray cairn serve process(es): {:?}",
+            "killing {} stray cairn serve {}: {:?}",
             strays.len(),
+            ui::plural(strays.len(), "process", "processes"),
             strays
         );
         lc::sweep_strays(&store.db, false);
@@ -397,7 +401,7 @@ pub fn run_stop_at(port_arg: Option<u16>, host_arg: Option<String>) -> ExitCode 
     let still_serving = lc::healthz_json(port, &host)
         .is_some_and(|payload| payload.get("impl").is_some() || payload.get("store_id").is_some());
     if still_loaded || still_pid || still_serving {
-        eprintln!("ERROR: the daemon is still running after stop; check `cairn serve status`.");
+        ui::error("the daemon is still running after stop; check `cairn serve status`.");
         return ExitCode::FAILURE;
     }
     println!("stopped.");
@@ -444,8 +448,11 @@ pub fn run_status(args: ServeStatusArgs) -> ExitCode {
         db_holders: &db_holders,
     };
     let health = status_classification(&inputs);
-    for line in status_lines(inputs) {
+    for line in status_lines(inputs, display::layout_width()) {
         println!("{line}");
+    }
+    if !strays.is_empty() {
+        ui::hint("run `cairn serve stop` to kill strays");
     }
     if health == "UNHEALTHY" {
         ExitCode::FAILURE
@@ -482,52 +489,44 @@ fn status_classification(inputs: &StatusInputs<'_>) -> &'static str {
     }
 }
 
-/// The exact status report lines, factored for the contract test.
-pub fn status_lines(inputs: StatusInputs<'_>) -> Vec<String> {
+/// The status report: a heading and one row per probe.
+pub fn status_lines(inputs: StatusInputs<'_>, width: Option<usize>) -> Vec<String> {
     let health = status_classification(&inputs);
     let healthz_display = match (inputs.responds, inputs.healthz_status) {
         (true, _) => title_bool(true).to_string(),
         (false, Some(status)) => format!("{} (status={status})", title_bool(false)),
         (false, None) => title_bool(false).to_string(),
     };
-    let mut lines = vec![
-        format!("cairn daemon: {health}"),
-        format!("  LaunchAgent loaded : {}", title_bool(inputs.loaded)),
-        format!("  daemon pid         : {}", pid_display(inputs.pid)),
-        format!(
-            "  healthz responds   : {healthz_display}  ({})",
-            lc::mcp_url(inputs.port, inputs.host)
+    let strays = if inputs.strays.is_empty() {
+        "none".to_string()
+    } else {
+        format!("{:?}", inputs.strays)
+    };
+    let holders = if inputs.db_holders.is_empty() {
+        "none".to_string()
+    } else {
+        format!("{:?}", inputs.db_holders)
+    };
+    let mut rows = vec![
+        ("LaunchAgent loaded", title_bool(inputs.loaded).to_string()),
+        ("daemon pid", pid_display(inputs.pid)),
+        (
+            "healthz responds",
+            format!(
+                "{healthz_display}  ({})",
+                lc::mcp_url(inputs.port, inputs.host)
+            ),
         ),
-        format!(
-            "  stray cairn serve pids: {}",
-            if inputs.strays.is_empty() {
-                "none".to_string()
-            } else {
-                format!("{:?}", inputs.strays)
-            }
-        ),
-        format!(
-            "  DB lock holders    : {}",
-            if inputs.db_holders.is_empty() {
-                "none".to_string()
-            } else {
-                format!("{:?}", inputs.db_holders)
-            }
-        ),
+        ("stray serve pids", strays),
+        ("DB lock holders", holders),
     ];
     if lc::is_macos() {
-        lines.push(format!(
-            "  plist              : {}",
-            lc::plist_path_for(inputs.host, inputs.port).display()
-        ));
+        let plist = lc::plist_path_for(inputs.host, inputs.port);
+        rows.push(("plist", ui::whole(plist.display())));
     }
-    lines.push(format!(
-        "  log                : {}",
-        lc::daemon_log_path().display()
-    ));
-    if !inputs.strays.is_empty() {
-        lines.push("  -> run `cairn serve stop` to kill strays".to_string());
-    }
+    rows.push(("log", ui::whole(lc::daemon_log_path().display())));
+    let mut lines = vec![ui::heading(&format!("cairn daemon: {health}"))];
+    lines.extend(ui::rows(&rows, 2, width));
     lines
 }
 
@@ -543,7 +542,7 @@ pub fn run_restart(args: ServeRestartArgs) -> ExitCode {
     let bind = match lc::parse_bind_addr(&host, port) {
         Ok(bind) => bind,
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             return ExitCode::from(USAGE_ERROR);
         }
     };
@@ -733,50 +732,48 @@ mod tests {
     #[test]
     fn status_health_classification() {
         // HEALTHY: responding ok, no strays.
-        let lines = status_lines(inputs(true, Some(7), true, Some("ok"), &[], &[]));
-        assert_eq!(lines[0], "cairn daemon: HEALTHY");
+        let lines = status_lines(inputs(true, Some(7), true, Some("ok"), &[], &[]), None);
+        assert!(lines[0].contains("cairn daemon: HEALTHY"), "{}", lines[0]);
         // not running: no pid, not loaded, not responding, no strays.
-        let lines = status_lines(inputs(false, None, false, None, &[], &[]));
-        assert_eq!(lines[0], "cairn daemon: not running");
+        let lines = status_lines(inputs(false, None, false, None, &[], &[]), None);
+        assert!(
+            lines[0].contains("cairn daemon: not running"),
+            "{}",
+            lines[0]
+        );
         // UNHEALTHY: loaded but not responding.
-        let lines = status_lines(inputs(true, None, false, None, &[], &[]));
-        assert_eq!(lines[0], "cairn daemon: UNHEALTHY");
+        let lines = status_lines(inputs(true, None, false, None, &[], &[]), None);
+        assert!(lines[0].contains("cairn daemon: UNHEALTHY"), "{}", lines[0]);
         // UNHEALTHY: foreground daemon answering 200 with status="unhealthy".
-        let lines = status_lines(inputs(false, None, false, Some("unhealthy"), &[], &[]));
-        assert_eq!(lines[0], "cairn daemon: UNHEALTHY");
+        let lines = status_lines(
+            inputs(false, None, false, Some("unhealthy"), &[], &[]),
+            None,
+        );
+        assert!(lines[0].contains("cairn daemon: UNHEALTHY"), "{}", lines[0]);
         assert!(
             lines[3].contains("False (status=unhealthy)"),
             "{}",
             lines[3]
         );
         // UNHEALTHY: responding but strays present.
-        let lines = status_lines(inputs(true, Some(7), true, Some("ok"), &[42], &[]));
-        assert_eq!(lines[0], "cairn daemon: UNHEALTHY");
+        let lines = status_lines(inputs(true, Some(7), true, Some("ok"), &[42], &[]), None);
+        assert!(lines[0].contains("cairn daemon: UNHEALTHY"), "{}", lines[0]);
     }
 
     #[test]
     fn status_lines_match_the_report_shape() {
-        let lines = status_lines(inputs(
-            false,
-            None,
-            false,
-            None,
-            &[42, 43],
-            &["cairn(7)".to_string()],
-        ));
-        assert_eq!(lines[0], "cairn daemon: UNHEALTHY");
-        assert_eq!(lines[1], "  LaunchAgent loaded : False");
-        assert_eq!(lines[2], "  daemon pid         : None");
+        let holders = ["cairn(7)".to_string()];
+        let lines = status_lines(inputs(false, None, false, None, &[42, 43], &holders), None);
+        assert!(lines[0].contains("cairn daemon: UNHEALTHY"), "{}", lines[0]);
         assert_eq!(
-            lines[3],
-            "  healthz responds   : False  (http://127.0.0.1:9876/mcp)"
-        );
-        assert_eq!(lines[4], "  stray cairn serve pids: [42, 43]");
-        assert_eq!(lines[5], "  DB lock holders    : [\"cairn(7)\"]");
-        assert!(
-            lines
-                .last()
-                .is_some_and(|l| l.contains("cairn serve stop` to kill strays"))
+            lines[1..6],
+            [
+                "  LaunchAgent loaded   False",
+                "  daemon pid           None",
+                "  healthz responds     False  (http://127.0.0.1:9876/mcp)",
+                "  stray serve pids     [42, 43]",
+                "  DB lock holders      [\"cairn(7)\"]",
+            ]
         );
     }
 
@@ -813,7 +810,7 @@ mod tests {
         let error = boot_guard(&empty).expect_err("no symbols table");
         assert_eq!(
             error,
-            "cairn: error: database is missing the 'symbols' table. Run 'cairn init && cairn index' first."
+            "database is missing the 'symbols' table. Run 'cairn init && cairn index' first."
         );
         // The spike fixture store passes the guard.
         let spike = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))

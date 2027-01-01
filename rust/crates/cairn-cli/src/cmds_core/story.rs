@@ -11,6 +11,7 @@ use super::shared::{
 use crate::cli_paths::db_arg;
 use crate::display;
 use crate::link_update::{self, Event};
+use crate::ui;
 use cairn_parse::parser_web::language_for_suffix;
 use cairn_query::graph::inferred::{concerns_web_code, older_index_note};
 use cairn_query::tools_flow::{ConfirmedFlow, StoryFlow};
@@ -44,10 +45,8 @@ fn knowledge_path(args: &StoryArgs) -> String {
 }
 
 fn note_older_index(conn: &Connection, answers_web_code: impl FnOnce() -> bool) {
-    if let Some(note) = older_index_note(conn)
-        && answers_web_code()
-    {
-        eprintln!("{note}");
+    if older_index_note(conn).is_some() && answers_web_code() {
+        ui::older_index_hint();
     }
 }
 
@@ -78,6 +77,34 @@ fn starts_in_web_code(conn: &Connection, flow: &ConfirmedFlow) -> bool {
         .map_or(flow.entry.as_str(), |(_, handlers)| handlers);
     let names: Vec<String> = handlers.split(", ").map(str::to_string).collect();
     concerns_web_code(conn, &names)
+}
+
+fn print_story(text: &str) {
+    const HEADINGS: [&str; 6] = [
+        "Story: ",
+        "Entry: ",
+        "Other candidates",
+        "Steps:",
+        "Criteria:",
+        "Diagram:",
+    ];
+    for line in text.split('\n') {
+        if HEADINGS.iter().any(|heading| line.starts_with(heading)) {
+            println!("{}", ui::heading(line));
+        } else {
+            println!("{line}");
+        }
+    }
+}
+
+fn print_check(text: &str) {
+    for line in text.split('\n') {
+        if line.starts_with(' ') {
+            println!("{line}");
+        } else {
+            println!("{}", ui::heading(line));
+        }
+    }
 }
 
 /// `--recheck`: the selected confirmed flows re-run against the current code; exits
@@ -125,7 +152,7 @@ fn recheck(args: &StoryArgs, selector: &str) -> ExitCode {
         println!("No confirmed flows. Confirm one with `cairn story --confirm`.");
     } else {
         for check in &checks {
-            println!("{}", check.to_text());
+            print_check(&check.to_text());
         }
     }
     if checks.iter().any(|c| c.drifted()) {
@@ -187,13 +214,9 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
             Path::new(&workspace),
         );
     }
-    let skills = match &confirmed {
-        Some(_) => {
-            crate::agent_install::sync_flow_skills(Path::new(&workspace), &conn, &bundle, None)
-                .lines()
-        }
-        None => Vec::new(),
-    };
+    let skills = confirmed.as_ref().map(|_| {
+        crate::agent_install::sync_flow_skills(Path::new(&workspace), &conn, &bundle, None)
+    });
     note_older_index(&conn, || story_shows_web_code(&flow));
     if args.as_json {
         let mut value = flow.to_json();
@@ -203,17 +226,17 @@ pub(super) fn story(args: StoryArgs) -> ExitCode {
                 "confirmations": recorded.confirmations,
                 "superseded": recorded.superseded,
                 "steps": recorded.steps,
-                "skills": skills,
+                "skills": skills.map(|skills| skills.lines()),
             });
         }
         println!("{}", cairn_query::json_compat::dumps_compact(&value));
     } else {
-        println!("{}", flow.to_text());
+        print_story(&flow.to_text());
         if let Some(recorded) = &confirmed {
             println!("{}", recorded.line("story flow"));
         }
-        for line in &skills {
-            println!("{line}");
+        if let Some(skills) = &skills {
+            skills.print();
         }
     }
     if flow.traced() {

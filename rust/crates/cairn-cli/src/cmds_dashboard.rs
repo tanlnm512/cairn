@@ -4,6 +4,8 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::ui;
+
 pub struct DashboardArgs {
     pub db: Option<String>,
     pub host: String,
@@ -53,18 +55,19 @@ fn banner_lines(host: &str, port: u16, db: &Path, read_only: bool) -> Vec<String
     } else {
         "  localhost-only; Ctrl-C to stop".to_string()
     };
-    let mut lines = vec![
+    vec![
         format!("cairn dashboard: http://{url}  (db: {})", db.display()),
         mode_line,
-    ];
-    if !db.exists() {
-        lines.push(format!(
-            "  note: db not found at {} — views show the empty state; run \
-             `cairn index` to index this workspace",
-            db.display()
-        ));
-    }
-    lines
+    ]
+}
+
+fn missing_db_warning(db: &Path) -> Option<String> {
+    (!db.exists()).then(|| {
+        format!(
+            "db not found at {}; views are empty, run `cairn index`.",
+            crate::ui::whole(db.display())
+        )
+    })
 }
 
 /// Start the loopback-only web dashboard; blocks until interrupted.
@@ -92,7 +95,7 @@ pub fn run(args: DashboardArgs) -> ExitCode {
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             return ExitCode::FAILURE;
         }
     };
@@ -102,7 +105,7 @@ pub fn run(args: DashboardArgs) -> ExitCode {
     ));
     match serving {
         Err(e) => {
-            eprintln!("cairn: error: {e}");
+            ui::error(&e.to_string());
             ExitCode::FAILURE
         }
         Ok(()) => {
@@ -124,6 +127,9 @@ async fn serve_with_banner(
     let actual_port = listener.local_addr()?.port();
     for line in banner_lines(display_host, actual_port, db, read_only) {
         println!("{line}");
+    }
+    if let Some(warning) = missing_db_warning(db) {
+        ui::warning(&warning);
     }
     let app = crate::dashboard::router(crate::dashboard::AppState::new(
         Some(db.to_string_lossy().into_owned()),
@@ -153,25 +159,17 @@ mod tests {
     }
 
     #[test]
-    fn banner_carries_the_missing_db_note() {
+    fn a_missing_db_is_warned_about() {
         let lines = banner_lines("127.0.0.1", 8501, Path::new("/nonexistent/store.kg"), false);
         assert_eq!(
             lines[0],
             "cairn dashboard: http://127.0.0.1:8501  (db: /nonexistent/store.kg)"
         );
         assert_eq!(lines[1], "  localhost-only; Ctrl-C to stop");
-        assert!(lines[2].contains("db not found at /nonexistent/store.kg"));
-        let ro_lines = banner_lines(
-            "127.0.0.1",
-            8501,
-            Path::new(std::env::temp_dir().to_string_lossy().as_ref()),
-            true,
-        );
-        assert_eq!(
-            ro_lines.len(),
-            2,
-            "no note when the db path exists: {ro_lines:?}"
-        );
+        let warning = missing_db_warning(Path::new("/nonexistent/store.kg")).expect("warning");
+        assert!(warning.starts_with("db not found at /nonexistent/store.kg"));
+        assert_eq!(missing_db_warning(&std::env::temp_dir()), None);
+        let ro_lines = banner_lines("127.0.0.1", 8501, &std::env::temp_dir(), true);
         assert!(ro_lines[1].contains("read-only"), "{}", ro_lines[1]);
     }
 

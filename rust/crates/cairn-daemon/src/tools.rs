@@ -12,7 +12,7 @@ use cairn_query::entry_links::update::{Built, Mode, ensure_built, update_store};
 use cairn_query::graph::inferred::{concerns_web_code, older_index_note};
 use cairn_query::search::{
     self as unified, DEFAULT_LIMIT, DEFAULT_THRESHOLD, HitDetail, MAX_LIMIT, RouteCache,
-    SearchRequest, SearchResponse, Surface,
+    SearchRequest, SearchResponse,
 };
 use cairn_query::tools_documents as documents;
 use cairn_query::tools_flow as flow;
@@ -342,7 +342,7 @@ fn build_missing_links(ctx: &ToolCtx) {
     let may_write = !ctx.read_only;
     let built = ensure_built(&ctx.db_path, &ctx.bundle(), &ctx.workspace, may_write);
     if let Built::Failed(why) = built {
-        eprintln!("Warning: the links of entries could not be built: {why}");
+        eprintln!("warning: the links of entries could not be built: {why}");
     }
 }
 
@@ -799,7 +799,7 @@ pub(crate) fn dispatch_output(
             )),
             // The failure is the answer, so the warning goes to the server log.
             Err(_) => eprintln!(
-                "Warning: the links could not be updated after a failed {name}: {why}. \
+                "warning: the links could not be updated after a failed {name}: {why}. \
                  `cairn sync` repairs them."
             ),
         }
@@ -1151,7 +1151,7 @@ fn search_output(ctx: &ToolCtx, args: &Value) -> Result<ToolOutput, ToolFailure>
 
 fn search_answer(response: &SearchResponse) -> ToolOutput {
     ToolOutput {
-        text: unified::render_text(response, Surface::Mcp),
+        text: unified::render_text(response),
         vector_search: response.ranked_by_vectors,
     }
 }

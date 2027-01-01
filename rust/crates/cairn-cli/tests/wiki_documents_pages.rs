@@ -27,7 +27,7 @@ fn remove_an_unknown_id_deletes_nothing() {
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
         run.stderr
-            .contains("Error: no document page with id 'wiki/documents/ghost'."),
+            .contains("error: no document page with id 'wiki/documents/ghost'."),
         "{}",
         run.stderr
     );
@@ -115,7 +115,7 @@ fn import_as_written_holds_the_text_and_records_it() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "created  secret.md  page wiki/documents/secret, as written, 1 passage(s), 1 embedded"
+            "created  secret.md  page wiki/documents/secret, as written, 1 passage, 1 embedded"
         ),
         "{}",
         run.stdout
@@ -203,7 +203,7 @@ fn show_an_unknown_id_fails() {
     assert_eq!(show.code, Some(1), "{}", show.report());
     assert!(
         show.stderr
-            .contains("Error: no document page with id 'wiki/documents/ghost'."),
+            .contains("error: no document page with id 'wiki/documents/ghost'."),
         "{}",
         show.stderr
     );
@@ -222,7 +222,7 @@ fn import_counts_pages_passages_awaiting_and_as_written() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 5 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
+            "Embedded 0 passages; 5 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
         ),
         "{}",
         run.stdout
@@ -259,7 +259,7 @@ fn import_counts_pages_passages_awaiting_and_as_written() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 3 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
+            "Embedded 0 passages; 3 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
         ),
         "{}",
         run.stdout
@@ -348,7 +348,7 @@ fn remove_deletes_a_page_and_its_passage_vectors_alone() {
     assert!(run.ok(), "{}", run.report());
     assert_eq!(
         run.stdout,
-        "Removed document page 'wiki/documents/mid' and its 2 passage(s).\n"
+        "Removed document page 'wiki/documents/mid' and its 2 passages.\n"
     );
     let pages = fx.document_pages();
     assert_eq!((pages.pages, pages.passages, pages.awaiting), (2, 5, 0));
@@ -503,14 +503,14 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
     );
     assert!(
         run.stdout.contains(
-            "Imported 2 document(s): 1 created, 0 updated, 0 unchanged, 1 skipped, 0 failed."
+            "Imported 2 documents: 1 created, 0 updated, 0 unchanged, 1 skipped, 0 failed."
         ),
         "{}",
         run.stdout
     );
     assert_eq!(
         run.stderr.trim(),
-        "Warning: no embedding backend is available; passages are stored without embeddings.",
+        "warning: no embedding backend is available; passages are stored without embeddings.",
         "{}",
         run.stderr
     );
@@ -528,7 +528,7 @@ fn document_commands_keep_results_on_stdout_and_errors_on_stderr() {
         assert!(run.stdout.is_empty(), "{}", run.stdout);
         assert!(
             run.stderr
-                .contains("Error: no document page with id 'wiki/documents/ghost'."),
+                .contains("error: no document page with id 'wiki/documents/ghost'."),
             "{}",
             run.stderr
         );
@@ -596,8 +596,8 @@ fn knowledge_shows_lists_and_removes_both_kinds() {
         run.stdout
     };
 
-    let documents = "  [active] Refund rule  (knowledge/business-rule/refund-rule)\n  [superseded] Plain spec  (knowledge/spec/plain)\n";
-    let pages = "  [page] Guide  (wiki/documents/guide)\n  [page] Other  (wiki/documents/other)\n";
+    let documents = "active  Refund rule  knowledge/business-rule/refund-rule\nsuperseded  Plain spec  knowledge/spec/plain\n";
+    let pages = "page  Guide  wiki/documents/guide\npage  Other  wiki/documents/other\n";
     assert_eq!(
         succeeds(&["knowledge", "list"]),
         format!("{documents}{pages}")
@@ -607,17 +607,17 @@ fn knowledge_shows_lists_and_removes_both_kinds() {
         (
             "--type",
             "spec",
-            "  [superseded] Plain spec  (knowledge/spec/plain)\n",
+            "superseded  Plain spec  knowledge/spec/plain\n",
         ),
         (
             "--status",
             "active",
-            "  [active] Refund rule  (knowledge/business-rule/refund-rule)\n",
+            "active  Refund rule  knowledge/business-rule/refund-rule\n",
         ),
         (
             "--tag",
             "pay",
-            "  [active] Refund rule  (knowledge/business-rule/refund-rule)\n",
+            "active  Refund rule  knowledge/business-rule/refund-rule\n",
         ),
     ] {
         assert_eq!(
@@ -700,7 +700,7 @@ fn knowledge_shows_lists_and_removes_both_kinds() {
     assert!(link_rows(&fx.db, "wiki/documents/guide") > 0);
     assert_eq!(
         succeeds(&["knowledge", "remove", "wiki/documents/guide"]),
-        "Removed document page 'wiki/documents/guide' and its 2 passage(s).\n"
+        "Removed document page 'wiki/documents/guide' and its 2 passages.\n"
     );
     assert_eq!(link_rows(&fx.db, "wiki/documents/guide"), 0);
     assert!(link_rows(&fx.db, "knowledge/spec/plain") > 0);
@@ -730,7 +730,7 @@ fn knowledge_shows_lists_and_removes_both_kinds() {
     in_store_folder(&["knowledge", "remove", "wiki/documents/other"]);
     assert_eq!(
         in_store_folder(&["knowledge", "list"]),
-        "  [page] Guide  (wiki/documents/guide)\n"
+        "page  Guide  wiki/documents/guide\n"
     );
     assert!(
         fx.ws

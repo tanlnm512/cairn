@@ -4,6 +4,7 @@ mod common;
 #[path = "../../cairn-daemon/tests/common/mod.rs"]
 mod mcp;
 
+use regex::Regex;
 use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
 use std::process::{Child, Stdio};
@@ -530,6 +531,13 @@ fn answers_without_linked_entries_match_recorded_baseline() {
     let fx = recorded_project("shown-impact", &fixture);
     let dir = fx.ws.to_str().expect("utf8");
     let cases = recorded(&fixture, "impact.json");
+    let padding = Regex::new(r"(\S) {2,}").expect("pattern");
+    let colon = Regex::new(r"(?m)^((?:Depth|Inferred) .*):$").expect("pattern");
+    let layout = |text: &str| {
+        padding
+            .replace_all(&colon.replace_all(text, "$1"), "$1  ")
+            .into_owned()
+    };
     for case in cases.as_array().expect("cases") {
         let args: Vec<String> = case["args"]
             .as_array()
@@ -545,7 +553,11 @@ fn answers_without_linked_entries_match_recorded_baseline() {
                 let answer: Value = serde_json::from_str(&run.stdout).expect("json");
                 assert_eq!(&answer, expected, "{args:?}");
             }
-            None => assert_eq!(run.stdout.replace(dir, "<DIR>"), case["stdout"], "{args:?}"),
+            None => assert_eq!(
+                layout(&run.stdout.replace(dir, "<DIR>")),
+                layout(case["stdout"].as_str().expect("stdout")),
+                "{args:?}"
+            ),
         }
     }
     assert!(code_links(&fx) > 0);
@@ -621,7 +633,7 @@ fn neighbours_show_direction_origin_and_reason() {
             &fx,
             &["knowledge", "related", "knowledge/spec/cancel-rules"]
         ),
-        "8 neighbour(s) of 'knowledge/spec/cancel-rules':\n\
+        "8 neighbours of 'knowledge/spec/cancel-rules'\n\
          Entries\n\
          \x20 -> references  old-window  knowledge/spec/old-window  (entry id)  [replaced]\n\
          \x20 -> references  refund-policy  knowledge/spec/refund-policy  (markdown link)\n\

@@ -3,8 +3,10 @@
 use std::collections::HashMap;
 use std::process::ExitCode;
 
+use super::docs::say;
 use super::helpers::{cli_err, knowledge_bundle, knowledge_path_arg, open_db_writable};
 use crate::cli_paths::db_path;
+use crate::ui;
 use cairn_query::tools_documents::import::{self, FileOutcome, ImportRequest, OutcomeKind};
 use cairn_query::tools_documents::read::{ReadError, contents_block, read_document};
 use std::path::PathBuf;
@@ -45,7 +47,7 @@ fn outcome_line(outcome: &FileOutcome, dry_run: bool) -> String {
             if outcome.as_written {
                 detail.push_str(", as written");
             }
-            detail.push_str(&format!(", {} passage(s)", outcome.passages));
+            detail.push_str(&format!(", {}", passages(outcome.passages)));
             if outcome.not_indexed > 0 {
                 detail.push_str(&format!(", {} not indexed", outcome.not_indexed));
             }
@@ -56,7 +58,7 @@ fn outcome_line(outcome: &FileOutcome, dry_run: bool) -> String {
         OutcomeKind::Unchanged => {
             let mut detail = format!("{noun} {page}");
             if outcome.embedded > 0 {
-                detail.push_str(&format!(", {} passage(s) embedded", outcome.embedded));
+                detail.push_str(&format!(", {} embedded", passages(outcome.embedded)));
             }
             if let Some(now_at) = &outcome.now_at {
                 detail.push_str(&format!(", now at {now_at}"));
@@ -70,6 +72,23 @@ fn outcome_line(outcome: &FileOutcome, dry_run: bool) -> String {
         ),
     };
     format!("{word}  {}  {detail}", outcome.file)
+}
+
+fn passages(count: usize) -> String {
+    format!("{count} {}", ui::plural(count, "passage", "passages"))
+}
+
+fn documents_text(count: usize) -> String {
+    format!("{count} {}", ui::plural(count, "document", "documents"))
+}
+
+fn redacted_items(count: usize) -> String {
+    let items = ui::plural(
+        count,
+        "private block or credential-shaped string",
+        "private blocks and credential-shaped strings",
+    );
+    format!("{count} {items}")
 }
 
 pub(super) fn import_request(
@@ -110,67 +129,101 @@ pub(super) fn import_pages(
     let redacted_pages = report.redacted_documents - documents.redacted;
     let total = report.created + report.updated + report.unchanged + report.skipped + report.failed;
     if dry_run {
-        println!(
-            "Dry-run: {total} document(s) would be imported: {} created, {} updated, \
-             {} unchanged, {} skipped; nothing was written.",
-            report.created, report.updated, report.unchanged, report.skipped
+        say(
+            &format!(
+                "Dry-run: {} would be imported: {} created, {} updated, \
+                 {} unchanged, {} skipped; nothing was written.",
+                documents_text(total),
+                report.created,
+                report.updated,
+                report.unchanged,
+                report.skipped
+            ),
+            0,
         );
         if page_redactions > 0 {
-            println!(
-                "Would redact {page_redactions} private block(s) and credential-shaped string(s) \
-                 in {redacted_pages} document(s) -- import with --no-redact to store a document \
-                 as written."
+            say(
+                &format!(
+                    "Would redact {} in {} -- import with --no-redact to store a document \
+                     as written.",
+                    redacted_items(page_redactions),
+                    documents_text(redacted_pages)
+                ),
+                0,
             );
         }
         if documents.redactions > 0 {
-            println!(
-                "Would redact {} private block(s) and credential-shaped string(s) in {} \
-                 knowledge document(s).",
-                documents.redactions, documents.redacted
+            say(
+                &format!(
+                    "Would redact {} in {} knowledge {}.",
+                    redacted_items(documents.redactions),
+                    documents.redacted,
+                    ui::plural(documents.redacted, "document", "documents")
+                ),
+                0,
             );
         }
         if !report.backend_available {
-            eprintln!(
-                "Warning: no embedding backend is available; passages would be stored \
-                 without embeddings."
+            ui::warning(
+                "no embedding backend is available; passages would be stored \
+                 without embeddings.",
             );
         }
         return ExitCode::SUCCESS;
     }
-    println!(
-        "Imported {total} document(s): {} created, {} updated, {} unchanged, {} skipped, \
-         {} failed.",
-        report.created, report.updated, report.unchanged, report.skipped, report.failed
+    say(
+        &format!(
+            "Imported {}: {} created, {} updated, {} unchanged, {} skipped, {} failed.",
+            documents_text(total),
+            report.created,
+            report.updated,
+            report.unchanged,
+            report.skipped,
+            report.failed
+        ),
+        0,
     );
     if page_redactions > 0 {
-        println!(
-            "Redacted {page_redactions} private block(s) and credential-shaped string(s) in \
-             {redacted_pages} document(s) -- import again with --no-redact to store a document \
-             as written."
+        say(
+            &format!(
+                "Redacted {} in {} -- import again with --no-redact to store a document \
+                 as written.",
+                redacted_items(page_redactions),
+                documents_text(redacted_pages)
+            ),
+            0,
         );
     }
     if documents.redactions > 0 {
-        println!(
-            "Redacted {} private block(s) and credential-shaped string(s) in {} knowledge \
-             document(s).",
-            documents.redactions, documents.redacted
+        say(
+            &format!(
+                "Redacted {} in {} knowledge {}.",
+                redacted_items(documents.redactions),
+                documents.redacted,
+                ui::plural(documents.redacted, "document", "documents")
+            ),
+            0,
         );
     }
     if report.awaiting > 0 {
-        println!(
-            "Embedded {} passage(s); {} awaiting embedding -- run `cairn knowledge import PATH` \
-             again once an embedding backend is available.",
-            report.embedded, report.awaiting
+        say(
+            &format!(
+                "Embedded {}; {} awaiting embedding -- run `cairn knowledge import PATH` \
+                 again once an embedding backend is available.",
+                passages(report.embedded),
+                report.awaiting
+            ),
+            0,
         );
     } else if documents.handled == 0
         || documents.handled < report.created + report.updated + report.unchanged
     {
-        println!("Embedded {} passage(s).", report.embedded);
+        say(&format!("Embedded {}.", passages(report.embedded)), 0);
     }
     if !report.backend_available {
-        eprintln!(
-            "Warning: no embedding backend is available; passages are stored without \
-             embeddings."
+        ui::warning(
+            "no embedding backend is available; passages are stored without \
+             embeddings.",
         );
     }
     ExitCode::SUCCESS
@@ -212,7 +265,7 @@ pub(super) fn wiki_show(page_id: &str, db: Option<&str>, knowledge: Option<&str>
         }
         Err(_) => return cli_err(&format!("no document page with id '{page_id}'.")),
     };
-    println!("{}", page.title);
+    println!("{}", ui::heading(&page.title));
     println!("Source: {}", page.source);
     if page.as_written {
         println!("{}", as_written_line());
@@ -248,10 +301,12 @@ pub(super) fn wiki_remove(page_id: &str, db: Option<&str>, knowledge: Option<&st
     };
     match import::remove_document(&conn, &bundle, page_id) {
         Ok(removed) => {
-            println!(
-                "Removed document page '{}' and its {} passage(s).",
-                removed.page_id, removed.passages
+            let removal = format!(
+                "Removed document page '{}' and its {}.",
+                removed.page_id,
+                passages(removed.passages)
             );
+            say(&removal, 0);
             ExitCode::SUCCESS
         }
         Err(e) => cli_err(&e.0),

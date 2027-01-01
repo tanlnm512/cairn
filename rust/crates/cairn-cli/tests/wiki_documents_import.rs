@@ -26,7 +26,7 @@ fn import_walks_subfolders_in_any_extension_case() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  top.md  page wiki/documents/top, 1 passage(s), 1 embedded"),
+            .contains("created  top.md  page wiki/documents/top, 1 passage, 1 embedded"),
         "{}",
         run.stdout
     );
@@ -52,7 +52,7 @@ fn import_walks_subfolders_in_any_extension_case() {
     );
     assert!(
         run.stdout.contains(
-            "Imported 6 document(s): 4 created, 0 updated, 0 unchanged, 2 skipped, 0 failed."
+            "Imported 6 documents: 4 created, 0 updated, 0 unchanged, 2 skipped, 0 failed."
         ),
         "{}",
         run.stdout
@@ -87,7 +87,7 @@ fn import_skips_hidden_entries_and_symbolic_links_and_accepts_one_file() {
     #[cfg(unix)]
     assert!(
         run.stdout.contains(
-            "Imported 2 document(s): 1 created, 0 updated, 0 unchanged, 1 skipped, 0 failed."
+            "Imported 2 documents: 1 created, 0 updated, 0 unchanged, 1 skipped, 0 failed."
         ),
         "{}",
         run.stdout
@@ -95,7 +95,7 @@ fn import_skips_hidden_entries_and_symbolic_links_and_accepts_one_file() {
     #[cfg(not(unix))]
     assert!(
         run.stdout.contains(
-            "Imported 1 document(s): 1 created, 0 updated, 0 unchanged, 0 skipped, 0 failed."
+            "Imported 1 document: 1 created, 0 updated, 0 unchanged, 0 skipped, 0 failed."
         ),
         "{}",
         run.stdout
@@ -108,7 +108,7 @@ fn import_skips_hidden_entries_and_symbolic_links_and_accepts_one_file() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  single.md  page wiki/documents/single, 1 passage(s), 1 embedded"),
+            .contains("created  single.md  page wiki/documents/single, 1 passage, 1 embedded"),
         "{}",
         run.stdout
     );
@@ -133,7 +133,7 @@ fn import_imports_three_hundred_documents_whole() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "Imported 300 document(s): 300 created, 0 updated, 0 unchanged, 0 skipped, 0 failed."
+            "Imported 300 documents: 300 created, 0 updated, 0 unchanged, 0 skipped, 0 failed."
         ),
         "{}",
         run.stdout
@@ -189,20 +189,20 @@ fn import_reports_redactions_per_file_and_in_total() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "created  secrets.md  page wiki/documents/secrets, 1 passage(s), 1 embedded, 3 redacted"
+            "created  secrets.md  page wiki/documents/secrets, 1 passage, 1 embedded, 3 redacted"
         ),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout
-            .contains("created  clean.md  page wiki/documents/clean, 1 passage(s), 1 embedded"),
+            .contains("created  clean.md  page wiki/documents/clean, 1 passage, 1 embedded"),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout.contains(
-            "Redacted 3 private block(s) and credential-shaped string(s) in 1 document(s) -- import again with --no-redact to store a document as written."
+            "Redacted 3 private blocks and credential-shaped strings in 1 document -- import again with --no-redact to store a document as written."
         ),
         "{}",
         run.stdout
@@ -310,7 +310,7 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
         run.stderr.contains(&format!(
-            "Error: no document could be imported from {}",
+            "error: no document could be imported from {}",
             folder.display()
         )),
         "{}",
@@ -325,7 +325,7 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
         run.stderr
-            .contains(&format!("Error: {} does not exist.", missing.display())),
+            .contains(&format!("error: {} does not exist.", missing.display())),
         "{}",
         run.stderr
     );
@@ -346,7 +346,7 @@ fn import_exits_zero_with_skips_and_one_when_nothing_is_imported() {
     );
     assert_eq!(run.code, Some(1), "{}", run.report());
     assert!(
-        run.stderr.contains("Error: cannot write the store:"),
+        run.stderr.contains("error: cannot write the store:"),
         "{}",
         run.stderr
     );
@@ -363,7 +363,7 @@ fn import_usage_errors_exit_two() {
     assert!(run.ok(), "{}", run.report());
     let cases: [(&[&str], &str); 4] = [
         (&["knowledge", "import", "--frobnicate"], "error:"),
-        (&["knowledge", "import"], "Error: Missing argument 'PATH'."),
+        (&["knowledge", "import"], "error: Missing argument 'PATH'."),
         (&["knowledge", "show"], "error:"),
         (&["knowledge", "remove"], "error:"),
     ];
@@ -473,7 +473,7 @@ fn import_refuses_files_over_ten_mib_and_imports_exactly_ten() {
     );
     assert!(
         run.stdout
-            .contains("created  exact.md  page wiki/documents/exact, 2000 passage(s)"),
+            .contains("created  exact.md  page wiki/documents/exact, 2000 passages"),
         "{}",
         run.stdout
     );
@@ -554,7 +554,7 @@ fn import_refuses_a_word_document_past_the_decompression_bound() {
     );
     assert!(
         run.stdout.contains(
-            "Imported 2 document(s): 1 created, 0 updated, 0 unchanged, 1 skipped, 0 failed."
+            "Imported 2 documents: 1 created, 0 updated, 0 unchanged, 1 skipped, 0 failed."
         ),
         "{}",
         run.stdout
@@ -659,13 +659,13 @@ fn import_completes_with_an_unreachable_embedding_server() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  n1.md  page wiki/documents/n1, 2 passage(s), 0 embedded"),
+            .contains("created  n1.md  page wiki/documents/n1, 2 passages, 0 embedded"),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 3 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
+            "Embedded 0 passages; 3 awaiting embedding -- run `cairn knowledge import PATH` again once an embedding backend is available."
         ),
         "{}",
         run.stdout
@@ -707,7 +707,7 @@ fn import_honours_the_store_and_bundle_overrides() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("Removed document page 'wiki/documents/note' and its 1 passage(s)."),
+            .contains("Removed document page 'wiki/documents/note' and its 1 passage."),
         "{}",
         run.stdout
     );
@@ -814,7 +814,7 @@ fn import_splits_passages_at_headings_only() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  split.md  page wiki/documents/split, 5 passage(s), 0 embedded"),
+            .contains("created  split.md  page wiki/documents/split, 5 passages, 0 embedded"),
         "{}",
         run.stdout
     );
@@ -862,7 +862,7 @@ fn import_cuts_a_long_passage_into_consecutive_passages() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  long.md  page wiki/documents/long, 6 passage(s), 0 embedded"),
+            .contains("created  long.md  page wiki/documents/long, 6 passages, 0 embedded"),
         "{}",
         run.stdout
     );
@@ -901,14 +901,14 @@ fn import_keeps_the_first_two_thousand_passages_and_reports_the_rest() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout.contains(
-            "created  cap.md  page wiki/documents/cap, 2000 passage(s), 50 not indexed, 2000 embedded",
+            "created  cap.md  page wiki/documents/cap, 2000 passages, 50 not indexed, 2000 embedded",
         ),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout
-            .contains("created  full.md  page wiki/documents/full, 2000 passage(s), 2000 embedded"),
+            .contains("created  full.md  page wiki/documents/full, 2000 passages, 2000 embedded"),
         "{}",
         run.stdout
     );
@@ -972,12 +972,12 @@ fn import_embeds_every_passage_with_its_vector() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  words.md  page wiki/documents/words, 4 passage(s), 4 embedded"),
+            .contains("created  words.md  page wiki/documents/words, 4 passages, 4 embedded"),
         "{}",
         run.stdout
     );
     assert!(
-        run.stdout.contains("Embedded 4 passage(s)."),
+        run.stdout.contains("Embedded 4 passages."),
         "{}",
         run.stdout
     );
@@ -1023,19 +1023,19 @@ fn import_without_a_backend_stores_passages_unembedded_and_says_so() {
     assert!(run.ok(), "{}", run.report());
     assert!(
         run.stdout
-            .contains("created  a.md  page wiki/documents/a, 3 passage(s), 0 embedded"),
+            .contains("created  a.md  page wiki/documents/a, 3 passages, 0 embedded"),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout
-            .contains("created  b.md  page wiki/documents/b, 2 passage(s), 0 embedded"),
+            .contains("created  b.md  page wiki/documents/b, 2 passages, 0 embedded"),
         "{}",
         run.stdout
     );
     assert!(
         run.stdout.contains(
-            "Embedded 0 passage(s); 5 awaiting embedding -- run `cairn knowledge import PATH` \
+            "Embedded 0 passages; 5 awaiting embedding -- run `cairn knowledge import PATH` \
              again once an embedding backend is available.",
         ),
         "{}",
@@ -1043,7 +1043,7 @@ fn import_without_a_backend_stores_passages_unembedded_and_says_so() {
     );
     assert_eq!(
         run.stderr.trim(),
-        "Warning: no embedding backend is available; passages are stored without embeddings."
+        "warning: no embedding backend is available; passages are stored without embeddings."
     );
     for id in ["wiki/documents/a", "wiki/documents/b"] {
         let run = fx.wiki(&[], &["knowledge", "show", id]);
@@ -1080,7 +1080,7 @@ fn import_and_search_continue_past_unreadable_and_unconvertable_files() {
     );
     assert!(
         run.stdout
-            .contains("created  good.md  page wiki/documents/good, 1 passage(s), 1 embedded"),
+            .contains("created  good.md  page wiki/documents/good, 1 passage, 1 embedded"),
         "{}",
         run.stdout
     );

@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::metrics::{civil_from_days, epoch_to_display, format_tokens_table, render_table};
+use super::metrics::{civil_from_days, epoch_to_display, format_tokens_table};
 use super::report::{privacy, redact_paths, report_resolution};
 use super::sync::{SyncArgs, run_sync};
 use super::uninstall::{
@@ -13,37 +13,6 @@ use super::upgrade::{
     INSTALL_MANIFEST, InstallChannel, create_unique_temp_dir, daemon_is_live, detect_channel_at,
     is_up_to_date, unpin_install_manifest, upgrade_for_channel, upgrade_manual_hint_lines,
 };
-
-#[test]
-fn render_table_matches_rich_non_tty_shape() {
-    let expected = "   Build runs    \n\
-                    ┏━━━━━━━┳━━━━━━━┓\n\
-                    ┃ kind  ┃ count ┃\n\
-                    ┡━━━━━━━╇━━━━━━━┩\n\
-                    │ build │     1 │\n\
-                    └───────┴───────┘";
-    assert_eq!(
-        render_table(
-            Some("Build runs"),
-            &["kind", "count"],
-            &[vec!["build".to_string(), "1".to_string()]],
-        ),
-        expected
-    );
-    let untitled = "┏━━━━━━━┳━━━━━━━┓\n\
-                    ┃ site  ┃ count ┃\n\
-                    ┡━━━━━━━╇━━━━━━━┩\n\
-                    │ alpha │     2 │\n\
-                    └───────┴───────┘";
-    assert_eq!(
-        render_table(
-            None,
-            &["site", "count"],
-            &[vec!["alpha".into(), "2".into()]]
-        ),
-        untitled
-    );
-}
 
 #[test]
 fn civil_from_days_matches_known_dates() {
@@ -67,7 +36,8 @@ fn format_tokens_table_handles_empty_and_entries() {
             "truncated_calls": 1
         }]
     }))
-    .expect("rendered table");
+    .expect("rendered table")
+    .join("\n");
     assert!(rendered.contains("Token usage (chars/4)"));
     for col in [
         "tool",

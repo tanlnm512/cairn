@@ -379,7 +379,7 @@ fn carry_store_state(dest: &Connection, old_db: &Path) -> Vec<(&'static str, i64
                 .map(|(table, _)| *table)
                 .collect::<Vec<_>>()
                 .join(", ");
-            eprintln!("cairn: store state carry-over failed: {e}; none of {tables} were carried");
+            eprintln!("warning: store state carry-over failed: {e}; {tables} not carried");
         }
         DROPPED_INDEXES
             .iter()
@@ -440,14 +440,14 @@ fn dropped_notice(dropped: &[(&str, i64)]) -> String {
         })
         .collect();
     format!(
-        "cairn: the full build replaced the symbol ids, so these indexes were not carried: {}",
+        "warning: the full build replaced the symbol ids; indexes not carried: {}",
         groups.join(". ")
     )
 }
 
 /// Stderr line of the full build that leaves code vectors behind.
 const CODE_VECTORS_DROPPED: &str =
-    "cairn: dropped the code vectors of the old index; code search does not use them.";
+    "warning: dropped the code vectors of the old index; code search skips them.";
 
 /// The memory-embedding carry statement.
 const MEMORY_EMBEDDINGS_CARRY: &str = "INSERT INTO main.memory_embeddings \
@@ -459,7 +459,7 @@ const MEMORY_EMBEDDINGS_CARRY: &str = "INSERT INTO main.memory_embeddings \
 fn carry_memory_embeddings(dest: &Connection, old_db: &Path) -> bool {
     with_source(dest, old_db, || {
         if let Err(e) = dest.execute(MEMORY_EMBEDDINGS_CARRY, []) {
-            eprintln!("cairn: memory embedding carry-over failed: {e}");
+            eprintln!("warning: memory vector carry-over failed: {e}");
         }
         ["embeddings", "embeddings_mv"]
             .iter()
@@ -573,7 +573,7 @@ mod tests {
         assert_eq!(dropped_notice(&[]), "");
         assert_eq!(
             dropped_notice(&[("transitive_edges", 120)]),
-            "cairn: the full build replaced the symbol ids, so these indexes were not carried: \
+            "warning: the full build replaced the symbol ids; indexes not carried: \
              transitive_edges (120 rows); rebuild with `cairn index --with-closure`"
         );
         drop(dest);

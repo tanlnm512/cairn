@@ -206,7 +206,7 @@ fn abort_write_phase(
     }
     relink();
     ToolError(format!(
-        "{} (committed {} of {} document(s); rollback incomplete: {})",
+        "{} (documents committed: {} of {}; rollback incomplete: {})",
         e.0,
         progress.0,
         progress.1,
@@ -224,7 +224,7 @@ fn update_links(conn: &Connection, bundle: &Bundle, workspace: &Path) -> Compute
         .map(Option::unwrap_or_default)
         .unwrap_or_else(|reason| {
             eprintln!(
-                "Warning: the entry is saved, but its links could not be updated: {reason}. \
+                "warning: the entry is saved, but its links could not be updated: {reason}. \
              `cairn sync` repairs them."
             );
             Computed::default()
@@ -518,9 +518,10 @@ pub fn execute_manifest(
         }
     }
     if !unrelated_errors.is_empty() {
+        let count = unrelated_errors.len();
+        let concepts = if count == 1 { "concept" } else { "concepts" };
         eprintln!(
-            "warning: {} unrelated bundle concept(s) failed validation: {}",
-            unrelated_errors.len(),
+            "warning: {count} unrelated bundle {concepts} failed validation: {}",
             unrelated_errors[0]
         );
     }

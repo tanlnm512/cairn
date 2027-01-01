@@ -10,6 +10,7 @@ use crate::cmds_dashboard;
 use crate::cmds_doctor;
 use crate::cmds_lifecycle;
 use crate::cmds_serve;
+use crate::ui;
 
 #[derive(Subcommand)]
 pub enum SystemCommand {
@@ -524,7 +525,7 @@ fn read_only_state(read_only: bool, read_write: bool) -> Option<bool> {
 }
 
 fn usage_err(msg: &str) -> ExitCode {
-    eprintln!("cairn: error: {msg}");
+    ui::error(msg);
     ExitCode::from(2)
 }
 
@@ -714,10 +715,15 @@ fn dispatch_serve(outer: OuterServeFlags, command: Option<ServeGroup>) -> ExitCo
     }
 }
 
-/// click.ClickException rendering: "Error: <msg>" on stderr, exit 1.
 fn cli_err(msg: &str) -> ExitCode {
-    eprintln!("Error: {msg}");
+    ui::error(msg);
     ExitCode::FAILURE
+}
+
+fn sentence(text: &str) {
+    for line in ui::wrap(text, 0, crate::display::layout_width()) {
+        println!("{line}");
+    }
 }
 
 fn hook_workspace(arg: Option<&str>) -> std::path::PathBuf {
@@ -732,20 +738,16 @@ pub(crate) fn run_hooks_install(workspace: Option<String>) -> ExitCode {
     }
     match crate::agent_install::install_git_hooks(&repos) {
         Ok(installed) if installed.is_empty() => {
-            println!("No hooks installed; existing non-cairn hooks were left untouched");
+            sentence("No hooks installed; existing non-cairn hooks were left untouched");
             ExitCode::SUCCESS
         }
         Ok(installed) => {
-            println!(
+            sentence(&format!(
                 "Installed git hooks in {} {}: {}",
                 installed.len(),
-                if installed.len() == 1 {
-                    "repo"
-                } else {
-                    "repos"
-                },
+                ui::plural(installed.len(), "repo", "repos"),
                 installed.join(", ")
-            );
+            ));
             ExitCode::SUCCESS
         }
         Err(msg) => cli_err(&msg),
@@ -756,11 +758,12 @@ fn run_hooks_uninstall(workspace: Option<String>) -> ExitCode {
     let ws = hook_workspace(workspace.as_deref());
     let repos = crate::agent_install::discover_hook_repos(&ws);
     let removed = crate::agent_install::uninstall_git_hooks(&repos);
-    println!(
-        "Removed hooks from {} repos: {}",
+    sentence(&format!(
+        "Removed hooks from {} {}: {}",
         removed.len(),
+        ui::plural(removed.len(), "repo", "repos"),
         removed.join(", ")
-    );
+    ));
     ExitCode::SUCCESS
 }
 

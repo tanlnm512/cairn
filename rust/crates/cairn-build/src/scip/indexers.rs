@@ -219,9 +219,11 @@ fn failure(
     detail: &str,
     log: &mut dyn FnMut(&str),
 ) -> GenerationResult {
-    let prefix = format!("  scip[{}]: ", spec.language);
-    log(&format!("{prefix}{detail}; falling back to tree-sitter"));
-    log(&format!("{prefix}{}", spec.install_hint));
+    log(&format!(
+        "warning: scip {}: {detail}; using tree-sitter",
+        spec.language
+    ));
+    log(&format!("hint: {}", spec.install_hint));
     GenerationResult {
         ok: false,
         reason: Some(reason),
@@ -322,25 +324,25 @@ pub fn run_configured_command(
     ) {
         Ok(()) => GenerationResult::success(),
         Err(ToolFailure::Timeout) => configured_fail(
-            &prefix,
+            language,
             log,
             GEN_TIMEOUT,
             format!("{tool} timed out after {}s", INDEX_TIMEOUT.as_secs()),
         ),
         Err(ToolFailure::Invocation(e)) => configured_fail(
-            &prefix,
+            language,
             log,
             GEN_OS_ERROR,
             format!("{tool} invocation failed ({e})"),
         ),
         Err(ToolFailure::MissingBinary) => configured_fail(
-            &prefix,
+            language,
             log,
             GEN_MISSING_BINARY,
             format!("index missing and '{tool}' not on PATH"),
         ),
         Err(ToolFailure::NonZeroExit(code)) => configured_fail(
-            &prefix,
+            language,
             log,
             GEN_NONZERO_EXIT,
             format!("{tool} exited {code} without producing an index"),
@@ -351,12 +353,12 @@ pub fn run_configured_command(
 /// `run_configured_command` failure wrapper: log the detail and return the
 /// degraded result; a separate fn so the `log` borrow ends before use.
 fn configured_fail(
-    prefix: &str,
+    language: &str,
     log: &mut dyn FnMut(&str),
     reason: &'static str,
     detail: String,
 ) -> GenerationResult {
-    log(&format!("{prefix}{detail}"));
+    log(&format!("warning: scip {language}: {detail}"));
     GenerationResult {
         ok: false,
         reason: Some(reason),
@@ -733,10 +735,7 @@ mod tests {
             "{}",
             res.detail
         );
-        assert!(
-            logs.iter()
-                .any(|l| l.contains("falling back to tree-sitter"))
-        );
+        assert!(logs.iter().any(|l| l.contains("using tree-sitter")));
 
         // Nonzero exit: stderr tail is logged, reason is scip_gen_nonzero_exit.
         let mut logs: Vec<String> = Vec::new();

@@ -700,3 +700,16 @@ fn parse_errors_hint_does_not_claim_status_shows_full_list() {
     assert!(hint.contains("parse_errors"), "{hint}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_counted_noun_follows_its_number_in_the_text_form_only() {
+    let conn = rusqlite::Connection::open_in_memory().expect("open store");
+    conn.execute_batch(
+        "CREATE TABLE parse_errors (file_path TEXT, error_message TEXT, timestamp REAL); \
+         INSERT INTO parse_errors VALUES ('a.py', 'boom', 1.0)",
+    )
+    .expect("one parse error");
+    let check = check_parse_errors(&conn);
+    assert_eq!(check.shown_detail(), "1 parse error; newest: a.py: boom");
+    assert_eq!(check.detail, "1 parse error(s); newest: a.py: boom");
+}

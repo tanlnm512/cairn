@@ -330,7 +330,7 @@ fn sync_finds_every_file_that_differs_from_the_index() {
             let args = ["sync", "--repo", name, "--db", &project.fx.db];
             let unknown = project.cairn(&[], &[&args[..], form].concat());
             assert_eq!(unknown.code, Some(1), "{form:?}: {}", unknown.report());
-            let refusal = format!("Error: repository '{name}' was not discovered under ");
+            let refusal = format!("error: repository '{name}' was not discovered under ");
             assert!(unknown.stderr.starts_with(&refusal), "{}", unknown.report());
             assert!(
                 unknown
@@ -368,7 +368,7 @@ fn sync_finds_every_file_that_differs_from_the_index() {
     let outside = single.cairn(&[], &[&args[..], &["out.py"]].concat());
     assert_eq!(outside.code, Some(1), "{}", outside.report());
     assert!(
-        outside.stdout.contains("is not under repository path"),
+        outside.stderr.contains("is not under repository path"),
         "{}",
         outside.report()
     );
@@ -441,8 +441,8 @@ fn sync_diff_ref_takes_only_the_files_git_names() {
     let project = ranged("sync-range-one-has-it");
     let run = project.sync(&["--diff-ref", "alpha-only..HEAD"]);
     assert!(
-        run.stdout
-            .contains("skipping repo beta: --diff-ref endpoint 'alpha-only'"),
+        run.stderr
+            .contains("skipping repo beta: --diff-ref 'alpha-only'"),
         "{}",
         run.report()
     );
@@ -606,7 +606,7 @@ fn sync_does_the_follow_up_work_of_both_commands() {
     std::fs::write(&archive, "in the way").expect("block the archive");
     let run = project.sync(&[]);
     assert!(
-        run.stdout.contains("Memory decay failed (non-critical)"),
+        run.stderr.contains("warning: Memory decay failed: "),
         "{}",
         run.report()
     );
@@ -713,7 +713,7 @@ fn sync_prints_its_lines_in_order() {
             "Syncing 2 files",
             "Synced: 1 reindexed, 1 deleted",
             "Flow skill cairn-flow-enter-alpha: rendered",
-            "Memory decay: archived 1 stale raw memories, 0 stale tribal memories",
+            "Memory decay: archived 1 stale raw memory, 0 stale tribal memories",
         ],
     );
     assert!(!text.contains("Updated:"), "{text}");
@@ -757,7 +757,7 @@ fn sync_prints_its_lines_in_order() {
     );
 
     let older = older_index("sync-lines-older");
-    let note = "This index has no routes or inferred links.";
+    let note = "hint: this index has no routes or inferred links";
     for outcome in ["Synced: ", NO_CHANGES] {
         let (code, text) = older.transcript(&[]);
         assert_eq!(code, Some(0), "{text}");
@@ -773,7 +773,7 @@ fn sync_prints_its_lines_in_order() {
         &text,
         &[
             "Synced: 1 reindexed, 0 deleted",
-            "Some inferred links are missing",
+            "warning: inferred links are missing",
         ],
     );
 }
@@ -793,7 +793,7 @@ fn sync_lists_at_most_five_of_the_files_it_cannot_read() {
     }
     let (code, text) = project.transcript(&[]);
     assert_eq!(code, Some(1), "{text}");
-    assert_in_order(&text, &["Synced with 6 error(s): 0 reindexed, 0 deleted"]);
+    assert_in_order(&text, &["Synced with 6 errors: 0 reindexed, 0 deleted"]);
     assert_eq!(text.matches("Permission denied").count(), 5, "{text}");
     assert_in_order(&text, &["... and 1 more"]);
 }
@@ -822,7 +822,7 @@ fn sync_exit_codes_and_run_record() {
     assert_eq!(project.runs("incremental"), 0);
     let metrics = project.ok(&["metrics", "--builds", "--db", &project.fx.db]);
     assert_eq!(
-        metrics.stdout.matches("│ sync ").count(),
+        metrics.stdout.matches("\n  sync ").count(),
         3,
         "{}",
         metrics.stdout

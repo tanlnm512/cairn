@@ -16,12 +16,14 @@ use cairn_store::swap::{BuildLock, open_locked};
 use rusqlite::Connection;
 use serde_json::Value;
 
+use crate::agent_hooks::hook_child;
 use crate::agent_install::refresh_flow_skills;
 use crate::cli_paths::db_arg;
 use crate::cmds_core::command_error;
 use crate::display;
 use crate::link_update::{self, Event};
 use crate::store_paths;
+use crate::ui::{self, Mark};
 
 #[derive(clap::Args)]
 pub struct SyncArgs {
@@ -91,7 +93,7 @@ fn sync_file(target: &Target, file: &str, repo: Option<&str>) -> ExitCode {
     // The same resolution as the workspace, which the path is compared with.
     let abs = store_paths::resolve_path(Path::new(file));
     if let Err(message) = scanner::discover_repo_records(workspace) {
-        display::error(&message);
+        file_failure(&message);
         return ExitCode::FAILURE;
     }
     // Outside the workspace: no output, exit 0.
@@ -104,7 +106,7 @@ fn sync_file(target: &Target, file: &str, repo: Option<&str>) -> ExitCode {
     let indexed_root = match scanner::resolve_repo_path(workspace, &repo) {
         Ok(path) => path,
         Err(message) => {
-            display::error(&message);
+            file_failure(&message);
             return ExitCode::FAILURE;
         }
     };
@@ -117,8 +119,9 @@ fn sync_file(target: &Target, file: &str, repo: Option<&str>) -> ExitCode {
             .map(|p| p.to_string_lossy().into_owned())
     };
     let Some(rel_path) = below(&repo_path) else {
-        display::error(&format!(
-            "File {file} is not under repository path {}",
+        let subject = if hook_child() { "File " } else { "" };
+        file_failure(&format!(
+            "{subject}{file} is not under repository path {}",
             repo_path.display()
         ));
         return ExitCode::FAILURE;
@@ -132,26 +135,36 @@ fn sync_file(target: &Target, file: &str, repo: Option<&str>) -> ExitCode {
     drop(lock);
     if !result.fatal.is_empty() {
         for err in &result.fatal {
-            display::error(err);
+            file_failure(err);
         }
         return ExitCode::FAILURE;
     }
+    let shown = ui::whole(&rel_path);
+    let repo = ui::whole(&repo);
     if !result.skipped_excluded.is_empty() {
-        display::warning(&format!("Skipped (excluded) {rel_path} in repo {repo}"));
+        report(
+            Mark::Warn,
+            &format!("Skipped (excluded) {shown} in repo {repo}"),
+        );
     } else if result.reindexed == 0 && result.deleted > 0 {
-        display::success(&format!("Removed {rel_path} from repo {repo}"));
+        report(Mark::Ok, &format!("Removed {shown} from repo {repo}"));
     } else if result.reindexed + result.deleted == 0 {
-        display::warning(&format!(
-            "no reindexable change for {rel_path} in repo {repo}"
-        ));
+        report(
+            Mark::Warn,
+            &format!("no reindexable change for {shown} in repo {repo}"),
+        );
     } else {
-        display::success(&format!("Reindexed {rel_path} in repo {repo}"));
+        report(Mark::Ok, &format!("Reindexed {shown} in repo {repo}"));
     }
     if let Some(note) = result.links.missing_links_note() {
-        eprintln!("{note}");
+        if hook_child() {
+            eprintln!("{note}");
+        } else {
+            ui::missing_links_warning(note);
+        }
     }
     for err in &result.errors {
-        display::error(err);
+        file_failure(err);
     }
     target.record_run(&result);
     // Flow steps name files as the index does, which can be from above `repo_path`.
@@ -159,6 +172,15 @@ fn sync_file(target: &Target, file: &str, repo: Option<&str>) -> ExitCode {
     target.refresh_flow_skills(Some(std::slice::from_ref(&indexed_path)));
     target.update_links();
     exit_code(&result)
+}
+
+/// The post_edit hook relays a failure as a marked line of standard output.
+fn file_failure(message: &str) {
+    if hook_child() {
+        println!("✗ {message}");
+    } else {
+        ui::error(message);
+    }
 }
 
 /// A finished reindex whose store is still locked.
@@ -199,7 +221,7 @@ fn sync_repos(
         drop(conn);
         drop(lock);
         for err in &result.fatal {
-            display::error(err);
+            ui::error(err);
         }
         return ExitCode::FAILURE;
     }
@@ -214,11 +236,11 @@ fn sync_repos(
     drop(conn);
     drop(lock);
     print_outcome(found, &result);
-    if let Some(note) = note {
-        eprintln!("{note}");
+    if note.is_some() {
+        ui::older_index_hint();
     }
     if let Some(note) = result.links.missing_links_note() {
-        eprintln!("{note}");
+        ui::missing_links_warning(note);
     }
     target.record_run(&result);
     target.refresh_flow_skills(None);
@@ -374,14 +396,17 @@ fn repos_in_range(
     let (resolved, unresolved) = repos_resolving(workspace, repos, &diff_ref_endpoints(diff_ref))?;
     for missed in &unresolved {
         let note = format!(
-            "--diff-ref endpoint '{}' does not resolve in {}",
+            "--diff-ref '{}' does not resolve in {}",
             missed.endpoint,
-            missed.repo_path.display()
+            ui::whole(missed.repo_path.display())
         );
         if resolved.is_empty() {
-            display::error(&note);
+            ui::error(&note);
         } else {
-            display::warning(&format!("skipping repo {}: {note}", missed.repo));
+            ui::warning(&format!(
+                "skipping repo {}: {note}",
+                ui::whole(&missed.repo)
+            ));
         }
     }
     if resolved.is_empty() {
@@ -449,26 +474,39 @@ fn repos_resolving<'a>(
     Ok((resolved, unresolved))
 }
 
+fn report(mark: Mark, text: &str) {
+    for line in ui::status(mark, text, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
 fn print_outcome(found: bool, result: &ReindexResult) {
     if !found {
-        display::success("No changes detected. Graph is up to date.");
+        report(Mark::Ok, "No changes detected. Graph is up to date.");
     } else if result.errors.is_empty() {
-        display::success(&format!(
-            "Synced: {} reindexed, {} deleted",
-            result.reindexed, result.deleted
-        ));
+        report(
+            Mark::Ok,
+            &format!(
+                "Synced: {} reindexed, {} deleted",
+                result.reindexed, result.deleted
+            ),
+        );
     } else {
-        display::warning(&format!(
-            "Synced with {} error(s): {} reindexed, {} deleted",
-            result.errors.len(),
-            result.reindexed,
-            result.deleted
-        ));
+        let errors = result.errors.len();
+        report(
+            Mark::Warn,
+            &format!(
+                "Synced with {errors} {}: {} reindexed, {} deleted",
+                ui::plural(errors, "error", "errors"),
+                result.reindexed,
+                result.deleted
+            ),
+        );
         for error in result.errors.iter().take(5) {
-            display::dim(&format!("  {error}"));
+            println!("  {error}");
         }
-        if result.errors.len() > 5 {
-            display::dim(&format!("  ... and {} more", result.errors.len() - 5));
+        if errors > 5 {
+            println!("  ... and {} more", errors - 5);
         }
     }
 }
@@ -513,21 +551,25 @@ impl Target {
 
     fn decay_memories(&self) {
         let bundle = Bundle::new(&self.knowledge);
+        let failed = |e: &str| ui::warning(&format!("Memory decay failed: {e}"));
         match cairn_store::schema::open_existing(Path::new(&self.db)) {
             Ok(reap_conn) => match tools_km::decay(&bundle, 7, 90, Some(&reap_conn)) {
                 Ok((expired_raw, archived_tribal)) => {
                     if expired_raw > 0 || archived_tribal > 0 {
-                        display::success(&format!(
-                            "Memory decay: archived {expired_raw} stale raw memories, \
-                             {archived_tribal} stale tribal memories"
-                        ));
+                        report(
+                            Mark::Ok,
+                            &format!(
+                                "Memory decay: archived {expired_raw} stale raw {}, \
+                                 {archived_tribal} stale tribal {}",
+                                ui::plural(expired_raw, "memory", "memories"),
+                                ui::plural(archived_tribal, "memory", "memories")
+                            ),
+                        );
                     }
                 }
-                Err(e) => {
-                    display::warning(&format!("Memory decay failed (non-critical): {}", e.0));
-                }
+                Err(e) => failed(&e.0),
             },
-            Err(e) => display::warning(&format!("Memory decay failed (non-critical): {e}")),
+            Err(e) => failed(&e.to_string()),
         }
     }
 
@@ -542,12 +584,13 @@ impl Target {
 }
 
 fn sync_progress_draw(completed: usize, total: usize, elapsed_s: f64) {
+    let files = ui::plural(total, "file", "files");
     plain_progress_draw(
-        &format!("Syncing {total} files"),
+        &format!("Syncing {total} {files}"),
         completed,
         total,
         elapsed_s,
-        "files",
+        files,
     );
 }
 

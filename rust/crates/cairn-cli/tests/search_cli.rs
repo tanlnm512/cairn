@@ -94,24 +94,12 @@ impl Drop for Ws {
     }
 }
 
-/// The `   id ID · …` value of every hit block, in rank order.
-fn ids(stdout: &str) -> Vec<String> {
-    stdout
-        .lines()
-        .filter_map(|line| line.strip_prefix("   id "))
-        .filter_map(|rest| rest.split(" · ").next())
-        .map(str::to_string)
-        .collect()
-}
-
-/// The `RANK. [LAYER] …` first line of every hit block, in rank order.
+/// The line of every hit, in rank order.
 fn hit_lines(stdout: &str) -> Vec<&str> {
     stdout
         .lines()
-        .filter(|line| {
-            line.split_once(". [")
-                .is_some_and(|(rank, _)| rank.chars().all(|c| c.is_ascii_digit()))
-        })
+        .skip(1)
+        .filter(|line| !line.starts_with(' ') && !line.starts_with("Cached: "))
         .collect()
 }
 
@@ -191,20 +179,14 @@ fn plain_search_spans_every_layer_in_hybrid_mode() {
     let hits = hit_lines(&run.stdout);
     assert_eq!(
         run.stdout.lines().next(),
-        Some(
-            format!(
-                "=== search: \"ledger\" (scope all, mode hybrid, {} hit(s)) ===",
-                hits.len()
-            )
-            .as_str()
-        ),
+        Some(format!("{} hits for \"ledger\"", hits.len()).as_str()),
         "{}",
         run.stdout
     );
     assert!(!run.stdout.contains("wiki/pages/"), "{}", run.stdout);
-    for layer in ["[code]", "[docs]", "[memory]"] {
+    for layer in ["code ", "docs ", "memory "] {
         assert!(
-            hits.iter().any(|line| line.contains(layer)),
+            hits.iter().any(|line| line.starts_with(layer)),
             "{layer}: {}",
             run.stdout
         );
@@ -227,11 +209,11 @@ fn limit_defaults_to_twenty_and_holds_at_one_and_one_thousand() {
         }
         let run = ws.search(&args);
         assert_eq!(run.code, Some(0), "{limit:?}: {}", run.report());
-        assert_eq!(ids(&run.stdout).len(), expected, "{limit:?}");
+        assert_eq!(hit_lines(&run.stdout).len(), expected, "{limit:?}");
+        let noun = if expected == 1 { "hit" } else { "hits" };
         assert!(
-            run.stdout.starts_with(&format!(
-                "=== search: \"widget\" (scope code, mode keyword, {expected} hit(s)) ==="
-            )),
+            run.stdout
+                .starts_with(&format!("{expected} {noun} for \"widget\"\n")),
             "{limit:?}: {}",
             run.stdout.lines().next().unwrap_or_default()
         );
@@ -523,16 +505,16 @@ def caller_7():
     ledger_core(None)
 ";
 
-/// The `callers:` and `callees:` lines of the hit block whose first line names `name`.
+/// The `callers:` and `callees:` lines under the hit line that names `name`.
 fn neighbor_lines<'a>(stdout: &'a str, name: &str) -> Vec<&'a str> {
     let mut lines = Vec::new();
     let mut inside = false;
     for line in stdout.lines() {
-        if hit_lines(line).len() == 1 {
+        if !line.starts_with(' ') {
             inside = line.contains(&format!("function {name} "));
             continue;
         }
-        if inside && (line.starts_with("   callers: ") || line.starts_with("   callees: ")) {
+        if inside && (line.starts_with("      callers: ") || line.starts_with("      callees: ")) {
             lines.push(line);
         }
     }
@@ -552,10 +534,12 @@ fn include_callers_attaches_up_to_five_callers_and_callees() {
     assert_eq!(run.code, Some(0), "{}", run.report());
     let core = neighbor_lines(&run.stdout, "ledger_core");
     assert_eq!(core.len(), 2, "{}", run.stdout);
-    let callers = core[0].strip_prefix("   callers: ").expect("callers line");
+    let callers = core[0]
+        .strip_prefix("      callers: ")
+        .expect("callers line");
     assert_eq!(callers.split(", ").count(), 5, "{}", run.stdout);
     assert_eq!(
-        core[1], "   callees: function helper_one (mod.py), function helper_two (mod.py)",
+        core[1], "      callees: function helper_one (mod.py), function helper_two (mod.py)",
         "{}",
         run.stdout
     );
@@ -593,7 +577,7 @@ fn include_callers_attaches_up_to_five_callers_and_callees() {
 
     let without = ws.search(&base);
     assert!(
-        !without.stdout.contains("   callers: ") && !without.stdout.contains("   callees: "),
+        !without.stdout.contains("callers: ") && !without.stdout.contains("callees: "),
         "{}",
         without.stdout
     );
@@ -681,11 +665,11 @@ fn include_callers_and_kind_outside_scope_code_exit_two() {
     for (args, message) in [
         (
             vec!["ledger", "--include-callers"],
-            "Error: --include-callers applies to --scope code only\n",
+            "error: --include-callers applies to --scope code only\n",
         ),
         (
             vec!["ledger", "--kind", "function", "--scope", "docs"],
-            "Error: --kind applies to --scope code only\n",
+            "error: --kind applies to --scope code only\n",
         ),
     ] {
         let run = ws.search(&args);

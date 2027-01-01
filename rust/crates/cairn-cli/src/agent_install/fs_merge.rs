@@ -372,7 +372,7 @@ fn backup_to_bak(path: &Path, reason: &str, res: &mut InstallResult, dry_run: bo
         res.failed
             .push(format!("{}: could not back it up", path.display()));
         res.notes.push(format!(
-            "install failed: refusing to overwrite {reason} config {}: could not back it up; \
+            "FAILED: refusing to overwrite {reason} config {}: could not back it up; \
              fix or remove the file and re-run. Other clients continued.",
             path.display()
         ));
@@ -447,9 +447,8 @@ pub(super) fn merge_json_file(
 pub(super) fn note_mcp_merge(res: &mut InstallResult, path: &Path, detail: &str) {
     let shown = path.to_string_lossy();
     if res.failed_for(path) {
-        res.notes.push(format!(
-            "MCP server NOT written to {shown}: the write failed."
-        ));
+        res.notes
+            .push(format!("FAILED: MCP server not written to {shown}."));
     } else if res.skipped.iter().any(|p| p == &shown) {
         res.notes.push(format!(
             "MCP server already registered in {shown}; no change."

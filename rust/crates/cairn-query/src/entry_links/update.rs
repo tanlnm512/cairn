@@ -76,7 +76,7 @@ impl Computed {
                 "its links are"
             };
             eprintln!(
-                "Warning: could not read {}, {links} left out: {why}",
+                "warning: could not read {}, {links} left out: {why}",
                 plain(id)
             );
         }
@@ -578,7 +578,7 @@ fn prune_review(bundle: &Bundle, links: &[EntryLink]) {
         review.save(bundle)
     });
     if let Err(e) = pruned {
-        eprintln!("Warning: {e}");
+        eprintln!("warning: {e}");
     }
 }
 

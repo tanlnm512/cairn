@@ -420,10 +420,10 @@ channel runs the same binary. The essentials:
 
 ### `cairn search`
 
-`cairn search "QUERY"` ranks code, documents and memories in one list; every
-hit names its layer (`code`, `docs`, `memory`) and an id with a layer prefix
-(`sym:`, `doc:`, `know:`, `mem:`). No hit exits 1, a bad option
-exits 2.
+`cairn search "QUERY"` ranks code, documents and memories in one list, one line
+per hit with its layer (`code`, `docs`, `memory`). Document and memory hits show
+the id that opens them; `--json` gives every hit an id with a layer prefix
+(`sym:`, `doc:`, `know:`, `mem:`). No hit exits 1, a bad option exits 2.
 
 Code is matched word by word in symbol names, qualified names, file paths and
 doc comments; a name is also split at `_` and where its case changes, so

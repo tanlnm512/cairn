@@ -14,6 +14,7 @@ use crate::json_compat;
 use crate::store_paths::db_dir;
 use crate::store_paths::{conn_store_workspace, resolve_store};
 use crate::targz::io_at;
+use crate::ui;
 use cairn_query::ingest::{self, DanglingPointer};
 use cairn_query::textfmt::{os_error_text, title_bool};
 use cairn_query::tools_km::{self, Bundle, Concept, DOCUMENT_PAGES_PREFIX};
@@ -81,8 +82,28 @@ pub(super) fn knowledge_add(
     } else {
         ""
     };
-    println!("Stored: {cid}{note}");
+    say(&format!("Stored: {cid}{note}"), 0);
     ExitCode::SUCCESS
+}
+
+pub(super) fn say(text: &str, hang: usize) {
+    for line in ui::wrap(text, hang, display::layout_width()) {
+        println!("{line}");
+    }
+}
+
+pub(super) fn title_or_id<'a>(title: Option<&'a str>, id: &'a str) -> &'a str {
+    title.filter(|title| !title.is_empty()).unwrap_or(id)
+}
+
+/// The title and id fields of a row; an entry without a title shows its id once.
+pub(super) fn title_and_id(title: Option<&str>, id: &str) -> String {
+    let title = title_or_id(title, id);
+    if title == id {
+        id.to_string()
+    } else {
+        format!("{title}  {id}")
+    }
 }
 
 const PAGE_TYPE: &str = "page";
@@ -148,12 +169,12 @@ pub(super) fn knowledge_list(
         return ExitCode::SUCCESS;
     }
     if docs.is_empty() && pages.is_empty() {
-        println!("No knowledge documents found.");
+        say("No knowledge documents found.", 0);
         return ExitCode::SUCCESS;
     }
     let line = |mark: &str, c: &Concept| {
-        let title = c.title.as_deref().unwrap_or("None");
-        println!("  [{mark}] {title}  ({})", id_of(c));
+        let id = id_of(c);
+        println!("{mark}  {}", title_and_id(c.title.as_deref(), &id));
     };
     for c in &docs {
         line(c.ext_str("doc_status").unwrap_or("?"), c);
@@ -175,12 +196,18 @@ pub(super) fn knowledge_show(doc_id: &str, db: Option<&str>, knowledge: Option<&
     };
     let concept_id = tools_km::normalize_doc_id(&bundle, &concept.concept_id);
     let doc_type = Some(folder_type(&concept_id)).filter(|t| !t.is_empty());
-    println!("{}", concept.title.as_deref().unwrap_or("None"));
-    println!(
-        "{concept_id} · {} · {}",
+    let title = title_or_id(concept.title.as_deref(), &concept_id);
+    println!("{}", ui::heading(title));
+    let kind = format!(
+        "{} · {}",
         doc_type.unwrap_or("?"),
         concept.ext_str("doc_status").unwrap_or("?")
     );
+    if title == concept_id {
+        println!("{kind}");
+    } else {
+        println!("{concept_id} · {kind}");
+    }
     if !concept.tags.is_empty() {
         println!("Tags: {}", concept.tags.join(", "));
     }
@@ -195,7 +222,7 @@ pub(super) fn knowledge_show(doc_id: &str, db: Option<&str>, knowledge: Option<&
 pub(super) fn knowledge_impact(query: &str, db: Option<&str>, limit: i64) -> ExitCode {
     let bundle = knowledge_bundle(None, db);
     if !bundle.root.exists() {
-        println!("No knowledge documents matching '{query}'.");
+        say(&format!("No knowledge documents matching '{query}'."), 0);
         return ExitCode::SUCCESS;
     }
     let conn = match open_db_reader(db) {
@@ -207,15 +234,18 @@ pub(super) fn knowledge_impact(query: &str, db: Option<&str>, limit: i64) -> Exi
         Err(e) => return cli_err(&e.0),
     };
     if results.is_empty() {
-        println!("No knowledge documents matching '{query}'.");
+        say(&format!("No knowledge documents matching '{query}'."), 0);
         return ExitCode::SUCCESS;
     }
-    println!("=== Knowledge impact: '{query}' ===");
+    println!("{}", ui::heading(&format!("Knowledge impact: '{query}'")));
     for r in &results {
-        println!("\n[{}] {}", r.provenance, r.title);
-        println!("  doc: {}", r.concept_id);
+        println!(
+            "  {}  {}",
+            r.provenance,
+            title_and_id(Some(&r.title), &r.concept_id)
+        );
         if !r.affects_repos.is_empty() {
-            println!("  affects_repos: {}", r.affects_repos.join(", "));
+            println!("    affects_repos: {}", r.affects_repos.join(", "));
         }
         for (repo, deps) in &r.graph_deps {
             let Yaml::Hash(hash) = deps else {
@@ -223,7 +253,7 @@ pub(super) fn knowledge_impact(query: &str, db: Option<&str>, limit: i64) -> Exi
             };
             if let Some(err) = hash.get(&Yaml::String("error".into())) {
                 println!(
-                    "  {repo} → graph lookup failed: {}",
+                    "    {repo} → graph lookup failed: {}",
                     yaml_scalar_text(err).unwrap_or_default()
                 );
                 continue;
@@ -242,9 +272,9 @@ pub(super) fn knowledge_impact(query: &str, db: Option<&str>, limit: i64) -> Exi
                 _ => Vec::new(),
             };
             if !dep_repos.is_empty() {
-                println!("  {repo} → depends on: {}", dep_repos.join(", "));
+                println!("    {repo} → depends on: {}", dep_repos.join(", "));
             } else {
-                println!("  {repo} → no cross-repo dependencies in the graph.");
+                println!("    {repo} → no cross-repo dependencies in the graph.");
             }
         }
     }
@@ -257,7 +287,7 @@ pub(super) fn knowledge_islands(as_json: bool, db: Option<&str>) -> ExitCode {
         if as_json {
             println!("[]");
         } else {
-            println!("No knowledge store; nothing to inspect.");
+            say("No knowledge store; nothing to inspect.", 0);
         }
         return ExitCode::SUCCESS;
     }
@@ -281,10 +311,14 @@ pub(super) fn knowledge_islands(as_json: bool, db: Option<&str>) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if islands.is_empty() {
-        println!("No islands: every knowledge doc is connected.");
+        say("No islands: every knowledge doc is connected.", 0);
         return ExitCode::SUCCESS;
     }
-    println!("{} island(s) worth linking:", islands.len());
+    let noun = ui::plural(islands.len(), "island", "islands");
+    println!(
+        "{}",
+        ui::heading(&format!("{} {noun} worth linking", islands.len()))
+    );
     for members in &islands {
         println!(
             "  {}  [not linked; see `cairn knowledge suggest`]",
@@ -339,13 +373,15 @@ pub(super) fn knowledge_chain(doc_id: &str, as_json: bool, db: Option<&str>) -> 
         println!("{}", json_compat::dumps(&Value::Array(rows)));
         return ExitCode::SUCCESS;
     }
-    println!(
-        "Supersede chain for '{doc_id}' ({} doc(s), oldest -> newest):",
+    let noun = ui::plural(chain.len(), "doc", "docs");
+    let head = format!(
+        "Supersede chain for '{doc_id}' ({} {noun}, oldest -> newest)",
         chain.len()
     );
+    println!("{}", ui::heading(&head));
     for (pos, member) in chain.iter().enumerate() {
         let suffix = match &member.title {
-            Some(title) if !title.is_empty() => format!(" ({title})"),
+            Some(title) if !title.is_empty() => format!("  {title}"),
             _ => String::new(),
         };
         println!("  {}. {}{suffix}", pos + 1, member.concept_id);
@@ -375,7 +411,7 @@ pub(super) fn knowledge_remove(
     };
     match tools_km::delete_document(&bundle, doc_id, Some(&conn), true) {
         Ok(true) => {
-            println!("Deleted knowledge document: {doc_id}");
+            say(&format!("Deleted knowledge document: {doc_id}"), 0);
             ExitCode::SUCCESS
         }
         Ok(false) => cli_err(&format!("Not found: '{doc_id}'.")),
@@ -388,7 +424,7 @@ pub(super) fn knowledge_status(doc_id: &str, new_status: &str) -> ExitCode {
     let bundle = resolve_bundle(&paths.knowledge);
     match tools_km::update_status(&bundle, doc_id, new_status) {
         Ok(true) => {
-            println!("Updated '{doc_id}' status -> {new_status}");
+            say(&format!("Updated '{doc_id}' status -> {new_status}"), 0);
             ExitCode::SUCCESS
         }
         Ok(false) => cli_err(&format!(
@@ -401,7 +437,7 @@ pub(super) fn knowledge_status(doc_id: &str, new_status: &str) -> ExitCode {
 pub(super) fn knowledge_export(out_path: &str) -> ExitCode {
     let kn_dir = resolve_store(None).knowledge;
     if !kn_dir.exists() {
-        println!("Knowledge bundle directory does not exist.");
+        say("Knowledge bundle directory does not exist.", 0);
         return ExitCode::SUCCESS;
     }
     let dst = PathBuf::from(out_path);
@@ -523,13 +559,18 @@ pub(super) fn validate_cmd(knowledge: Option<&str>) -> ExitCode {
     let knowledge_path = knowledge_path_arg(knowledge, None);
     let errors = tools_km::check_bundle(&knowledge_path);
     if errors.is_empty() {
-        println!(
+        let conformant = format!(
             "OKF bundle at {} is conformant (0 errors).",
             knowledge_path.display()
         );
+        say(&conformant, 0);
         return ExitCode::SUCCESS;
     }
-    println!("{} conformance errors:", errors.len());
+    let noun = ui::plural(errors.len(), "error", "errors");
+    println!(
+        "{}",
+        ui::heading(&format!("{} conformance {noun}", errors.len()))
+    );
     for e in &errors {
         println!("  {e}");
     }
@@ -556,16 +597,8 @@ pub(super) fn validate_paths_cmd(
     };
     let stale = tools_km::validate_paths_stale(&conn, &bundle);
     if stale.is_empty() {
-        println!("All concepts have valid references (0 stale).");
+        say("All concepts have valid references (0 stale).", 0);
         return ExitCode::SUCCESS;
-    }
-
-    for entry in &stale {
-        println!(
-            "  [STALE] {}  (verified: {})",
-            entry.concept_id,
-            round3_text(entry.verified)
-        );
     }
 
     let action = if mark { "marked" } else { "found" };
@@ -574,7 +607,15 @@ pub(super) fn validate_paths_cmd(
     } else {
         stale.len()
     };
-    println!("\n{action} {count} stale concept(s).");
+    let noun = ui::plural(count, "concept", "concepts");
+    println!("{}", ui::heading(&format!("{action} {count} stale {noun}")));
+    for entry in &stale {
+        println!(
+            "  [STALE] {}  (verified: {})",
+            entry.concept_id,
+            round3_text(entry.verified)
+        );
+    }
     // Exit non-zero so CI/scripts can detect stale concepts.
     ExitCode::FAILURE
 }
@@ -585,7 +626,7 @@ fn mark_stale(bundle: &Bundle, stale: &[tools_km::StaleConcept]) -> usize {
     let _lock = match bundle.lock() {
         Ok(lock) => lock,
         Err(e) => {
-            println!("    (mark failed: {})", e.0);
+            ui::error(&format!("not marked: {}", e.0));
             return 0;
         }
     };
@@ -605,10 +646,23 @@ fn mark_stale(bundle: &Bundle, stale: &[tools_km::StaleConcept]) -> usize {
             });
         match written {
             Ok(()) => marked += 1,
-            Err(e) => println!("    (mark failed: {})", e.0),
+            Err(e) => ui::error(&format!("not marked: {}", e.0)),
         }
     }
     marked
+}
+
+const MISSING_SECTIONS: &str = "Missing required section(s): ";
+
+/// A critic finding with its counted noun in the number of its count.
+fn counted_finding(finding: &str) -> String {
+    if let Some(headings) = finding.strip_prefix(MISSING_SECTIONS) {
+        let noun = ui::plural(headings.split(", ").count(), "section", "sections");
+        return format!("Missing required {noun}: {headings}");
+    }
+    let one_ref = finding.contains("(1 backtick ref(s)");
+    let noun = if one_ref { "ref" } else { "refs" };
+    finding.replacen("ref(s)", noun, 1)
 }
 
 pub(super) fn verify_cmd(doc_path: &str, db: Option<&str>, knowledge: Option<&str>) -> ExitCode {
@@ -619,15 +673,16 @@ pub(super) fn verify_cmd(doc_path: &str, db: Option<&str>, knowledge: Option<&st
     };
     let concept = match bundle.concept_file(doc_path) {
         Err(e) => {
-            eprintln!("Could not read concept '{doc_path}': {}", e.0);
+            ui::error(&format!("cannot read '{}': {}", ui::whole(doc_path), e.0));
             return ExitCode::from(2);
         }
         Ok(path) => match std::fs::read_to_string(&path) {
             Err(e) => {
-                eprintln!(
-                    "Could not read concept '{doc_path}': {}",
+                ui::error(&format!(
+                    "cannot read '{}': {}",
+                    ui::whole(doc_path),
                     os_error_text(&e, path.to_string_lossy().as_ref())
-                );
+                ));
                 return ExitCode::from(2);
             }
             Ok(text) => {
@@ -640,15 +695,16 @@ pub(super) fn verify_cmd(doc_path: &str, db: Option<&str>, knowledge: Option<&st
         Err(e) => return cli_err(&e.0),
     };
     let status = if result.passed { "OK" } else { "FAIL" };
-    println!(
+    let verdict = format!(
         "[{status}] {doc_path} (quality={:.2})",
         result.quality_score
     );
+    say(&verdict, 2);
     for e in &result.errors {
-        println!("  ERROR: {e}");
+        println!("  error: {}", counted_finding(e));
     }
     for w in &result.warnings {
-        println!("  warn: {w}");
+        println!("  warn: {}", counted_finding(w));
     }
     // Non-zero exit on blocking errors so scripts/CI can detect a failed verify.
     if !result.passed {
@@ -662,18 +718,18 @@ pub(super) fn echo_dangling_warnings(items: &[DanglingPointer], targets: (&str, 
     let (one, many) = targets;
     for item in items {
         match &item.candidates {
-            Some(candidates) => println!(
-                "  warning: {} declares relates_to '{}' matching multiple {many} ({}); \
+            Some(candidates) => ui::warning(&format!(
+                "{} declares relates_to '{}' matching multiple {many} ({}); \
                  ambiguous pointer, kept in frontmatter, not indexed.",
                 item.doc_id,
                 item.concept_id,
                 candidates.join(", ")
-            ),
-            None => println!(
-                "  warning: {} declares relates_to '{}' matching no {one} or resource path; \
+            )),
+            None => ui::warning(&format!(
+                "{} declares relates_to '{}' matching no {one} or resource path; \
                  kept in frontmatter, not indexed.",
                 item.doc_id, item.concept_id
-            ),
+            )),
         }
     }
 }
@@ -681,17 +737,15 @@ pub(super) fn echo_dangling_warnings(items: &[DanglingPointer], targets: (&str, 
 /// The plain-text progress bar's 0.5s draw throttle.
 struct ThrottledBar {
     description: &'static str,
-    unit: &'static str,
     t0: Instant,
     last_draw: Instant,
 }
 
 impl ThrottledBar {
-    fn new(description: &'static str, unit: &'static str) -> Self {
+    fn new(description: &'static str) -> Self {
         let now = Instant::now();
         Self {
             description,
-            unit,
             t0: now,
             last_draw: now,
         }
@@ -703,7 +757,7 @@ impl ThrottledBar {
             completed,
             total,
             self.t0.elapsed().as_secs_f64(),
-            self.unit,
+            ui::plural(total, "doc", "docs"),
         );
     }
 
@@ -738,10 +792,10 @@ pub(super) fn knowledge_embed(db: Option<&str>, batch_size: i64) -> ExitCode {
         Ok(model) => model,
         Err(e) => return cli_err(&e),
     };
-    display::info(&format!("Embedding knowledge docs with {model}"));
+    say(&format!("Embedding knowledge docs with {model}"), 0);
 
     let timer = Instant::now();
-    let mut bar = ThrottledBar::new("Embedding docs", "docs");
+    let mut bar = ThrottledBar::new("Embedding docs");
     bar.draw(0, 0);
     let mut state = (0usize, 0usize);
     let summary = match cairn_build::embeddings::embed_knowledge(
@@ -763,20 +817,18 @@ pub(super) fn knowledge_embed(db: Option<&str>, batch_size: i64) -> ExitCode {
     bar.draw(state.0, state.1);
     println!();
     let elapsed = timer.elapsed().as_secs_f64();
-    crate::rail::summary_panel(
-        &format!(
-            "Embedded {} docs in {elapsed:.1}s",
-            crate::cmds_core::fmt_int(summary.embedded as i64)
-        ),
-        &[
-            (
-                "embedded",
-                crate::cmds_core::fmt_int(summary.embedded as i64),
-            ),
-            ("skipped", crate::cmds_core::fmt_int(summary.skipped as i64)),
-        ],
-        None,
-    );
+    let width = display::layout_width();
+    let embedded = crate::cmds_core::fmt_int(summary.embedded as i64);
+    let skipped = crate::cmds_core::fmt_int(summary.skipped as i64);
+    let noun = ui::plural(summary.embedded, "doc", "docs");
+    let done = format!("Embedded {embedded} {noun} in {elapsed:.1}s");
+    for line in ui::status(ui::Mark::Ok, &done, width) {
+        println!("{line}");
+    }
+    let counts = [("embedded", embedded), ("skipped", skipped)];
+    for line in ui::rows(&counts, 2, width) {
+        println!("{line}");
+    }
     ExitCode::SUCCESS
 }
 
@@ -840,7 +892,7 @@ pub(super) fn knowledge_ingest(
     ) {
         Ok(manifest) => manifest,
         Err(e) => {
-            eprintln!("Error: {e}.");
+            ui::error(&format!("{e}."));
             return ExitCode::FAILURE;
         }
     };
@@ -859,11 +911,11 @@ pub(super) fn knowledge_ingest(
         };
         let embed_available = tools_search::semantic_env().backend != EffectiveBackend::Unavailable;
         if !embed_available {
-            eprintln!(
-                "Warning: semantic backend unavailable; the documents are stored without \
+            ui::warning(&format!(
+                "semantic backend unavailable; the documents are stored without \
                  embeddings. {}",
                 tools_search::install_hint()
-            );
+            ));
         }
         let embed_pass = |conn: &Connection, bundle: &Bundle| -> Result<usize, String> {
             cairn_build::embeddings::embed_knowledge(conn, &BundleConcepts(bundle), 32, |_, _| {})
@@ -885,9 +937,11 @@ pub(super) fn knowledge_ingest(
             .embedded
             .map(|n| format!(", embedded {n}"))
             .unwrap_or_default();
-        println!(
-            "Wrote {} document(s) to the store{embed_note}.",
-            report.written.len()
+        let written = report.written.len();
+        let noun = ui::plural(written, "document", "documents");
+        say(
+            &format!("Wrote {written} {noun} to the store{embed_note}."),
+            0,
         );
         // Verify legs in the report's insertion order; any False leg fails.
         let mut legs: Vec<(&str, String, bool)> = vec![
@@ -931,16 +985,20 @@ pub(super) fn knowledge_ingest(
         report.dangling_pointers
     } else {
         if do_ingest {
-            println!("Nothing to ingest: no accepted document to write.");
+            say("Nothing to ingest: no accepted document to write.", 0);
         }
         // Dry run: predict pointers that will never index before writing.
         let bundle = knowledge_bundle(knowledge, db);
         ingest::predict_dangling(&bundle, &manifest)
     };
 
-    println!(
-        "Staged {} document(s), skipped {}.",
-        manifest.accepted, manifest.skipped
+    let noun = ui::plural(manifest.accepted, "document", "documents");
+    say(
+        &format!(
+            "Staged {} {noun}, skipped {}.",
+            manifest.accepted, manifest.skipped
+        ),
+        0,
     );
     for row in &manifest.rows {
         match row {
@@ -968,7 +1026,7 @@ pub(super) fn knowledge_ingest(
     echo_dangling_warnings(&dangling, ("knowledge document", "knowledge documents"));
     println!("Outbox: {}", manifest.workspace.display());
     if let Some(failed) = verification_failed {
-        eprintln!("Error: post-ingest verification failed ({failed}).");
+        ui::error(&format!("post-ingest verification failed ({failed})."));
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

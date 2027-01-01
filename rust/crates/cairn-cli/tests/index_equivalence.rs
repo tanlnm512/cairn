@@ -819,7 +819,7 @@ fn a_stopped_sync_is_finished_by_the_next_one() {
         let read_only = run(&[("CAIRN_READ_ONLY", "1")], &["callers", "save"]);
         assert!(read_only.ok(), "{}", read_only.report());
         assert!(
-            read_only.stderr.contains("Stale graph: "),
+            read_only.stderr.contains("warning: stale graph: "),
             "{}",
             read_only.report()
         );
@@ -827,7 +827,7 @@ fn a_stopped_sync_is_finished_by_the_next_one() {
 
         let finished = project.cairn(command);
         assert!(
-            !finished.stderr.contains("Stale graph"),
+            !finished.stderr.contains("stale graph"),
             "{}",
             finished.report()
         );
@@ -895,7 +895,7 @@ fn a_file_that_cannot_be_read_is_finished_by_the_first_sync_that_can() {
             let failed = run(&["sync"]);
             assert_eq!(failed.code, Some(1), "{case}: {}", failed.report());
             assert!(
-                failed.stdout.contains("1 error(s)"),
+                failed.stdout.contains("1 error:"),
                 "{case}: {}",
                 failed.report()
             );

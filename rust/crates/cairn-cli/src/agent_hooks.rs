@@ -45,7 +45,8 @@ pub fn run(entrypoint: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn hook_child() -> bool {
+/// True in a `cairn` that a hook started: what it prints is hook text.
+pub(crate) fn hook_child() -> bool {
     std::env::var_os(HOOK_CHILD_ENV).is_some_and(|value| value.to_str().is_some_and(is_set))
 }
 
@@ -81,6 +82,8 @@ fn cairn_exe() -> String {
 fn child_cairn() -> std::process::Command {
     let mut command = std::process::Command::new(cairn_exe());
     command.env(HOOK_CHILD_ENV, "1");
+    // What the child prints is relayed to an agent, which reads it unwrapped and uncoloured.
+    command.env("NO_COLOR", "1").env_remove("COLUMNS");
     command
 }
 
@@ -93,7 +96,7 @@ fn run_cairn(args: &[&str], timeout: Duration, stdin: Option<&str>) -> String {
         Ok(out) => {
             let detail = match out.stderr.trim() {
                 "" => out.stdout.trim().to_string(),
-                err => err.to_string(),
+                err => hook_wording(err),
             };
             let suffix = if detail.is_empty() {
                 String::new()
@@ -104,6 +107,23 @@ fn run_cairn(args: &[&str], timeout: Duration, stdin: Option<&str>) -> String {
         }
         Err(e) => format!("error: {e}"),
     }
+}
+
+/// Hook text spells the message prefixes with a capital.
+fn hook_wording(messages: &str) -> String {
+    let lines: Vec<String> = messages
+        .lines()
+        .map(|line| {
+            [("error: ", "Error: "), ("warning: ", "Warning: ")]
+                .iter()
+                .find_map(|(prefix, spelled)| {
+                    line.strip_prefix(prefix)
+                        .map(|rest| format!("{spelled}{rest}"))
+                })
+                .unwrap_or_else(|| line.to_string())
+        })
+        .collect();
+    lines.join("\n")
 }
 
 fn store_initialized() -> bool {

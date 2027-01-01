@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use rusqlite::Connection;
 
-const NOTICE: &str = "'cairn update' is now 'cairn sync'.\n";
+const NOTICE: &str = "hint: 'update' is now 'sync'.\n";
 
 #[test]
 fn build_and_update_record_build_runs() {
