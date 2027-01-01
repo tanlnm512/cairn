@@ -78,6 +78,8 @@ pub fn binary_command<K: AsRef<OsStr>, V: AsRef<OsStr>>(
         .env("CAIRN_TELEMETRY", "off")
         .env("CAIRN_EMBED_BACKEND", "hash")
         .env("CAIRN_RERANK", "0")
+        // On Linux it names the config folder of some agents, outside this HOME.
+        .env_remove("XDG_CONFIG_HOME")
         .env_remove("CAIRN_WORKSPACE")
         .env_remove("CAIRN_DB")
         .env_remove("CAIRN_KNOWLEDGE")
